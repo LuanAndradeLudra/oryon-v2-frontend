@@ -168,11 +168,14 @@ describe('LoginPage', () => {
 })
 
 describe('App', () => {
+  // `import('@/App')` pulls in App's whole module graph (providers, layout,
+  // Sentry, framer-motion…), which on a cold or busy machine easily takes
+  // longer than the default 5 s testTimeout.
   it('renders without crashing', async () => {
     const { default: App } = await import('@/App')
 
     // App uses BrowserRouter internally, so we don't wrap it in MemoryRouter
     const { container } = render(<App />)
     expect(container).toBeTruthy()
-  })
+  }, 30_000)
 })
