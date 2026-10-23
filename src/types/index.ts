@@ -1065,6 +1065,9 @@ export interface Message {
   /** Whisper transcription for inbound WhatsApp voice notes — null when the
    *  feature flag is off, transcription failed, or type !== 'audio'. */
   transcription?: string | null
+  /** Leitura automática de imagem/PDF/DOCX recebidos (23/10/2026): o que a IA
+   *  "viu" do arquivo. Chega depois, pelo `message:media-ready`. */
+  mediaReading?: MediaReading | null
   /** Emoji string for reaction messages (type = 'reaction'). */
   reactionEmoji?: string | null
   /** wamid of the message that was reacted to (type = 'reaction'). */
@@ -1797,10 +1800,19 @@ export interface SocketMessageStatus {
 
 /** Miniatura de PDF gerada de forma assíncrona (fila `media-thumbnail`) —
  *  chega minutos/segundos depois da mensagem já estar na tela. */
+export interface MediaReading {
+  status: 'ok' | 'ilegivel' | 'sem_suporte' | 'grande_demais' | 'falhou'
+  tipo: string | null
+  texto: string | null
+}
+
+/** Miniatura do PDF (fila de miniaturas) OU leitura automática — cada evento
+ *  traz só o que ficou pronto. */
 export interface SocketMediaReady {
   messageId: string
   conversationId: string
-  mediaThumbnailUrl: string
+  mediaThumbnailUrl?: string
+  mediaReading?: MediaReading | null
 }
 
 export interface SocketConversationAssigned {

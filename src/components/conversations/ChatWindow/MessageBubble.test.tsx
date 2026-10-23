@@ -4,8 +4,8 @@
 // mediaCaption vêm da MESMA legenda da Meta (inbound-message.extractor.ts) e
 // image/video/document não estavam em STRUCTURED_TYPES.
 import { describe, it, expect } from 'vitest'
-import { render } from '@testing-library/react'
-import { TextContent } from './MessageBubble'
+import { render, fireEvent } from '@testing-library/react'
+import { MediaReadingNote, TextContent } from './MessageBubble'
 import type { Message } from '@/types'
 
 const baseMessage: Message = {
@@ -51,5 +51,33 @@ describe('TextContent', () => {
     expect(loc.textContent).toBe('')
     const { container: reac } = render(<TextContent message={{ ...baseMessage, type: 'reaction', body: '👍' }} />)
     expect(reac.textContent).toBe('')
+  })
+})
+
+// 23/10/2026 — leitura automática de imagem/PDF/DOCX: o operador vê o que a IA leu.
+describe('MediaReadingNote', () => {
+  const lida = {
+    status: 'ok' as const,
+    tipo: 'pedido_medico',
+    texto: '[Imagem do paciente — leitura automática, pode ter erro] Pedido médico: Ultrassom transvaginal.',
+  }
+
+  it('fechada por padrão; ao abrir mostra o texto sem o marcador', () => {
+    const { getByText, queryByText } = render(<MediaReadingNote message={{ ...baseMessage, type: 'image', mediaReading: lida }} />)
+    expect(queryByText(/Pedido médico/)).toBeNull()
+    fireEvent.click(getByText('Ver leitura automática'))
+    expect(getByText('Pedido médico: Ultrassom transvaginal.')).toBeTruthy()
+    expect(getByText('Leitura automática (pode ter erro)')).toBeTruthy()
+  })
+
+  it('falha: diz que a IA não viu o conteúdo', () => {
+    const { getByText } = render(<MediaReadingNote message={{ ...baseMessage, type: 'document', mediaReading: { status: 'falhou', tipo: null, texto: null } }} />)
+    fireEvent.click(getByText('Ver leitura automática'))
+    expect(getByText(/a IA não viu o conteúdo/)).toBeTruthy()
+  })
+
+  it('sem leitura, ou fora de imagem/documento: nada', () => {
+    expect(render(<MediaReadingNote message={{ ...baseMessage, type: 'image' }} />).container.textContent).toBe('')
+    expect(render(<MediaReadingNote message={{ ...baseMessage, type: 'audio', mediaReading: lida }} />).container.textContent).toBe('')
   })
 })

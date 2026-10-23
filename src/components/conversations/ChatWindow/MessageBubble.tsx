@@ -603,6 +603,42 @@ function MediaContent({
   return null
 }
 
+/** O texto da leitura sem o marcador "[Imagem do paciente — …]". */
+function readingText(texto: string): string {
+  return texto.replace(/^\[[^\]]*\]\s*/, '').trim()
+}
+
+// Leitura automática de imagem/PDF/DOCX recebidos (23/10/2026): o operador vê
+// o que a IA "viu" do arquivo. Fechada por padrão, como a transcrição do áudio.
+// Exportado só pra teste.
+export function MediaReadingNote({ message }: { message: Message }) {
+  const [open, setOpen] = useState(false)
+  const reading = message.mediaReading
+  if (!reading || (message.type !== 'image' && message.type !== 'document')) return null
+  const texto = reading.texto ? readingText(reading.texto) : ''
+  const lida = (reading.status === 'ok' || reading.status === 'ilegivel') && texto
+  return (
+    <div className="mt-1">
+      {!open ? (
+        <button
+          type="button"
+          className="text-2xs opacity-60 hover:opacity-90 underline-offset-2 hover:underline"
+          onClick={() => setOpen(true)}
+        >
+          Ver leitura automática
+        </button>
+      ) : (
+        <div className="pt-1 border-t border-current/15">
+          <p className="text-2xs opacity-50 mb-0.5 font-medium">Leitura automática (pode ter erro)</p>
+          <p className="text-xs opacity-90 leading-relaxed">
+            {lida ? texto : 'Não foi possível ler este arquivo; a IA não viu o conteúdo.'}
+          </p>
+        </div>
+      )}
+    </div>
+  )
+}
+
 // Exportado só pra teste (src/.../MessageBubble.test.tsx) — sem hooks, dá pra
 // renderizar isolado sem mockar mídia autenticada/áudio do componente principal.
 export function TextContent({ message }: { message: Message }) {
@@ -822,6 +858,7 @@ export const MessageBubble = memo(function MessageBubble({ message, showAvatar, 
         )}
         <ReferralBanner message={message} />
         <MediaContent message={message} showTranscription={showTranscription} />
+        <MediaReadingNote message={message} />
         <TextContent message={message} />
 
         {/* Footer: [Ver transcrição (audio com texto Whisper)] … [hora] [status]

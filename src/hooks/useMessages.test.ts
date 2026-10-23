@@ -65,6 +65,22 @@ describe('useMessages — updateMediaThumbnail', () => {
 
     expect(result.current.messages[0].mediaThumbnailUrl).toBeUndefined()
   })
+
+  // 23/10: o mesmo evento traz a leitura automática — junta sem apagar a miniatura.
+  it('leitura automática e miniatura chegam em eventos separados e uma não apaga a outra', async () => {
+    const { result } = renderHook(() => useMessages('c1'))
+    await waitFor(() => expect(result.current.messages).toHaveLength(1))
+    const leitura = { status: 'ok' as const, tipo: 'pedido_medico', texto: '[PDF do paciente — leitura automática, pode ter erro] Pedido médico: Hemograma.' }
+
+    act(() => {
+      result.current.updateMediaThumbnail({ messageId: 'm1', conversationId: 'c1', mediaThumbnailUrl: '/uploads/t/thumb.png' })
+    })
+    act(() => {
+      result.current.updateMediaThumbnail({ messageId: 'm1', conversationId: 'c1', mediaReading: leitura })
+    })
+    expect(result.current.messages[0].mediaThumbnailUrl).toBe('/uploads/t/thumb.png')
+    expect(result.current.messages[0].mediaReading).toEqual(leitura)
+  })
 })
 
 // Miniatura renderizada no navegador (pedido do usuário 2026-09-23): a bolha
