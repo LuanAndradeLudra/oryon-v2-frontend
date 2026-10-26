@@ -4,7 +4,6 @@ import {
   Copy, ExternalLink, Link as LinkIcon, Sparkles, Bot, Megaphone, CornerUpLeft, MoreHorizontal, Workflow,
 } from 'lucide-react'
 import { cn, formatFullTime } from '@/lib/utils'
-import { failureReason } from '@/lib/messageStatus'
 import { useContextMenu } from '@/hooks/useContextMenu'
 import { Avatar } from '@/components/ui/Avatar'
 import type { ContextMenuEntry } from '@/components/ui/ContextMenu'
@@ -18,6 +17,7 @@ import { ReplyQuoteBar } from './messageRenderers/ReplyQuoteBar'
 import { DocumentCard } from './messageRenderers/DocumentCard'
 import { useMediaViewer } from '@/components/ui/MediaViewer'
 import { AnomalyDetailModal } from './AnomalyDetailModal'
+import { FalhaDaMensagem } from './FalhaDaMensagem'
 import { guardReasonLabel } from '@/lib/guardReason'
 
 /** SCRUM-806 — tooltip do check verde: quem verificou e quando. */
@@ -862,12 +862,8 @@ export const MessageBubble = memo(function MessageBubble({ message, showAvatar, 
           </div>
         </div>
 
-        {/* Failed indicator */}
-        {message.status === 'failed' && (
-          <p className="text-[11px] text-danger mt-1" title={failureReason(message) ?? undefined}>
-            Falha no envio{failureReason(message) ? `: ${failureReason(message)}` : ''}
-          </p>
-        )}
+        {/* Failed indicator — SCRUM-JANELA FJ2: motivo em pt-BR, o que fazer e o botão. */}
+        {message.status === 'failed' && <FalhaDaMensagem message={message} />}
 
         {/* Phase 33c — phantom-confirmation flag: the anti-claim guard caught
             the AI claiming an action it never executed on this turn. Shown as a

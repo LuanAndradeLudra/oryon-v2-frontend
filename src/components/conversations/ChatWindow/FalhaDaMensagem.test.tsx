@@ -1,0 +1,90 @@
+// SCRUM-JANELA FJ2 — a falha de envio em pt-BR, com o que fazer e um botão.
+// Antes a bolha mostrava o título cru da Meta: "Falha no envio: Re-engagement
+// message" (Petrópolis, 26/10).
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen, fireEvent, act } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { FalhaDaMensagem } from './FalhaDaMensagem'
+import { MessageInput } from './MessageInput'
+import { ContextMenuProvider } from '@/components/ui/ContextMenu'
+import { PEDIR_TEMPLATE_EVENT, pedirTemplate } from '@/lib/pedidoDeTemplate'
+import { applyStatusUpdate } from '@/lib/messageStatus'
+import type { FalhaDaMensagem as Falha, Message } from '@/types'
+
+vi.mock('@/services/api', () => ({
+  cannedResponsesApi: { fetchAll: vi.fn(async () => []) },
+  templatesApi: { list: vi.fn(async () => ({ data: [] })) },
+  contactsApi: { sendTemplate: vi.fn() },
+}))
+const papel = vi.hoisted(() => ({ atual: 'agent' }))
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', role: papel.atual } }) }))
+
+const JANELA: Falha = {
+  codigo: '131047', titulo: 'Janela de 24 h fechada',
+  explicacao: 'O WhatsApp recusou porque o contato não escreve há mais de 24 h.',
+  oQueFazer: 'Envie um template. O texto livre volta quando o contato responder.',
+  acao: 'enviar_template',
+}
+const msg = (over: Partial<Message> = {}): Message => ({
+  id: 'm1', conversationId: 'c1', direction: 'outbound', type: 'text', status: 'failed', sentAt: '2026-10-26T15:31:30Z',
+  errorCode: '131047', errorTitle: 'Re-engagement message', ...over,
+} as Message)
+
+describe('FalhaDaMensagem', () => {
+  it('mostra o título, a explicação e o que fazer em pt-BR — nunca o inglês da Meta', () => {
+    render(<MemoryRouter><FalhaDaMensagem message={msg({ falha: JANELA })} /></MemoryRouter>)
+    expect(screen.getByText('Falha no envio · Janela de 24 h fechada')).toBeInTheDocument()
+    expect(screen.getByText(/O WhatsApp recusou porque o contato não escreve há mais de 24 h\. Envie um template\./)).toBeInTheDocument()
+    expect(screen.queryByText(/Re-engagement/)).toBeNull()
+  })
+
+  it('"Enviar template" pede ao composer desta conversa que abra a escolha', () => {
+    const ouvinte = vi.fn()
+    window.addEventListener(PEDIR_TEMPLATE_EVENT, ouvinte)
+    render(<MemoryRouter><FalhaDaMensagem message={msg({ falha: JANELA })} /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar template' }))
+    expect((ouvinte.mock.calls[0][0] as CustomEvent).detail).toEqual({ conversationId: 'c1' })
+    window.removeEventListener(PEDIR_TEMPLATE_EVENT, ouvinte)
+  })
+
+  it('template com problema leva a Disparos → Templates; reconectar só aparece para administrador', () => {
+    const { unmount } = render(<MemoryRouter><FalhaDaMensagem message={msg({ falha: { ...JANELA, acao: 'revisar_template' } })} /></MemoryRouter>)
+    expect(screen.getByRole('link', { name: 'Revisar template' })).toHaveAttribute('href', '/campaigns?tab=templates')
+    unmount()
+    const reconectar = msg({ falha: { ...JANELA, acao: 'reconectar_numero' } })
+    const atendente = render(<MemoryRouter><FalhaDaMensagem message={reconectar} /></MemoryRouter>)
+    expect(screen.queryByRole('link', { name: 'Reconectar número' })).toBeNull()
+    atendente.unmount()
+    papel.atual = 'admin'
+    render(<MemoryRouter><FalhaDaMensagem message={reconectar} /></MemoryRouter>)
+    expect(screen.getByRole('link', { name: 'Reconectar número' })).toHaveAttribute('href', '/settings/numbers')
+    papel.atual = 'agent'
+  })
+
+  it('sem `falha` (backend antigo): a linha de antes', () => {
+    render(<MemoryRouter><FalhaDaMensagem message={msg()} /></MemoryRouter>)
+    expect(screen.getByText('Falha no envio: Re-engagement message')).toBeInTheDocument()
+  })
+
+  it('o status ao vivo (message:status) traz a falha traduzida para a bolha', () => {
+    const sent = msg({ status: 'sent', errorCode: undefined, errorTitle: undefined })
+    const depois = applyStatusUpdate(sent, { messageId: 'm1', conversationId: 'c1', status: 'failed', errorCode: '131047', falha: JANELA })
+    expect(depois.falha).toEqual(JANELA)
+  })
+})
+
+describe('composer: o pedido da bolha abre a escolha de template', () => {
+  it('janela fechada + pedido desta conversa → lista de templates aberta; outra conversa não abre', async () => {
+    render(
+      <MemoryRouter>
+        <ContextMenuProvider>
+          <MessageInput onSend={vi.fn()} contactId="k1" conversationId="c1" windowOpen={false} />
+        </ContextMenuProvider>
+      </MemoryRouter>,
+    )
+    await act(async () => { pedirTemplate('outra') })
+    expect(screen.queryByText(/Nenhum template aprovado|Carregando templates/)).toBeNull()
+    await act(async () => { pedirTemplate('c1') })
+    expect(await screen.findByText('Nenhum template aprovado. Crie em Disparos → Templates.')).toBeInTheDocument()
+  })
+})
