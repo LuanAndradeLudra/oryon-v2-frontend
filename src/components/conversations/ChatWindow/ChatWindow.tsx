@@ -233,6 +233,7 @@ export function ChatWindow({
           operator needs to see right next to the send action. */}
       <ChatHeader
         conversation={conversation}
+        janela={janela}
         allTags={allTags}
         allUsers={allUsers}
         onStatusChange={handleStatusChange}

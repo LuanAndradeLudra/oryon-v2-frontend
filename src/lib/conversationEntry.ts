@@ -1,5 +1,6 @@
 import { contactsApi } from '@/services/api'
-import type { Conversation } from '@/types'
+import { estadoDaJanela } from '@/lib/janela'
+import type { Conversation, JanelaDaConversa } from '@/types'
 
 // ── Entrada em conversa a partir de um contato ("Nova conversa") ─────────────
 // Responde às duas perguntas do fluxo: "já existe conversa aberta com este
@@ -27,9 +28,13 @@ export interface ConversationEntry {
    * Quando o cliente mandou a última mensagem, SE isso é conhecido: o backend só
    * informa o remetente da ÚLTIMA mensagem (`lastMessageSenderKind`), então é
    * `lastMessageAt` quando foi o cliente e `null` caso contrário — nunca um
-   * palpite.
+   * palpite. SCRUM-JANELA: com a janela do servidor, a última entrada exata.
    */
   lastInboundAt: string | null
+  /** SCRUM-JANELA FJ4 — conversa mais recente (qualquer status): "Reabrir conversa" com a janela aberta (D6). */
+  latestConversationId: string | null
+  /** SCRUM-JANELA FJ4 — a janela pronta do servidor da conversa mais recente; null em backend antigo. */
+  janela: JanelaDaConversa | null
 }
 
 const ACTIVE = new Set<Conversation['status']>(['open', 'pending'])
@@ -42,10 +47,23 @@ export function pickConversationEntry(conversations: Conversation[], now: number
   const sorted = [...conversations].sort(byRecent)
   const latest = sorted[0]
   const active = sorted.find((c) => ACTIVE.has(c.status))
+  const janela = latest?.janela ?? null
+  if (janela) {
+    const tela = estadoDaJanela(janela, now)
+    return {
+      openConversationId: active?.id ?? null,
+      windowOpen: tela.estado === 'aberta' || tela.estado === 'fechando',
+      lastInboundAt: janela.ultimaEntradaEm,
+      latestConversationId: latest!.id,
+      janela,
+    }
+  }
   return {
     openConversationId: active?.id ?? null,
     windowOpen: latest ? windowMsLeft(latest.lastMessageAt, now) > 0 : false,
     lastInboundAt: latest && latest.lastMessageSenderKind === 'client' ? latest.lastMessageAt : null,
+    latestConversationId: latest?.id ?? null,
+    janela: null,
   }
 }
 

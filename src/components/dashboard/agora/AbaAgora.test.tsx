@@ -151,7 +151,7 @@ describe('Dashboard · aba Agora', () => {
     const faixa = await screen.findByTestId('faixa-do-agora')
     await waitFor(() => expect(faixa.querySelector('[data-valor="5 h"]')).not.toBeNull())
     expect(faixa.querySelector('[data-valor="42 min"]')).toBeNull()
-    expect(within(faixa).getByText('1 já fechou · só modelo')).toBeInTheDocument()
+    expect(within(faixa).getByText('1 já fechou · só template')).toBeInTheDocument()
     expect(apiGet).toHaveBeenCalledWith('/home/queue')
   })
 
@@ -226,10 +226,11 @@ describe('Dashboard · aba Agora', () => {
     ]
     montar()
     await screen.findByText('Lúcia')
-    expect(screen.getByText('janela fecha em 1h')).toBeInTheDocument()
-    expect(screen.getByText('janela fechada · só modelo')).toBeInTheDocument()
+    // SCRUM-JANELA: textos do PLANO §3.5 ("template" em todo lugar, D7).
+    expect(screen.getByText('janela fecha em 1 h')).toBeInTheDocument()
+    expect(screen.getByText('janela fechada · só template')).toBeInTheDocument()
     const faixa = screen.getByTestId('faixa-do-agora')
-    expect(within(faixa).getByText('1 já fechou · só modelo')).toBeInTheDocument()
+    expect(within(faixa).getByText('1 já fechou · só template')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Janela fechando/ }))
     await waitFor(() => expect(screen.getAllByTestId('fila-item')).toHaveLength(1))
     expect(screen.getByTestId('local').textContent).toBe('/dashboard?fila=janela')

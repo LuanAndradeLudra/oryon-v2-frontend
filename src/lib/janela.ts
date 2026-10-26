@@ -153,6 +153,23 @@ export function linhaDoPerfil(t: JanelaNaTela, agoraLocal = Date.now()): string 
     : 'Só template até o contato responder.'
 }
 
+/**
+ * "Nova conversa" (PLANO §3.6): o complemento da linha do contato. `podeReabrir`
+ * = sem conversa ativa, mas com a janela aberta — dá para voltar a falar com
+ * texto livre, sem gastar template (D6).
+ */
+export function linhaDaNovaConversa(t: JanelaNaTela | null, temConversaAtiva: boolean, agoraLocal = Date.now()): { texto: string | null; podeReabrir: boolean } {
+  const aberta = t?.estado === 'aberta' || t?.estado === 'fechando'
+  const ate = aberta && t?.fechaEm ? dataHora(t.fechaEm, agoraLocal).texto : null
+  if (temConversaAtiva) {
+    if (!t) return { texto: 'Conversa aberta', podeReabrir: false }
+    return { texto: aberta ? `Conversa aberta · texto livre até ${ate}` : 'Conversa aberta · janela fechada, só template', podeReabrir: false }
+  }
+  if (!aberta || !t) return { texto: null, podeReabrir: false }
+  const falou = t.ultimaEntradaEm ? `Falou com vocês ${dataHora(t.ultimaEntradaEm, agoraLocal).texto} · ` : ''
+  return { texto: `${falou}texto livre até ${ate}`, podeReabrir: true }
+}
+
 export interface AvisoDoComposer {
   titulo: string
   texto: string
