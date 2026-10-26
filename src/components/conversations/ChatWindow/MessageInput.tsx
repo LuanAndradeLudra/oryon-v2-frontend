@@ -650,15 +650,17 @@ export function MessageInput({ onSend, contactId, conversationId, windowOpen, wi
                 Antes era um color-chip teal sobre um card que JÁ é teal, e o
                 botão se dissolvia dentro do próprio aviso. Com template já
                 aguardando resposta, o botão fica discreto (sem o primário). */}
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={toggleTemplatePicker}
-              className={cn('flex-shrink-0', !aviso.botaoSecundario && 'card-24h-cta')} // SCRUM-1253: no claro vira o primário (index.css)
-              rightIcon={<ChevronDown className={cn('w-3 h-3', templatePickerOpen && 'rotate-180')} />}
-            >
-              {aviso.botao}
-            </Button>
+            {aviso.botao && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={toggleTemplatePicker}
+                className={cn('flex-shrink-0', !aviso.botaoSecundario && 'card-24h-cta')} // SCRUM-1253: no claro vira o primário (index.css)
+                rightIcon={<ChevronDown className={cn('w-3 h-3', templatePickerOpen && 'rotate-180')} />}
+              >
+                {aviso.botao}
+              </Button>
+            )}
           </div>
 
           {/* Template picker */}

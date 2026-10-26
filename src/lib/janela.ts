@@ -1,4 +1,5 @@
 import type { JanelaDaConversa } from '@/types'
+import { formatPhoneBR } from '@/lib/utils'
 
 // ── Janela de 24h do WhatsApp na tela (SCRUM-JANELA FJ1) ────────────────────
 // O servidor decide o que abre a janela e entrega o estado pronto
@@ -49,6 +50,11 @@ export interface JanelaNaTela {
   fechaEm: Date | null
   ultimaEntradaEm: Date | null
   templateEnviadoEm: Date | null
+  /** BJ7 — quem mandou o template (só em `aguardando`). */
+  templateOrigem: NonNullable<JanelaDaConversa['templateOrigem']> | null
+  /** BJ7 — motivo `trocou_numero`: quando e para qual número. */
+  trocouNumeroEm: Date | null
+  numeroNovo: string | null
 }
 
 const data = (iso: string | null | undefined): Date | null => {
@@ -65,6 +71,9 @@ export function estadoDaJanela(j: JanelaDaConversa, agoraLocal = Date.now()): Ja
     fechaEm,
     ultimaEntradaEm: data(j.ultimaEntradaEm),
     templateEnviadoEm: data(j.templateAguardandoDesde),
+    templateOrigem: j.templateOrigem ?? null,
+    trocouNumeroEm: data(j.trocouNumeroEm),
+    numeroNovo: j.numeroNovo ?? null,
   }
   if (j.estado === 'fechada') {
     return { ...base, estado: base.templateEnviadoEm ? 'aguardando' : 'fechada', motivo: j.motivo ?? 'passou_24h', restanteMs: 0 }
@@ -80,7 +89,7 @@ export function estadoDaJanela(j: JanelaDaConversa, agoraLocal = Date.now()): Ja
  * limpeza, uma semana depois do deploy do backend.
  */
 export function janelaLegada(restanteMs: number): JanelaNaTela {
-  const base = { fechaEm: null, ultimaEntradaEm: null, templateEnviadoEm: null }
+  const base = { fechaEm: null, ultimaEntradaEm: null, templateEnviadoEm: null, templateOrigem: null, trocouNumeroEm: null, numeroNovo: null }
   if (restanteMs <= 0) return { ...base, estado: 'fechada', motivo: 'passou_24h', restanteMs: 0 }
   return { ...base, estado: restanteMs <= FECHANDO_MS ? 'fechando' : 'aberta', motivo: null, restanteMs }
 }
@@ -111,6 +120,41 @@ const comEm = (d: Date, agoraLocal: number) => {
   return relativo ? texto : `em ${texto}`
 }
 
+/** "hoje" / "em 24/10" — só o dia (a troca de número). */
+function emDia(d: Date, agoraLocal: number): string {
+  const hoje = diaDe(new Date(agoraNoServidor(agoraLocal)))
+  return diaDe(d) === hoje ? 'hoje' : `em ${doisDigitos(d.getDate())}/${doisDigitos(d.getMonth() + 1)}`
+}
+
+/** BJ7 — "O contato trocou de número em 24/10. Mensagens para o número antigo não chegam. Número novo: …" */
+export function fraseDaTrocaDeNumero(t: JanelaNaTela, agoraLocal = Date.now()): string {
+  const quando = t.trocouNumeroEm ? ` ${emDia(t.trocouNumeroEm, agoraLocal)}` : ''
+  const novo = t.numeroNovo ? ` Número novo: ${formatPhoneBR(t.numeroNovo)}.` : ''
+  return `O contato trocou de número${quando}. Mensagens para o número antigo não chegam.${novo}`
+}
+
+const ehLembrete = (rotulo: string) => /lembrete|confirma/i.test(rotulo)
+
+/** BJ7 — quem mandou o template que aguarda resposta (PLANO, "Aguardando o contato diz quem mandou"). */
+export function fraseDaOrigem(t: JanelaNaTela, agoraLocal = Date.now()): string {
+  const quando = t.templateEnviadoEm ? comEm(t.templateEnviadoEm, agoraLocal) : ''
+  const o = t.templateOrigem
+  const nome = o?.nome?.trim() || null
+  switch (o?.tipo) {
+    case 'atendente':
+      return `${nome ?? 'Um atendente'} enviou um template ${quando}`
+    case 'campanha':
+      return nome ? `Campanha “${nome}” enviada ${quando}` : `Campanha enviada ${quando}`
+    case 'automacao':
+      return nome ? `Automação “${nome}” enviou um template ${quando}` : `Uma automação enviou um template ${quando}`
+    case 'integracao':
+      if (nome && ehLembrete(nome)) return `Lembrete “${nome}” enviado ${quando}`
+      return nome ? `Mensagem automática “${nome}” enviada ${quando}` : `Mensagem automática enviada ${quando}`
+    default:
+      return `Template enviado ${quando}`
+  }
+}
+
 /** "5 h" / "40 min" — o que falta para fechar. */
 export function duracaoCurta(ms: number): string {
   if (ms >= 3_600_000) return `${Math.floor(ms / 3_600_000)} h`
@@ -134,9 +178,10 @@ export function textosDaJanela(t: JanelaNaTela, agoraLocal = Date.now()): Textos
     case 'aguardando':
       return {
         selo: 'Aguardando o contato',
-        dica: `Template enviado ${comEm(t.templateEnviadoEm!, agoraLocal)}. O texto livre volta quando o contato responder.`,
+        dica: `${fraseDaOrigem(t, agoraLocal)}. O texto livre volta quando o contato responder.`,
       }
     default:
+      if (t.motivo === 'trocou_numero') return { selo: 'Trocou de número', dica: fraseDaTrocaDeNumero(t, agoraLocal) }
       return { selo: 'Janela fechada', dica: 'Só template até o contato responder.' }
   }
 }
@@ -144,9 +189,8 @@ export function textosDaJanela(t: JanelaNaTela, agoraLocal = Date.now()): Textos
 /** Linha embaixo do selo no perfil e no painel do contato. */
 export function linhaDoPerfil(t: JanelaNaTela, agoraLocal = Date.now()): string {
   if (t.estado === 'aberta' || t.estado === 'fechando') return textosDaJanela(t, agoraLocal).dica
-  if (t.estado === 'aguardando') {
-    return `Template enviado ${comEm(t.templateEnviadoEm!, agoraLocal)}. Aguardando o contato.`
-  }
+  if (t.estado === 'aguardando') return `${fraseDaOrigem(t, agoraLocal)}. Aguardando o contato.`
+  if (t.motivo === 'trocou_numero') return fraseDaTrocaDeNumero(t, agoraLocal)
   if (t.motivo === 'sem_entrada') return 'O contato ainda não escreveu. Só template.'
   return t.ultimaEntradaEm
     ? `Só template até o contato responder. Última mensagem dele: ${dataHora(t.ultimaEntradaEm, agoraLocal).texto}.`
@@ -163,6 +207,7 @@ export function linhaDaNovaConversa(t: JanelaNaTela | null, temConversaAtiva: bo
   const ate = aberta && t?.fechaEm ? dataHora(t.fechaEm, agoraLocal).texto : null
   if (temConversaAtiva) {
     if (!t) return { texto: 'Conversa aberta', podeReabrir: false }
+    if (t.motivo === 'trocou_numero') return { texto: 'Conversa aberta · o contato trocou de número', podeReabrir: false }
     return { texto: aberta ? `Conversa aberta · texto livre até ${ate}` : 'Conversa aberta · janela fechada, só template', podeReabrir: false }
   }
   if (!aberta || !t) return { texto: null, podeReabrir: false }
@@ -173,18 +218,22 @@ export function linhaDaNovaConversa(t: JanelaNaTela | null, temConversaAtiva: bo
 export interface AvisoDoComposer {
   titulo: string
   texto: string
-  /** Rótulo do botão que abre a escolha de template. */
-  botao: string
+  /** Rótulo do botão que abre a escolha de template; null = sem botão (trocou de número). */
+  botao: string | null
   /** O botão é secundário quando já há template aguardando resposta. */
   botaoSecundario: boolean
 }
 
 /** O cartão que toma o lugar do campo com a janela fechada (PLANO §3.1). */
 export function avisoDoComposer(t: JanelaNaTela, agoraLocal = Date.now()): AvisoDoComposer {
+  if (t.motivo === 'trocou_numero') {
+    // Template para o número antigo também não chega: sem botão.
+    return { titulo: 'O contato trocou de número', texto: fraseDaTrocaDeNumero(t, agoraLocal), botao: null, botaoSecundario: false }
+  }
   if (t.estado === 'aguardando') {
     return {
       titulo: 'Template enviado · aguardando o contato',
-      texto: `Enviado ${comEm(t.templateEnviadoEm!, agoraLocal)}. O texto livre volta quando o contato responder.`,
+      texto: `${fraseDaOrigem(t, agoraLocal)}. O texto livre volta quando o contato responder.`,
       botao: 'Enviar outro template',
       botaoSecundario: true,
     }

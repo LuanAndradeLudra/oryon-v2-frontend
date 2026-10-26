@@ -11,6 +11,7 @@ import type { Conversation, Message, Tag, User, SocketAiPauseUpdated, SocketMess
 import { msRestantesDaJanela } from '@/lib/whatsappWindow'
 import { janelaDaConversa, janelaLegada } from '@/lib/janela'
 import { useRelogioDoMinuto } from '@/hooks/useRelogioDoMinuto'
+import { JanelaDaConversaContexto } from './janelaContexto'
 import { useAuth } from '@/contexts/AuthContext'
 import { useEventosDaConversa } from '@/hooks/useEventosDaConversa'
 import { useEstadoNaUrl, lerBool, escreverBool } from '@/hooks/useEstadoNaUrl'
@@ -255,6 +256,7 @@ export function ChatWindow({
           the "where am I?" sticky signal. */}
       <HandoffStripe aiPausedUntil={conversation.aiPausedUntil} />
       <div className="flex-1 min-h-0 flex flex-col" style={estiloDoCorpo}>
+      <JanelaDaConversaContexto.Provider value={janela}>
       <MessageList
         messages={messages}
         loading={loading}
@@ -266,6 +268,7 @@ export function ChatWindow({
         mostrarEventos={mostrarEventos}
         onAlternarEventos={alternarEventos}
       />
+      </JanelaDaConversaContexto.Provider>
       </div>
       {/* key por conversa (28/09): sem ela o rascunho, os anexos e o
           "modelo enviado" sobreviviam à troca de conversa — digitar em A,
