@@ -33,7 +33,8 @@ const msg = (over: Partial<Message> = {}): Message => ({
 describe('FalhaDaMensagem', () => {
   it('mostra o título, a explicação e o que fazer em pt-BR — nunca o inglês da Meta', () => {
     render(<MemoryRouter><FalhaDaMensagem message={msg({ falha: JANELA })} /></MemoryRouter>)
-    expect(screen.getByText('Falha no envio · Janela de 24 h fechada')).toBeInTheDocument()
+    expect(screen.getByText('Falha no envio')).toBeInTheDocument()
+    expect(screen.getByText('Janela de 24 h fechada')).toBeInTheDocument()
     expect(screen.getByText(/O WhatsApp recusou porque o contato não escreve há mais de 24 h\. Envie um template\./)).toBeInTheDocument()
     expect(screen.queryByText(/Re-engagement/)).toBeNull()
   })

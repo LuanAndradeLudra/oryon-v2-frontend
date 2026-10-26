@@ -5,7 +5,9 @@ import { pedirTemplate } from '@/lib/pedidoDeTemplate'
 import { isAdminTier } from '@/lib/roleHelpers'
 import type { Message } from '@/types'
 
-const ACAO = 'mt-1 inline-flex text-[11px] font-semibold text-accent-dark hover:underline underline-offset-2 cursor-pointer'
+// Falha só acontece em mensagem de SAÍDA: as cores são as da bolha de saída
+// (o teal de destaque some sobre o fundo teal da bolha — conferência de 26/10).
+const ACAO = 'mt-1 inline-flex text-[11px] font-semibold text-bubble-out-fg underline underline-offset-2 hover:opacity-80 cursor-pointer'
 
 /** Papel de quem vê — sem quebrar onde a bolha roda sem AuthProvider (testes, demo). */
 function usePapel(): string | undefined {
@@ -34,8 +36,13 @@ export function FalhaDaMensagem({ message }: { message: Message }) {
   }
   return (
     <div className="mt-1 max-w-[320px]" data-testid="falha-da-mensagem">
-      <p className="text-[11px] text-danger font-semibold">Falha no envio · {falha.titulo}</p>
-      <p className="text-[11px] text-surface-400 leading-snug mt-0.5">{falha.explicacao} {falha.oQueFazer}</p>
+      {/* Etiqueta vermelha com letra branca: o texto vermelho solto sumia sobre o
+          teal da bolha no tema claro (conferência de 26/10). */}
+      <p className="text-[11px] font-semibold text-bubble-out-fg flex flex-wrap items-center gap-x-1.5">
+        <span className="rounded-[4px] bg-danger px-1 text-[10px] font-bold text-white">Falha no envio</span>
+        <span>{falha.titulo}</span>
+      </p>
+      <p className="text-[11px] text-bubble-out-time leading-snug mt-0.5">{falha.explicacao} {falha.oQueFazer}</p>
       {falha.acao === 'enviar_template' && (
         <button type="button" className={ACAO} onClick={() => pedirTemplate(message.conversationId)}>
           Enviar template

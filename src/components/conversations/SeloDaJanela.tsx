@@ -28,11 +28,13 @@ export function SeloDaJanela({ janela, agora, dica, className }: {
       title={dica ?? textos.dica}
       data-testid="selo-da-janela"
       data-estado={janela.estado}
-      className={cn('color-chip-soft inline-flex items-center gap-1 rounded-[6px] border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap', className)}
+      // min-w-0 + truncate: em cabeçalho estreito (painel do contato aberto) o
+      // selo encolhe com reticências em vez de passar por cima dos botões.
+      className={cn('color-chip-soft inline-flex items-center gap-1 min-w-0 rounded-[6px] border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap', className)}
       style={{ ['--chip' as string]: COR[janela.estado] } as CSSProperties}
     >
-      <MessageCircle className="w-3 h-3" aria-hidden />
-      {textos.selo}
+      <MessageCircle className="w-3 h-3 flex-shrink-0" aria-hidden />
+      <span className="truncate">{textos.selo}</span>
     </span>
   )
 }
