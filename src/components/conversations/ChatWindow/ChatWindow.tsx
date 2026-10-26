@@ -278,6 +278,7 @@ export function ChatWindow({
         conversationId={conversation.id}
         windowOpen={windowOpen}
         windowHoursLeft={Math.max(1, Math.ceil((janela?.restanteMs ?? 0) / 3_600_000))}
+        janela={janela}
         blockedReason={sendBlockedReason}
         replyTo={replyTo}
         onCancelReply={() => setReplyTo(null)}
