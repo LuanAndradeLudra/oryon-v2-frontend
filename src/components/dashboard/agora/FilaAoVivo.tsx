@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Paginacao } from '@/components/ui/Paginacao'
 import { paginar } from '@/lib/paginar'
 import { formatarEspera, type FaixaDePrazo, type ItemDaFila } from '@/lib/filaAgora'
+import { duracaoCurta, textosDaJanela } from '@/lib/janela'
 import type { AvailableUser } from '@/services/api'
 import type { Conversation } from '@/types'
 
@@ -202,21 +203,28 @@ export function FilaAoVivo({
                       {celular && chip}
                     </span>
                     <span className="block text-xs text-surface-400 truncate">{c.lastMessagePreview || 'Mídia'}</span>
-                    {/* Quebra em vez de cortar: no celular "janela fechada · só modelo"
-                        empurrava o "sem dono" para fora da linha (SCRUM-1253). */}
+                    {/* Quebra em vez de cortar: no celular "janela fechada · só template"
+                        empurrava o "sem dono" para fora da linha (SCRUM-1253).
+                        SCRUM-JANELA FJ4: textos do PLANO §3.5, estado do servidor. */}
                     <span className="flex flex-wrap items-center gap-x-1.5 min-w-0 text-2xs text-surface-500">
-                      {item.janela?.state === 'closing' && (
+                      {item.janela?.estado === 'fechando' && (
                         <>
-                          <span className="inline-flex items-center gap-1 text-status-pending font-semibold flex-shrink-0" title={item.janela.detail}>
+                          <span className="inline-flex items-center gap-1 text-status-pending font-semibold flex-shrink-0" title={textosDaJanela(item.janela).dica}>
                             <Clock className="w-3 h-3" aria-hidden />
-                            janela {item.janela.label.toLowerCase()}
+                            janela fecha em {duracaoCurta(item.janela.restanteMs)}
                           </span>
                           <span aria-hidden>·</span>
                         </>
                       )}
-                      {item.janela?.state === 'closed' && (
+                      {item.janela?.estado === 'fechada' && (
                         <>
-                          <span className="text-danger font-semibold flex-shrink-0" title={item.janela.detail}>janela fechada · só modelo</span>
+                          <span className="text-danger font-semibold flex-shrink-0" title={textosDaJanela(item.janela).dica}>janela fechada · só template</span>
+                          <span aria-hidden>·</span>
+                        </>
+                      )}
+                      {item.janela?.estado === 'aguardando' && (
+                        <>
+                          <span className="font-semibold flex-shrink-0" title={textosDaJanela(item.janela).dica}>template enviado · aguardando o contato</span>
                           <span aria-hidden>·</span>
                         </>
                       )}

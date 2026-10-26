@@ -10,8 +10,9 @@ import { Avatar } from '@/components/ui/Avatar'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { useContacts } from '@/hooks/useContacts'
 import { useToast } from '@/hooks/useToast'
-import { contactsApi } from '@/services/api'
-import { resolveConversationEntry } from '@/lib/conversationEntry'
+import { contactsApi, conversationsApi } from '@/services/api'
+import { resolveConversationEntry, type ConversationEntry } from '@/lib/conversationEntry'
+import { estadoDaJanela, linhaDaNovaConversa } from '@/lib/janela'
 import { TemplateSendModal } from '@/components/templates/TemplateSendModal'
 import { TemplatePicker } from '@/components/templates/TemplatePicker'
 import { formatPhoneBR } from '@/lib/utils'
@@ -31,7 +32,7 @@ const SEARCH_DEBOUNCE_MS = 300
 /** Estado da conversa de um resultado. Ausente no mapa = ainda verificando.
  *  `openConversationId` = conversa ATIVA (aberta/pendente); `null` = não há.
  *  `'error'` = a consulta falhou — NUNCA vira "sem conversa" (não se sabe). */
-type EntryState = { openConversationId: string | null } | 'error'
+type EntryState = Pick<ConversationEntry, 'openConversationId' | 'latestConversationId' | 'janela'> | 'error'
 
 interface Props {
   open: boolean
@@ -77,7 +78,10 @@ function NewConversationFlow({ onClose }: { onClose: () => void }) {
       if (requested.current.has(c.id)) continue
       requested.current.add(c.id)
       resolveConversationEntry(c.id)
-        .then((entry) => setEntries((prev) => ({ ...prev, [c.id]: { openConversationId: entry.openConversationId } })))
+        .then((entry) => setEntries((prev) => ({
+          ...prev,
+          [c.id]: { openConversationId: entry.openConversationId, latestConversationId: entry.latestConversationId, janela: entry.janela },
+        })))
         .catch(() => {
           setEntries((prev) => ({ ...prev, [c.id]: 'error' }))
           toast(`Não foi possível verificar a conversa de ${c.displayName || 'este contato'}.`, 'error')
@@ -93,6 +97,17 @@ function NewConversationFlow({ onClose }: { onClose: () => void }) {
   const openConversation = (conversationId: string) => {
     onClose()
     navigate(`/conversations?id=${conversationId}`)
+  }
+
+  // SCRUM-JANELA FJ4 (D6) — sem conversa ativa, mas com a janela aberta: volta
+  // a conversa mais recente para "aberta" e segue com texto livre (sem template).
+  const reopenConversation = async (conversationId: string) => {
+    try {
+      await conversationsApi.updateStatus(conversationId, 'open')
+      openConversation(conversationId)
+    } catch {
+      toast('Não foi possível reabrir a conversa. Tente de novo ou escolha um template.', 'error')
+    }
   }
 
   // X e Esc encerram o fluxo INTEIRO em qualquer etapa; só o botão "Voltar" do
@@ -178,6 +193,7 @@ function NewConversationFlow({ onClose }: { onClose: () => void }) {
                     contact={c}
                     entry={entries[c.id]}
                     onOpen={openConversation}
+                    onReopen={reopenConversation}
                     onChooseTemplate={setContact}
                     onRecheck={recheck}
                   />
@@ -226,14 +242,20 @@ function ResultSkeleton() {
   )
 }
 
-function ResultRow({ contact, entry, onOpen, onChooseTemplate, onRecheck }: {
+function ResultRow({ contact, entry, onOpen, onReopen, onChooseTemplate, onRecheck }: {
   contact: Contact
   entry: EntryState | undefined
   onOpen: (conversationId: string) => void
+  onReopen: (conversationId: string) => void
   onChooseTemplate: (contact: Contact) => void
   onRecheck: (id: string) => void
 }) {
   const name = contact.displayName || formatPhoneBR(contact.waId) || 'Sem nome'
+  // SCRUM-JANELA FJ4 — a janela da conversa mais recente (PLANO §3.6).
+  const linha = entry && entry !== 'error'
+    ? linhaDaNovaConversa(entry.janela ? estadoDaJanela(entry.janela) : null, !!entry.openConversationId)
+    : null
+  const reabrir = linha?.podeReabrir && entry && entry !== 'error' ? entry.latestConversationId : null
   return (
     <li className="h-[52px] flex items-center gap-3 px-2 rounded-[6px] hover:bg-[var(--rowhover)] transition-colors">
       <Avatar name={name} imageUrl={contact.profilePicUrl} size="sm" />
@@ -241,7 +263,7 @@ function ResultRow({ contact, entry, onOpen, onChooseTemplate, onRecheck }: {
         <p className="text-[13px] font-semibold leading-[18px] text-surface-100 truncate">{name}</p>
         <p className="text-xs leading-4 text-surface-400 truncate tabular-nums">
           {formatPhoneBR(contact.waId)}
-          {entry && entry !== 'error' && entry.openConversationId && <span className="text-surface-500"> · Conversa aberta</span>}
+          {linha?.texto && <span className="text-surface-500"> · {linha.texto}</span>}
         </p>
       </div>
       {entry === undefined ? (
@@ -255,9 +277,16 @@ function ResultRow({ contact, entry, onOpen, onChooseTemplate, onRecheck }: {
           Abrir conversa
         </Button>
       ) : (
-        <Button variant="neutral" size="sm" onClick={() => onChooseTemplate(contact)} aria-label={`Escolher template para ${name}`}>
-          Escolher template
-        </Button>
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          {reabrir && (
+            <Button variant="neutral" size="sm" leftIcon={<MessageSquare className="w-3.5 h-3.5" />} onClick={() => onReopen(reabrir)} aria-label={`Reabrir conversa com ${name}`}>
+              Reabrir conversa
+            </Button>
+          )}
+          <Button variant="neutral" size="sm" onClick={() => onChooseTemplate(contact)} aria-label={`Escolher template para ${name}`}>
+            Escolher template
+          </Button>
+        </div>
       )}
     </li>
   )

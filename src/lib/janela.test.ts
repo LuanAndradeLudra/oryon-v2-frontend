@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
-  avisoDoComposer, dataHora, duracaoCurta, estadoDaJanela, janelaDaConversa, janelaLegada, linhaDoPerfil,
+  avisoDoComposer, dataHora, duracaoCurta, estadoDaJanela, janelaDaConversa, janelaLegada, linhaDaNovaConversa, linhaDoPerfil,
   rodapeDoComposer, sincronizarRelogio, textosDaJanela, zerarRelogio, FECHANDO_MS, JANELA_MS,
 } from './janela'
 import type { JanelaDaConversa } from '@/types'
@@ -126,5 +126,17 @@ describe('textos (PLANO §3)', () => {
     const aguardando = estadoDaJanela(janela({ estado: 'fechada', motivo: 'passou_24h', templateAguardandoDesde: iso(new Date(2026, 9, 26, 12, 31).getTime()) }), AGORA)
     expect(textosDaJanela(aguardando, AGORA).selo).toBe('Aguardando o contato')
     expect(linhaDoPerfil(aguardando, AGORA)).toBe('Template enviado hoje às 12:31. Aguardando o contato.')
+  })
+
+  it('Nova conversa (§3.6): ativa aberta/fechada; resolvida com a janela aberta pode reabrir', () => {
+    const fecha = iso(new Date(2026, 9, 26, 14, 32).getTime())
+    const aberta = estadoDaJanela(janela({ fechaEm: fecha, ultimaEntradaEm: iso(new Date(2026, 9, 26, 10, 5).getTime()) }), AGORA)
+    expect(linhaDaNovaConversa(aberta, true, AGORA)).toEqual({ texto: 'Conversa aberta · texto livre até hoje às 14:32', podeReabrir: false })
+    const fechada = estadoDaJanela(janela({ estado: 'fechada', motivo: 'passou_24h' }), AGORA)
+    expect(linhaDaNovaConversa(fechada, true, AGORA)).toEqual({ texto: 'Conversa aberta · janela fechada, só template', podeReabrir: false })
+    expect(linhaDaNovaConversa(aberta, false, AGORA))
+      .toEqual({ texto: 'Falou com vocês hoje às 10:05 · texto livre até hoje às 14:32', podeReabrir: true })
+    expect(linhaDaNovaConversa(fechada, false, AGORA)).toEqual({ texto: null, podeReabrir: false })
+    expect(linhaDaNovaConversa(null, true, AGORA)).toEqual({ texto: 'Conversa aberta', podeReabrir: false })
   })
 })

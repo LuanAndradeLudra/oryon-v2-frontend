@@ -16,6 +16,8 @@ import { useToast } from '@/hooks/useToast'
 import { dealsApi } from '@/services/api'
 import { cn, hexToRgba, getApiErrorMessage, formatPhoneBR, formatRelativeTime } from '@/lib/utils'
 import { estadoDaIA } from '@/lib/conversationSignals'
+import type { JanelaNaTela } from '@/lib/janela'
+import { SeloDaJanela } from '@/components/conversations/SeloDaJanela'
 import { useLinhasDaIA } from '@/hooks/useLinhasComIA'
 import { useAuth } from '@/contexts/AuthContext'
 import { PEDIR_RESOLVER_EVENT } from '@/lib/conversationActions'
@@ -73,6 +75,8 @@ interface ChatHeaderProps {
    * só atribui. Mora na página para botão e atalho não divergirem.
    */
   onAssumir?: () => void
+  /** SCRUM-JANELA FJ4 — a janela de 24h na tela (do servidor; o relógio anda no ChatWindow). */
+  janela?: JanelaNaTela | null
 }
 
 export function ChatHeader({
@@ -80,7 +84,7 @@ export function ChatHeader({
   onStatusChange, onToggleInfo, infoOpen,
   onArchive,
   onSetAiPause, onInterveneAi,
-  onBack, onAssumir,
+  onBack, onAssumir, janela,
 }: ChatHeaderProps) {
   const isMobile = useIsMobile()
   const { contact, status, tags = [] } = conversation
@@ -320,6 +324,8 @@ export function ChatHeader({
           <div className="flex items-center gap-1 text-[11px] text-surface-400 flex-wrap">
             <WhatsAppIcon size={10} />
             <span className="truncate">{contact.waId}</span>
+            {/* SCRUM-JANELA FJ4 — a janela muda a próxima mensagem: mora aqui. */}
+            {janela && <SeloDaJanela janela={janela} className="ml-1" />}
           </div>
           {/* Handoff chip — wraps below the phone/tags row so the right-side
               buttons (status / more) stay reachable even on narrow phones. */}
@@ -471,6 +477,8 @@ export function ChatHeader({
                 <span className="truncate">visto por último {formatRelativeTime(contact.lastSeenAt)}</span>
               </>
             )}
+            {/* SCRUM-JANELA FJ4 — a janela muda a próxima mensagem: mora aqui. */}
+            {janela && <SeloDaJanela janela={janela} className="ml-1" />}
           </div>
         </div>
       </div>

@@ -21,12 +21,12 @@ describe('windowMsLeft', () => {
 
 describe('pickConversationEntry', () => {
   it('sem conversas: nada aberto, janela fechada, sem inbound', () => {
-    expect(pickConversationEntry([], NOW)).toEqual({ openConversationId: null, windowOpen: false, lastInboundAt: null })
+    expect(pickConversationEntry([], NOW)).toEqual({ openConversationId: null, windowOpen: false, lastInboundAt: null, latestConversationId: null, janela: null })
   })
 
   it('conversa aberta recente do cliente: abre, janela aberta, lastInboundAt = lastMessageAt', () => {
     const e = pickConversationEntry([conv({ id: 'a', lastMessageAt: ago(2) })], NOW)
-    expect(e).toEqual({ openConversationId: 'a', windowOpen: true, lastInboundAt: ago(2) })
+    expect(e).toEqual({ openConversationId: 'a', windowOpen: true, lastInboundAt: ago(2), latestConversationId: 'a', janela: null })
   })
 
   it('última mensagem do operador: janela pela regra do composer, mas lastInboundAt fica null (não adivinha)', () => {
@@ -54,6 +54,18 @@ describe('pickConversationEntry', () => {
 
   it('janela fechada com mais de 24h', () => {
     expect(pickConversationEntry([conv({ id: 'a', lastMessageAt: ago(25) })], NOW).windowOpen).toBe(false)
+  })
+
+  it('SCRUM-JANELA: com a janela do servidor, vale ela (autor velho "client" + hora do template não abre)', () => {
+    const janela = { estado: 'fechada', motivo: 'passou_24h', fechaEm: ago(28), ultimaEntradaEm: ago(52), templateAguardandoDesde: ago(0), calculadaEm: new Date(NOW).toISOString() } as const
+    const e = pickConversationEntry([conv({ id: 'p', status: 'pending', lastMessageAt: ago(0), lastMessageSenderKind: 'client', janela })], NOW)
+    expect(e).toEqual({ openConversationId: 'p', windowOpen: false, lastInboundAt: ago(52), latestConversationId: 'p', janela })
+  })
+
+  it('SCRUM-JANELA: resolvida há pouco com a janela aberta → a mais recente, para "Reabrir conversa"', () => {
+    const janela = { estado: 'aberta', motivo: null, fechaEm: new Date(NOW + 20 * 3_600_000).toISOString(), ultimaEntradaEm: ago(4), templateAguardandoDesde: null, calculadaEm: new Date(NOW).toISOString() } as const
+    const e = pickConversationEntry([conv({ id: 'r', status: 'resolved', lastMessageAt: ago(3), janela })], NOW)
+    expect(e).toMatchObject({ openConversationId: null, windowOpen: true, latestConversationId: 'r' })
   })
 })
 
