@@ -10,6 +10,7 @@ import { getSocket } from '@/services/socket'
 import type { Conversation, Message, Tag, User, SocketAiPauseUpdated, SocketMessageNew, DealOutcomeInput, SocketAnomalyReviewed, SocketMediaReady, SocketMessageStatus } from '@/types'
 import { msRestantesDaJanela } from '@/lib/whatsappWindow'
 import { janelaDaConversa, janelaLegada } from '@/lib/janela'
+import { useRelogioDoMinuto } from '@/hooks/useRelogioDoMinuto'
 import { useAuth } from '@/contexts/AuthContext'
 import { useEventosDaConversa } from '@/hooks/useEventosDaConversa'
 import { useEstadoNaUrl, lerBool, escreverBool } from '@/hooks/useEstadoNaUrl'
@@ -147,12 +148,9 @@ export function ChatWindow({
   // antes era de `lastMessageAt`, de qualquer remetente: prazo inflado quando a
   // IA falava depois do cliente, e texto livre liberado logo após um modelo,
   // que a Meta recusa). O relógio anda a cada minuto: a janela fecha sozinha
-  // com o chat aberto.
-  const [agora, setAgora] = useState(() => Date.now())
-  useEffect(() => {
-    const id = setInterval(() => setAgora(Date.now()), 60_000)
-    return () => clearInterval(id)
-  }, [])
+  // com o chat aberto. SCRUM-JANELA: o MESMO relógio da lista — o cabeçalho e a
+  // linha da lista mostravam "fecha em 41 min" e "40 min" ao mesmo tempo.
+  const agora = useRelogioDoMinuto()
   // SCRUM-JANELA — a janela vem pronta do servidor; aqui só o tempo anda até
   // `fechaEm`. Sem ela (backend antigo), a regra anterior pelas mensagens.
   const janela = conversation
