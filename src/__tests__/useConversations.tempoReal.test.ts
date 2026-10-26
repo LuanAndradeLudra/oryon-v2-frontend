@@ -61,6 +61,21 @@ describe('useConversations — tempo real', () => {
     expect(c.lastAgentReplyAt).toBe('2026-09-28T10:05:00.000Z')
   })
 
+  it('SCRUM-JANELA: a mensagem nova traz a janela do servidor para a linha (Petrópolis: template → aguardando)', async () => {
+    const aberta = { estado: 'aberta', motivo: null, fechaEm: '2026-09-29T10:00:00.000Z', ultimaEntradaEm: '2026-09-28T10:00:00.000Z', templateAguardandoDesde: null, calculadaEm: '2026-09-28T10:00:00.000Z' } as const
+    const { result } = await montar({}, [conv('c1', { lastMessageSenderKind: 'client', janela: aberta })])
+    const aguardando = { ...aberta, estado: 'fechada', motivo: 'passou_24h', templateAguardandoDesde: '2026-09-30T12:31:26.000Z', calculadaEm: '2026-09-30T12:31:26.000Z' } as const
+    act(() => {
+      result.current.handleNewMessage({
+        conversationId: 'c1',
+        unreadCount: 0,
+        message: { id: 'm', conversationId: 'c1', direction: 'outbound', senderKind: 'operator', type: 'template', body: 'Olá', sentAt: '2026-09-30T12:31:26.000Z' },
+        janela: aguardando,
+      } as unknown as SocketMessageNew)
+    })
+    expect(result.current.conversations[0].janela).toEqual(aguardando)
+  })
+
   it('mensagem da IA não mexe na última resposta humana', async () => {
     const { result } = await montar({}, [conv('c1', { lastAgentReplyAt: null })])
     act(() => {

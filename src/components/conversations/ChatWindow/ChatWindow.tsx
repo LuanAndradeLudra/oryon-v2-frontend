@@ -9,6 +9,7 @@ import { useMessages } from '@/hooks/useMessages'
 import { getSocket } from '@/services/socket'
 import type { Conversation, Message, Tag, User, SocketAiPauseUpdated, SocketMessageNew, DealOutcomeInput, SocketAnomalyReviewed, SocketMediaReady, SocketMessageStatus } from '@/types'
 import { msRestantesDaJanela } from '@/lib/whatsappWindow'
+import { janelaDaConversa, janelaLegada } from '@/lib/janela'
 import { useAuth } from '@/contexts/AuthContext'
 import { useEventosDaConversa } from '@/hooks/useEventosDaConversa'
 import { useEstadoNaUrl, lerBool, escreverBool } from '@/hooks/useEstadoNaUrl'
@@ -152,8 +153,10 @@ export function ChatWindow({
     const id = setInterval(() => setAgora(Date.now()), 60_000)
     return () => clearInterval(id)
   }, [])
-  const windowLeftMs = conversation
-    ? msRestantesDaJanela({
+  // SCRUM-JANELA — a janela vem pronta do servidor; aqui só o tempo anda até
+  // `fechaEm`. Sem ela (backend antigo), a regra anterior pelas mensagens.
+  const janela = conversation
+    ? janelaDaConversa(conversation, agora) ?? janelaLegada(msRestantesDaJanela({
         conversationId: conversation.id,
         mensagens: messages,
         carregando: loading,
@@ -161,9 +164,9 @@ export function ChatWindow({
         lastMessageAt: conversation.lastMessageAt,
         lastMessageSenderKind: conversation.lastMessageSenderKind,
         now: agora,
-      })
-    : 0
-  const windowOpen = windowLeftMs > 0
+      }))
+    : null
+  const windowOpen = janela?.estado === 'aberta' || janela?.estado === 'fechando'
 
   // Hook antes do retorno da tela vazia (regra dos hooks).
   const semMovimento = useReducedMotion()
@@ -273,7 +276,7 @@ export function ChatWindow({
         onSend={handleSendWithErrorReporting}
         contactId={conversation.contact.id}
         windowOpen={windowOpen}
-        windowHoursLeft={Math.max(1, Math.ceil(windowLeftMs / 3_600_000))}
+        windowHoursLeft={Math.max(1, Math.ceil((janela?.restanteMs ?? 0) / 3_600_000))}
         blockedReason={sendBlockedReason}
         replyTo={replyTo}
         onCancelReply={() => setReplyTo(null)}
