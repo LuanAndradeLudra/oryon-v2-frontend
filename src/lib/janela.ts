@@ -1,0 +1,216 @@
+import type { JanelaDaConversa } from '@/types'
+
+// ── Janela de 24h do WhatsApp na tela (SCRUM-JANELA FJ1) ────────────────────
+// O servidor decide o que abre a janela e entrega o estado pronto
+// (`Conversation.janela`, também nos eventos de socket). Aqui a tela só:
+//   1. conta o tempo até `fechaEm`, para a janela fechar sozinha com o chat
+//      aberto — com o relógio corrigido pelo `calculadaEm` do servidor;
+//   2. escreve os textos (aprovados pelo João, docs/janela-24h/PLANO.md §3).
+// Nunca deduz a janela pelo autor da última mensagem: foi isso que liberou
+// texto livre logo depois de um template em Petrópolis (26/10).
+
+export const JANELA_MS = 24 * 3_600_000
+/** "Fechando" nas últimas 2 h — o mesmo limite do servidor. */
+export const FECHANDO_MS = 2 * 3_600_000
+
+// ── Relógio do servidor ─────────────────────────────────────────────────────
+// Computador do atendente com o relógio errado abriria ou fecharia a janela na
+// hora errada. Cada `janela` que chega traz o relógio do servidor; o desvio
+// fica guardado e vale para todas as contas.
+let desvioMs = 0
+
+/** Chamar quando uma `janela` acabou de chegar (resposta da API ou socket). */
+export function sincronizarRelogio(janela?: Pick<JanelaDaConversa, 'calculadaEm'> | null, agoraLocal = Date.now()): void {
+  if (!janela?.calculadaEm) return
+  const servidor = new Date(janela.calculadaEm).getTime()
+  if (Number.isFinite(servidor)) desvioMs = servidor - agoraLocal
+}
+
+export function agoraNoServidor(agoraLocal = Date.now()): number {
+  return agoraLocal + desvioMs
+}
+
+/** Só para testes. */
+export function zerarRelogio(): void {
+  desvioMs = 0
+}
+
+// ── Estado na tela ──────────────────────────────────────────────────────────
+
+/** `aguardando` = fechada e com template enviado depois da última entrada (`templateEnviadoEm` sempre presente). */
+export type EstadoNaTela = 'aberta' | 'fechando' | 'fechada' | 'aguardando'
+
+export interface JanelaNaTela {
+  estado: EstadoNaTela
+  /** Por que está fechada (também em `aguardando`); null aberta/fechando. */
+  motivo: JanelaDaConversa['motivo']
+  /** Quanto falta (0 quando fechada). */
+  restanteMs: number
+  fechaEm: Date | null
+  ultimaEntradaEm: Date | null
+  templateEnviadoEm: Date | null
+}
+
+const data = (iso: string | null | undefined): Date | null => {
+  if (!iso) return null
+  const d = new Date(iso)
+  return Number.isFinite(d.getTime()) ? d : null
+}
+
+/** A janela do servidor, com o tempo andando até `fechaEm`. */
+export function estadoDaJanela(j: JanelaDaConversa, agoraLocal = Date.now()): JanelaNaTela {
+  const agora = agoraNoServidor(agoraLocal)
+  const fechaEm = data(j.fechaEm)
+  const base = {
+    fechaEm,
+    ultimaEntradaEm: data(j.ultimaEntradaEm),
+    templateEnviadoEm: data(j.templateAguardandoDesde),
+  }
+  if (j.estado === 'fechada') {
+    return { ...base, estado: base.templateEnviadoEm ? 'aguardando' : 'fechada', motivo: j.motivo ?? 'passou_24h', restanteMs: 0 }
+  }
+  const restanteMs = fechaEm ? fechaEm.getTime() - agora : 0
+  if (restanteMs <= 0) return { ...base, estado: 'fechada', motivo: 'passou_24h', restanteMs: 0 }
+  return { ...base, estado: restanteMs <= FECHANDO_MS ? 'fechando' : 'aberta', motivo: null, restanteMs }
+}
+
+/**
+ * Backend antigo (sem `janela`): o composer ainda conta pela regra anterior
+ * (`msRestantesDaJanela`). Só existe durante a troca de versão — sai na
+ * limpeza, uma semana depois do deploy do backend.
+ */
+export function janelaLegada(restanteMs: number): JanelaNaTela {
+  const base = { fechaEm: null, ultimaEntradaEm: null, templateEnviadoEm: null }
+  if (restanteMs <= 0) return { ...base, estado: 'fechada', motivo: 'passou_24h', restanteMs: 0 }
+  return { ...base, estado: restanteMs <= FECHANDO_MS ? 'fechando' : 'aberta', motivo: null, restanteMs }
+}
+
+/** A conversa como a tela usa: com `janela` do servidor, ou null (backend antigo). */
+export function janelaDaConversa(c: { janela?: JanelaDaConversa | null } | null | undefined, agoraLocal = Date.now()): JanelaNaTela | null {
+  return c?.janela ? estadoDaJanela(c.janela, agoraLocal) : null
+}
+
+// ── Textos ──────────────────────────────────────────────────────────────────
+
+const doisDigitos = (n: number) => String(n).padStart(2, '0')
+const diaDe = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+
+/** "hoje às 14:32", "amanhã às 09:10" ou "24/10 às 07:59" (relativo = sem "em"). */
+export function dataHora(d: Date, agoraLocal = Date.now()): { texto: string; relativo: boolean } {
+  const hora = `${doisDigitos(d.getHours())}:${doisDigitos(d.getMinutes())}`
+  const hoje = diaDe(new Date(agoraNoServidor(agoraLocal)))
+  const dia = diaDe(d)
+  if (dia === hoje) return { texto: `hoje às ${hora}`, relativo: true }
+  if (dia === hoje + 86_400_000) return { texto: `amanhã às ${hora}`, relativo: true }
+  return { texto: `${doisDigitos(d.getDate())}/${doisDigitos(d.getMonth() + 1)} às ${hora}`, relativo: false }
+}
+
+/** "foi hoje às 14:32" / "foi em 24/10 às 07:59". */
+const comEm = (d: Date, agoraLocal: number) => {
+  const { texto, relativo } = dataHora(d, agoraLocal)
+  return relativo ? texto : `em ${texto}`
+}
+
+/** "5 h" / "40 min" — o que falta para fechar. */
+export function duracaoCurta(ms: number): string {
+  if (ms >= 3_600_000) return `${Math.floor(ms / 3_600_000)} h`
+  return `${Math.max(1, Math.ceil(ms / 60_000))} min`
+}
+
+export interface TextosDaJanela {
+  /** Selo do cabeçalho, do perfil e do painel do contato. */
+  selo: string
+  /** Ao passar o mouse no selo / linha embaixo dele no perfil. */
+  dica: string
+}
+
+export function textosDaJanela(t: JanelaNaTela, agoraLocal = Date.now()): TextosDaJanela {
+  const fecha = t.fechaEm ? dataHora(t.fechaEm, agoraLocal).texto : ''
+  switch (t.estado) {
+    case 'aberta':
+      return { selo: `Janela aberta · ${duracaoCurta(t.restanteMs)}`, dica: `Texto livre liberado até ${fecha}.` }
+    case 'fechando':
+      return { selo: `Janela fecha em ${duracaoCurta(t.restanteMs)}`, dica: `Fecha ${fecha}. Depois, só template.` }
+    case 'aguardando':
+      return {
+        selo: 'Aguardando o contato',
+        dica: `Template enviado ${comEm(t.templateEnviadoEm!, agoraLocal)}. O texto livre volta quando o contato responder.`,
+      }
+    default:
+      return { selo: 'Janela fechada', dica: 'Só template até o contato responder.' }
+  }
+}
+
+/** Linha embaixo do selo no perfil e no painel do contato. */
+export function linhaDoPerfil(t: JanelaNaTela, agoraLocal = Date.now()): string {
+  if (t.estado === 'aberta' || t.estado === 'fechando') return textosDaJanela(t, agoraLocal).dica
+  if (t.estado === 'aguardando') {
+    return `Template enviado ${comEm(t.templateEnviadoEm!, agoraLocal)}. Aguardando o contato.`
+  }
+  if (t.motivo === 'sem_entrada') return 'O contato ainda não escreveu. Só template.'
+  return t.ultimaEntradaEm
+    ? `Só template até o contato responder. Última mensagem dele: ${dataHora(t.ultimaEntradaEm, agoraLocal).texto}.`
+    : 'Só template até o contato responder.'
+}
+
+export interface AvisoDoComposer {
+  titulo: string
+  texto: string
+  /** Rótulo do botão que abre a escolha de template. */
+  botao: string
+  /** O botão é secundário quando já há template aguardando resposta. */
+  botaoSecundario: boolean
+}
+
+/** O cartão que toma o lugar do campo com a janela fechada (PLANO §3.1). */
+export function avisoDoComposer(t: JanelaNaTela, agoraLocal = Date.now()): AvisoDoComposer {
+  if (t.estado === 'aguardando') {
+    return {
+      titulo: 'Template enviado · aguardando o contato',
+      texto: `Enviado ${comEm(t.templateEnviadoEm!, agoraLocal)}. O texto livre volta quando o contato responder.`,
+      botao: 'Enviar outro template',
+      botaoSecundario: true,
+    }
+  }
+  if (t.motivo === 'sem_entrada') {
+    return {
+      titulo: 'O contato ainda não escreveu',
+      texto: 'Para começar, envie um template. O texto livre libera quando ele responder.',
+      botao: 'Enviar template',
+      botaoSecundario: false,
+    }
+  }
+  if (t.motivo === 'recusada_pela_meta') {
+    return {
+      titulo: 'Janela de 24 h fechada',
+      texto: 'O WhatsApp recusou a última mensagem porque a janela já tinha fechado. Envie um template.',
+      botao: 'Enviar template',
+      botaoSecundario: false,
+    }
+  }
+  return {
+    titulo: 'Janela de 24 h fechada',
+    texto: t.ultimaEntradaEm
+      ? `A última mensagem do contato foi ${comEm(t.ultimaEntradaEm, agoraLocal)}. Agora o WhatsApp só aceita template.`
+      : 'O contato não escreve há mais de 24 h. Agora o WhatsApp só aceita template.',
+    botao: 'Enviar template',
+    botaoSecundario: false,
+  }
+}
+
+/** Rodapé do campo aberto e faixa âmbar quando está fechando (PLANO §3.1). */
+export function rodapeDoComposer(t: JanelaNaTela, agoraLocal = Date.now()): { rodape: string; dica: string; faixa: string | null } {
+  const fecha = t.fechaEm ? dataHora(t.fechaEm, agoraLocal).texto : null
+  if (t.estado === 'fechando') {
+    return {
+      rodape: `Janela fecha em ${duracaoCurta(t.restanteMs)}`,
+      dica: fecha ? `Fecha ${fecha}. Depois, só template.` : 'Depois, só template.',
+      faixa: `A janela fecha em ${duracaoCurta(t.restanteMs)}${fecha ? ` (${fecha})` : ''}. Depois, só template até o contato responder.`,
+    }
+  }
+  return {
+    rodape: `Janela de 24 h aberta · fecha em ${duracaoCurta(t.restanteMs)}`,
+    dica: fecha ? `Texto livre liberado até ${fecha}.` : 'Texto livre liberado.',
+    faixa: null,
+  }
+}

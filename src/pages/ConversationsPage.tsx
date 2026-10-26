@@ -32,9 +32,10 @@ import { useDealPanel } from '@/contexts/DealPanelContext'
 import { isAdminTier } from '@/lib/roleHelpers'
 import { haSobreposicaoAberta } from '@/lib/sobreposicaoAberta'
 import { aplicarNaConversa, useMudancaDeEtiqueta } from '@/lib/etiquetasAoVivo'
+import { sincronizarRelogio } from '@/lib/janela'
 import type {
   Conversation, ConversationFilters,
-  SocketAiPauseUpdated, SocketConversationStatusUpdated, SocketMessageNew,
+  SocketAiPauseUpdated, SocketConversationStatusUpdated, SocketMessageNew, SocketMessageStatus,
   Tag, User, DealOutcomeInput } from '@/types'
 import { useEstadoNaUrl, lerBool, escreverBool } from '@/hooks/useEstadoNaUrl'
 
@@ -104,7 +105,7 @@ export function ConversationsPage() {
     error: erroDaLista, refetch: recarregarLista,
     handleNewMessage, handleAssigned, handleResolved, handleAiPauseUpdated, handleStatusUpdated, markAsRead,
     updateStatus, assignUser, transferUser,
-    addTag, removeTag, archiveConversation, setAiPause, interveneAi,
+    addTag, removeTag, archiveConversation, setAiPause, interveneAi, patchConv,
   } = useConversations(filters)
   const linhasDaIA = useLinhasDaIA()
 
@@ -177,6 +178,16 @@ export function ConversationsPage() {
 
   // ── Socket.IO real-time ────────────────────────────────────────────────────
   useSocket({
+    // SCRUM-JANELA — uma falha pode mudar a janela (131047, template que falhou):
+    // o evento traz o estado novo para a lista e para a conversa aberta.
+    onMessageStatus: useCallback((payload: SocketMessageStatus) => {
+      if (!payload.janela || !payload.conversationId) return
+      sincronizarRelogio(payload.janela)
+      const { conversationId, janela } = payload
+      patchConv(conversationId, { janela })
+      setActiveConversation((prev) => (prev?.id === conversationId ? { ...prev, janela } : prev))
+    }, [patchConv]),
+
     onMessageNew: useCallback((payload: SocketMessageNew) => {
       handleNewMessage(payload)
       // Phase 32 — outbound human messages now carry aiPausedUntil +
@@ -186,6 +197,8 @@ export function ConversationsPage() {
         const patch: Partial<Conversation> = {}
         if (payload.aiPausedUntil !== undefined) patch.aiPausedUntil = payload.aiPausedUntil
         if (payload.assignedUser !== undefined) patch.assignedUser = payload.assignedUser ?? undefined
+        // SCRUM-JANELA — a janela vem pronta do servidor; o composer não deduz mais pelo autor.
+        if (payload.janela) patch.janela = payload.janela
         if (Object.keys(patch).length > 0) syncActive(payload.conversationId, patch)
         // Also mirror lastMessageAt, otherwise the 24h-window calc in
         // ChatWindow compares against a stale timestamp while the chat
@@ -232,6 +245,8 @@ export function ConversationsPage() {
         const patch: Partial<Conversation> = {}
         if (payload.aiPausedUntil !== undefined) patch.aiPausedUntil = payload.aiPausedUntil
         if (payload.assignedUser !== undefined) patch.assignedUser = payload.assignedUser ?? undefined
+        // SCRUM-JANELA — a janela vem pronta do servidor; o composer não deduz mais pelo autor.
+        if (payload.janela) patch.janela = payload.janela
         if (Object.keys(patch).length > 0) syncActive(payload.conversationId, patch)
         // Also mirror lastMessageAt — see onMessageNew above for why and
         // for the out-of-order-delivery guard.

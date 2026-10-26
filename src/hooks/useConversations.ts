@@ -10,6 +10,7 @@ import type { Conversation, ConversationFilters, ConversationStatusCounts, Pendi
 import { usarPreBusca } from '@/lib/preBusca'
 import { chaveDaLista } from '@/lib/preBuscaConversas'
 import { aplicarNaConversa, aplicarNaLista, useMudancaDeEtiqueta } from '@/lib/etiquetasAoVivo'
+import { sincronizarRelogio } from '@/lib/janela'
 
 /**
  * Phase 27 — sentinel timestamp used by the UI to mean "pause indefinitely
@@ -118,6 +119,7 @@ export function useConversations(filters: ConversationFilters = {}) {
         }
         if (fetchTokenRef.current !== token) return
         setConversations(todas)
+        sincronizarRelogio(todas[0]?.janela) // SCRUM-JANELA — relógio do servidor
         loadedConvIds.current = new Set(todas.map((c) => c.id))
         setHasMore(false)
         setFilaIncompleta(resp.hasMore)
@@ -136,6 +138,7 @@ export function useConversations(filters: ConversationFilters = {}) {
       const { data } = await (pre ? pre.catch(buscarLista) : buscarLista())
       if (fetchTokenRef.current !== token) return
       setConversations(data.data)
+      sincronizarRelogio(data.data[0]?.janela) // SCRUM-JANELA — relógio do servidor
       loadedConvIds.current = new Set(data.data.map((c) => c.id))
       setHasMore(data.hasMore)
       setStatusCounts(data.statusCounts)
@@ -309,6 +312,7 @@ export function useConversations(filters: ConversationFilters = {}) {
   }, [])
 
   const handleNewMessage = useCallback((payload: SocketMessageNew) => {
+    sincronizarRelogio(payload?.janela)
     // Defensive — `conversation:updated` fan-out can carry a message-less
     // shape (e.g. when only metadata fields like aiPausedUntil change).
     // Without this guard, accessing payload.message.sentAt below crashes
@@ -348,6 +352,8 @@ export function useConversations(filters: ConversationFilters = {}) {
         // to the sender. Mirror that locally so the assignedUser pill
         // re-renders without waiting for a refetch.
         ...(payload.assignedUser !== undefined ? { assignedUser: payload.assignedUser ?? undefined } : {}),
+        // SCRUM-JANELA — a janela vem pronta do servidor em toda mensagem.
+        ...(payload.janela ? { janela: payload.janela } : {}),
       }
       const [item] = updated.splice(idx, 1)
       return [item, ...updated]
