@@ -218,7 +218,9 @@ export function FilaAoVivo({
                       )}
                       {item.janela?.estado === 'fechada' && (
                         <>
-                          <span className="text-danger font-semibold flex-shrink-0" title={textosDaJanela(item.janela).dica}>janela fechada · só template</span>
+                          <span className="text-danger font-semibold flex-shrink-0" title={textosDaJanela(item.janela).dica}>
+                            {item.janela.motivo === 'trocou_numero' ? 'trocou de número · número antigo' : 'janela fechada · só template'}
+                          </span>
                           <span aria-hidden>·</span>
                         </>
                       )}

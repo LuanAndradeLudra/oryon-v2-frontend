@@ -88,8 +88,24 @@ describe('composer × janela de 24h', () => {
     }))
     expect(screen.queryByPlaceholderText(/Escreva uma mensagem/)).toBeNull()
     expect(screen.getByText('Template enviado · aguardando o contato')).toBeInTheDocument()
-    expect(screen.getByText('Enviado hoje às 12:31. O texto livre volta quando o contato responder.')).toBeInTheDocument()
+    expect(screen.getByText('Template enviado hoje às 12:31. O texto livre volta quando o contato responder.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Enviar outro template/ })).toBeInTheDocument()
+  })
+
+  it('BJ7: lembrete do n8n aguardando — o cartão diz que foi o lembrete', () => {
+    montar(janela({
+      estado: 'fechada', motivo: 'passou_24h', templateAguardandoDesde: iso(new Date(2026, 9, 26, 8, 0).getTime()),
+      templateOrigem: { tipo: 'integracao', nome: 'Confirmação 24h' },
+    }))
+    expect(screen.getByText('Lembrete “Confirmação 24h” enviado hoje às 08:00. O texto livre volta quando o contato responder.')).toBeInTheDocument()
+  })
+
+  it('BJ7: trocou de número — explica e não oferece template (o número antigo não recebe)', () => {
+    montar(janela({ estado: 'fechada', motivo: 'trocou_numero', trocouNumeroEm: iso(new Date(2026, 9, 24, 9, 0).getTime()), numeroNovo: '5521999990000' }))
+    expect(screen.getByText('O contato trocou de número')).toBeInTheDocument()
+    expect(screen.getByText('O contato trocou de número em 24/10. Mensagens para o número antigo não chegam. Número novo: +55 21 99999-0000.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /template/i })).toBeNull()
+    expect(screen.queryByPlaceholderText(/Escreva uma mensagem/)).toBeNull()
   })
 
   it('backend antigo (sem `janela`): o cartão fechado ainda explica em pt-BR', () => {

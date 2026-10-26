@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
-  avisoDoComposer, dataHora, duracaoCurta, estadoDaJanela, janelaDaConversa, janelaLegada, linhaDaNovaConversa, linhaDoPerfil,
+  avisoDoComposer, dataHora, duracaoCurta, estadoDaJanela, fraseDaOrigem, janelaDaConversa, janelaLegada, linhaDaNovaConversa, linhaDoPerfil,
   rodapeDoComposer, sincronizarRelogio, textosDaJanela, zerarRelogio, FECHANDO_MS, JANELA_MS,
 } from './janela'
 import type { JanelaDaConversa } from '@/types'
@@ -103,7 +103,7 @@ describe('textos (PLANO §3)', () => {
     expect(avisoDoComposer(estadoDaJanela(janela({ estado: 'fechada', motivo: 'passou_24h', templateAguardandoDesde: iso(enviado) }), AGORA), AGORA))
       .toEqual({
         titulo: 'Template enviado · aguardando o contato',
-        texto: 'Enviado hoje às 12:31. O texto livre volta quando o contato responder.',
+        texto: 'Template enviado hoje às 12:31. O texto livre volta quando o contato responder.',
         botao: 'Enviar outro template', botaoSecundario: true,
       })
   })
@@ -111,7 +111,7 @@ describe('textos (PLANO §3)', () => {
   it('aguardando há dias mostra a data (D8: não expira)', () => {
     const enviado = new Date(2026, 9, 23, 9, 5).getTime()
     expect(avisoDoComposer(estadoDaJanela(janela({ estado: 'fechada', motivo: 'passou_24h', templateAguardandoDesde: iso(enviado) }), AGORA), AGORA).texto)
-      .toBe('Enviado em 23/10 às 09:05. O texto livre volta quando o contato responder.')
+      .toBe('Template enviado em 23/10 às 09:05. O texto livre volta quando o contato responder.')
   })
 
   it('selo e linha do perfil', () => {
@@ -138,5 +138,36 @@ describe('textos (PLANO §3)', () => {
       .toEqual({ texto: 'Falou com vocês hoje às 10:05 · texto livre até hoje às 14:32', podeReabrir: true })
     expect(linhaDaNovaConversa(fechada, false, AGORA)).toEqual({ texto: null, podeReabrir: false })
     expect(linhaDaNovaConversa(null, true, AGORA)).toEqual({ texto: 'Conversa aberta', podeReabrir: false })
+  })
+
+  it('BJ7 — quem mandou o template: atendente, campanha, automação, lembrete, outra integração e sem origem', () => {
+    const enviado = iso(new Date(2026, 9, 26, 12, 31).getTime())
+    const com = (templateOrigem: JanelaDaConversa['templateOrigem']) =>
+      fraseDaOrigem(estadoDaJanela(janela({ estado: 'fechada', motivo: 'passou_24h', templateAguardandoDesde: enviado, templateOrigem }), AGORA), AGORA)
+    expect(com({ tipo: 'atendente', nome: 'Juliana' })).toBe('Juliana enviou um template hoje às 12:31')
+    expect(com({ tipo: 'campanha', nome: 'Black Friday' })).toBe('Campanha “Black Friday” enviada hoje às 12:31')
+    expect(com({ tipo: 'campanha', nome: null })).toBe('Campanha enviada hoje às 12:31')
+    expect(com({ tipo: 'automacao', nome: 'Boas-vindas' })).toBe('Automação “Boas-vindas” enviou um template hoje às 12:31')
+    expect(com({ tipo: 'integracao', nome: 'Confirmação 24h' })).toBe('Lembrete “Confirmação 24h” enviado hoje às 12:31')
+    expect(com({ tipo: 'integracao', nome: 'Remarcação' })).toBe('Mensagem automática “Remarcação” enviada hoje às 12:31')
+    expect(com(null)).toBe('Template enviado hoje às 12:31')
+    const lembrete = estadoDaJanela(janela({ estado: 'fechada', motivo: 'passou_24h', templateAguardandoDesde: enviado,
+      templateOrigem: { tipo: 'integracao', nome: 'Confirmação 24h' } }), AGORA)
+    expect(avisoDoComposer(lembrete, AGORA).texto).toBe('Lembrete “Confirmação 24h” enviado hoje às 12:31. O texto livre volta quando o contato responder.')
+    expect(linhaDoPerfil(lembrete, AGORA)).toBe('Lembrete “Confirmação 24h” enviado hoje às 12:31. Aguardando o contato.')
+  })
+
+  it('BJ7 — o contato trocou de número: composer sem botão, selo, perfil e Nova conversa', () => {
+    const troca = estadoDaJanela(janela({
+      estado: 'fechada', motivo: 'trocou_numero', trocouNumeroEm: iso(new Date(2026, 9, 24, 9, 0).getTime()), numeroNovo: '5521999990000',
+    }), AGORA)
+    expect(troca.estado).toBe('fechada')
+    const frase = 'O contato trocou de número em 24/10. Mensagens para o número antigo não chegam. Número novo: +55 21 99999-0000.'
+    expect(avisoDoComposer(troca, AGORA)).toEqual({ titulo: 'O contato trocou de número', texto: frase, botao: null, botaoSecundario: false })
+    expect(textosDaJanela(troca, AGORA)).toEqual({ selo: 'Trocou de número', dica: frase })
+    expect(linhaDoPerfil(troca, AGORA)).toBe(frase)
+    expect(linhaDaNovaConversa(troca, true, AGORA)).toEqual({ texto: 'Conversa aberta · o contato trocou de número', podeReabrir: false })
+    const semNumero = estadoDaJanela(janela({ estado: 'fechada', motivo: 'trocou_numero', trocouNumeroEm: iso(AGORA - 60_000), numeroNovo: null }), AGORA)
+    expect(avisoDoComposer(semNumero, AGORA).texto).toBe('O contato trocou de número hoje. Mensagens para o número antigo não chegam.')
   })
 })

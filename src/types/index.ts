@@ -1055,11 +1055,17 @@ export interface Conversation {
 export interface JanelaDaConversa {
   estado: 'aberta' | 'fechando' | 'fechada'
   /** Só quando fechada. */
-  motivo: 'sem_entrada' | 'passou_24h' | 'recusada_pela_meta' | null
+  motivo: 'sem_entrada' | 'passou_24h' | 'recusada_pela_meta' | 'trocou_numero' | null
   fechaEm: string | null
   ultimaEntradaEm: string | null
   /** Fechada e com template depois da última entrada: "aguardando o contato". */
   templateAguardandoDesde: string | null
+  /** BJ7 — quem mandou esse template (junto de `templateAguardandoDesde`). */
+  templateOrigem?: { tipo: 'atendente' | 'campanha' | 'automacao' | 'integracao' | 'outro'; nome: string | null } | null
+  /** BJ7 — o contato trocou de número depois da última entrada (motivo `trocou_numero`). */
+  trocouNumeroEm?: string | null
+  /** BJ7 — o número novo, quando a Meta informou. */
+  numeroNovo?: string | null
   /** Relógio do servidor — corrige o relógio do computador do atendente. */
   calculadaEm: string
 }

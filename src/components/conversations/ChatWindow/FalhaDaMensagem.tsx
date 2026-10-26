@@ -1,9 +1,11 @@
+import { useContext } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { failureReason } from '@/lib/messageStatus'
 import { pedirTemplate } from '@/lib/pedidoDeTemplate'
 import { isAdminTier } from '@/lib/roleHelpers'
 import type { Message } from '@/types'
+import { JanelaDaConversaContexto } from './janelaContexto'
 
 // Falha só acontece em mensagem de SAÍDA: as cores são as da bolha de saída
 // (o teal de destaque some sobre o fundo teal da bolha — conferência de 26/10).
@@ -25,6 +27,8 @@ function usePapel(): string | undefined {
  */
 export function FalhaDaMensagem({ message }: { message: Message }) {
   const papel = usePapel()
+  // FJ6 — trocou de número: template para o número antigo também não chega.
+  const trocouDeNumero = useContext(JanelaDaConversaContexto)?.motivo === 'trocou_numero'
   const falha = message.falha
   if (!falha) {
     const motivo = failureReason(message)
@@ -43,7 +47,7 @@ export function FalhaDaMensagem({ message }: { message: Message }) {
         <span>{falha.titulo}</span>
       </p>
       <p className="text-[11px] text-bubble-out-time leading-snug mt-0.5">{falha.explicacao} {falha.oQueFazer}</p>
-      {falha.acao === 'enviar_template' && (
+      {falha.acao === 'enviar_template' && !trocouDeNumero && (
         <button type="button" className={ACAO} onClick={() => pedirTemplate(message.conversationId)}>
           Enviar template
         </button>

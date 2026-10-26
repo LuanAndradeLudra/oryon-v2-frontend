@@ -5,6 +5,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { FalhaDaMensagem } from './FalhaDaMensagem'
+import { JanelaDaConversaContexto } from './janelaContexto'
 import { MessageInput } from './MessageInput'
 import { ContextMenuProvider } from '@/components/ui/ContextMenu'
 import { PEDIR_TEMPLATE_EVENT, pedirTemplate } from '@/lib/pedidoDeTemplate'
@@ -60,6 +61,20 @@ describe('FalhaDaMensagem', () => {
     render(<MemoryRouter><FalhaDaMensagem message={reconectar} /></MemoryRouter>)
     expect(screen.getByRole('link', { name: 'Reconectar número' })).toHaveAttribute('href', '/settings/numbers')
     papel.atual = 'agent'
+  })
+
+  it('FJ6: o contato trocou de número — a bolha não oferece "Enviar template"', () => {
+    const troca = { estado: 'fechada', motivo: 'trocou_numero', restanteMs: 0, fechaEm: null, ultimaEntradaEm: null,
+      templateEnviadoEm: null, templateOrigem: null, trocouNumeroEm: new Date(), numeroNovo: null } as const
+    render(
+      <MemoryRouter>
+        <JanelaDaConversaContexto.Provider value={troca}>
+          <FalhaDaMensagem message={msg({ falha: JANELA })} />
+        </JanelaDaConversaContexto.Provider>
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Janela de 24 h fechada')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Enviar template' })).toBeNull()
   })
 
   it('sem `falha` (backend antigo): a linha de antes', () => {
