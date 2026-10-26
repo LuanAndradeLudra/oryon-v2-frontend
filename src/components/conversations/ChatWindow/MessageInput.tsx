@@ -19,6 +19,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { Link } from 'react-router-dom'
 import { useComVolta } from '@/hooks/useComVolta'
 import { isAdminTier } from '@/lib/roleHelpers'
+import { PEDIR_TEMPLATE_EVENT } from '@/lib/pedidoDeTemplate'
 import { PainelDeConfiguracao } from '@/components/settings/PainelDeConfiguracao'
 import { QuickReplies } from '@/components/settings/sections/QuickReplies'
 
@@ -79,6 +80,8 @@ interface MessageInputProps {
   /** Used only by the "Escolher template" flow (24h window closed) to call
    *  contactsApi.sendTemplate — a real WhatsApp template, not a text message. */
   contactId: string
+  /** SCRUM-JANELA FJ2 — para a bolha com falha abrir a escolha de template desta conversa. */
+  conversationId?: string
   windowOpen: boolean
   /** Horas restantes da janela de 24h (só pra o aviso do rodapé do composer). */
   windowHoursLeft?: number
@@ -167,7 +170,7 @@ function QuickReplyPicker({
 
 // ── Main component ─────────────────────────────────────────────────────────────
 
-export function MessageInput({ onSend, contactId, windowOpen, windowHoursLeft, disabled, blockedReason, replyTo, onCancelReply }: MessageInputProps) {
+export function MessageInput({ onSend, contactId, conversationId, windowOpen, windowHoursLeft, disabled, blockedReason, replyTo, onCancelReply }: MessageInputProps) {
   const { toast } = useToast()
   // Respostas rápidas se gerenciam aqui mesmo, num painel ao lado (mesma
   // seção de Configurações): a necessidade nasce escrevendo a mensagem.
@@ -462,16 +465,33 @@ export function MessageInput({ onSend, contactId, windowOpen, windowHoursLeft, d
   // Selecting a template opens a review modal (below) instead of sending
   // immediately, so the operator can inspect the full structure first.
   const [previewTemplate, setPreviewTemplate] = useState<WhatsAppTemplate | null>(null)
+  const carregarTemplates = () => {
+    if (templates.length > 0 || loadingTemplates) return
+    setLoadingTemplates(true)
+    templatesApi.list('APPROVED')
+      .then((r) => setTemplates(r.data))
+      .catch(() => {})
+      .finally(() => setLoadingTemplates(false))
+  }
   const toggleTemplatePicker = () => {
-    if (!templatePickerOpen && templates.length === 0 && !loadingTemplates) {
-      setLoadingTemplates(true)
-      templatesApi.list('APPROVED')
-        .then((r) => setTemplates(r.data))
-        .catch(() => {})
-        .finally(() => setLoadingTemplates(false))
-    }
+    if (!templatePickerOpen) carregarTemplates()
     setTemplatePickerOpen((v) => !v)
   }
+
+  // SCRUM-JANELA FJ2 — "Enviar template" na bolha com a falha de janela fechada
+  // abre a escolha de template aqui (o cartão da janela fechada já está na tela).
+  const carregarTemplatesRef = useRef(carregarTemplates)
+  carregarTemplatesRef.current = carregarTemplates
+  useEffect(() => {
+    if (!conversationId) return
+    const abrir = (e: Event) => {
+      if ((e as CustomEvent<{ conversationId?: string }>).detail?.conversationId !== conversationId) return
+      carregarTemplatesRef.current()
+      setTemplatePickerOpen(true)
+    }
+    window.addEventListener(PEDIR_TEMPLATE_EVENT, abrir)
+    return () => window.removeEventListener(PEDIR_TEMPLATE_EVENT, abrir)
+  }, [conversationId])
 
   // Step 1 — pick a template: open the review modal (no send yet). O passo 2
   // (variáveis + prévia + envio real) vive em <TemplateSendModal>.

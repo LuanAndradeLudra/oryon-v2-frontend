@@ -29,6 +29,8 @@ export function applyStatusUpdate(m: Message, p: SocketMessageStatus): Message {
     next.failedAt = p.failedAt ?? m.failedAt
     next.errorCode = p.errorCode ?? m.errorCode
     next.errorTitle = p.errorTitle ?? m.errorTitle
+    // SCRUM-JANELA FJ2 — a falha traduzida do catálogo, quando o backend manda.
+    next.falha = p.falha ?? m.falha
   }
   return next
 }

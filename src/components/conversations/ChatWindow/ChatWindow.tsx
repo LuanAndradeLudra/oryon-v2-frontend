@@ -275,6 +275,7 @@ export function ChatWindow({
         key={conversation.id}
         onSend={handleSendWithErrorReporting}
         contactId={conversation.contact.id}
+        conversationId={conversation.id}
         windowOpen={windowOpen}
         windowHoursLeft={Math.max(1, Math.ceil((janela?.restanteMs ?? 0) / 3_600_000))}
         blockedReason={sendBlockedReason}
