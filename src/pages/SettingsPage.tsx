@@ -31,6 +31,7 @@ import { AdAccountsSettings }  from '@/components/settings/sections/AdAccountsSe
 import { VerticalSettings }    from '@/components/settings/sections/VerticalSettings'
 import { CompanyBrain }        from '@/components/settings/sections/CompanyBrain'
 import { CopilotInstrucoes }   from '@/components/settings/sections/CopilotInstrucoes'
+import { PerfilComIa }         from '@/components/settings/sections/PerfilComIa'
 import { Notifications }       from '@/components/settings/sections/Notifications'
 import { AuditTrail }          from '@/components/settings/sections/AuditTrail'
 import { ProductsManager }     from '@/components/settings/sections/crm/ProductsManager'
@@ -57,6 +58,8 @@ const VALID_SECTIONS = [
   'connectors',
   // SCRUM-1253 (11/10): instruções do Copilot para todos os papéis.
   'copilot',
+  // Política de Privacidade (A2): perfil do contato por IA, opção da empresa.
+  'ai-contact-profile',
 ]
 
 const OWNER_ONLY_SECTIONS = new Set<string>(['billing', 'connectors'])
@@ -118,6 +121,7 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType> = {
   'pipeline-routing': PipelineRoutingSettings,
   connectors:       ConnectorsSettings,
   copilot:          CopilotInstrucoes,
+  'ai-contact-profile': PerfilComIa,
 }
 
 export function SettingsPage() {
