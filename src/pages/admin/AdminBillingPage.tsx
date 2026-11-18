@@ -14,6 +14,7 @@ import { Tabs } from '@/components/ui/Tabs'
 import { ProvisionWizard } from '@/components/admin/billing/ProvisionWizard'
 import { PendingActivations } from '@/components/admin/billing/PendingActivations'
 import { AdminInvoices } from '@/components/admin/billing/AdminInvoices'
+import { NotasFiscaisPendentes } from '@/components/admin/billing/NotasFiscaisPendentes'
 import { Portfolio } from '@/components/admin/billing/Portfolio'
 import { CatalogManager } from '@/components/admin/billing/CatalogManager'
 import { ContractExisting } from '@/components/admin/billing/ContractExisting'
@@ -50,7 +51,13 @@ export function AdminBillingPage() {
           {tab === 'provision' && <ProvisionWizard onProvisioned={() => setReloadKey((k) => k + 1)} />}
           {tab === 'existing' && <ContractExisting />}
           {tab === 'pending' && <PendingActivations reloadKey={reloadKey} />}
-          {tab === 'invoices' && <AdminInvoices />}
+          {tab === 'invoices' && (
+            <div className="space-y-6">
+              {/* NFS-e (ORY-80): some quando não há nota com erro ou aguardando dados. */}
+              <NotasFiscaisPendentes />
+              <AdminInvoices />
+            </div>
+          )}
           {tab === 'portfolio' && <Portfolio />}
           {tab === 'catalog' && <CatalogManager />}
         </div>

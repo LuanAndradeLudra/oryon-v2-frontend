@@ -42,6 +42,18 @@ export interface BillingSnapshot {
   }
 }
 
+/**
+ * NFS-e da fatura (épico ORY-69). O cliente só recebe a nota autorizada (número
+ * e links) ou em emissão; nota com erro nunca chega aqui.
+ */
+export interface ClientServiceInvoice {
+  status: 'authorized' | 'processing'
+  number: string | null
+  pdfUrl: string | null
+  xmlUrl: string | null
+  issuedAt: string | null
+}
+
 export interface BillingInvoiceRow {
   id: string
   number: string | null
@@ -70,6 +82,8 @@ export interface BillingInvoiceRow {
   referenceInvoiceId?: string | null
   /** CL7 — preenchido quando o cliente já contestou (uma contestação por fatura). */
   disputedAt?: string | null
+  /** NFS-e da fatura paga (null sem nota ou com a emissão desligada). */
+  serviceInvoice?: ClientServiceInvoice | null
 }
 
 export type CreditTransactionType = 'debit' | 'grant' | 'reset' | 'refund' | 'adjustment'
