@@ -331,7 +331,7 @@ export function AdminSupportPage() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-surface-950">
-      <header className="h-12 px-4 md:px-6 flex items-center gap-6 border-b border-surface-800 flex-shrink-0 min-w-0">
+      <header className="h-10 px-4 md:px-6 flex items-center gap-6 border-b border-surface-800 flex-shrink-0 min-w-0">
         <h1 className="sr-only">Suporte da equipe Oryon</h1>
         <nav className="flex items-center gap-1 h-full" aria-label="Páginas do suporte">
           {TELAS.map(([t, nome]) => (

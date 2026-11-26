@@ -40,7 +40,7 @@ function Linha({ icone: Icone, rotulo, ajuda, children, menu, aberto, onAbrir, o
     </button>
   ) : <div className="min-h-[30px] flex items-center gap-1.5 text-[13px] text-surface-100 min-w-0">{children}</div>
   return (
-    <div className="grid grid-cols-[92px_1fr] items-center gap-2">
+    <div className="grid grid-cols-[108px_1fr] items-center gap-2">
       <span className="flex items-center gap-1.5 text-[12.5px] text-surface-400" title={ajuda}><Icone className="w-3.5 h-3.5 flex-shrink-0" aria-hidden />{rotulo}</span>
       {menu ? <Dropdown open={!!aberto} onClose={onFechar ?? (() => {})} anchor={valor} align="right" wrapperClassName="min-w-0" className="max-h-[60vh] overflow-y-auto">{menu}</Dropdown> : valor}
     </div>
@@ -260,7 +260,7 @@ export function PainelDoChamado({ c, agora, onAtualizar, onRecarregar, onAbrir, 
             )}>
             {c.causaRaiz ? <span className="truncate">{CAUSAS[c.causaRaiz]}</span> : <span className="text-surface-400">Definir ao resolver</span>}
           </Linha>
-          {c.assistente?.causa && <div className="pl-[100px] pb-1"><SugestaoDeCausa key={c.id} c={c} usar={(causa) => mudar({ causaRaiz: causa }, 'Causa registrada.')} /></div>}
+          {c.assistente?.causa && <div className="pl-[116px] pb-1"><SugestaoDeCausa key={c.id} c={c} usar={(causa) => mudar({ causaRaiz: causa }, 'Causa registrada.')} /></div>}
         </>
       )}
 
