@@ -12,6 +12,7 @@ import { CompositorDoChamado, type CampoDaFilaRef } from './CompositorDoChamado'
 import { AbaEvidencia } from './AbaEvidencia'
 import { AbaConversaDoCliente } from './AbaConversaDoCliente'
 import { LinhaDoTempoDoChamado } from './LinhaDoTempoDoChamado'
+import { PorQuePassouParaHumano } from './PorQuePassouParaHumano'
 import { TIPOS, fechado, prazoEmTexto, tipoDe } from './tipoDoChamado'
 import type { Desfecho } from './textosPadrao'
 
@@ -30,7 +31,7 @@ const lerPainelEscondido = () => { try { return localStorage.getItem(CHAVE_DO_PA
  * Com o painel escondido, a barra mostra situação, P0/P1 e prazo. O compositor
  * fica no pé; enviar volta ao Histórico e rola até a resposta.
  */
-export function DetalheDaFila({ c, agora, colunaCabe, onAtualizar, onRecarregar, onAbrir, onVoltar, campoRef, onDesfecho, onQualidade, extraDaAbertura }: {
+export function DetalheDaFila({ c, agora, colunaCabe, onAtualizar, onRecarregar, onAbrir, onVoltar, campoRef, onDesfecho, onQualidade }: {
   c: ChamadoDaEquipe
   agora: number
   /** Cabe o painel ao lado (≥ 1280 px). Abaixo disso, ele começa escondido. */
@@ -43,8 +44,6 @@ export function DetalheDaFila({ c, agora, colunaCabe, onAtualizar, onRecarregar,
   /** Resolver ▾ / Encerrar ▾ do painel: a fila cuida do Desfazer e do avanço. */
   onDesfecho: (d: Desfecho) => void
   onQualidade?: (tenantId: string) => void
-  /** Bloco extra do cartão de abertura (ORY-146: "Por que passou para humano"). */
-  extraDaAbertura?: ReactNode
 }) {
   const [aba, setAba] = useState<Aba>('historico')
   const [escondido, setEscondido] = useState(() => !colunaCabe || lerPainelEscondido())
@@ -142,7 +141,7 @@ export function DetalheDaFila({ c, agora, colunaCabe, onAtualizar, onRecarregar,
 
         <div ref={corpo} className="flex-1 min-h-0 overflow-y-auto">
           <div className="max-w-[780px] mx-auto px-4 md:px-6 py-5 flex flex-col gap-4">
-            {aba === 'historico' && <LinhaDoTempoDoChamado c={c} extraDaAbertura={extraDaAbertura} />}
+            {aba === 'historico' && <LinhaDoTempoDoChamado c={c} extraDaAbertura={interno ? <PorQuePassouParaHumano key={c.id} c={c} /> : undefined} />}
             {aba === 'evidencia' && <AbaEvidencia c={c} />}
             {aba === 'conversa' && c.conversationId && <AbaConversaDoCliente c={c} onAtualizar={onAtualizar} />}
           </div>
