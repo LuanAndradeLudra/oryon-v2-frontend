@@ -21,6 +21,7 @@ vi.mock('@/services/supportApi', () => ({
     resumo: vi.fn(), listar: vi.fn(), obter: vi.fn(), atualizar: vi.fn(), anotar: vi.fn(), perguntar: vi.fn(), responder: vi.fn(),
     sugestoes: vi.fn(async () => ({ problemas: [], parecidos: [] })), evidencia: vi.fn(), baixarDossie: vi.fn(), baixarAnexo: vi.fn(),
     conversa: vi.fn(), liberarConversa: vi.fn(), abrirParaEmpresa: vi.fn(), encerrarOcorrencia: vi.fn(), calibracao: vi.fn(), definirConfiguracao: vi.fn(),
+    qualidade: vi.fn(async () => ({ periodo: '7d', nomeDoPeriodo: 'últimos 7 dias', fechado: false, avisoDaTaxaDeErro: '', periodos: [], empresas: [] })),
   },
 }))
 vi.mock('@/hooks/useToast', async (original) => ({ ...(await original<typeof import('@/hooks/useToast')>()), showToast: vi.fn() }))
@@ -483,5 +484,22 @@ describe('Tela do chamado (ORY-133)', () => {
     expect(barra).toHaveTextContent('Triado')
     expect(barra).toHaveTextContent('P1')
     fireEvent.click(screen.getByRole('button', { name: 'Mostrar as propriedades' }))
+  })
+})
+
+describe('Páginas do suporte (ORY-136)', () => {
+  it('Fila · Qualidade · Calibração são páginas no topo, não janelas; o atalho da empresa leva à Qualidade', async () => {
+    render(<Tela />)
+    await screen.findByRole('region', { name: 'Chamado SUP-0001' })
+    const nav = screen.getByRole('navigation', { name: 'Páginas do suporte' })
+    expect(within(nav).getByRole('button', { name: 'Fila' })).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(within(screen.getByRole('complementary', { name: 'Propriedades do chamado' })).getByRole('button', { name: 'Qualidade de Clínica Serra' }))
+    expect(await screen.findByRole('heading', { name: 'Qualidade por empresa' })).toBeInTheDocument()
+    expect(within(nav).getByRole('button', { name: 'Qualidade' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    // Na Qualidade, os atalhos da fila não valem.
+    act(() => { fireEvent.keyDown(window, { key: 'j' }) })
+    fireEvent.click(within(nav).getByRole('button', { name: 'Fila' }))
+    expect(await screen.findByRole('region', { name: 'Chamado SUP-0001' })).toBeVisible()
   })
 })

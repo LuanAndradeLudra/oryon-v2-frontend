@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BarChart3, CheckCheck, LifeBuoy, Scale, X } from 'lucide-react'
+import { CheckCheck, LifeBuoy, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ErrorState } from '@/components/ui/ErrorState'
@@ -25,8 +25,8 @@ import type { Desfecho } from '@/components/support/fila/textosPadrao'
 import { DetalheDaFila } from '@/components/support/fila/DetalheDaFila'
 import type { CampoDaFilaRef } from '@/components/support/fila/CompositorDoChamado'
 import { ehConflito, motivoDaFalha } from '@/components/support/fila/modeloDaFila'
-import { CalibracaoDaRegra } from '@/components/support/fila/CalibracaoDaRegra'
-import { QualidadeDasEmpresas } from '@/components/support/fila/QualidadeDasEmpresas'
+import { PaginaDaCalibracao } from '@/components/support/fila/CalibracaoDaRegra'
+import { PaginaDaQualidade } from '@/components/support/fila/QualidadeDasEmpresas'
 import '@/components/support/suporte.css'
 
 /**
@@ -51,6 +51,9 @@ const lerAtalho = (v: string | null): AtalhoDaFila | null => (v === 'urgentes' |
 const lerSituacao = (v: string | null): SituacaoDaFila => (v === 'encerrados' || v === 'todos' ? v : 'abertos')
 const lerUuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null)
 const lerOrigem = (v: string | null): OrigemDoProblema | null => (v && v in ORIGENS_DO_PROBLEMA ? v as OrigemDoProblema : null)
+type TelaDoSuporte = 'fila' | 'qualidade' | 'calibracao'
+const lerTela = (v: string | null): TelaDoSuporte => (v === 'qualidade' || v === 'calibracao' ? v : 'fila')
+const TELAS: Array<[TelaDoSuporte, string]> = [['fila', 'Fila'], ['qualidade', 'Qualidade'], ['calibracao', 'Calibração']]
 const lerTipo = (v: string | null): TipoDoChamado | null => (v && v in TIPOS ? v as TipoDoChamado : null)
 
 /** As abas da fila (ORY-137) sobre os recortes do backend: responsável (fila) + atalho. */
@@ -100,8 +103,9 @@ export function AdminSupportPage() {
   const [soSinais, setSoSinais] = useEstadoNaUrl('sinais', { padrao: false, ler: lerBool, escrever: escreverBool, resetar: ['chamado'] })
   const [tipo, setTipo] = useEstadoNaUrl<TipoDoChamado | null>('tipo', { padrao: null, ler: lerTipo, escrever: texto })
   const [busca, setBusca] = useState('')
-  const [calibrando, setCalibrando] = useState(false)
-  const [vendoQualidade, setVendoQualidade] = useState<false | true | { tenantId: string; empresa: string }>(false)
+  // ORY-136: Qualidade e Calibração são PÁGINAS da área de suporte (Fila · Qualidade · Calibração), não janelas sobre a fila.
+  const [tela, setTela] = useEstadoNaUrl<TelaDoSuporte>('tela', { padrao: 'fila', ler: lerTela, escrever: (v) => (v === 'fila' ? null : v), resetar: ['empresaDaQualidade'] })
+  const [empresaDaQualidade, setEmpresaDaQualidade] = useEstadoNaUrl<string | null>('empresaDaQualidade', { padrao: null, ler: lerUuid, escrever: texto })
   const campoRef = useRef<CampoDaFilaRef | null>(null)
 
   const [resumo, setResumo] = useState<ResumoDaFila | null>(null)
@@ -219,7 +223,7 @@ export function AdminSupportPage() {
   // Atalhos da fila (fora de campos de texto, menus e diálogos): J/K navegam, A assume, R responde.
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || tela !== 'fila') return
       const alvo = e.target instanceof HTMLElement ? e.target : null
       if (alvo?.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"]') || haSobreposicaoAberta()) return
       const lista = ordem
@@ -309,7 +313,7 @@ export function AdminSupportPage() {
     aberto ? (
       <DetalheDaFila key={selecionadoId} c={aberto} agora={agora} colunaCabe={colunaCabe && !isMobile} onAtualizar={aoAtualizar}
         onRecarregar={recarregar} onAbrir={abrir} onVoltar={isMobile ? voltar : undefined} campoRef={campoRef}
-        onDesfecho={(d) => fechar([aberto], d)} onQualidade={(tenantId) => setVendoQualidade({ tenantId, empresa: aberto.tenantNome })} />
+        onDesfecho={(d) => fechar([aberto], d)} onQualidade={(tenantId) => { setTela('qualidade'); setEmpresaDaQualidade(tenantId) }} />
     ) : doSelecionado?.erro ? (
       <div className="flex-1 flex items-center justify-center p-6">
         <ErrorState title="Não foi possível abrir o chamado" hint={doSelecionado.erro} onRetry={recarregar} />
@@ -327,22 +331,20 @@ export function AdminSupportPage() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-surface-950">
-      <header className="h-14 px-4 md:px-6 flex items-center gap-3 border-b border-surface-800 flex-shrink-0 min-w-0">
-        <h1 className="text-[17px] font-semibold text-surface-50 whitespace-nowrap">Fila de suporte</h1>
-        {/* SCRUM-1392: quanto o relato de cada empresa se confirma na triagem (só a equipe). */}
-        {/* SCRUM-1391: a qualidade de cada empresa (semana ao vivo ou o retrato do mês). */}
-        <button type="button" onClick={() => setVendoQualidade(true)} aria-label="Qualidade por empresa" title="Qualidade por empresa"
-          className="ml-auto h-8 px-2.5 rounded-[7px] inline-flex items-center gap-1.5 text-xs font-semibold text-surface-300 hover:bg-[var(--rowhover)] flex-shrink-0">
-          <BarChart3 className="w-3.5 h-3.5" aria-hidden /><span className="hidden lg:inline">Qualidade</span>
-        </button>
-        <button type="button" onClick={() => setCalibrando(true)} aria-label="Calibração da regra por empresa" title="Calibração da regra por empresa"
-          className="h-8 px-2.5 rounded-[7px] inline-flex items-center gap-1.5 text-xs font-semibold text-surface-300 hover:bg-[var(--rowhover)] flex-shrink-0">
-          <Scale className="w-3.5 h-3.5" aria-hidden /><span className="hidden lg:inline">Calibração</span>
-        </button>
+      <header className="h-12 px-4 md:px-6 flex items-center gap-6 border-b border-surface-800 flex-shrink-0 min-w-0">
+        <h1 className="sr-only">Suporte da equipe Oryon</h1>
+        <nav className="flex items-center gap-1 h-full" aria-label="Páginas do suporte">
+          {TELAS.map(([t, nome]) => (
+            <button key={t} type="button" onClick={() => setTela(t)} aria-current={tela === t ? 'page' : undefined}
+              className={'h-full px-3 text-[13px] font-medium border-b-2 transition-colors ' + (tela === t ? 'text-surface-50 border-surface-100' : 'text-surface-400 border-transparent hover:text-surface-100')}>
+              {nome}
+            </button>
+          ))}
+        </nav>
       </header>
-      {calibrando && <CalibracaoDaRegra onFechar={() => setCalibrando(false)} />}
-      {vendoQualidade && <QualidadeDasEmpresas inicial={vendoQualidade === true ? undefined : vendoQualidade} onFechar={() => setVendoQualidade(false)} />}
-      <div className="flex-1 min-h-0 flex">
+      {tela === 'qualidade' && <PaginaDaQualidade key={empresaDaQualidade ?? 'todas'} empresaInicial={empresaDaQualidade} />}
+      {tela === 'calibracao' && <PaginaDaCalibracao />}
+      <div className={tela === 'fila' ? 'flex-1 min-h-0 flex' : 'hidden'}>
         {isMobile ? (selecionadoId ? detalheEl : listaEl) : (<>{listaEl}{detalheEl}</>)}
       </div>
     </div>

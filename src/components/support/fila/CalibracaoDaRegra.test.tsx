@@ -7,7 +7,7 @@ import { LayerProvider } from '@/contexts/LayerContext'
 import { showToast } from '@/hooks/useToast'
 import { adminSupportApi } from '@/services/supportApi'
 import type { VisaoDaCalibracao } from '@/types/support'
-import { CalibracaoDaRegra } from './CalibracaoDaRegra'
+import { PaginaDaCalibracao } from './CalibracaoDaRegra'
 
 vi.mock('@/services/supportApi', () => ({ adminSupportApi: { calibracao: vi.fn(), definirConfiguracao: vi.fn() } }))
 vi.mock('@/hooks/useToast', async (original) => ({ ...(await original<typeof import('@/hooks/useToast')>()), showToast: vi.fn() }))
@@ -26,41 +26,41 @@ const VISAO: VisaoDaCalibracao = {
 beforeEach(() => vi.clearAllMocks())
 
 describe('Calibração da regra (SCRUM-1392)', () => {
-  it('simulação antes/depois e a medida de cada empresa, com numerador, denominador e período', async () => {
+  it('página (ORY-148): a simulação numa frase e a barra de confirmados por empresa, com a situação', async () => {
     api.calibracao.mockResolvedValue(VISAO)
-    render(<LayerProvider><CalibracaoDaRegra onFechar={vi.fn()} /></LayerProvider>)
-    const simulacao = await screen.findByRole('region', { name: 'Simulação com o histórico' })
-    expect(simulacao).toHaveTextContent('Simulação com o histórico (40 chamados em 90 dias)')
-    const linhaP2 = within(simulacao).getByText('P2 · Média').closest('tr')!
-    expect(within(linhaP2).getAllByRole('cell').map((c) => c.textContent)).toEqual(['P2 · Média', '20', '9'])
-    expect(simulacao).toHaveTextContent('11 chamados mudariam de P2 para P3.')
+    render(<LayerProvider><PaginaDaCalibracao /></LayerProvider>)
+    const ajuste = await screen.findByRole('region', { name: 'Ajuste automático' })
+    expect(ajuste).toHaveTextContent('Ajuste automático desligado')
+    expect(ajuste).toHaveTextContent('Ligando hoje, 11 de 40 chamados mudariam de prioridade (P1: 3 → 3 · P2: 20 → 9 · P3: 16 → 27).')
+    expect(within(ajuste).getByRole('switch', { name: 'Ajuste automático da prioridade' })).toHaveAttribute('aria-checked', 'false')
     const empresas = screen.getByRole('region', { name: 'Empresas' })
-    const exagerada = within(empresas).getByText('Clínica Exagerada').closest('tr')!
-    expect(exagerada).toHaveTextContent('30% confirmados (3 de 10 · 90 dias)')
-    expect(exagerada).toHaveTextContent('3 de 4')
-    expect(exagerada).toHaveTextContent('Relato inflado')
-    expect(within(empresas).getByText('Clínica Serra').closest('tr')).toHaveTextContent('poucos dados (2 relatos de urgência triados · 90 dias)')
+    const exagerada = within(empresas).getByRole('rowheader', { name: 'Clínica Exagerada' }).closest('tr')!
+    expect(exagerada).toHaveTextContent('3 de 10')
+    expect(exagerada).toHaveTextContent('Exagera')
+    expect(within(empresas).getByRole('rowheader', { name: 'Clínica Serra' }).closest('tr')).toHaveTextContent('Poucos dados (2 triados)')
+    expect(screen.getByRole('region', { name: 'Como ler' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('erro ao carregar: alerta e "Tentar novamente" (revisão do Portão 5)', async () => {
     api.calibracao.mockRejectedValueOnce(new Error('rede')).mockResolvedValueOnce(VISAO)
-    render(<LayerProvider><CalibracaoDaRegra onFechar={vi.fn()} /></LayerProvider>)
+    render(<LayerProvider><PaginaDaCalibracao /></LayerProvider>)
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar a calibração')
     fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }))
-    expect(await screen.findByRole('region', { name: 'Simulação com o histórico' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Ajuste automático' })).toBeInTheDocument()
   })
 
   it('ligar o ajuste pede motivo e recarrega', async () => {
     api.calibracao.mockResolvedValueOnce(VISAO).mockResolvedValueOnce({ ...VISAO, config: { ...VISAO.config, ligado: true } })
     api.definirConfiguracao.mockResolvedValue({ chave: 'calibracao', valor: { ...VISAO.config, ligado: true } })
-    render(<LayerProvider><CalibracaoDaRegra onFechar={vi.fn()} /></LayerProvider>)
-    fireEvent.click(await screen.findByRole('button', { name: 'Ligar o ajuste' }))
+    render(<LayerProvider><PaginaDaCalibracao /></LayerProvider>)
+    fireEvent.click(await screen.findByRole('switch', { name: 'Ajuste automático da prioridade' }))
     const ligar = screen.getByRole('button', { name: 'Ligar' })
     expect(ligar).toBeDisabled()
     fireEvent.change(screen.getByLabelText('Motivo da mudança do ajuste'), { target: { value: 'A Clínica Exagerada rebaixa 7 de 10' } })
     fireEvent.click(ligar)
     await waitFor(() => expect(api.definirConfiguracao).toHaveBeenCalledWith('calibracao', { ...VISAO.config, ligado: true }, 'A Clínica Exagerada rebaixa 7 de 10'))
-    expect(showToast).toHaveBeenCalledWith('Ajuste da regra ligado. O motivo ficou no histórico.', 'success')
-    expect(await screen.findByRole('button', { name: 'Desligar o ajuste' })).toBeInTheDocument()
+    expect(showToast).toHaveBeenCalledWith('Ajuste automático ligado. O motivo ficou no histórico.', 'success')
+    expect(await screen.findByText('Ajuste automático ligado')).toBeInTheDocument()
   })
 })
