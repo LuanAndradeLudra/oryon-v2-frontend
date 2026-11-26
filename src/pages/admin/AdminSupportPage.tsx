@@ -23,7 +23,7 @@ import { useFechamentoComDesfazer } from '@/components/support/fila/useFechament
 import { TIPOS, fechado, tipoDe, type TipoDoChamado } from '@/components/support/fila/tipoDoChamado'
 import type { Desfecho } from '@/components/support/fila/textosPadrao'
 import { DetalheDaFila } from '@/components/support/fila/DetalheDaFila'
-import type { CampoDaFilaRef } from '@/components/support/fila/CampoUnicoDaFila'
+import type { CampoDaFilaRef } from '@/components/support/fila/CompositorDoChamado'
 import { ehConflito, motivoDaFalha } from '@/components/support/fila/modeloDaFila'
 import { CalibracaoDaRegra } from '@/components/support/fila/CalibracaoDaRegra'
 import { QualidadeDasEmpresas } from '@/components/support/fila/QualidadeDasEmpresas'
@@ -101,7 +101,7 @@ export function AdminSupportPage() {
   const [tipo, setTipo] = useEstadoNaUrl<TipoDoChamado | null>('tipo', { padrao: null, ler: lerTipo, escrever: texto })
   const [busca, setBusca] = useState('')
   const [calibrando, setCalibrando] = useState(false)
-  const [vendoQualidade, setVendoQualidade] = useState(false)
+  const [vendoQualidade, setVendoQualidade] = useState<false | true | { tenantId: string; empresa: string }>(false)
   const campoRef = useRef<CampoDaFilaRef | null>(null)
 
   const [resumo, setResumo] = useState<ResumoDaFila | null>(null)
@@ -308,7 +308,8 @@ export function AdminSupportPage() {
   const detalheEl = selecionadoId ? (
     aberto ? (
       <DetalheDaFila key={selecionadoId} c={aberto} agora={agora} colunaCabe={colunaCabe && !isMobile} onAtualizar={aoAtualizar}
-        onRecarregar={recarregar} onAbrir={abrir} onVoltar={isMobile ? voltar : undefined} campoRef={campoRef} />
+        onRecarregar={recarregar} onAbrir={abrir} onVoltar={isMobile ? voltar : undefined} campoRef={campoRef}
+        onDesfecho={(d) => fechar([aberto], d)} onQualidade={(tenantId) => setVendoQualidade({ tenantId, empresa: aberto.tenantNome })} />
     ) : doSelecionado?.erro ? (
       <div className="flex-1 flex items-center justify-center p-6">
         <ErrorState title="Não foi possível abrir o chamado" hint={doSelecionado.erro} onRetry={recarregar} />
@@ -340,7 +341,7 @@ export function AdminSupportPage() {
         </button>
       </header>
       {calibrando && <CalibracaoDaRegra onFechar={() => setCalibrando(false)} />}
-      {vendoQualidade && <QualidadeDasEmpresas onFechar={() => setVendoQualidade(false)} />}
+      {vendoQualidade && <QualidadeDasEmpresas inicial={vendoQualidade === true ? undefined : vendoQualidade} onFechar={() => setVendoQualidade(false)} />}
       <div className="flex-1 min-h-0 flex">
         {isMobile ? (selecionadoId ? detalheEl : listaEl) : (<>{listaEl}{detalheEl}</>)}
       </div>

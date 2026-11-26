@@ -1,16 +1,15 @@
-import { useEffect, useState } from 'react'
-import { RotateCcw } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { AlertTriangle, Check, ChevronDown, Lock, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { ErrorState } from '@/components/ui/ErrorState'
 import { showToast } from '@/hooks/useToast'
-import { getApiErrorMessage } from '@/lib/utils'
+import { cn, getApiErrorMessage } from '@/lib/utils'
 import { adminSupportApi } from '@/services/supportApi'
 import type { ChamadoDaEquipe, EvidenciaDoChamado, EvidenciasDoChamado, StatusDaEvidencia } from '@/types/support'
 import { SupportChip } from '../SupportChip'
-import { MensagensMarcadas } from '../SupportPieces'
-import { dataCurta } from '../supportModel'
 import { Detalhes, LinhaDoTempoDoTurno, type TurnoGravado } from './LinhaDoTempoDoTurno'
+import { sinaisDoTurno } from './diagnosticoDoTurno'
 
 const NOME_DO_COLETOR: Record<string, string> = {
   'ia-turno': 'Turno da IA',
@@ -54,17 +53,13 @@ export function AbaEvidencia({ c }: { c: ChamadoDaEquipe }) {
     return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib)
   })
 
+  const turno = evidencias.find((e) => e.coletor === 'ia-turno' && e.secoes) ?? null
+  const outros = evidencias.filter((e) => e !== turno)
+
+  // Evidência enxuta (ORY-142): o diagnóstico em ✓ e ⚠ primeiro; o resto numa lista curta; o técnico recolhido.
+  // As mensagens marcadas não se repetem aqui (já estão no Histórico).
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-[11px] text-surface-400">
-        Dados pessoais mascarados. O retrato fica no chamado por 90 dias, mesmo depois que o turno gravado expira. Esta leitura fica registrada.
-      </p>
-      {c.mensagens.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <h3 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-surface-400">Mensagens marcadas</h3>
-          <MensagensMarcadas mensagens={c.mensagens} />
-        </div>
-      )}
       {!atual ? (
         <p className="text-xs text-surface-400" role="status">Carregando a evidência…</p>
       ) : atual.erro ? (
@@ -72,10 +67,53 @@ export function AbaEvidencia({ c }: { c: ChamadoDaEquipe }) {
       ) : evidencias.length === 0 ? (
         <p className="text-xs text-surface-400">Nada coletado ainda. A coleta roda em segundo plano logo depois da abertura.</p>
       ) : (
-        evidencias.map((e) => (e.coletor === 'ia-turno' && e.secoes
-          ? <TurnoDaEvidencia key={e.id} c={c} e={e} replay={atual.dados?.replayHabilitado !== false} />
-          : <ColetorDaEvidencia key={e.id} e={e} />))
+        <>
+          {turno && <DiagnosticoDoTurno turno={turno.secoes as TurnoGravado} />}
+          {outros.length > 0 && (
+            <section className="rounded-[12px] bg-surface-900 px-4 py-3 flex flex-col gap-1.5" aria-label="Também coletado">
+              <p className="text-[11.5px] font-semibold text-surface-400">Também coletado</p>
+              <ul className="flex flex-col gap-1">
+                {outros.map((e) => <ColetorDaEvidencia key={e.id} e={e} />)}
+              </ul>
+            </section>
+          )}
+          {turno && <DetalhesTecnicos><TurnoDaEvidencia c={c} e={turno} replay={atual.dados?.replayHabilitado !== false} /></DetalhesTecnicos>}
+        </>
       )}
+      <p className="text-[11.5px] text-surface-500 flex items-center gap-1"><Lock className="w-3 h-3" aria-hidden />Dados mascarados · esta leitura fica registrada</p>
+    </div>
+  )
+}
+
+/** O turno da IA em ✓ e ⚠ (o mesmo `sinaisDoTurno` do diagnóstico). */
+function DiagnosticoDoTurno({ turno }: { turno: TurnoGravado }) {
+  const sinais = sinaisDoTurno(turno)
+  return (
+    <section className="rounded-[12px] bg-surface-900 px-4 py-3 flex flex-col gap-1.5" aria-label="Diagnóstico do turno da IA">
+      <p className="text-[11.5px] font-semibold text-surface-400">Diagnóstico do turno da IA</p>
+      <ul className="flex flex-col gap-1.5">
+        {sinais.map((s) => (
+          <li key={s.rotulo} className="flex items-start gap-2 text-[13px]">
+            {s.informativo ? <span className="w-4 flex-shrink-0" aria-hidden />
+              : s.alerta ? <AlertTriangle className="w-4 h-4 text-warning mt-0.5 flex-shrink-0" aria-label="alerta" />
+                : <Check className="w-4 h-4 text-success mt-0.5 flex-shrink-0" aria-label="ok" />}
+            <span className="w-28 flex-shrink-0 text-surface-400">{s.rotulo}</span><span className="text-surface-100 min-w-0 break-words">{s.valor}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function DetalhesTecnicos({ children }: { children: ReactNode }) {
+  const [aberto, setAberto] = useState(false)
+  return (
+    <div>
+      <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto}
+        className="inline-flex items-center gap-1 text-[12.5px] text-surface-400 hover:text-surface-100">
+        <ChevronDown className={cn('w-3.5 h-3.5 transition-transform', aberto && 'rotate-180')} aria-hidden />Detalhes técnicos (modelo, ferramentas, retrato)
+      </button>
+      {aberto && <div className="mt-2">{children}</div>}
     </div>
   )
 }
@@ -146,15 +184,15 @@ function ColetorDaEvidencia({ e }: { e: EvidenciaDoChamado }) {
         : contagem('mensagens') !== null ? `${contagem('mensagens')} mensagem(ns)` : null
   const situacao = SITUACAO[e.status] ?? SITUACAO.pronta
   return (
-    <section className="sup-cartao px-4 py-3 flex flex-col gap-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[13px] font-semibold text-surface-100">{NOME_DO_COLETOR[e.coletor] ?? e.coletor}</span>
-        <SupportChip tom={situacao.tom}>{situacao.nome}</SupportChip>
-        {e.coletadaEm && <span className="text-[11px] text-surface-400 ml-auto">{dataCurta(e.coletadaEm)}</span>}
-      </div>
-      {resumo && <p className="text-xs text-surface-300">{resumo}</p>}
-      {e.erro && <p className="text-xs text-warning break-words">{e.erro}</p>}
-      {e.secoes && <Detalhes dados={e.secoes} />}
-    </section>
+    <li className="flex flex-col gap-0.5 text-[13px]">
+      <span className="flex flex-wrap items-center gap-2">
+        {e.status === 'pronta' ? <Check className="w-3.5 h-3.5 text-success flex-shrink-0" aria-hidden /> : <AlertTriangle className="w-3.5 h-3.5 text-warning flex-shrink-0" aria-hidden />}
+        <span className="text-surface-100">{NOME_DO_COLETOR[e.coletor] ?? e.coletor}</span>
+        {e.status !== 'pronta' && <SupportChip tom={situacao.tom}>{situacao.nome}</SupportChip>}
+        {resumo && <span className="text-[12px] text-surface-400">{resumo}</span>}
+      </span>
+      {e.erro && <span className="pl-5 text-xs text-warning break-words">{e.erro}</span>}
+      {e.secoes && <span className="pl-5"><Detalhes dados={e.secoes} rotulo="Detalhes técnicos" /></span>}
+    </li>
   )
 }
