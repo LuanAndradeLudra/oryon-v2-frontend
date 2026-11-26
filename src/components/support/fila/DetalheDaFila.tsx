@@ -1,46 +1,80 @@
-import { Fragment, useState, type RefObject } from 'react'
-import { ArrowLeft, ChevronDown, Download, Eye, MessageSquare, Monitor, Wrench } from 'lucide-react'
-import { Button } from '@/components/ui/Button'
-import { Tabs } from '@/components/ui/Tabs'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { ArrowLeft, Eye, History, Lock, MoreHorizontal, PanelRightClose, PanelRightOpen, Wrench } from 'lucide-react'
+import { Dropdown, DropdownItem } from '@/components/ui/Dropdown'
 import { showToast } from '@/hooks/useToast'
 import { cn, getApiErrorMessage } from '@/lib/utils'
 import { adminSupportApi } from '@/services/supportApi'
 import type { ChamadoDaEquipe } from '@/types/support'
-import { FioDoChamado, MensagensMarcadas } from '../SupportPieces'
-import { dataCurta, tituloDoChamado } from '../supportModel'
-import { linhasDoContexto } from '../contextoTecnico'
-import { canalDe } from './modeloDaFila'
-import { PrazoNaFila, PrioridadeNaFila, StatusNaFila } from './PecasDaFila'
-import { PropriedadesDaFila } from './PropriedadesDaFila'
-import { CampoUnicoDaFila, type CampoDaFilaRef } from './CampoUnicoDaFila'
+import { STATUS_NA_FILA } from './modeloDaFila'
+import { IconeDoTipo, PontoDaSituacao, SeloP } from './PecasDaFila'
+import { PainelDoChamado } from './PainelDoChamado'
+import { CompositorDoChamado, type CampoDaFilaRef } from './CompositorDoChamado'
 import { AbaEvidencia } from './AbaEvidencia'
 import { AbaConversaDoCliente } from './AbaConversaDoCliente'
-import { AtividadeRecenteDoChamado } from './AtividadeRecenteDoChamado'
+import { LinhaDoTempoDoChamado } from './LinhaDoTempoDoChamado'
+import { TIPOS, fechado, prazoEmTexto, tipoDe } from './tipoDoChamado'
+import type { Desfecho } from './textosPadrao'
 
-type Aba = 'atividade' | 'evidencia' | 'conversa' | 'contexto'
+type Aba = 'historico' | 'evidencia' | 'conversa'
+
+/** Painel escondido ou à vista: lembrado neste navegador (sem armazenamento, à vista). */
+const CHAVE_DO_PAINEL = 'oryon:fila:painel-escondido'
+const lerPainelEscondido = () => { try { return localStorage.getItem(CHAVE_DO_PAINEL) === '1' } catch { return false } }
 
 /**
- * O CHAMADO na fila: cabeçalho (número, empresa, canal; prioridade e status),
- * abas Atividade (um fio só, com as notas internas tracejadas) · Evidência ·
- * Conversa do cliente (acesso auditado, 1385) · Contexto técnico, o campo único
- * no pé e as propriedades numa coluna de 300 px (abaixo de 1280 px, dobráveis).
+ * TELA DO CHAMADO (ORY-133). Sem cabeçalho que ocupa espaço: no centro, uma
+ * BARRA FIXA de 44 px (ícone do tipo, número, "Tipo · Empresa", "a empresa não
+ * vê" na OCO, abas Histórico · Evidência · Conversa em ícone — a ativa com
+ * nome —, esconder o painel e ⋯). O relato é o 1º item do Histórico e rola
+ * junto; o estado (dono, situação, prioridade, prazo) mora no topo do painel.
+ * Com o painel escondido, a barra mostra situação, P0/P1 e prazo. O compositor
+ * fica no pé; enviar volta ao Histórico e rola até a resposta.
  */
-export function DetalheDaFila({ c, agora, colunaCabe, onAtualizar, onRecarregar, onAbrir, onVoltar, campoRef }: {
+export function DetalheDaFila({ c, agora, colunaCabe, onAtualizar, onRecarregar, onAbrir, onVoltar, campoRef, onDesfecho, onQualidade, extraDaAbertura }: {
   c: ChamadoDaEquipe
   agora: number
+  /** Cabe o painel ao lado (≥ 1280 px). Abaixo disso, ele começa escondido. */
   colunaCabe: boolean
   onAtualizar: (c: ChamadoDaEquipe) => void
   onRecarregar: () => void
   onAbrir: (id: string) => void
   onVoltar?: () => void
   campoRef: RefObject<CampoDaFilaRef | null>
+  /** Resolver ▾ / Encerrar ▾ do painel: a fila cuida do Desfazer e do avanço. */
+  onDesfecho: (d: Desfecho) => void
+  onQualidade?: (tenantId: string) => void
+  /** Bloco extra do cartão de abertura (ORY-146: "Por que passou para humano"). */
+  extraDaAbertura?: ReactNode
 }) {
-  const [aba, setAba] = useState<Aba>('atividade')
-  const [verPropriedades, setVerPropriedades] = useState(false)
+  const [aba, setAba] = useState<Aba>('historico')
+  const [escondido, setEscondido] = useState(() => !colunaCabe || lerPainelEscondido())
+  const painel = !escondido
+  const alternarPainel = () => setEscondido((v) => {
+    try { localStorage.setItem(CHAVE_DO_PAINEL, v ? '0' : '1') } catch { /* sem armazenamento: vale nesta tela */ }
+    return !v
+  })
+  const [maisAcoes, setMaisAcoes] = useState(false)
   const [baixando, setBaixando] = useState(false)
-  const propriedades = <PropriedadesDaFila c={c} agora={agora} onAtualizar={onAtualizar} onRecarregar={onRecarregar} onAbrir={onAbrir} />
+  const corpo = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (corpo.current) corpo.current.scrollTop = 0 }, [c.id])
+
+  const interno = c.kind === 'oco'
+  const tipo = tipoDe(c)
+  const encerrado = fechado(c)
+  const prazo = encerrado ? null : prazoEmTexto(c.proximoPrazo, agora)
+  const situacao = STATUS_NA_FILA[c.status].replace(' · falta a confirmação', '')
+  const abas: Array<{ id: Aba; rotulo: string; icone: ReactNode }> = [
+    { id: 'historico', rotulo: 'Histórico', icone: <History className="w-3.5 h-3.5" aria-hidden /> },
+    { id: 'evidencia', rotulo: 'Evidência', icone: <Wrench className="w-3.5 h-3.5" aria-hidden /> },
+    ...(c.conversationId ? [{ id: 'conversa' as Aba, rotulo: 'Conversa do cliente', icone: <Eye className="w-3.5 h-3.5" aria-hidden /> }] : []),
+  ]
+  const irParaOFim = () => {
+    setAba('historico')
+    setTimeout(() => corpo.current?.scrollTo?.({ top: corpo.current.scrollHeight, behavior: 'smooth' }), 80)
+  }
 
   const baixarDossie = async () => {
+    setMaisAcoes(false)
     setBaixando(true)
     try {
       await adminSupportApi.baixarDossie(c.id, c.numero)
@@ -51,95 +85,76 @@ export function DetalheDaFila({ c, agora, colunaCabe, onAtualizar, onRecarregar,
       setBaixando(false)
     }
   }
+  const copiarNumero = () => {
+    setMaisAcoes(false)
+    navigator.clipboard?.writeText(c.numero).then(() => showToast(`${c.numero} copiado.`, 'success')).catch(() => {})
+  }
 
   return (
     <section className="flex-1 min-w-0 flex min-h-0" aria-label={`Chamado ${c.numero}`}>
       <div className="flex-1 min-w-0 flex flex-col min-h-0">
-        <div className="px-4 md:px-6 pt-3 border-b border-surface-800 flex-shrink-0 flex flex-col gap-2">
-          <div className="flex items-start gap-3">
-            {onVoltar && (
-              <button type="button" onClick={onVoltar} aria-label="Voltar para a fila" className="w-8 h-8 -ml-1 rounded-[6px] flex items-center justify-center text-surface-300 hover:bg-[var(--rowhover)] flex-shrink-0">
-                <ArrowLeft className="w-4 h-4" />
+        <header className="h-11 px-3 md:px-5 flex-shrink-0 flex items-center gap-2.5 border-b border-surface-800 min-w-0">
+          {onVoltar && (
+            <button type="button" onClick={onVoltar} aria-label="Voltar para a fila"
+              className="w-7 h-7 -ml-1 rounded-[6px] flex items-center justify-center text-surface-300 hover:bg-[var(--rowhover)] flex-shrink-0">
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+          )}
+          <IconeDoTipo tipo={tipo} tamanho={22} />
+          <span className="font-mono text-[12.5px] text-surface-200 flex-shrink-0">{c.numero}</span>
+          <span className="min-w-0 flex items-center gap-1.5 text-[12.5px] text-surface-400 whitespace-nowrap">
+            <span aria-hidden>·</span><span className="hidden lg:inline">{TIPOS[tipo].nome}</span><span aria-hidden className="hidden lg:inline">·</span>
+            <span className="truncate">{c.tenantNome}</span>
+            {interno && <span className="text-[var(--fila-tipo-int-fg)] flex items-center gap-1 flex-shrink-0"><Lock className="w-3 h-3" aria-hidden />a empresa não vê</span>}
+          </span>
+          {!painel && (
+            <span className="hidden md:flex items-center gap-2 flex-shrink-0 text-[12px]">
+              <span className="flex items-center gap-1.5 text-surface-200"><PontoDaSituacao status={c.status} />{situacao}</span>
+              <SeloP p={c.prioridade} />
+              {prazo && <span className={prazo.tom === 'perigo' ? 'text-danger' : prazo.tom === 'atencao' ? 'text-warning' : 'text-surface-400'}>{prazo.curto}</span>}
+            </span>
+          )}
+          <span className="ml-auto flex items-center gap-0.5 flex-shrink-0" role="tablist" aria-label="Seções do chamado">
+            {abas.map((a) => (
+              <button key={a.id} type="button" role="tab" aria-selected={aba === a.id} aria-label={a.rotulo} title={a.rotulo} onClick={() => setAba(a.id)}
+                className={cn('h-7 rounded-[6px] flex items-center gap-1.5 text-[12.5px] font-medium transition-colors whitespace-nowrap',
+                  aba === a.id ? 'px-2 bg-[var(--rowhover)] text-surface-50' : 'w-7 justify-center text-surface-400 hover:text-surface-100')}>
+                {a.icone}{aba === a.id && (a.id === 'conversa' ? 'Conversa' : a.rotulo)}
               </button>
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="text-[11px] text-surface-400 truncate">
-                <span className="font-mono">{c.numero}</span> · {c.tenantNome} · {canalDe(c)}{c.kind === 'oco' ? ' · ocorrência interna' : ''}
-              </p>
-              <h2 className="text-[16px] font-semibold text-surface-50 leading-snug break-words">{tituloDoChamado(c)}</h2>
-              <p className="text-xs text-surface-400">{c.contatoNome ? `${c.contatoNome} · ` : ''}{c.abertoPor} · {dataCurta(c.abertoEm)}</p>
-            </div>
-            <div className="flex items-center gap-1.5 flex-shrink-0 flex-wrap justify-end">
-              <PrioridadeNaFila prioridade={c.prioridade} className="text-xs" />
-              <StatusNaFila status={c.status} />
-              <Button size="sm" variant="ghost" leftIcon={<Download className="w-3.5 h-3.5" />} loading={baixando} onClick={() => void baixarDossie()} aria-label="Baixar o dossiê de auditoria">
-                <span className="hidden sm:inline">Dossiê</span>
-              </Button>
-            </div>
-          </div>
-          {c.proximoPrazo && <PrazoNaFila prazo={c.proximoPrazo} agora={agora} sempre />}
-          <Tabs<Aba>
-            label="Seções do chamado"
-            value={aba}
-            onChange={setAba}
-            tabs={[
-              { id: 'atividade', label: 'Atividade', icon: <MessageSquare className="w-3.5 h-3.5" />, count: c.eventos.length },
-              { id: 'evidencia', label: 'Evidência', icon: <Wrench className="w-3.5 h-3.5" /> },
-              ...(c.conversationId ? [{ id: 'conversa' as Aba, label: 'Conversa do cliente', icon: <Eye className="w-3.5 h-3.5" /> }] : []),
-              ...(c.contextoTecnico ? [{ id: 'contexto' as Aba, label: 'Contexto técnico', icon: <Monitor className="w-3.5 h-3.5" /> }] : []),
-            ]}
-            className="border-b-0"
-          />
-        </div>
+            ))}
+          </span>
+          <span className="w-px h-4 bg-surface-800 mx-0.5 flex-shrink-0" aria-hidden />
+          <button type="button" onClick={alternarPainel} aria-pressed={painel}
+            aria-label={painel ? 'Esconder as propriedades' : 'Mostrar as propriedades'} title={painel ? 'Esconder as propriedades' : 'Mostrar as propriedades'}
+            className="w-7 h-7 rounded-[6px] flex items-center justify-center text-surface-400 hover:bg-[var(--rowhover)] hover:text-surface-100 flex-shrink-0">
+            {painel ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
+          </button>
+          <Dropdown open={maisAcoes} onClose={() => setMaisAcoes(false)} align="right" anchor={(
+            <button type="button" aria-label="Mais ações do chamado" aria-haspopup="menu" aria-expanded={maisAcoes} onClick={() => setMaisAcoes((v) => !v)}
+              className="w-7 h-7 rounded-[6px] flex items-center justify-center text-surface-400 hover:bg-[var(--rowhover)] hover:text-surface-100 flex-shrink-0">
+              <MoreHorizontal className="w-4 h-4" />
+            </button>
+          )}>
+            <DropdownItem onClick={() => void baixarDossie()} disabled={baixando}>Baixar o dossiê de auditoria</DropdownItem>
+            <DropdownItem onClick={copiarNumero}>Copiar o número</DropdownItem>
+          </Dropdown>
+        </header>
 
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          <div className="max-w-[820px] mx-auto px-4 md:px-6 py-5 flex flex-col gap-5">
-            {!colunaCabe && (
-              <div className="sup-cartao">
-                <button type="button" onClick={() => setVerPropriedades((v) => !v)} aria-expanded={verPropriedades} className="w-full flex items-center gap-2 px-4 py-2.5 text-left">
-                  <span className="text-[13px] font-semibold text-surface-100 flex-1">Propriedades</span>
-                  <span className="text-xs text-surface-400 truncate">{c.responsavel ?? 'Sem dono'}</span>
-                  <ChevronDown className={cn('w-4 h-4 text-surface-400 transition-transform', verPropriedades && 'rotate-180')} aria-hidden />
-                </button>
-                {verPropriedades && <div className="px-4 pb-4">{propriedades}</div>}
-              </div>
-            )}
-            {/* Auditoria de UX de 28/10: o que foi reportado vem antes do fio, sem trocar de aba. */}
-            {aba === 'atividade' && (
-              <div className="flex flex-col gap-5">
-                {c.mensagens.length > 0 && (
-                  <div className="flex flex-col gap-2">
-                    <h3 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-surface-400">Mensagens marcadas</h3>
-                    <MensagensMarcadas mensagens={c.mensagens} />
-                  </div>
-                )}
-                <FioDoChamado c={c} interno titulo={null} />
-              </div>
-            )}
+        <div ref={corpo} className="flex-1 min-h-0 overflow-y-auto">
+          <div className="max-w-[780px] mx-auto px-4 md:px-6 py-5 flex flex-col gap-4">
+            {aba === 'historico' && <LinhaDoTempoDoChamado c={c} extraDaAbertura={extraDaAbertura} />}
             {aba === 'evidencia' && <AbaEvidencia c={c} />}
             {aba === 'conversa' && c.conversationId && <AbaConversaDoCliente c={c} onAtualizar={onAtualizar} />}
-            {aba === 'contexto' && c.contextoTecnico && (
-              <div className="flex flex-col gap-3">
-                <p className="text-[11px] text-surface-400">Capturado no navegador de quem abriu, no momento em que abriu o formulário. Sem dados pessoais: o endereço vai sem os parâmetros de busca.</p>
-                <section className="sup-cartao px-4 py-3">
-                  <dl className="grid grid-cols-[120px_1fr] gap-x-3 gap-y-1.5 text-xs">
-                    {linhasDoContexto(c.contextoTecnico).map(([r, v]) => (
-                      <Fragment key={r}><dt className="text-surface-400">{r}</dt><dd className={cn('text-surface-100 break-all', r === 'Endereço' && 'font-mono text-[11px]')}>{v}</dd></Fragment>
-                    ))}
-                  </dl>
-                </section>
-                {c.contextoTecnico.recentes && <AtividadeRecenteDoChamado a={c.contextoTecnico.recentes} />}
-              </div>
-            )}
           </div>
         </div>
 
-        <CampoUnicoDaFila key={c.id} c={c} onAtualizar={(x) => { onAtualizar(x); setAba('atividade') }} onRecarregar={onRecarregar} campoRef={campoRef} />
+        <CompositorDoChamado key={c.id} c={c} onAtualizar={onAtualizar} onRecarregar={onRecarregar} onAbrir={onAbrir} campoRef={campoRef} onEnviou={irParaOFim} />
       </div>
 
-      {colunaCabe && (
-        <aside className="w-[300px] flex-shrink-0 border-l border-surface-800 bg-surface-900 overflow-y-auto" aria-label="Propriedades do chamado">
-          <div className="px-4 py-4">{propriedades}</div>
+      {painel && (
+        <aside className="w-[272px] flex-shrink-0 border-l border-surface-800 bg-surface-950 overflow-y-auto" aria-label="Propriedades do chamado">
+          <PainelDoChamado c={c} agora={agora} onAtualizar={onAtualizar} onRecarregar={onRecarregar} onAbrir={onAbrir}
+            onDesfecho={onDesfecho} onEscrever={() => campoRef.current?.focar(interno ? 'encerrar' : 'responder')} onQualidade={onQualidade} />
         </aside>
       )}
     </section>
