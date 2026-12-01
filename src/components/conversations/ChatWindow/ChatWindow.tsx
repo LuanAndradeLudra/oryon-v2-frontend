@@ -9,6 +9,9 @@ import { useMessages } from '@/hooks/useMessages'
 import { getSocket } from '@/services/socket'
 import type { Conversation, Message, Tag, User, SocketAiPauseUpdated, SocketMessageNew, DealOutcomeInput, SocketAnomalyReviewed, SocketMediaReady, SocketMessageStatus } from '@/types'
 import { msRestantesDaJanela } from '@/lib/whatsappWindow'
+import { janelaDaConversa, janelaLegada } from '@/lib/janela'
+import { useRelogioDoMinuto } from '@/hooks/useRelogioDoMinuto'
+import { JanelaDaConversaContexto } from './janelaContexto'
 import { useAuth } from '@/contexts/AuthContext'
 import { useEventosDaConversa } from '@/hooks/useEventosDaConversa'
 import { useEstadoNaUrl, lerBool, escreverBool } from '@/hooks/useEstadoNaUrl'
@@ -144,14 +147,13 @@ export function ChatWindow({
   // antes era de `lastMessageAt`, de qualquer remetente: prazo inflado quando a
   // IA falava depois do cliente, e texto livre liberado logo após um modelo,
   // que a Meta recusa). O relógio anda a cada minuto: a janela fecha sozinha
-  // com o chat aberto.
-  const [agora, setAgora] = useState(() => Date.now())
-  useEffect(() => {
-    const id = setInterval(() => setAgora(Date.now()), 60_000)
-    return () => clearInterval(id)
-  }, [])
-  const windowLeftMs = conversation
-    ? msRestantesDaJanela({
+  // com o chat aberto. SCRUM-JANELA: o MESMO relógio da lista — o cabeçalho e a
+  // linha da lista mostravam "fecha em 41 min" e "40 min" ao mesmo tempo.
+  const agora = useRelogioDoMinuto()
+  // SCRUM-JANELA — a janela vem pronta do servidor; aqui só o tempo anda até
+  // `fechaEm`. Sem ela (backend antigo), a regra anterior pelas mensagens.
+  const janela = conversation
+    ? janelaDaConversa(conversation, agora) ?? janelaLegada(msRestantesDaJanela({
         conversationId: conversation.id,
         mensagens: messages,
         carregando: loading,
@@ -159,9 +161,9 @@ export function ChatWindow({
         lastMessageAt: conversation.lastMessageAt,
         lastMessageSenderKind: conversation.lastMessageSenderKind,
         now: agora,
-      })
-    : 0
-  const windowOpen = windowLeftMs > 0
+      }))
+    : null
+  const windowOpen = janela?.estado === 'aberta' || janela?.estado === 'fechando'
 
   // Hook antes do retorno da tela vazia (regra dos hooks).
   const semMovimento = useReducedMotion()
@@ -230,6 +232,7 @@ export function ChatWindow({
           operator needs to see right next to the send action. */}
       <ChatHeader
         conversation={conversation}
+        janela={janela}
         allTags={allTags}
         allUsers={allUsers}
         onStatusChange={handleStatusChange}
@@ -253,6 +256,7 @@ export function ChatWindow({
           the "where am I?" sticky signal. */}
       <HandoffStripe aiPausedUntil={conversation.aiPausedUntil} />
       <div className="flex-1 min-h-0 flex flex-col" style={estiloDoCorpo}>
+      <JanelaDaConversaContexto.Provider value={janela}>
       <MessageList
         messages={messages}
         loading={loading}
@@ -264,6 +268,7 @@ export function ChatWindow({
         mostrarEventos={mostrarEventos}
         onAlternarEventos={alternarEventos}
       />
+      </JanelaDaConversaContexto.Provider>
       </div>
       {/* key por conversa (28/09): sem ela o rascunho, os anexos e o
           "modelo enviado" sobreviviam à troca de conversa — digitar em A,
@@ -273,8 +278,10 @@ export function ChatWindow({
         key={conversation.id}
         onSend={handleSendWithErrorReporting}
         contactId={conversation.contact.id}
+        conversationId={conversation.id}
         windowOpen={windowOpen}
-        windowHoursLeft={Math.max(1, Math.ceil(windowLeftMs / 3_600_000))}
+        windowHoursLeft={Math.max(1, Math.ceil((janela?.restanteMs ?? 0) / 3_600_000))}
+        janela={janela}
         blockedReason={sendBlockedReason}
         replyTo={replyTo}
         onCancelReply={() => setReplyTo(null)}

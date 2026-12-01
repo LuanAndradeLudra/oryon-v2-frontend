@@ -1045,7 +1045,41 @@ export interface Conversation {
   hasRecentAnomaly?: boolean
   /** Auditoria do Dashboard (12/11): hora do alerta de verificação que ainda pede ação (ISO); null = nenhum. */
   lastAnomalyAt?: string | null
+  /** SCRUM-JANELA — janela de 24h pronta do servidor (ausente em backend antigo). */
+  janela?: JanelaDaConversa
   createdAt: string
+}
+
+/**
+ * SCRUM-JANELA — janela de 24h do WhatsApp calculada pelo servidor
+ * (`calcularJanela` no backend). A tela não deduz o que abre a janela: só
+ * conta o tempo até `fechaEm` (ver `lib/janela.ts`).
+ */
+export interface JanelaDaConversa {
+  estado: 'aberta' | 'fechando' | 'fechada'
+  /** Só quando fechada. */
+  motivo: 'sem_entrada' | 'passou_24h' | 'recusada_pela_meta' | 'trocou_numero' | null
+  fechaEm: string | null
+  ultimaEntradaEm: string | null
+  /** Fechada e com template depois da última entrada: "aguardando o contato". */
+  templateAguardandoDesde: string | null
+  /** BJ7 — quem mandou esse template (junto de `templateAguardandoDesde`). */
+  templateOrigem?: { tipo: 'atendente' | 'campanha' | 'automacao' | 'integracao' | 'outro'; nome: string | null } | null
+  /** BJ7 — o contato trocou de número depois da última entrada (motivo `trocou_numero`). */
+  trocouNumeroEm?: string | null
+  /** BJ7 — o número novo, quando a Meta informou. */
+  numeroNovo?: string | null
+  /** Relógio do servidor — corrige o relógio do computador do atendente. */
+  calculadaEm: string
+}
+
+/** SCRUM-JANELA — a falha de envio em pt-BR, do catálogo único do backend. */
+export interface FalhaDaMensagem {
+  codigo: string
+  titulo: string
+  explicacao: string
+  oQueFazer: string
+  acao: 'enviar_template' | 'revisar_template' | 'reconectar_numero' | 'nenhuma'
 }
 
 export interface Message {
@@ -1093,6 +1127,8 @@ export interface Message {
   errorTitle?: string
   /** Payload bruto de falha gravado pelo backend (`errors[]` da Meta). */
   deliveryError?: { errors?: Array<{ title?: string; message?: string }> } | null
+  /** SCRUM-JANELA — a falha traduzida, com o que fazer (null fora de `failed`; ausente em backend antigo). */
+  falha?: FalhaDaMensagem | null
   /** Populated by the backend for outbound messages typed by a human operator
    *  (`sentByUserId` not null). Stays null/undefined for AI-generated outbound
    *  and any inbound. The bubble uses presence to render either the
@@ -1761,6 +1797,8 @@ export interface SocketMessageNew {
    *  sender. Sent for outbound human messages; undefined for inbound and
    *  AI-generated messages. */
   assignedUser?: { id: string; firstName: string; lastName: string | null } | null
+  /** SCRUM-JANELA — a janela depois desta mensagem (ausente em backend antigo). */
+  janela?: JanelaDaConversa
 }
 
 export interface SocketAiPauseUpdated {
@@ -1815,6 +1853,10 @@ export interface SocketMessageStatus {
   failedAt?: string | null
   errorCode?: string | null
   errorTitle?: string | null
+  /** SCRUM-JANELA — a falha traduzida (só em `failed`). */
+  falha?: FalhaDaMensagem | null
+  /** SCRUM-JANELA — a janela relida depois da falha (131047, template que falhou). */
+  janela?: JanelaDaConversa
 }
 
 /** Miniatura de PDF gerada de forma assíncrona (fila `media-thumbnail`) —

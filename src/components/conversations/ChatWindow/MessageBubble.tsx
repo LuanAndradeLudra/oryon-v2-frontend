@@ -5,7 +5,6 @@ import {
   Flag, LifeBuoy,
 } from 'lucide-react'
 import { cn, formatFullTime } from '@/lib/utils'
-import { failureReason } from '@/lib/messageStatus'
 import { filaDeEnvio, useEstadoNaFila } from '@/lib/filaDeEnvio'
 import { useContextMenu } from '@/hooks/useContextMenu'
 import { Avatar } from '@/components/ui/Avatar'
@@ -20,6 +19,7 @@ import { ReplyQuoteBar } from './messageRenderers/ReplyQuoteBar'
 import { DocumentCard } from './messageRenderers/DocumentCard'
 import { useMediaViewer } from '@/components/ui/MediaViewer'
 import { AnomalyDetailModal } from './AnomalyDetailModal'
+import { FalhaDaMensagem } from './FalhaDaMensagem'
 import { guardReasonLabel } from '@/lib/guardReason'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { useSuporte } from '@/components/support/suporteDaConversa'
@@ -1000,12 +1000,8 @@ export const MessageBubble = memo(function MessageBubble({ message, showAvatar, 
           </div>
         </div>
 
-        {/* Failed indicator */}
-        {message.status === 'failed' && (
-          <p className="text-[11px] text-danger mt-1" title={failureReason(message) ?? undefined}>
-            Falha no envio{failureReason(message) ? `: ${failureReason(message)}` : ''}
-          </p>
-        )}
+        {/* Failed indicator — SCRUM-JANELA FJ2: motivo em pt-BR, o que fazer e o botão. */}
+        {message.status === 'failed' && <FalhaDaMensagem message={message} />}
         {estadoNaFila === 'falhou' && (
           <div className="flex items-center gap-1.5 mt-1.5">
             <button
