@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { SettingsLayout, firstVisibleSection, MULTI_PIPELINE_SECTIONS, papelAlcancaSecao } from '@/components/settings/SettingsLayout'
 import { useMultiPipeline } from '@/hooks/useMultiPipeline'
 import { useCobrancaOculta } from '@/hooks/useCobrancaOculta'
+import { useUsoDoContrato } from '@/hooks/useUsoDoContrato'
 import { destinoDeVolta, preservarVolta } from '@/lib/voltarPara'
 import { DesktopRecommendedBanner } from '@/components/common/DesktopRecommendedBanner'
 import { useDesktopRecommendedBanner } from '@/hooks/useDesktopRecommendedBanner'
@@ -147,6 +148,7 @@ export function SettingsPage() {
   const { user } = useAuth()
   const multiPipeline = useMultiPipeline()
   const cobrancaOculta = useCobrancaOculta()
+  const contratoDaConta = useUsoDoContrato()
   const banner = useDesktopRecommendedBanner(`settings/${section}`)
   const isMobile = useIsMobile()
   const navigate = useNavigate()
@@ -176,6 +178,11 @@ export function SettingsPage() {
   // CL5 (SCRUM-1200) — mesma fonte dos links de cobrança (billingLinks): com a
   // tela desligada nenhum atalho aponta para cá; a guarda cobre a URL digitada.
   // FF_OCULTAR_COBRANCA (PO 12/10): tenant com cobrança fora do Oryon também não abre.
+  // ORY-84: a não ser que tenha contrato fora dos créditos — e, enquanto essa
+  // resposta não chega (URL aberta direto), espera em vez de redirecionar.
+  if (section === 'billing' && contratoDaConta.ativo && contratoDaConta.carregando) {
+    return null
+  }
   if (section === 'billing' && (!billingSettingsEnabled(user?.email) || cobrancaOculta)) {
     return <NavegarSePresente to={preservarVolta('/settings/account', searchParams)} replace />
   }

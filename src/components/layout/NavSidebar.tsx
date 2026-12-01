@@ -36,6 +36,8 @@ import { useFeatureVisibility } from '@/hooks/useFeatureVisibility'
 import { useMultiPipeline } from '@/hooks/useMultiPipeline'
 import { useRetomadas } from '@/hooks/useRetomadas'
 import { AiCreditsIndicator } from './AiCreditsIndicator'
+import { IndicadorDoContrato } from '@/components/billing/UsoDoContrato'
+import { useUsoDoContrato } from '@/hooks/useUsoDoContrato'
 import { useCobrancaOculta } from '@/hooks/useCobrancaOculta'
 import { OryonLogo } from '@/components/brand/OryonLogo'
 import { rotaPermitida } from '@/lib/rotasPorPapel'
@@ -157,6 +159,7 @@ export function NavSidebar({ totalUnread = 0, forceExpanded = false }: NavSideba
   // que ainda decidem quais itens de navegação aparecem.
   const { user, organizationConfigured, featureFlags } = useAuth()
   const cobrancaOculta = useCobrancaOculta()
+  const contratoDaConta = useUsoDoContrato().contrato
   const moduleAllowed = useModuleAccess()
   const { isRouteVisible, isFeatureVisible } = useFeatureVisibility()
   const { checklist } = useSetupChecklist(user?.id)
@@ -444,8 +447,9 @@ export function NavSidebar({ totalUnread = 0, forceExpanded = false }: NavSideba
 
         {/* Rodapé: só o consumo de créditos de IA (SCRUM-1100 · 3.12).
             Configurações e avatar saíram para o menu do usuário na TopBar.
-            Some para tenant com cobrança fora do Oryon (FF_OCULTAR_COBRANCA). */}
-        {!cobrancaOculta && <AiCreditsIndicator />}
+            Some para tenant com cobrança fora do Oryon (FF_OCULTAR_COBRANCA).
+            ORY-84: com contrato fora dos créditos, mostra o uso do contrato. */}
+        {contratoDaConta ? <IndicadorDoContrato /> : !cobrancaOculta && <AiCreditsIndicator />}
       </SidebarBody>
     </Sidebar>
   )

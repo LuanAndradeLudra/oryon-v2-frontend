@@ -225,7 +225,33 @@ export function openInvoicePdf(invoiceId: string, secondCopy = false): Promise<v
   )
 }
 
+/**
+ * GET /settings/billing/uso (ORY-82) — contrato fechado FORA dos créditos
+ * (mensagens ou interações) e o uso do mês civil de Brasília. `contrato: null`
+ * = conta comum, segue com os créditos de IA.
+ */
+export interface ContratoForaDosCreditos {
+  modelo: 'mensagens' | 'interacoes'
+  mensalidadeCents: number
+  incluso: number
+  excedenteCents: number
+  metaPagaPor: 'oryon' | 'conta'
+}
+
+export interface UsoDoContrato {
+  contrato: ContratoForaDosCreditos | null
+  periodo: { inicio: string; fim: string; mes: string; diasNoMes: number; diaAtual: number }
+  /** Entregues pela Meta no mês (pagas e grátis); `gratisDaMeta` é só informativo. */
+  mensagens: { entregues: number; gratisDaMeta: number; porCategoria: Record<string, number> } | null
+  /** Contatos que escreveram, uma vez por dia de Brasília. */
+  interacoes: number | null
+  atualizadoEm: string
+}
+
 export const billingApi = {
+  async getUsoDoContrato(): Promise<UsoDoContrato> {
+    return (await api.get<UsoDoContrato>('/settings/billing/uso')).data
+  },
   async getContract(): Promise<ClientContract> {
     return (await api.get<ClientContract>('/settings/billing/contract')).data
   },

@@ -19,12 +19,23 @@ export function definirCobrancaOculta(oculta: boolean): void {
   cobrancaOcultaNoTenant = oculta
 }
 
+// ORY-84: conta com a cobrança oculta que tem contrato fechado fora dos
+// créditos (mensagens ou interações) volta a ter a tela, na versão do contrato.
+// Informado pelo store de useUsoDoContrato quando o uso carrega; zerado no logout.
+let contratoForaDosCreditos = false
+
+/** Chamado por useUsoDoContrato (e no logout, com `false`). */
+export function definirContratoForaDosCreditos(tem: boolean): void {
+  contratoForaDosCreditos = tem
+}
+
 /** A tela Configurações > Plano e cobrança existe para este tenant e build?
  *  Integração 1200 (16/10): também some com `FF_OCULTAR_COBRANCA` — antes,
  *  menu e topo escondiam a tela, mas a conta suspensa, o módulo não
- *  contratado, o bloqueio do Copilot e as notificações ainda levavam a ela. */
+ *  contratado, o bloqueio do Copilot e as notificações ainda levavam a ela.
+ *  ORY-84: com contrato fora dos créditos, a tela existe (versão do contrato). */
 export function billingSettingsEnabled(userEmail?: string | null): boolean {
-  return !cobrancaOcultaNoTenant && isFeatureVisible('settingsBilling', userEmail)
+  return (!cobrancaOcultaNoTenant || contratoForaDosCreditos) && isFeatureVisible('settingsBilling', userEmail)
 }
 
 /**
