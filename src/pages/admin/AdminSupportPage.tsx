@@ -283,6 +283,8 @@ export function AdminSupportPage() {
   }
   const soOco = doLote.length > 0 && doLote.every((x) => x.kind === 'oco')
   const soSup = doLote.length > 0 && doLote.every((x) => x.kind === 'sup')
+  // ORY-131 (B): "Duplicado de outro chamado…" no lote só quando todos são da mesma empresa (o principal é dela).
+  const mesmaEmpresa = soSup && doLote.every((x) => x.tenantId === doLote[0].tenantId)
   const barraDeLote = marcados.size > 0 ? (
     <div className="flex items-center gap-1.5 h-[33px] border-b border-surface-800 -mx-3 px-3" role="toolbar" aria-label="Ações em lote">
       <button type="button" onClick={() => setMarcados(new Set())} title="Limpar a seleção"
@@ -292,7 +294,8 @@ export function AdminSupportPage() {
       <span className="ml-auto flex items-center gap-1.5">
         <Button size="sm" variant="ghost" leftIcon={<CheckCheck className="w-3.5 h-3.5" />} onClick={() => void assumirLote()}>Assumir</Button>
         {soOco || soSup
-          ? <ResolverDaFila interno={soOco} onEscolher={(d) => fechar(doLote, d)} />
+          ? <ResolverDaFila interno={soOco} onEscolher={(d) => fechar(doLote, d)}
+            duplicado={mesmaEmpresa ? { tenantId: doLote[0].tenantId, tenantNome: doLote[0].tenantNome, excluir: doLote.map((x) => x.id) } : undefined} />
           : <span className="text-[11.5px] text-surface-400" title="Chamados e ocorrências internas se fecham de formas diferentes">tipos misturados</span>}
       </span>
     </div>

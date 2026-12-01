@@ -2,19 +2,26 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { showToast } from '@/hooks/useToast'
 import { getApiErrorMessage } from '@/lib/utils'
 import { adminSupportApi } from '@/services/supportApi'
-import type { Desfecho } from './textosPadrao'
+import { desfechoDoLote, type Desfecho } from './textosPadrao'
 
 /** Quanto o "Desfazer" fica no aviso — e quanto o envio espera. */
 export const ESPERA_DO_DESFAZER_MS = 6000
 
 export interface AlvoDoFechamento { id: string; numero: string; kind: 'sup' | 'oco' }
 
-/** Envia um desfecho: SUP resolve pela causa com o texto vazio (o backend grava o padrão); OCO encerra com o motivo. */
+/**
+ * Envia um desfecho para UM chamado: SUP resolve pela causa com o texto vazio (o backend grava
+ * o padrão) ou encerra sem resposta (ORY-131); OCO encerra com o motivo.
+ */
 export async function enviarDesfecho(a: AlvoDoFechamento, d: Desfecho): Promise<void> {
   // A versão é relida na hora do envio: em 6 s o chamado pode ter mudado (atualização periódica, outra aba).
   const atual = await adminSupportApi.obter(a.id)
   if (a.kind === 'oco') await adminSupportApi.encerrarOcorrencia(a.id, d.texto, atual.version)
-  else {
+  else if (d.encerrar) {
+    await adminSupportApi.encerrar(a.id, {
+      motivo: d.encerrar.motivo, version: atual.version, ...(d.encerrar.duplicadoDe ? { duplicadoDe: d.encerrar.duplicadoDe.id } : {}),
+    })
+  } else {
     await adminSupportApi.responder(a.id, {
       resumo: '', dependeDaClinica: null, deixarComo: 'resolved', version: atual.version, ...(d.causa ? { causaRaiz: d.causa } : {}),
     })
@@ -22,11 +29,43 @@ export async function enviarDesfecho(a: AlvoDoFechamento, d: Desfecho): Promise<
 }
 
 /**
+ * Envia o desfecho para os alvos: um chamado vai pela rota dele; vários, numa
+ * chamada só de lote (ORY-131, E). Devolve os que falharam, com o motivo.
+ */
+export async function enviarFechamento(alvos: AlvoDoFechamento[], d: Desfecho): Promise<Array<{ numero: string; erro: string }>> {
+  if (alvos.length === 1) {
+    try {
+      await enviarDesfecho(alvos[0], d)
+      return []
+    } catch (err) {
+      return [{ numero: alvos[0].numero, erro: getApiErrorMessage(err, `Não foi possível concluir ${alvos[0].numero}.`) }]
+    }
+  }
+  try {
+    const { resultados } = await adminSupportApi.lote(alvos.map((a) => a.id), desfechoDoLote(d))
+    const numero = new Map(alvos.map((a) => [a.id, a.numero]))
+    return resultados.filter((r) => !r.ok).map((r) => ({ numero: numero.get(r.id) ?? r.id, erro: r.erro ?? 'Não foi possível concluir.' }))
+  } catch (err) {
+    const erro = getApiErrorMessage(err, 'Não foi possível concluir.')
+    return alvos.map((a) => ({ numero: a.numero, erro }))
+  }
+}
+
+/** "SUP-0012 resolvido", "3 chamados encerrados", "2 ocorrências encerradas" — o aviso com o "Desfazer". */
+export function textoDoAviso(alvos: AlvoDoFechamento[], d: Desfecho): string {
+  const um = alvos.length === 1
+  const nome = um ? alvos[0].numero : `${alvos.length} ${alvos.every((a) => a.kind === 'oco') ? 'ocorrências' : 'chamados'}`
+  const verbo = d.oco ? (um ? 'encerrada' : 'encerradas') : d.encerrar ? (um ? 'encerrado' : 'encerrados') : (um ? 'resolvido' : 'resolvidos')
+  return `${nome} ${verbo} · ${d.titulo}`
+}
+
+/**
  * RESOLVER / ENCERRAR COM DESFAZER (ORY-139), o padrão "desfazer envio":
  *  • o chamado sai da fila na hora (fica em `pendentes`);
  *  • o aviso mostra "SUP-0012 resolvido · Corrigido" com "Desfazer" por 6 s;
  *  • o envio só sai quando o aviso vence; "Desfazer" cancela e devolve o chamado.
- * Vale para um chamado e para o lote.
+ * Vale para um chamado e para o lote (ORY-131: o lote vai numa chamada só, e
+ * cada chamado que falhar ganha o seu aviso).
  *
  * Risco aceito (épico): fechar a ABA nesses 6 s cancela o envio e o chamado
  * volta para a fila — o navegador pergunta antes de sair. Sair da tela dentro
@@ -48,19 +87,14 @@ export function useFechamentoComDesfazer({ onEnviado }: { onEnviado: () => void 
     setPendentes((p) => new Set([...p, ...ids]))
     const enviar = async () => {
       fila.current.delete(timer)
-      for (const a of alvos) {
-        try { await enviarDesfecho(a, d) } catch (err) {
-          showToast(getApiErrorMessage(err, `Não foi possível concluir ${a.numero}.`), 'error')
-        }
-      }
+      const falhas = await enviarFechamento(alvos, d)
+      for (const f of falhas) showToast(alvos.length === 1 ? f.erro : `${f.numero}: ${f.erro}`, 'error')
       soltar(ids)
       aoEnviar.current()
     }
     const timer = window.setTimeout(() => { void enviar() }, ESPERA_DO_DESFAZER_MS)
     fila.current.set(timer, enviar)
-    const nome = alvos.length === 1 ? alvos[0].numero : `${alvos.length} ${alvos.every((a) => a.kind === 'oco') ? 'ocorrências' : 'chamados'}`
-    const verbo = d.oco ? (alvos.length === 1 ? 'encerrada' : 'encerradas') : (alvos.length === 1 ? 'resolvido' : 'resolvidos')
-    showToast(`${nome} ${verbo} · ${d.titulo}`, 'success', {
+    showToast(textoDoAviso(alvos, d), 'success', {
       label: 'Desfazer',
       onClick: () => {
         if (!fila.current.has(timer)) return // já saiu

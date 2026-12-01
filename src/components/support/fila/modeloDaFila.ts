@@ -17,6 +17,7 @@ export const PRIORIDADES: Record<Prioridade, { nome: string; cor: string; faixa:
 
 export type CausaRaiz =
   | 'technical_defect' | 'config_or_data' | 'integration_limit' | 'generative_residual' | 'improvement_request' | 'insufficient_evidence'
+  | 'usage_guidance'
 export const CAUSAS: Record<CausaRaiz, string> = {
   technical_defect: 'Defeito técnico',
   config_or_data: 'Cadastro ou configuração do cliente',
@@ -24,6 +25,21 @@ export const CAUSAS: Record<CausaRaiz, string> = {
   generative_residual: 'Erro residual da IA',
   improvement_request: 'Pedido de melhoria',
   insufficient_evidence: 'Evidência insuficiente',
+  // ORY-131 (C): dúvida de uso já esclarecida — não confirma problema na Qualidade.
+  usage_guidance: 'Orientação de uso',
+}
+
+/**
+ * ORY-131 (A e B) — a equipe encerra o chamado da empresa SEM resposta, por um
+ * destes motivos (espelho de `MOTIVOS_DO_ENCERRAMENTO` do backend). Não é
+ * "resolvido": não pede avaliação e fica fora da Qualidade; a empresa pode reabrir.
+ */
+export type MotivoDoEncerramento = 'duplicado' | 'engano' | 'teste' | 'spam'
+export const MOTIVOS_DO_ENCERRAMENTO: Record<MotivoDoEncerramento, string> = {
+  duplicado: 'Duplicado',
+  engano: 'Aberto por engano',
+  teste: 'Chamado de teste',
+  spam: 'Sem relação com o suporte',
 }
 
 /** Como a EQUIPE chama cada status. */
