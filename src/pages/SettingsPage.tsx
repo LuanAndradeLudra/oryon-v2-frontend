@@ -33,6 +33,7 @@ import { AdAccountsSettings }  from '@/components/settings/sections/AdAccountsSe
 import { VerticalSettings }    from '@/components/settings/sections/VerticalSettings'
 import { CompanyBrain }        from '@/components/settings/sections/CompanyBrain'
 import { CopilotInstrucoes }   from '@/components/settings/sections/CopilotInstrucoes'
+import { PerfilComIa }         from '@/components/settings/sections/PerfilComIa'
 import { Notifications }       from '@/components/settings/sections/Notifications'
 import { AuditTrail }          from '@/components/settings/sections/AuditTrail'
 import { ProductsManager }     from '@/components/settings/sections/crm/ProductsManager'
@@ -71,6 +72,8 @@ const VALID_SECTIONS = [
   // ORY-98: aplicativos de IA externos (política do workspace, admin) e as conexões (todos).
   'external-apps',
   'connected-apps',
+  // Política de Privacidade (A2): perfil do contato por IA, opção da empresa.
+  'ai-contact-profile',
 ]
 
 const OWNER_ONLY_SECTIONS = new Set<string>(['billing', 'connectors'])
@@ -136,6 +139,7 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType> = {
   inactivity:       InactivitySettings,
   'external-apps':  AplicativosExternosSettings,
   'connected-apps': AplicativosConectadosSettings,
+  'ai-contact-profile': PerfilComIa,
 }
 
 export function SettingsPage() {

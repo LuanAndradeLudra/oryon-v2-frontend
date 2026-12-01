@@ -41,6 +41,7 @@ const SEARCH_KEYWORDS: Record<string, string[]> = {
   company:             ['empresa', 'organização', 'logo'],
   'company-brain':     ['ia', 'contexto', 'cérebro', 'conhecimento', 'prompt', 'agentes'],
   copilot:             ['copilot', 'instruções', 'assistente', 'ia'],
+  'ai-contact-profile': ['perfil', 'ia', 'resumo', 'privacidade', 'lgpd', 'paciente', 'dados de saúde'],
   agents:              ['usuários', 'atendentes', 'equipe', 'membros', 'convites'],
   departments:         ['setores', 'times', 'filas'],
   'quick-replies':     ['respostas rápidas', 'atalhos', 'mensagens prontas'],
@@ -145,6 +146,8 @@ export const SETTINGS_NAV: NavDomain[] = [
         items: [
           // PO 04/10: só administradores — o backend só deixa admin sincronizar (o supervisor via a tela e a sincronização falhava).
           { section: 'company-brain', label: 'Contexto da IA',    adminOnly: true },
+          // Política de Privacidade (A2): o admin do Cliente liga, como controlador.
+          { section: 'ai-contact-profile', label: 'Perfil com IA', adminOnly: true },
           { section: 'quick-replies', label: 'Respostas rápidas', supervisorOnly: true },
           // Auditoria do Dashboard (12/11): arquiva sozinho as conversas paradas (admin, igual ao backend).
           { section: 'inactivity',    label: 'Encerramento por inatividade', adminOnly: true },
