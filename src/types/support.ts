@@ -238,9 +238,15 @@ export type DesfechoDoLote =
   | { tipo: 'encerrar_ocorrencia'; motivo: string }
   | { tipo: 'encerrar'; motivo: MotivoDoEncerramento; duplicadoDe?: string }
 
-/** Cada chamado do lote vai na sua transação: um erro não para os outros. */
+/** Um chamado do lote com a versão que a tela tinha no clique: se mudou, só ele volta com erro (409). */
+export interface ItemDoLote { id: string; version: number }
+
+/**
+ * Cada chamado do lote vai na sua transação: um erro não para os outros. `pulado`: já estava
+ * resolvido ou encerrado e ficou de fora (nada foi feito nele).
+ */
 export interface ResultadoDoLote {
-  resultados: Array<{ id: string; ok: boolean; erro?: string }>
+  resultados: Array<{ id: string; ok: boolean; erro?: string; pulado?: true }>
 }
 
 export interface FiltrosDaFila {

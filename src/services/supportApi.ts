@@ -1,7 +1,7 @@
 import { api } from './api'
 import type { ModeloDoFormulario, OrigemDoProblema, TipoDePedido } from '@/components/support/supportModel'
 import type {
-  AnexoEnviado, ChamadoDaEmpresa, ChamadoDaEquipe, ContextoDaConversaDeSuporte, ConversaDoChamado, ConversaoParaChamado, DesfechoDoLote, EmpresaParaChamado,
+  AnexoEnviado, ChamadoDaEmpresa, ChamadoDaEquipe, ContextoDaConversaDeSuporte, ConversaDoChamado, ConversaoParaChamado, DesfechoDoLote, EmpresaParaChamado, ItemDoLote,
   EvidenciasDoChamado, FiltrosDaFila, NovoChamado, PaginaDaFila, PaginaDeChamados, ProblemaCompleto, ResultadoDaConversao, ResumoDaFila,
   PedidoDeRascunho, PreviaDoEmailDaQualidade, QualidadeDaEmpresa, ResumoDoChamado, ResumoPorVez, StatusDoProblema, SugestoesDoChamado, VezDoChamado,
   ResultadoDoLote, VisaoDaCalibracao, VisaoDaQualidade,
@@ -212,9 +212,12 @@ export const adminSupportApi = {
   encerrar(id: string, dto: { motivo: MotivoDoEncerramento; duplicadoDe?: string; version: number }) {
     return api.post<ChamadoDaEquipe>(`/admin/support/tickets/${id}/encerrar`, dto).then((r) => r.data)
   },
-  /** ORY-131 (E) — o mesmo desfecho para 1 a 50 chamados; o resultado vem por item. */
-  lote(ids: string[], desfecho: DesfechoDoLote) {
-    return api.post<ResultadoDoLote>('/admin/support/tickets/lote', { ids, desfecho }).then((r) => r.data)
+  /**
+   * ORY-131 (E) — o mesmo desfecho para 1 a 50 chamados; o resultado vem por item. Cada item leva a
+   * versão que a tela tinha: quem mudou no meio-tempo volta com erro só dele.
+   */
+  lote(itens: ItemDoLote[], desfecho: DesfechoDoLote) {
+    return api.post<ResultadoDoLote>('/admin/support/tickets/lote', { itens, desfecho }).then((r) => r.data)
   },
   /** Encerrar a ocorrência interna, com motivo (SCRUM-1389). */
   encerrarOcorrencia(id: string, motivo: string, version: number) {

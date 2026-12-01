@@ -7,23 +7,28 @@ import { desfechoDoLote, type Desfecho } from './textosPadrao'
 /** Quanto o "Desfazer" fica no aviso — e quanto o envio espera. */
 export const ESPERA_DO_DESFAZER_MS = 6000
 
-export interface AlvoDoFechamento { id: string; numero: string; kind: 'sup' | 'oco' }
+/** `version`: a que a pessoa VIU no clique — é ela que vai no envio (nunca relida depois). */
+export interface AlvoDoFechamento { id: string; numero: string; kind: 'sup' | 'oco'; version: number }
+
+/** Um chamado que não fechou: `pulado` quando já estava resolvido ou encerrado (aviso, não erro). */
+export interface FalhaDoFechamento { numero: string; erro: string; pulado?: boolean }
 
 /**
  * Envia um desfecho para UM chamado: SUP resolve pela causa com o texto vazio (o backend grava
  * o padrão) ou encerra sem resposta (ORY-131); OCO encerra com o motivo.
+ *
+ * Revisão de 01/12: vai a versão do clique. Se um colega respondeu durante os 6 s do "Desfazer",
+ * o backend recusa (409) em vez de sobrescrever a resposta dele.
  */
 export async function enviarDesfecho(a: AlvoDoFechamento, d: Desfecho): Promise<void> {
-  // A versão é relida na hora do envio: em 6 s o chamado pode ter mudado (atualização periódica, outra aba).
-  const atual = await adminSupportApi.obter(a.id)
-  if (a.kind === 'oco') await adminSupportApi.encerrarOcorrencia(a.id, d.texto, atual.version)
+  if (a.kind === 'oco') await adminSupportApi.encerrarOcorrencia(a.id, d.texto, a.version)
   else if (d.encerrar) {
     await adminSupportApi.encerrar(a.id, {
-      motivo: d.encerrar.motivo, version: atual.version, ...(d.encerrar.duplicadoDe ? { duplicadoDe: d.encerrar.duplicadoDe.id } : {}),
+      motivo: d.encerrar.motivo, version: a.version, ...(d.encerrar.duplicadoDe ? { duplicadoDe: d.encerrar.duplicadoDe.id } : {}),
     })
   } else {
     await adminSupportApi.responder(a.id, {
-      resumo: '', dependeDaClinica: null, deixarComo: 'resolved', version: atual.version, ...(d.causa ? { causaRaiz: d.causa } : {}),
+      resumo: '', dependeDaClinica: null, deixarComo: 'resolved', version: a.version, ...(d.causa ? { causaRaiz: d.causa } : {}),
     })
   }
 }
@@ -32,7 +37,7 @@ export async function enviarDesfecho(a: AlvoDoFechamento, d: Desfecho): Promise<
  * Envia o desfecho para os alvos: um chamado vai pela rota dele; vários, numa
  * chamada só de lote (ORY-131, E). Devolve os que falharam, com o motivo.
  */
-export async function enviarFechamento(alvos: AlvoDoFechamento[], d: Desfecho): Promise<Array<{ numero: string; erro: string }>> {
+export async function enviarFechamento(alvos: AlvoDoFechamento[], d: Desfecho): Promise<FalhaDoFechamento[]> {
   if (alvos.length === 1) {
     try {
       await enviarDesfecho(alvos[0], d)
@@ -42,9 +47,11 @@ export async function enviarFechamento(alvos: AlvoDoFechamento[], d: Desfecho): 
     }
   }
   try {
-    const { resultados } = await adminSupportApi.lote(alvos.map((a) => a.id), desfechoDoLote(d))
+    const { resultados } = await adminSupportApi.lote(alvos.map((a) => ({ id: a.id, version: a.version })), desfechoDoLote(d))
     const numero = new Map(alvos.map((a) => [a.id, a.numero]))
-    return resultados.filter((r) => !r.ok).map((r) => ({ numero: numero.get(r.id) ?? r.id, erro: r.erro ?? 'Não foi possível concluir.' }))
+    return resultados.filter((r) => !r.ok).map((r) => ({
+      numero: numero.get(r.id) ?? r.id, erro: r.erro ?? 'Não foi possível concluir.', ...(r.pulado ? { pulado: true } : {}),
+    }))
   } catch (err) {
     const erro = getApiErrorMessage(err, 'Não foi possível concluir.')
     return alvos.map((a) => ({ numero: a.numero, erro }))
@@ -88,7 +95,8 @@ export function useFechamentoComDesfazer({ onEnviado }: { onEnviado: () => void 
     const enviar = async () => {
       fila.current.delete(timer)
       const falhas = await enviarFechamento(alvos, d)
-      for (const f of falhas) showToast(alvos.length === 1 ? f.erro : `${f.numero}: ${f.erro}`, 'error')
+      // Já resolvido/encerrado ficou de fora: aviso. O resto (409 de quem mudou no meio-tempo, regra) é erro.
+      for (const f of falhas) showToast(alvos.length === 1 ? f.erro : `${f.numero}: ${f.erro}`, f.pulado ? 'warning' : 'error')
       soltar(ids)
       aoEnviar.current()
     }

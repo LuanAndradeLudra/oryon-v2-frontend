@@ -257,9 +257,10 @@ export function AdminSupportPage() {
    * sai da fila na hora, o envio espera o "Desfazer", e a tela AVANÇA para o próximo
    * chamado aberto na ordem da fila (sem nenhum, "Fila limpa").
    */
-  const fechar = (alvos: Array<Pick<ItemDaFila, 'id' | 'numero' | 'kind'>>, d: Desfecho) => {
+  const fechar = (alvos: Array<Pick<ItemDaFila, 'id' | 'numero' | 'kind' | 'version'>>, d: Desfecho) => {
     const ids = new Set(alvos.map((a) => a.id))
-    aplicar(alvos.map((a) => ({ id: a.id, numero: a.numero, kind: a.kind })), d, { onDesfazer: () => setChamadoId(alvos[0].id) })
+    // A versão que a pessoa VIU vai junto: quem mudou o chamado nos 6 s do "Desfazer" não é sobrescrito.
+    aplicar(alvos.map((a) => ({ id: a.id, numero: a.numero, kind: a.kind, version: a.version })), d, { onDesfazer: () => setChamadoId(alvos[0].id) })
     setMarcados(new Set())
     if (selecionadoId && ids.has(selecionadoId)) {
       const abertos = ordem.filter((x) => !fechado(x))
@@ -274,7 +275,8 @@ export function AdminSupportPage() {
     const lote = doLote
     let feitos = 0
     for (const x of lote) {
-      try { await adminSupportApi.atualizar(x.id, (await adminSupportApi.obter(x.id)).version, { assumir: true }); feitos += 1 } catch { /* segue com os outros */ }
+      // A versão do item da fila (a que a pessoa viu): quem mudou no meio-tempo fica de fora (409).
+      try { await adminSupportApi.atualizar(x.id, x.version, { assumir: true }); feitos += 1 } catch { /* segue com os outros */ }
     }
     setMarcados(new Set())
     showToast(feitos === lote.length ? `Você assumiu ${feitos} ${feitos === 1 ? 'chamado' : 'chamados'}.` : `Você assumiu ${feitos} de ${lote.length}; os outros mudaram agora há pouco.`,

@@ -21,7 +21,7 @@ vi.mock('@/services/supportApi', () => ({
     resumo: vi.fn(), listar: vi.fn(), obter: vi.fn(), atualizar: vi.fn(), anotar: vi.fn(), perguntar: vi.fn(), responder: vi.fn(),
     sugestoes: vi.fn(async () => ({ problemas: [], parecidos: [] })), evidencia: vi.fn(), baixarDossie: vi.fn(), baixarAnexo: vi.fn(),
     conversa: vi.fn(), liberarConversa: vi.fn(), abrirParaEmpresa: vi.fn(), encerrarOcorrencia: vi.fn(), calibracao: vi.fn(), definirConfiguracao: vi.fn(),
-    encerrar: vi.fn(), lote: vi.fn(async (ids: string[]) => ({ resultados: ids.map((id) => ({ id, ok: true })) })),
+    encerrar: vi.fn(), lote: vi.fn(async (itens: Array<{ id: string }>) => ({ resultados: itens.map(({ id }) => ({ id, ok: true })) })),
     qualidade: vi.fn(async () => ({ periodo: '7d', nomeDoPeriodo: 'últimos 7 dias', fechado: false, avisoDaTaxaDeErro: '', periodos: [], empresas: [] })),
   },
 }))
@@ -402,7 +402,11 @@ describe('Fila enxuta (ORY-132): lote, Resolver ▾, Desfazer e avanço', () => 
     expect(vi.mocked(showToast)).toHaveBeenLastCalledWith('3 ocorrências encerradas · Feriado ou fim de semana', 'success', expect.anything(), 6000)
     await vi.advanceTimersByTimeAsync(6000)
     await waitFor(() => expect(api.lote).toHaveBeenCalledTimes(1))
-    expect(api.lote).toHaveBeenCalledWith([OCO1, OCO2, OCO3], { tipo: 'encerrar_ocorrencia', motivo: expect.stringContaining('feriado ou fim de semana') })
+    // Cada item leva a versão que estava na fila no clique (revisão de 01/12).
+    expect(api.lote).toHaveBeenCalledWith(
+      [{ id: OCO1, version: 3 }, { id: OCO2, version: 3 }, { id: OCO3, version: 3 }],
+      { tipo: 'encerrar_ocorrencia', motivo: expect.stringContaining('feriado ou fim de semana') },
+    )
     expect(api.encerrarOcorrencia).not.toHaveBeenCalled()
   })
 
@@ -416,15 +420,19 @@ describe('Fila enxuta (ORY-132): lote, Resolver ▾, Desfazer e avanço', () => 
     expect((await screen.findAllByText('Fila limpa')).length).toBeGreaterThan(0)
   })
 
-  it('assumir em lote assume cada um e limpa a seleção', async () => {
+  it('assumir em lote assume cada um com a versão do item da fila (sem reler) e limpa a seleção', async () => {
+    api.listar.mockResolvedValue({ itens: [A, { ...B, version: 8 }], proximoCursor: null })
     api.atualizar.mockImplementation(async (id) => chamado(id === T1 ? A : B, { responsavelId: 'eu' }))
     render(<Tela />)
     await screen.findByRole('region', { name: 'Chamado SUP-0001' })
     fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar SUP-0001' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar SUP-0002' }))
+    const leituras = api.obter.mock.calls.length
     fireEvent.click(within(barra()).getByRole('button', { name: 'Assumir' }))
     await waitFor(() => expect(api.atualizar).toHaveBeenCalledTimes(2))
-    expect(api.atualizar).toHaveBeenCalledWith(T2, 3, { assumir: true })
+    expect(api.atualizar).toHaveBeenCalledWith(T1, 3, { assumir: true })
+    expect(api.atualizar).toHaveBeenCalledWith(T2, 8, { assumir: true })
+    expect(api.obter.mock.calls.slice(leituras).filter(([id]) => id === T2)).toEqual([])
     await waitFor(() => expect(screen.queryByRole('toolbar', { name: 'Ações em lote' })).not.toBeInTheDocument())
   })
 })
