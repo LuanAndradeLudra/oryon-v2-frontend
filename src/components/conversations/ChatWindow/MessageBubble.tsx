@@ -5,7 +5,7 @@ import {
   Flag, LifeBuoy,
 } from 'lucide-react'
 import { cn, formatFullTime } from '@/lib/utils'
-import { filaDeEnvio, useEstadoNaFila } from '@/lib/filaDeEnvio'
+import { filaDeEnvio, podeTentarDeNovo, useEstadoNaFila } from '@/lib/filaDeEnvio'
 import { useContextMenu } from '@/hooks/useContextMenu'
 import { Avatar } from '@/components/ui/Avatar'
 import type { ContextMenuEntry } from '@/components/ui/ContextMenu'
@@ -647,6 +647,8 @@ export function MediaReadingNote({ message }: { message: Message }) {
   const [open, setOpen] = useState(false)
   const reading = message.mediaReading
   if (!reading || (message.type !== 'image' && message.type !== 'document')) return null
+  // 01/12: `lendo` é só a reserva do backend enquanto lê — vale como "sem leitura".
+  if ((reading.status as string) === 'lendo') return null
   const texto = reading.texto ? readingText(reading.texto) : ''
   const lida = (reading.status === 'ok' || reading.status === 'ilegivel') && texto
   return (
@@ -1004,14 +1006,17 @@ export const MessageBubble = memo(function MessageBubble({ message, showAvatar, 
         {message.status === 'failed' && <FalhaDaMensagem message={message} />}
         {estadoNaFila === 'falhou' && (
           <div className="flex items-center gap-1.5 mt-1.5">
-            <button
-              type="button"
-              onClick={() => filaDeEnvio.tentarDeNovo(message.id)}
-              className="relative after:absolute after:-inset-1.5 after:content-[''] inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] border border-white/20 bg-white/10 hover:bg-white/15 text-[12px] font-semibold text-bubble-out-fg whitespace-nowrap transition-colors"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Tentar de novo
-            </button>
+            {/* ORY-28: "transport" = a Meta não confirmou, a mensagem pode ter saído — reenviar duplicaria. */}
+            {podeTentarDeNovo(message) && (
+              <button
+                type="button"
+                onClick={() => filaDeEnvio.tentarDeNovo(message.id)}
+                className="relative after:absolute after:-inset-1.5 after:content-[''] inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] border border-white/20 bg-white/10 hover:bg-white/15 text-[12px] font-semibold text-bubble-out-fg whitespace-nowrap transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Tentar de novo
+              </button>
+            )}
             <button
               type="button"
               onClick={() => filaDeEnvio.descartar(message.id)}

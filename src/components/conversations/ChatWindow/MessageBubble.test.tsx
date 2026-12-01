@@ -106,4 +106,9 @@ describe('MediaReadingNote', () => {
     expect(render(<MediaReadingNote message={{ ...baseMessage, type: 'image' }} />).container.textContent).toBe('')
     expect(render(<MediaReadingNote message={{ ...baseMessage, type: 'audio', mediaReading: lida }} />).container.textContent).toBe('')
   })
+
+  it('reserva "lendo" (leitura em andamento): nada, nem o "Ver leitura automática"', () => {
+    const lendo = { status: 'lendo', tipo: null, texto: null } as unknown as typeof lida
+    expect(render(<MediaReadingNote message={{ ...baseMessage, type: 'image', mediaReading: lendo }} />).container.textContent).toBe('')
+  })
 })
