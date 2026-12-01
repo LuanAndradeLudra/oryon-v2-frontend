@@ -1,12 +1,12 @@
 import { api } from './api'
 import type { ModeloDoFormulario, OrigemDoProblema, TipoDePedido } from '@/components/support/supportModel'
 import type {
-  AnexoEnviado, ChamadoDaEmpresa, ChamadoDaEquipe, ContextoDaConversaDeSuporte, ConversaDoChamado, ConversaoParaChamado, EmpresaParaChamado,
+  AnexoEnviado, ChamadoDaEmpresa, ChamadoDaEquipe, ContextoDaConversaDeSuporte, ConversaDoChamado, ConversaoParaChamado, DesfechoDoLote, EmpresaParaChamado,
   EvidenciasDoChamado, FiltrosDaFila, NovoChamado, PaginaDaFila, PaginaDeChamados, ProblemaCompleto, ResultadoDaConversao, ResumoDaFila,
   PedidoDeRascunho, PreviaDoEmailDaQualidade, QualidadeDaEmpresa, ResumoDoChamado, ResumoPorVez, StatusDoProblema, SugestoesDoChamado, VezDoChamado,
-  VisaoDaCalibracao, VisaoDaQualidade,
+  ResultadoDoLote, VisaoDaCalibracao, VisaoDaQualidade,
 } from '@/types/support'
-import type { CausaRaiz, Prioridade } from '@/components/support/fila/modeloDaFila'
+import type { CausaRaiz, MotivoDoEncerramento, Prioridade } from '@/components/support/fila/modeloDaFila'
 import type { Categoria, StatusChamado } from '@/components/support/supportModel'
 
 /**
@@ -204,6 +204,17 @@ export const adminSupportApi = {
   /** Ocorrência interna → chamado da empresa (SCRUM-1389), com o texto que ela vai ler. */
   abrirParaEmpresa(id: string, resumo: string, version: number) {
     return api.post<ChamadoDaEquipe>(`/admin/support/tickets/${id}/para-a-empresa`, { resumo, version }).then((r) => r.data)
+  },
+  /**
+   * ORY-131 (A e B) — encerrar o chamado da empresa sem resposta (duplicado, engano, teste ou spam).
+   * No duplicado, `duplicadoDe` é o chamado principal (mesma empresa, em aberto). A empresa pode reabrir.
+   */
+  encerrar(id: string, dto: { motivo: MotivoDoEncerramento; duplicadoDe?: string; version: number }) {
+    return api.post<ChamadoDaEquipe>(`/admin/support/tickets/${id}/encerrar`, dto).then((r) => r.data)
+  },
+  /** ORY-131 (E) — o mesmo desfecho para 1 a 50 chamados; o resultado vem por item. */
+  lote(ids: string[], desfecho: DesfechoDoLote) {
+    return api.post<ResultadoDoLote>('/admin/support/tickets/lote', { ids, desfecho }).then((r) => r.data)
   },
   /** Encerrar a ocorrência interna, com motivo (SCRUM-1389). */
   encerrarOcorrencia(id: string, motivo: string, version: number) {

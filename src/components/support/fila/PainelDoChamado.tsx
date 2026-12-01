@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import {
-  AlertTriangle, BarChart3, Building2, CircleDot, Clock, Flag, Layers, Link2, Scale, Shapes, Sparkles, Stethoscope, Tag,
+  AlertTriangle, Archive, BarChart3, Building2, CircleDot, Clock, Flag, Layers, Link2, Scale, Shapes, Sparkles, Stethoscope, Tag,
   User as UserIcon, UserRound,
 } from 'lucide-react'
 import { Avatar } from '@/components/ui/Avatar'
@@ -14,7 +14,8 @@ import { adminSupportApi, type MudancaNaFila } from '@/services/supportApi'
 import type { ChamadoDaEquipe, SugestoesDoChamado } from '@/types/support'
 import { CATEGORIAS, tituloDoChamado, type Categoria } from '../supportModel'
 import {
-  CAUSAS, PRIORIDADES, RELOGIOS, STATUS_DA_EQUIPE, STATUS_NA_FILA, ehConflito, textoDaCalibracao, type CausaRaiz, type Prioridade, type Relogio,
+  CAUSAS, MOTIVOS_DO_ENCERRAMENTO, PRIORIDADES, RELOGIOS, STATUS_DA_EQUIPE, STATUS_NA_FILA, ehConflito, textoDaCalibracao,
+  type CausaRaiz, type Prioridade, type Relogio,
 } from './modeloDaFila'
 import { IconeDoTipo, PontoDaSituacao, SeloP } from './PecasDaFila'
 import { ProblemaDoChamado } from './ProblemaDoChamado'
@@ -44,6 +45,30 @@ function Linha({ icone: Icone, rotulo, ajuda, children, menu, aberto, onAbrir, o
       <span className="flex items-center gap-1.5 text-[12.5px] text-surface-400" title={ajuda}><Icone className="w-3.5 h-3.5 flex-shrink-0" aria-hidden />{rotulo}</span>
       {menu ? <Dropdown open={!!aberto} onClose={onFechar ?? (() => {})} anchor={valor} align="right" wrapperClassName="min-w-0" className="max-h-[60vh] overflow-y-auto">{menu}</Dropdown> : valor}
     </div>
+  )
+}
+
+/**
+ * ORY-131 (A e B) — "Encerrado sem resposta: Aberto por engano"; no duplicado,
+ * o link para o chamado principal, que segue com o acompanhamento.
+ */
+export function EncerradoSemResposta({ encerramento, onAbrir }: {
+  encerramento: NonNullable<ChamadoDaEquipe['encerramento']>
+  onAbrir: (id: string) => void
+}) {
+  const principal = encerramento.duplicadoDe
+  return (
+    <p className="flex items-start gap-1.5 text-[12.5px] text-surface-300 leading-snug py-1">
+      <Archive className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-surface-400" aria-hidden />
+      <span>
+        Encerrado sem resposta:{' '}
+        {encerramento.motivo === 'duplicado' ? (
+          <>duplicado de {principal
+            ? <button type="button" className="font-mono text-surface-50 hover:underline" onClick={() => onAbrir(principal.id)}>{principal.numero}</button>
+            : 'um chamado que não existe mais'}</>
+        ) : MOTIVOS_DO_ENCERRAMENTO[encerramento.motivo].toLowerCase()}
+      </span>
+    </p>
   )
 }
 
@@ -189,6 +214,7 @@ export function PainelDoChamado({ c, agora, onAtualizar, onRecarregar, onAbrir, 
           } : {})}>
           <PontoDaSituacao status={c.status} /><span className="truncate">{situacao}</span>
         </Linha>
+        {c.encerramento && <EncerradoSemResposta encerramento={c.encerramento} onAbrir={onAbrir} />}
 
         <Linha icone={Flag} rotulo="Prioridade" ajuda={motivosDaPrioridade.length ? `Por quê: ${motivosDaPrioridade.join('; ')}` : undefined}
           aberto={menu === 'prio'} onAbrir={() => setMenu('prio')} onFechar={fechar}
@@ -228,7 +254,8 @@ export function PainelDoChamado({ c, agora, onAtualizar, onRecarregar, onAbrir, 
                 onClick={() => void mudar({ assumir: true }, 'Chamado atribuído a você.')}>Assumir</Button>
             )}
             {!(interno && c.status === 'closed') && (
-              <span className="flex-1 min-w-0"><ResolverDaFila interno={interno} largo onEscolher={onDesfecho} onEscrever={onEscrever} /></span>
+              <span className="flex-1 min-w-0"><ResolverDaFila interno={interno} largo onEscolher={onDesfecho} onEscrever={onEscrever}
+                duplicado={interno ? undefined : { tenantId: c.tenantId, tenantNome: c.tenantNome, excluir: [c.id] }} /></span>
             )}
           </div>
         )}

@@ -11,7 +11,7 @@ import type {
   Alcance, Categoria, ContextoTecnico, DesdeQuando, EntradaDoChamado, FatosDoImpacto, OrigemDoProblema, StatusChamado, TipoDePedido,
 } from '@/components/support/supportModel'
 import type { OrigemDaMensagem } from '@/components/support/origemDaMensagem'
-import type { CausaRaiz, Prioridade, Relogio } from '@/components/support/fila/modeloDaFila'
+import type { CausaRaiz, MotivoDoEncerramento, Prioridade, Relogio } from '@/components/support/fila/modeloDaFila'
 
 export type PrioridadeParaEmpresa = 'P0' | 'P1' | null
 export type Avaliacao = 'resolveu' | 'nao_resolveu' | null
@@ -232,6 +232,17 @@ export type FilaDaEquipe = 'minha' | 'sem_dono' | 'todos'
 export type AtalhoDaFila = 'urgentes' | 'sem_resposta' | 'com_cliente'
 export type SituacaoDaFila = 'abertos' | 'encerrados' | 'todos'
 
+/** ORY-131 (E) — o mesmo desfecho para vários chamados (`POST /admin/support/tickets/lote`). */
+export type DesfechoDoLote =
+  | { tipo: 'resolver'; causaRaiz: CausaRaiz }
+  | { tipo: 'encerrar_ocorrencia'; motivo: string }
+  | { tipo: 'encerrar'; motivo: MotivoDoEncerramento; duplicadoDe?: string }
+
+/** Cada chamado do lote vai na sua transação: um erro não para os outros. */
+export interface ResultadoDoLote {
+  resultados: Array<{ id: string; ok: boolean; erro?: string }>
+}
+
 export interface FiltrosDaFila {
   fila?: FilaDaEquipe
   situacao?: SituacaoDaFila
@@ -292,6 +303,8 @@ export interface ChamadoDaEquipe extends Omit<ChamadoDaEmpresa, 'prioridade' | '
   ocorrencia?: { id: string; numero: string } | null
   /** SCRUM-1389 — na ocorrência interna: o chamado da empresa aberto a partir dela. */
   chamadoDaEmpresa?: { id: string; numero: string } | null
+  /** ORY-131 (A e B) — encerrado pela equipe sem resposta: o motivo e, no duplicado, o chamado principal. */
+  encerramento?: { motivo: MotivoDoEncerramento; duplicadoDe: { id: string; numero: string } | null } | null
   /** SCRUM-1387 — o problema do chamado (vários chamados, o mesmo defeito). */
   problema?: ResumoDoProblema | null
   /** SCRUM-1392 — quanto o relato desta empresa se confirma na triagem (só a equipe). */
