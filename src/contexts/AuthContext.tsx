@@ -12,7 +12,7 @@ import { resetLinhasComIA } from '@/hooks/useLinhasComIA'
 import { filaDeEnvio } from '@/lib/filaDeEnvio'
 import { limparSessao } from '@/lib/limpezaDaSessao'
 import { resetAccountState } from '@/hooks/useAccountState'
-import { definirCobrancaOculta } from '@/lib/billingLinks'
+import { definirCobrancaOculta, definirContratoForaDosCreditos } from '@/lib/billingLinks'
 import { cobrancaOcultaPara } from '@/config/featureFlags'
 
 // Ensure ALL axios requests send httpOnly cookies
@@ -221,6 +221,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Zera o store module-scoped de billing (SCRUM-172) para não vazar
     // saldo/plano do tenant que saiu para a próxima sessão.
     resetBillingState()
+    // ORY-84: a tela do contrato fora dos créditos não segue aberta para a próxima
+    // sessão (o store de useUsoDoContrato é por conta e não vaza).
+    definirContratoForaDosCreditos(false)
     resetLinhasComIA()
     // Fila de envio do chat (SCRUM-1161): nada da sessão que saiu é enviado.
     filaDeEnvio.limpar()
