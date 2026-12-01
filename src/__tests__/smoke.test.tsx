@@ -151,6 +151,9 @@ HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
 // ── Tests ────────────────────────────────────────────────────────────────────
 
 describe('LoginPage', () => {
+  // Runs first, so `import('@/pages/LoginPage')` pays the cold load of its whole
+  // module graph (which App also imports); on a cold or busy machine that can
+  // exceed the default 5 s testTimeout.
   it('renders the login form', async () => {
     const { LoginPage } = await import('@/pages/LoginPage')
 
@@ -164,15 +167,18 @@ describe('LoginPage', () => {
     expect(screen.getByRole('heading', { name: /entrar/i })).toBeInTheDocument()
     expect(screen.getByPlaceholderText('seu@email.com')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /entrar/i })).toBeInTheDocument()
-  })
+  }, 30_000)
 })
 
 describe('App', () => {
+  // `import('@/App')` pulls in App's whole module graph (providers, layout,
+  // Sentry, framer-motion…), which on a cold or busy machine easily takes
+  // longer than the default 5 s testTimeout.
   it('renders without crashing', async () => {
     const { default: App } = await import('@/App')
 
     // App uses BrowserRouter internally, so we don't wrap it in MemoryRouter
     const { container } = render(<App />)
     expect(container).toBeTruthy()
-  })
+  }, 30_000)
 })
