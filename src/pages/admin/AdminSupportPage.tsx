@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BarChart3, LifeBuoy, Scale, Search } from 'lucide-react'
+import { CheckCheck, LifeBuoy, X } from 'lucide-react'
+import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ErrorState } from '@/components/ui/ErrorState'
 import { useAuth } from '@/contexts/AuthContext'
@@ -10,17 +11,22 @@ import { useEstadoNaUrl, lerBool, escreverBool } from '@/hooks/useEstadoNaUrl'
 import { useRelogioDoMinuto } from '@/hooks/useRelogioDoMinuto'
 import { showToast } from '@/hooks/useToast'
 import { haSobreposicaoAberta } from '@/lib/sobreposicaoAberta'
-import { cn, getApiErrorMessage } from '@/lib/utils'
+import { getApiErrorMessage } from '@/lib/utils'
 import { adminSupportApi } from '@/services/supportApi'
 import type { AtalhoDaFila, ChamadoDaEquipe, FilaDaEquipe, ItemDaFila, ResumoDaFila, SituacaoDaFila } from '@/types/support'
 import { ORIGENS_DO_PROBLEMA, tituloDoChamado, type OrigemDoProblema } from '@/components/support/supportModel'
 import { useAtualizacaoPeriodica } from '@/components/support/useAtualizacaoPeriodica'
 import { ListaDaFila, type FiltrosDaLista } from '@/components/support/fila/ListaDaFila'
+import { ordemDaFila, type VisaoDaFila } from '@/components/support/fila/ordemDaFila'
+import { ResolverDaFila } from '@/components/support/fila/ResolverDaFila'
+import { useFechamentoComDesfazer } from '@/components/support/fila/useFechamentoComDesfazer'
+import { TIPOS, fechado, tipoDe, type TipoDoChamado } from '@/components/support/fila/tipoDoChamado'
+import type { Desfecho } from '@/components/support/fila/textosPadrao'
 import { DetalheDaFila } from '@/components/support/fila/DetalheDaFila'
-import type { CampoDaFilaRef } from '@/components/support/fila/CampoUnicoDaFila'
+import type { CampoDaFilaRef } from '@/components/support/fila/CompositorDoChamado'
 import { ehConflito, motivoDaFalha } from '@/components/support/fila/modeloDaFila'
-import { CalibracaoDaRegra } from '@/components/support/fila/CalibracaoDaRegra'
-import { QualidadeDasEmpresas } from '@/components/support/fila/QualidadeDasEmpresas'
+import { PaginaDaCalibracao } from '@/components/support/fila/CalibracaoDaRegra'
+import { PaginaDaQualidade } from '@/components/support/fila/QualidadeDasEmpresas'
 import '@/components/support/suporte.css'
 
 /**
@@ -37,18 +43,29 @@ import '@/components/support/suporte.css'
  */
 
 const LIMITE = 30
+/** O 1º chamado ABERTO na ordem da tela (sem nenhum aberto, o 1º da lista). */
+const primeiroAberto = (itens: ItemDaFila[]) => { const o = ordemDaFila(itens, Date.now()); return (o.find((x) => !fechado(x)) ?? o[0])?.id ?? null }
 const texto = (v: string | null) => v
 const lerFila = (v: string | null): FilaDaEquipe => (v === 'minha' || v === 'sem_dono' ? v : 'todos')
 const lerAtalho = (v: string | null): AtalhoDaFila | null => (v === 'urgentes' || v === 'sem_resposta' || v === 'com_cliente' ? v : null)
 const lerSituacao = (v: string | null): SituacaoDaFila => (v === 'encerrados' || v === 'todos' ? v : 'abertos')
 const lerUuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null)
 const lerOrigem = (v: string | null): OrigemDoProblema | null => (v && v in ORIGENS_DO_PROBLEMA ? v as OrigemDoProblema : null)
+type TelaDoSuporte = 'fila' | 'qualidade' | 'calibracao'
+const lerTela = (v: string | null): TelaDoSuporte => (v === 'qualidade' || v === 'calibracao' ? v : 'fila')
+const TELAS: Array<[TelaDoSuporte, string]> = [['fila', 'Fila'], ['qualidade', 'Qualidade'], ['calibracao', 'Calibração']]
+const lerTipo = (v: string | null): TipoDoChamado | null => (v && v in TIPOS ? v as TipoDoChamado : null)
 
-const ATALHOS: Array<[AtalhoDaFila, string, keyof ResumoDaFila['contadores'], string]> = [
-  ['urgentes', 'P0/P1', 'urgentes', 'text-danger'],
-  ['sem_resposta', 'sem 1ª resposta', 'semResposta', 'text-warning'],
-  ['com_cliente', 'com o cliente', 'comCliente', 'text-surface-300'],
-]
+/** As abas da fila (ORY-137) sobre os recortes do backend: responsável (fila) + atalho. */
+function visaoDe(fila: FilaDaEquipe, atalho: AtalhoDaFila | null): VisaoDaFila {
+  if (atalho === 'urgentes') return 'urgentes'
+  if (atalho === 'com_cliente') return 'aguardando'
+  return fila === 'minha' ? 'minha' : fila === 'sem_dono' ? 'sem_dono' : 'todos'
+}
+const RECORTE_DA_VISAO: Record<VisaoDaFila, { fila: FilaDaEquipe; atalho: AtalhoDaFila | null }> = {
+  minha: { fila: 'minha', atalho: null }, sem_dono: { fila: 'sem_dono', atalho: null }, urgentes: { fila: 'todos', atalho: 'urgentes' },
+  aguardando: { fila: 'todos', atalho: 'com_cliente' }, todos: { fila: 'todos', atalho: null },
+}
 
 interface Lista { chave: string; itens: ItemDaFila[]; proximo: string | null; erro: string | null }
 
@@ -84,9 +101,11 @@ export function AdminSupportPage() {
   const [empresa, setEmpresa] = useEstadoNaUrl<string | null>('empresa', { padrao: null, ler: lerUuid, escrever: texto, resetar: ['chamado'] })
   const [origem, setOrigem] = useEstadoNaUrl<OrigemDoProblema | null>('origem', { padrao: null, ler: lerOrigem, escrever: texto, resetar: ['chamado'] })
   const [soSinais, setSoSinais] = useEstadoNaUrl('sinais', { padrao: false, ler: lerBool, escrever: escreverBool, resetar: ['chamado'] })
+  const [tipo, setTipo] = useEstadoNaUrl<TipoDoChamado | null>('tipo', { padrao: null, ler: lerTipo, escrever: texto })
   const [busca, setBusca] = useState('')
-  const [calibrando, setCalibrando] = useState(false)
-  const [vendoQualidade, setVendoQualidade] = useState(false)
+  // ORY-136: Qualidade e Calibração são PÁGINAS da área de suporte (Fila · Qualidade · Calibração), não janelas sobre a fila.
+  const [tela, setTela] = useEstadoNaUrl<TelaDoSuporte>('tela', { padrao: 'fila', ler: lerTela, escrever: (v) => (v === 'fila' ? null : v), resetar: ['empresaDaQualidade'] })
+  const [empresaDaQualidade, setEmpresaDaQualidade] = useEstadoNaUrl<string | null>('empresaDaQualidade', { padrao: null, ler: lerUuid, escrever: texto })
   const campoRef = useRef<CampoDaFilaRef | null>(null)
 
   const [resumo, setResumo] = useState<ResumoDaFila | null>(null)
@@ -107,14 +126,27 @@ export function AdminSupportPage() {
         .then((p) => {
           if (!vivo) return
           setLista({ chave, itens: p.itens, proximo: p.proximoCursor, erro: null })
-          setAutomatico((a) => (a?.chave === chave && a.id ? a : { chave, id: p.itens[0]?.id ?? null }))
+          setAutomatico((a) => (a?.chave === chave && a.id ? a : { chave, id: primeiroAberto(p.itens) }))
         })
         .catch((err) => { if (vivo) setLista((l) => ({ chave, itens: l?.chave === chave ? l.itens : [], proximo: null, erro: motivoDaFalha(err) })) })
     }, termo ? 250 : 0)
     return () => { vivo = false; clearTimeout(t) }
   }, [chave, pedido, fila, atalho, situacao, empresa, origem, soSinais, termo])
   const daChave = lista?.chave === chave ? lista : null
-  const itens = daChave?.itens ?? null
+
+  // ORY-139: resolvidos/encerrados nos últimos 6 s saem da fila na hora; o envio só sai quando o "Desfazer" vence.
+  const { pendentes, aplicar } = useFechamentoComDesfazer({ onEnviado: () => { carregarResumo(); setPedido((v) => v + 1); setPedidoDoDetalhe((v) => v + 1) } })
+  // O filtro por tipo é da tela (o backend não tem o tipo como filtro): vale sobre a página carregada.
+  const itens = daChave ? daChave.itens.filter((c) => !pendentes.has(c.id) && (!tipo || tipoDe(c) === tipo)) : null
+  const ordem = itens ? ordemDaFila(itens, agora) : []
+  const visao = visaoDe(fila, atalho)
+  const mudarVisao = (v: VisaoDaFila) => { setFila(RECORTE_DA_VISAO[v].fila); setAtalho(RECORTE_DA_VISAO[v].atalho) }
+
+  // ORY-138: seleção em lote. Some da seleção o que saiu da lista (filtro, envio).
+  const [marcados, setMarcados] = useState<ReadonlySet<string>>(new Set())
+  const marcar = (id: string) => setMarcados((m) => { const n = new Set(m); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const doLote = (itens ?? []).filter((x) => marcados.has(x.id))
+  useEffect(() => { setMarcados(new Set()) }, [chave])
   const [carregandoMais, setCarregandoMais] = useState(false)
   const carregarMais = async () => {
     if (!daChave?.proximo) return
@@ -131,7 +163,8 @@ export function AdminSupportPage() {
     }
   }
 
-  const selecionadoId = chamadoId ?? (isMobile ? null : automatico?.chave === chave ? automatico.id : null)
+  const automaticoId = automatico?.chave === chave && automatico.id && !pendentes.has(automatico.id) ? automatico.id : null
+  const selecionadoId = chamadoId && !pendentes.has(chamadoId) ? chamadoId : isMobile ? null : automaticoId
   const [detalhe, setDetalhe] = useState<{ id: string; c: ChamadoDaEquipe | null; erro: string | null } | null>(null)
   const [pedidoDoDetalhe, setPedidoDoDetalhe] = useState(0)
   useEffect(() => {
@@ -190,10 +223,10 @@ export function AdminSupportPage() {
   // Atalhos da fila (fora de campos de texto, menus e diálogos): J/K navegam, A assume, R responde.
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || tela !== 'fila') return
       const alvo = e.target instanceof HTMLElement ? e.target : null
       if (alvo?.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"]') || haSobreposicaoAberta()) return
-      const lista = daChave?.itens ?? []
+      const lista = ordem
       if (e.key === 'j' || e.key === 'k') {
         const i = lista.findIndex((x) => x.id === selecionadoId)
         const prox = lista[Math.min(lista.length - 1, Math.max(0, i + (e.key === 'j' ? 1 : -1)))]
@@ -210,27 +243,77 @@ export function AdminSupportPage() {
     return () => window.removeEventListener('keydown', aoTeclar)
   })
 
-  const filtros: FiltrosDaLista = { situacao, empresa, origem, soSinais }
+  const filtros: FiltrosDaLista = { situacao, empresa, origem, soSinais, tipo }
   const mudarFiltros = (f: Partial<FiltrosDaLista>) => {
+    if (f.tipo !== undefined) setTipo(f.tipo)
     if (f.situacao !== undefined) setSituacao(f.situacao)
     if (f.empresa !== undefined) setEmpresa(f.empresa)
     if (f.origem !== undefined) setOrigem(f.origem)
     if (f.soSinais !== undefined) setSoSinais(f.soSinais)
   }
 
+  /**
+   * ORY-139 — fechar com o desfecho pronto (Resolver ▾ por causa; Encerrar ▾ com o motivo):
+   * sai da fila na hora, o envio espera o "Desfazer", e a tela AVANÇA para o próximo
+   * chamado aberto na ordem da fila (sem nenhum, "Fila limpa").
+   */
+  const fechar = (alvos: Array<Pick<ItemDaFila, 'id' | 'numero' | 'kind'>>, d: Desfecho) => {
+    const ids = new Set(alvos.map((a) => a.id))
+    aplicar(alvos.map((a) => ({ id: a.id, numero: a.numero, kind: a.kind })), d, { onDesfazer: () => setChamadoId(alvos[0].id) })
+    setMarcados(new Set())
+    if (selecionadoId && ids.has(selecionadoId)) {
+      const abertos = ordem.filter((x) => !fechado(x))
+      const i = abertos.findIndex((x) => x.id === selecionadoId)
+      const proximo = [...abertos.slice(i + 1), ...abertos.slice(0, Math.max(i, 0))].find((x) => !ids.has(x.id))?.id ?? null
+      setAutomatico({ chave, id: proximo })
+      setChamadoId(proximo)
+    }
+  }
+
+  const assumirLote = async () => {
+    const lote = doLote
+    let feitos = 0
+    for (const x of lote) {
+      try { await adminSupportApi.atualizar(x.id, (await adminSupportApi.obter(x.id)).version, { assumir: true }); feitos += 1 } catch { /* segue com os outros */ }
+    }
+    setMarcados(new Set())
+    showToast(feitos === lote.length ? `Você assumiu ${feitos} ${feitos === 1 ? 'chamado' : 'chamados'}.` : `Você assumiu ${feitos} de ${lote.length}; os outros mudaram agora há pouco.`,
+      feitos === lote.length ? 'success' : 'warning')
+    carregarResumo(); setPedido((v) => v + 1); setPedidoDoDetalhe((v) => v + 1)
+  }
+  const soOco = doLote.length > 0 && doLote.every((x) => x.kind === 'oco')
+  const soSup = doLote.length > 0 && doLote.every((x) => x.kind === 'sup')
+  const barraDeLote = marcados.size > 0 ? (
+    <div className="flex items-center gap-1.5 h-[33px] border-b border-surface-800 -mx-3 px-3" role="toolbar" aria-label="Ações em lote">
+      <button type="button" onClick={() => setMarcados(new Set())} title="Limpar a seleção"
+        className="inline-flex items-center gap-1 text-[12.5px] text-surface-300 hover:text-surface-50 whitespace-nowrap">
+        <X className="w-3.5 h-3.5" aria-hidden />{marcados.size} {marcados.size === 1 ? 'selecionado' : 'selecionados'}
+      </button>
+      <span className="ml-auto flex items-center gap-1.5">
+        <Button size="sm" variant="ghost" leftIcon={<CheckCheck className="w-3.5 h-3.5" />} onClick={() => void assumirLote()}>Assumir</Button>
+        {soOco || soSup
+          ? <ResolverDaFila interno={soOco} onEscolher={(d) => fechar(doLote, d)} />
+          : <span className="text-[11.5px] text-surface-400" title="Chamados e ocorrências internas se fecham de formas diferentes">tipos misturados</span>}
+      </span>
+    </div>
+  ) : undefined
+  const nenhumAberto = itens !== null && !itens.some((x) => !fechado(x))
+
   const listaEl = (
     <ListaDaFila
       itens={itens} erro={daChave?.erro ?? null} proximo={daChave?.proximo ?? null} carregandoMais={carregandoMais}
       onCarregarMais={() => void carregarMais()} onTentarDeNovo={() => setPedido((v) => v + 1)}
-      selecionadoId={selecionadoId} onAbrir={abrir} fila={fila} onFila={setFila} contadores={resumo?.contadores ?? null}
-      filtros={filtros} onFiltros={mudarFiltros} empresas={resumo?.empresas ?? []} busca={termo} celular={isMobile} agora={agora}
+      selecionadoId={selecionadoId} onAbrir={abrir} visao={visao} onVisao={mudarVisao} contadores={resumo?.contadores ?? null}
+      filtros={filtros} onFiltros={mudarFiltros} empresas={resumo?.empresas ?? []} busca={busca} onBusca={setBusca} celular={isMobile} agora={agora}
       aberto={aberto ? { id: aberto.id, numero: aberto.numero, titulo: tituloDoChamado(aberto) } : null}
+      marcados={marcados} onMarcar={marcar} barraDeLote={barraDeLote}
     />
   )
   const detalheEl = selecionadoId ? (
     aberto ? (
       <DetalheDaFila key={selecionadoId} c={aberto} agora={agora} colunaCabe={colunaCabe && !isMobile} onAtualizar={aoAtualizar}
-        onRecarregar={recarregar} onAbrir={abrir} onVoltar={isMobile ? voltar : undefined} campoRef={campoRef} />
+        onRecarregar={recarregar} onAbrir={abrir} onVoltar={isMobile ? voltar : undefined} campoRef={campoRef}
+        onDesfecho={(d) => fechar([aberto], d)} onQualidade={(tenantId) => { setTela('qualidade'); setEmpresaDaQualidade(tenantId) }} />
     ) : doSelecionado?.erro ? (
       <div className="flex-1 flex items-center justify-center p-6">
         <ErrorState title="Não foi possível abrir o chamado" hint={doSelecionado.erro} onRetry={recarregar} />
@@ -240,43 +323,28 @@ export function AdminSupportPage() {
     )
   ) : !isMobile && itens !== null ? (
     <div className="flex-1 flex items-start justify-center p-6">
-      <EmptyState icon={LifeBuoy} title="Escolha um chamado" hint="Os chamados de todos os clientes aparecem na lista." />
+      {nenhumAberto
+        ? <EmptyState icon={LifeBuoy} title="Fila limpa" hint="Nenhum chamado aberto nesta visão." />
+        : <EmptyState icon={LifeBuoy} title="Escolha um chamado" hint="Os chamados de todos os clientes aparecem na lista." />}
     </div>
   ) : null
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-surface-950">
-      <header className="h-14 px-4 md:px-6 flex items-center gap-3 border-b border-surface-800 flex-shrink-0 min-w-0">
-        <h1 className="text-[17px] font-semibold text-surface-50 whitespace-nowrap">Fila de suporte</h1>
-        <label className="relative w-full max-w-[300px] min-w-0">
-          <span className="sr-only">Buscar em todos os clientes</span>
-          <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-surface-400 pointer-events-none" aria-hidden />
-          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder={isMobile ? 'Buscar' : 'Buscar em todos os clientes'} maxLength={80}
-            className="w-full h-8 pl-8 pr-2.5 rounded-[7px] bg-surface-800 border border-[var(--bd2)] text-[13px] text-surface-100 placeholder:text-surface-400 focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-500" />
-        </label>
-        <div className="hidden md:flex items-center gap-1 ml-auto" role="group" aria-label="Atalhos da fila">
-          {ATALHOS.map(([k, rotulo, contador, cor]) => (
-            <button key={k} type="button" aria-pressed={atalho === k} onClick={() => setAtalho((v) => (v === k ? null : k))}
-              className={cn('h-8 px-2.5 rounded-[7px] text-xs font-semibold whitespace-nowrap transition-colors',
-                atalho === k ? 'bg-[var(--sel)] text-surface-100' : 'hover:bg-[var(--rowhover)] text-surface-300')}>
-              <span className={cn('tabular-nums', cor)}>{resumo ? resumo.contadores[contador] : '–'}</span> {rotulo}
+      <header className="h-10 px-4 md:px-6 flex items-center gap-6 border-b border-surface-800 flex-shrink-0 min-w-0">
+        <h1 className="sr-only">Suporte da equipe Oryon</h1>
+        <nav className="flex items-center gap-1 h-full" aria-label="Páginas do suporte">
+          {TELAS.map(([t, nome]) => (
+            <button key={t} type="button" onClick={() => setTela(t)} aria-current={tela === t ? 'page' : undefined}
+              className={'h-full px-3 text-[13px] font-medium border-b-2 transition-colors ' + (tela === t ? 'text-surface-50 border-surface-100' : 'text-surface-400 border-transparent hover:text-surface-100')}>
+              {nome}
             </button>
           ))}
-        </div>
-        {/* SCRUM-1392: quanto o relato de cada empresa se confirma na triagem (só a equipe). */}
-        {/* SCRUM-1391: a qualidade de cada empresa (semana ao vivo ou o retrato do mês). */}
-        <button type="button" onClick={() => setVendoQualidade(true)} aria-label="Qualidade por empresa" title="Qualidade por empresa"
-          className="ml-auto md:ml-0 h-8 px-2.5 rounded-[7px] inline-flex items-center gap-1.5 text-xs font-semibold text-surface-300 hover:bg-[var(--rowhover)] flex-shrink-0">
-          <BarChart3 className="w-3.5 h-3.5" aria-hidden /><span className="hidden lg:inline">Qualidade</span>
-        </button>
-        <button type="button" onClick={() => setCalibrando(true)} aria-label="Calibração da regra por empresa" title="Calibração da regra por empresa"
-          className="h-8 px-2.5 rounded-[7px] inline-flex items-center gap-1.5 text-xs font-semibold text-surface-300 hover:bg-[var(--rowhover)] flex-shrink-0">
-          <Scale className="w-3.5 h-3.5" aria-hidden /><span className="hidden lg:inline">Calibração</span>
-        </button>
+        </nav>
       </header>
-      {calibrando && <CalibracaoDaRegra onFechar={() => setCalibrando(false)} />}
-      {vendoQualidade && <QualidadeDasEmpresas onFechar={() => setVendoQualidade(false)} />}
-      <div className="flex-1 min-h-0 flex">
+      {tela === 'qualidade' && <PaginaDaQualidade key={empresaDaQualidade ?? 'todas'} empresaInicial={empresaDaQualidade} />}
+      {tela === 'calibracao' && <PaginaDaCalibracao />}
+      <div className={tela === 'fila' ? 'flex-1 min-h-0 flex' : 'hidden'}>
         {isMobile ? (selecionadoId ? detalheEl : listaEl) : (<>{listaEl}{detalheEl}</>)}
       </div>
     </div>
