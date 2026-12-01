@@ -21,6 +21,7 @@ vi.mock('@/services/supportApi', () => ({
     resumo: vi.fn(), listar: vi.fn(), obter: vi.fn(), atualizar: vi.fn(), anotar: vi.fn(), perguntar: vi.fn(), responder: vi.fn(),
     sugestoes: vi.fn(async () => ({ problemas: [], parecidos: [] })), evidencia: vi.fn(), baixarDossie: vi.fn(), baixarAnexo: vi.fn(),
     conversa: vi.fn(), liberarConversa: vi.fn(), abrirParaEmpresa: vi.fn(), encerrarOcorrencia: vi.fn(), calibracao: vi.fn(), definirConfiguracao: vi.fn(),
+    encerrar: vi.fn(), lote: vi.fn(async (ids: string[]) => ({ resultados: ids.map((id) => ({ id, ok: true })) })),
     qualidade: vi.fn(async () => ({ periodo: '7d', nomeDoPeriodo: 'últimos 7 dias', fechado: false, avisoDaTaxaDeErro: '', periodos: [], empresas: [] })),
   },
 }))
@@ -385,7 +386,7 @@ describe('Fila enxuta (ORY-132): lote, Resolver ▾, Desfazer e avanço', () => 
     expect(api.responder).not.toHaveBeenCalled()
   })
 
-  it('3 OCOs se encerram num lote só, com o motivo pronto; tipos misturados não fecham juntos', async () => {
+  it('3 OCOs se encerram num lote só (uma chamada, ORY-131 E), com o motivo pronto; tipos misturados não fecham juntos', async () => {
     api.listar.mockResolvedValue({ itens: [A, oco(OCO1, 'OCO-0001'), oco(OCO2, 'OCO-0002'), oco(OCO3, 'OCO-0003')], proximoCursor: null })
     api.obter.mockImplementation(async (id: string) => (id === T1 ? chamado(A) : chamado(oco(id, 'OCO'))))
     render(<Tela />)
@@ -400,8 +401,9 @@ describe('Fila enxuta (ORY-132): lote, Resolver ▾, Desfazer e avanço', () => 
     fireEvent.click(await screen.findByRole('menuitem', { name: /Feriado ou fim de semana/ }))
     expect(vi.mocked(showToast)).toHaveBeenLastCalledWith('3 ocorrências encerradas · Feriado ou fim de semana', 'success', expect.anything(), 6000)
     await vi.advanceTimersByTimeAsync(6000)
-    await waitFor(() => expect(api.encerrarOcorrencia).toHaveBeenCalledTimes(3))
-    expect(api.encerrarOcorrencia).toHaveBeenCalledWith(OCO1, expect.stringContaining('feriado ou fim de semana'), 3)
+    await waitFor(() => expect(api.lote).toHaveBeenCalledTimes(1))
+    expect(api.lote).toHaveBeenCalledWith([OCO1, OCO2, OCO3], { tipo: 'encerrar_ocorrencia', motivo: expect.stringContaining('feriado ou fim de semana') })
+    expect(api.encerrarOcorrencia).not.toHaveBeenCalled()
   })
 
   it('resolver o último aberto mostra "Fila limpa"', async () => {
