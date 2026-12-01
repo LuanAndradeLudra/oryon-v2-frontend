@@ -237,7 +237,7 @@ describe('MessageInput — seletor de template com a janela de 24h fechada', () 
         </ContextMenuProvider>
       </MemoryRouter>,
     )
-    fireEvent.click(await screen.findByRole('button', { name: /Escolher template/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Enviar template/ }))
   }
 
   it('falha ao listar mostra o motivo que o backend mandou, não a lista vazia', async () => {

@@ -101,6 +101,7 @@ describe('composer: o pedido da bolha abre a escolha de template', () => {
     await act(async () => { pedirTemplate('outra') })
     expect(screen.queryByText(/Nenhum template aprovado|Carregando templates/)).toBeNull()
     await act(async () => { pedirTemplate('c1') })
-    expect(await screen.findByText('Nenhum template aprovado. Crie em Disparos → Templates.')).toBeInTheDocument()
+    // Atendente (28/10): não é mandado criar template em Disparos.
+    expect(await screen.findByText(/Nenhum template aprovado para a linha do seu setor/)).toBeInTheDocument()
   })
 })
