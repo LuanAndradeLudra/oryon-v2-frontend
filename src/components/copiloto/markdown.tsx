@@ -1,0 +1,106 @@
+// ─── Markdown mínimo e seguro das respostas (ORY-198) ────────────────────────
+// Vira elementos React, nunca HTML cru. Porte de `md` (`copiloto-lab/public/app.js`).
+
+import type { ReactNode } from 'react'
+
+function emLinha(s: string, chave: string): ReactNode[] {
+  const partes: ReactNode[] = []
+  const re = /(`[^`]+`|\*\*[^*]+\*\*)/g
+  let ultimo = 0
+  let m: RegExpExecArray | null
+  let n = 0
+  while ((m = re.exec(s))) {
+    if (m.index > ultimo) partes.push(s.slice(ultimo, m.index))
+    const t = m[0]
+    partes.push(t.startsWith('`')
+      ? <code key={`${chave}-${n++}`} className="rounded bg-surface-800 px-1 py-0.5 text-[0.9em] text-surface-100">{t.slice(1, -1)}</code>
+      : <strong key={`${chave}-${n++}`} className="font-semibold text-surface-50">{t.slice(2, -2)}</strong>)
+    ultimo = m.index + t.length
+  }
+  if (ultimo < s.length) partes.push(s.slice(ultimo))
+  return partes
+}
+
+const LINHA_DE_TABELA = /^\s*\|.*\|\s*$/
+const SEPARADOR = /^\s*\|[\s:|-]+\|\s*$/
+const ITEM = /^\s*([-*]|\d+\.)\s+/
+
+/** Markdown → blocos React. */
+export function blocosDoTexto(fonte: string): ReactNode[] {
+  const linhas = String(fonte ?? '').replace(/\r\n/g, '\n').split('\n')
+  const out: ReactNode[] = []
+  let i = 0
+  let k = 0
+  while (i < linhas.length) {
+    const l = linhas[i]
+    const chave = `b${k++}`
+    if (/^```/.test(l)) {
+      const bloco: string[] = []
+      i++
+      while (i < linhas.length && !/^```/.test(linhas[i])) bloco.push(linhas[i++])
+      i++
+      out.push(<pre key={chave} className="overflow-x-auto rounded-lg bg-surface-900 p-3 text-xs text-surface-200">{bloco.join('\n')}</pre>)
+      continue
+    }
+    if (LINHA_DE_TABELA.test(l)) {
+      const rows: string[] = []
+      while (i < linhas.length && LINHA_DE_TABELA.test(linhas[i])) rows.push(linhas[i++])
+      const celulas = (r: string) => r.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim())
+      const [cab, ...resto] = rows.filter((r) => !SEPARADOR.test(r))
+      out.push(
+        <div key={chave} className="my-2 overflow-x-auto rounded-lg border border-surface-700" role="region" aria-label={`Tabela com ${resto.length} ${resto.length === 1 ? 'linha' : 'linhas'}`} tabIndex={0}>
+          <table className="w-full border-collapse text-sm">
+            <thead className="bg-surface-800">
+              <tr>{celulas(cab ?? '').map((c, j) => <th key={j} scope="col" className="px-3 py-2 text-left font-semibold text-surface-100">{emLinha(c, `${chave}h${j}`)}</th>)}</tr>
+            </thead>
+            <tbody>
+              {resto.map((r, ri) => (
+                <tr key={ri} className="border-t border-surface-700">
+                  {celulas(r).map((c, j) => <td key={j} className="px-3 py-2 align-top text-surface-200">{emLinha(c, `${chave}r${ri}c${j}`)}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      )
+      continue
+    }
+    if (ITEM.test(l)) {
+      const ordenada = /^\s*\d+\./.test(l)
+      // Lista numerada separada por linha em branco continua a contagem.
+      const inicio = ordenada ? parseInt(l, 10) || 1 : 1
+      const itens: string[] = []
+      while (i < linhas.length && ITEM.test(linhas[i])) itens.push(linhas[i++].replace(ITEM, ''))
+      const lis = itens.map((x, j) => <li key={j}>{emLinha(x, `${chave}i${j}`)}</li>)
+      out.push(ordenada
+        ? <ol key={chave} start={inicio > 1 ? inicio : undefined} className="my-2 list-decimal space-y-1 pl-5">{lis}</ol>
+        : <ul key={chave} className="my-2 list-disc space-y-1 pl-5">{lis}</ul>)
+      continue
+    }
+    const h = l.match(/^(#{1,4})\s+(.*)/)
+    if (h) {
+      out.push(<p key={chave} className="mt-3 mb-1 font-semibold text-surface-50">{emLinha(h[2], chave)}</p>)
+      i++
+      continue
+    }
+    if (!l.trim()) {
+      i++
+      continue
+    }
+    const par: string[] = []
+    while (i < linhas.length && linhas[i].trim() && !/^(```|\s*\||\s*([-*]|\d+\.)\s+|#{1,4}\s)/.test(linhas[i])) par.push(linhas[i++])
+    out.push(<p key={chave} className="my-1.5">{emLinha(par.join(' '), chave)}</p>)
+  }
+  return out
+}
+
+/** O pedaço visível sem marcação pela metade: linha de tabela incompleta espera; ** e ` abertos fecham. */
+export function fecharMarcacao(s: string): string {
+  const linhas = s.split('\n')
+  const ult = linhas[linhas.length - 1]
+  if (/^\s*\|/.test(ult) && !/\|\s*$/.test(ult.trim().slice(1))) linhas.pop()
+  let r = linhas.join('\n')
+  if ((r.match(/\*\*/g) ?? []).length % 2) r += '**'
+  if ((r.replace(/```/g, '').match(/`/g) ?? []).length % 2) r += '`'
+  return r
+}

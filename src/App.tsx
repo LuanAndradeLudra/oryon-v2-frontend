@@ -95,10 +95,9 @@ const NotificationsPage = lazyRoute(() => import('@/pages/NotificationsPage').th
 const PlanosDeAcaoPage = lazyRoute(() => import('@/pages/PlanosDeAcaoPage').then(m => ({ default: m.PlanosDeAcaoPage })))
 const PlanoDeAcaoPage = lazyRoute(() => import('@/pages/PlanosDeAcaoPage').then(m => ({ default: m.PlanoDeAcaoPage })))
 
-// CopilotPanel é lazy: junto com ArtifactPanel/CopilotMessage ele puxa ~1MB de
-// código (parsers, previews, export). Fora do chunk de entrada, o app pinta
-// primeiro e o painel baixa em paralelo depois do primeiro render.
-const CopilotPanel = lazyRoute(() => import('@/components/copilot/CopilotPanel').then(m => ({ default: m.CopilotPanel })))
+// ORY-198: a gaveta do Copiloto novo (gateway do Managed Agents). Lazy: fora do chunk de entrada,
+// o app pinta primeiro e a gaveta baixa em paralelo depois do primeiro render.
+const CopilotoGaveta = lazyRoute(() => import('@/components/copiloto/CopilotoPagina').then(m => ({ default: m.CopilotoGaveta })))
 
 
 // Admin (Oryon staff only) — gated by RequireSuperAdmin inside the route.
@@ -577,7 +576,7 @@ export default function App() {
                 <div style={{ position: 'relative', width: '100vw', height: '100vh', overflow: 'hidden', background: 'var(--color-surface-950)' }}>
                   <AnimatedRoutes />
                   <Suspense fallback={null}>
-                    <CopilotPanel />
+                    <CopilotoGaveta />
                   </Suspense>
                   <GlobalToastContainer />
                   <GlobalTermsPrompt />

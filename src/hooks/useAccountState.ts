@@ -103,9 +103,15 @@ export function useAccountState(): { state: AccountState | null; loaded: boolean
   return { state: current, loaded: mine && (current !== null || loadedAt > 0) }
 }
 
-/** Módulo contratado? Só `false` EXPLÍCITO esconde (contratos antigos não têm a lista). */
+/**
+ * Módulos que só valem com `true` explícito. Decisão de 02/12 (ORY-200): no piloto, o Copiloto
+ * aparece só para as contas marcadas. Mesma regra do backend (`moduloDoContratoLigado`).
+ */
+const MODULOS_SO_COM_TRUE = new Set(['copilot'])
+
+/** Módulo contratado? Só `false` EXPLÍCITO esconde (contratos antigos não têm a lista), menos o Copiloto. */
 export function moduleEnabled(state: AccountState | null, key: string): boolean {
-  return state?.modules?.[key] !== false
+  return MODULOS_SO_COM_TRUE.has(key) ? state?.modules?.[key] === true : state?.modules?.[key] !== false
 }
 
 /**

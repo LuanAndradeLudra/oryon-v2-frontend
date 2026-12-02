@@ -1,16 +1,9 @@
-import { ArtifactProvider } from '@/contexts/ArtifactContext'
-import { CopilotComBancada } from '@/components/copilot/bancada/CopilotComBancada'
+import { CopilotoPagina } from '@/components/copiloto/CopilotoPagina'
 
 // ─── Copilot ──────────────────────────────────────────────────────────────────
-// SCRUM-1253 (PO, 08/10): estrutura "Conversa + bancada" — a conversa à
-// esquerda e, à direita, a bancada com Aprovações, Resultados e Artefatos.
-// Funciona também no celular (a bancada vira folha inferior). A base de
-// conhecimento mora em Configurações › Contexto da IA.
+// ORY-198: a página do Copiloto novo (gateway do Managed Agents): conversas, Pendências e O que sabe.
+// O Copilot antigo (bancada) fica no código até a limpeza depois da virada (H8).
 
 export function CopilotPage() {
-  return (
-    <ArtifactProvider>
-      <CopilotComBancada />
-    </ArtifactProvider>
-  )
+  return <CopilotoPagina />
 }

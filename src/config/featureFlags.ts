@@ -14,7 +14,9 @@ const FLAGS_BASE = {
   marketing: false,
   automations: false,
   agents: true,
-  copilot: false,
+  // ORY-198: a trava saiu. Quem vê o Copiloto é decidido pelo papel (gestão) e pelo módulo
+  // `copilot` do contrato, nas telas (usePodeVerCopiloto).
+  copilot: true,
   settings: true,
   settingsAdAccounts: false,
   settingsVertical: false,

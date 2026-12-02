@@ -18,7 +18,7 @@ vi.mock('@/services/api', () => ({
 let auth = { user: { id: 'A' }, isAuthenticated: true }
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth }))
 
-import { useAccountState, resetAccountState } from './useAccountState'
+import { useAccountState, resetAccountState, moduleEnabled } from './useAccountState'
 
 const state = (suspended: boolean) => ({
   data: { status: suspended ? 'suspended' : 'active', suspended, canCreateResources: !suspended, isOwner: true, modules: {} },
@@ -54,5 +54,19 @@ describe('useAccountState — carga a frio (SCRUM-1210)', () => {
     await act(async () => pending[before].reject(new Error('rede')))
     await waitFor(() => expect(result.current.loaded).toBe(true))
     expect(result.current.state).toBeNull()
+  })
+})
+
+// ORY-200 (piloto, 02/12): o Copiloto só vale com `true`; os outros módulos, só `false` esconde.
+describe('moduleEnabled', () => {
+  const com = (modules: Record<string, boolean>) => ({ modules }) as unknown as Parameters<typeof moduleEnabled>[0]
+  it('copilot exige true explícito', () => {
+    expect(moduleEnabled(com({ copilot: true }), 'copilot')).toBe(true)
+    expect(moduleEnabled(com({}), 'copilot')).toBe(false)
+    expect(moduleEnabled(null, 'copilot')).toBe(false)
+  })
+  it('os demais seguem: só false esconde', () => {
+    expect(moduleEnabled(com({}), 'marketing')).toBe(true)
+    expect(moduleEnabled(com({ marketing: false }), 'marketing')).toBe(false)
   })
 })
