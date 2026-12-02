@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
-  avisoDoComposer, dataHora, duracaoCurta, estadoDaJanela, fraseDaOrigem, janelaDaConversa, janelaLegada, linhaDaNovaConversa, linhaDoPerfil,
+  avisoDoComposer, dataHora, duracaoCurta, estadoDaJanela, fraseDaOrigem, janelaDaConversa, janelaLegada, janelaMaisRecente, linhaDaNovaConversa, linhaDoPerfil,
   rodapeDoComposer, sincronizarRelogio, textosDaJanela, zerarRelogio, FECHANDO_MS, JANELA_MS,
 } from './janela'
 import type { JanelaDaConversa } from '@/types'
@@ -169,5 +169,30 @@ describe('textos (PLANO §3)', () => {
     expect(linhaDaNovaConversa(troca, true, AGORA)).toEqual({ texto: 'Conversa aberta · o contato trocou de número', podeReabrir: false })
     const semNumero = estadoDaJanela(janela({ estado: 'fechada', motivo: 'trocou_numero', trocouNumeroEm: iso(AGORA - 60_000), numeroNovo: null }), AGORA)
     expect(avisoDoComposer(semNumero, AGORA).texto).toBe('O contato trocou de número hoje. Mensagens para o número antigo não chegam.')
+  })
+})
+
+describe('janelaMaisRecente — evento fora de ordem não volta o estado', () => {
+  const velha = janela({ estado: 'aberta', calculadaEm: iso(AGORA - 60_000) })
+  const nova = janela({ estado: 'fechada', motivo: 'recusada_pela_meta', calculadaEm: iso(AGORA) })
+
+  it('a mais nova substitui; a mais velha (evento atrasado) é ignorada; empate vale a que chegou', () => {
+    expect(janelaMaisRecente(velha, nova)).toBe(nova)
+    expect(janelaMaisRecente(nova, velha)).toBe(nova)
+    const mesmaHora = janela({ estado: 'aberta', calculadaEm: iso(AGORA) })
+    expect(janelaMaisRecente(nova, mesmaHora)).toBe(mesmaHora)
+  })
+
+  it('sem janela atual, ou sem `calculadaEm` válido em uma das duas: vale a que chegou', () => {
+    expect(janelaMaisRecente(undefined, velha)).toBe(velha)
+    expect(janelaMaisRecente(null, velha)).toBe(velha)
+    const semHora = { ...velha, calculadaEm: undefined } as unknown as JanelaDaConversa
+    expect(janelaMaisRecente(nova, semHora)).toBe(semHora)
+    expect(janelaMaisRecente(semHora, velha)).toBe(velha)
+  })
+
+  it('estadoDaJanela leva o `calculadaEm` para a tela; a regra antiga não tem', () => {
+    expect(estadoDaJanela(nova, AGORA).calculadaEm?.getTime()).toBe(AGORA)
+    expect(janelaLegada(0).calculadaEm ?? null).toBeNull()
   })
 })

@@ -6,16 +6,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { showToast } from '@/hooks/useToast'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { LayerProvider } from '@/contexts/LayerContext'
 import { limparSessao } from '@/lib/limpezaDaSessao'
 import { adminSupportApi } from '@/services/supportApi'
 import type { ChamadoDaEquipe, ItemDaFila } from '@/types/support'
 import { AdminSupportPage } from './AdminSupportPage'
 
-vi.mock('@/hooks/useIsMobile', () => ({ useIsMobile: () => false }))
-// `colunaCabe` (≥ 1280 px): a revisão de 01/12 testa a tela estreita.
-const tela = vi.hoisted(() => ({ colunaCabe: true }))
+// `colunaCabe` (≥ 1280 px): a revisão de 01/12 testa a tela estreita; `celular`: a revisão de 02/12 testa o Voltar.
+const tela = vi.hoisted(() => ({ colunaCabe: true, celular: false }))
+vi.mock('@/hooks/useIsMobile', () => ({ useIsMobile: () => tela.celular }))
 vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => tela.colunaCabe }))
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'eu', role: 'oryon_support', firstName: 'Sueli' } }) }))
 vi.mock('@/services/supportApi', () => ({
@@ -61,10 +61,17 @@ const T2 = '13840000-0000-4000-8000-000000000002'
 const A = item(T1, 'SUP-0001')
 const B = item(T2, 'SUP-0002', { tenantNome: 'Clínica Rio', prioridade: 'P2' })
 
+/** O endereço atual (query), para conferir o que a tela grava na URL. */
+function Endereco() {
+  return <span hidden data-testid="endereco">{useLocation().search}</span>
+}
+const endereco = () => new URLSearchParams(screen.getByTestId('endereco').textContent ?? '')
+
 function Tela({ rota = '/admin/support' }: { rota?: string }) {
   return (
     <MemoryRouter initialEntries={[rota]}>
       <LayerProvider><AdminSupportPage /></LayerProvider>
+      <Endereco />
     </MemoryRouter>
   )
 }
@@ -74,6 +81,7 @@ const detalhe = () => screen.getByRole('region', { name: /^Chamado (SUP|OCO)-/ }
 beforeEach(() => {
   vi.clearAllMocks()
   tela.colunaCabe = true
+  tela.celular = false
   limparSessao() // rascunhos do campo único (módulo, por sessão)
   // jsdom não implementa scrollIntoView (o menu do campo rola até ele ao abrir).
   Element.prototype.scrollIntoView = vi.fn()
@@ -102,9 +110,30 @@ describe('Fila da Oryon (SCRUM-1384)', () => {
     fireEvent.change(campo, { target: { value: 'SUP-0336' } })
     await waitFor(() => expect(api.listar).toHaveBeenLastCalledWith({ fila: 'todos', situacao: 'todos', soSinais: false, busca: 'SUP-0336', limite: 30 }))
     fireEvent.change(campo, { target: { value: 'sábado' } })
+    // A aba Aguardando é sobre todos: o `fila=minha` do link antigo não vira filtro invisível (revisão de 02/12).
     await waitFor(() => expect(api.listar).toHaveBeenLastCalledWith(expect.objectContaining({
-      fila: 'minha', atalho: 'com_cliente', situacao: 'abertos', empresa: T2, soSinais: true, busca: 'sábado',
+      fila: 'todos', atalho: 'com_cliente', situacao: 'abertos', empresa: T2, soSinais: true, busca: 'sábado',
     })))
+  })
+
+  // Revisão de 02/12: `atalho=sem_resposta` (URL antiga) filtrava sem aba nem indicador.
+  it('URL antiga: atalho sem aba é ignorado e sai do endereço; atalho com aba não leva junto a fila escondida', async () => {
+    const { unmount } = render(<Tela rota="/admin/support?fila=minha&atalho=sem_resposta" />)
+    await waitFor(() => expect(api.listar).toHaveBeenCalled())
+    expect(api.listar).toHaveBeenLastCalledWith(expect.objectContaining({ fila: 'minha', atalho: undefined }))
+    expect(screen.getByRole('tab', { name: 'Minha' })).toHaveAttribute('aria-selected', 'true')
+    await waitFor(() => expect(endereco().get('atalho')).toBeNull())
+    expect(endereco().get('fila')).toBe('minha')
+    unmount()
+    vi.clearAllMocks()
+    render(<Tela rota={`/admin/support?fila=minha&atalho=urgentes&chamado=${T2}`} />)
+    await screen.findByRole('region', { name: 'Chamado SUP-0002' })
+    expect(api.listar).toHaveBeenCalledWith(expect.objectContaining({ fila: 'todos', atalho: 'urgentes' }))
+    expect(api.listar).not.toHaveBeenCalledWith(expect.objectContaining({ fila: 'minha' }))
+    expect(screen.getByRole('tab', { name: /Urgentes/ })).toHaveAttribute('aria-selected', 'true')
+    await waitFor(() => expect(endereco().get('fila')).toBeNull())
+    expect(endereco().get('atalho')).toBe('urgentes')
+    expect(endereco().get('chamado')).toBe(T2)
   })
 
   it('compositor (ORY-141): responder resolve com a causa; sem causa, o menu de causas abre; manter aberto é a outra saída', async () => {
@@ -253,6 +282,24 @@ describe('Fila da Oryon (SCRUM-1384)', () => {
     fireEvent.change(campo, { target: { value: 'Primeira hipótese. E mais um detalhe.' } })
     await act(async () => { soltar(chamado(A, { version: 4 })) })
     expect(screen.getByLabelText('Texto da nota interna')).toHaveValue('Primeira hipótese. E mais um detalhe.')
+  })
+
+  // Revisão de 02/12: o compositor desmontava antes da resposta e o texto enviado ficava como rascunho (risco de reenvio).
+  it('trocar de chamado durante o envio: o texto enviado não volta como rascunho', async () => {
+    let soltar: (c: ChamadoDaEquipe) => void = () => {}
+    api.anotar.mockImplementation(() => new Promise((r) => { soltar = r }))
+    render(<Tela />)
+    await screen.findByRole('region', { name: 'Chamado SUP-0001' })
+    fireEvent.click(within(detalhe()).getByRole('button', { name: 'Nota interna' }))
+    fireEvent.change(screen.getByLabelText('Texto da nota interna'), { target: { value: 'Hipótese: cadastro desatualizado.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar nota' }))
+    act(() => { fireEvent.keyDown(window, { key: 'j' }) })
+    await screen.findByRole('region', { name: 'Chamado SUP-0002' })
+    await act(async () => { soltar(chamado(A, { version: 4 })) })
+    act(() => { fireEvent.keyDown(window, { key: 'k' }) })
+    await screen.findByRole('region', { name: 'Chamado SUP-0001' })
+    fireEvent.click(within(detalhe()).getByRole('button', { name: 'Nota interna' }))
+    expect(screen.getByLabelText('Texto da nota interna')).toHaveValue('')
   })
 
   it('revisão do Portão 3: duas mudanças seguidas saem uma de cada vez, cada uma com a versão da anterior', async () => {
@@ -421,6 +468,123 @@ describe('Fila enxuta (ORY-132): lote, Resolver ▾, Desfazer e avanço', () => 
     fireEvent.click(within(barra()).getByRole('button', { name: /Resolver/ }))
     fireEvent.click(await screen.findByRole('menuitem', { name: /Corrigido/ }))
     expect((await screen.findAllByText('Fila limpa')).length).toBeGreaterThan(0)
+  })
+
+  // Revisão de 02/12: o keydown da linha (role=button) engolia o Espaço da caixa e abria o chamado.
+  it('teclado: Espaço na caixa de seleção marca, não abre; Enter na linha continua abrindo', async () => {
+    render(<Tela />)
+    await screen.findByRole('region', { name: 'Chamado SUP-0001' })
+    const caixa = screen.getByRole('checkbox', { name: 'Selecionar SUP-0002' })
+    // Não cancelado: o navegador marca a caixa com o Espaço.
+    expect(fireEvent.keyDown(caixa, { key: ' ' })).toBe(true)
+    expect(fireEvent.keyDown(caixa, { key: 'Enter' })).toBe(true)
+    fireEvent.click(caixa) // o que o navegador faz com o Espaço
+    expect(barra()).toHaveTextContent('1 selecionado')
+    expect(screen.getByRole('region', { name: 'Chamado SUP-0001' })).toBeInTheDocument()
+    const linha = document.querySelector<HTMLElement>(`[data-item-da-fila="${T2}"]`)!
+    expect(fireEvent.keyDown(linha, { key: 'Enter' })).toBe(false)
+    expect(await screen.findByRole('region', { name: 'Chamado SUP-0002' })).toBeInTheDocument()
+  })
+
+  // Revisão de 02/12: com o fluxo avançando sozinho, o 2º aviso cobria o "Desfazer" do 1º.
+  it('dois fechamentos seguidos: cada aviso pede para continuar visível, com o próprio "Desfazer"', async () => {
+    render(<Tela />)
+    await screen.findByRole('region', { name: 'Chamado SUP-0001' })
+    const resolver = async () => {
+      fireEvent.click(within(screen.getByRole('group', { name: 'Estado do chamado' })).getByRole('button', { name: /Resolver/ }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: /Erro pontual da IA/ }))
+    }
+    await resolver()
+    await screen.findByRole('region', { name: 'Chamado SUP-0002' })
+    const primeiro = acaoDoAviso()
+    await resolver()
+    const segundo = acaoDoAviso()
+    expect(primeiro).toEqual(expect.objectContaining({ label: 'Desfazer', manterVisivel: true }))
+    expect(segundo).toEqual(expect.objectContaining({ label: 'Desfazer', manterVisivel: true }))
+    // O 1º continua desfazível depois do 2º: volta para a fila e não é enviado.
+    act(() => primeiro.onClick())
+    expect(await within(lista()).findByText('SUP-0001')).toBeInTheDocument()
+    await vi.advanceTimersByTimeAsync(6000)
+    await waitFor(() => expect(api.responder).toHaveBeenCalledTimes(1))
+    expect(api.responder).toHaveBeenCalledWith(T2, expect.anything())
+  })
+
+  // Revisão de 02/12: no celular, Voltar depois de Resolver ia ao chamado fechado, que reabria sozinho quando o envio saía.
+  it('celular: depois de Resolver, Voltar leva à lista; o envio não reabre o chamado fechado', async () => {
+    tela.celular = true
+    tela.colunaCabe = false
+    api.responder.mockImplementation(async (id) => chamado(id === T1 ? A : B, { status: 'resolved' }))
+    render(<Tela />)
+    fireEvent.click(await within(lista()).findByText('SUP-0001'))
+    await screen.findByRole('region', { name: 'Chamado SUP-0001' })
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar as propriedades' }))
+    const gaveta = await screen.findByRole('dialog', { name: 'Propriedades do chamado' })
+    fireEvent.click(within(within(gaveta).getByRole('group', { name: 'Estado do chamado' })).getByRole('button', { name: /Resolver/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Erro pontual da IA/ }))
+    await screen.findByRole('region', { name: 'Chamado SUP-0002' })
+    expect(endereco().get('chamado')).toBe(T2)
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar para a fila' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: /^Chamado / })).toBeNull())
+    expect(endereco().get('chamado')).toBeNull()
+    await vi.advanceTimersByTimeAsync(6000)
+    await waitFor(() => expect(api.responder).toHaveBeenCalledWith(T1, expect.anything()))
+    await vi.advanceTimersByTimeAsync(100)
+    expect(screen.queryByRole('region', { name: /^Chamado / })).toBeNull()
+    expect(lista()).toBeInTheDocument()
+  })
+
+  // Revisão de 02/12: a barra contava os marcados escondidos, mas agia só nos visíveis.
+  it('lote: a barra conta e age só sobre o que está na lista; mudar o tipo ou o item sair limpa a seleção', async () => {
+    api.listar.mockResolvedValue({ itens: [A, B, oco(OCO1, 'OCO-0001')], proximoCursor: null })
+    api.anotar.mockResolvedValue(chamado(A))
+    render(<Tela />)
+    await screen.findByRole('region', { name: 'Chamado SUP-0001' })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar SUP-0002' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar OCO-0001' }))
+    expect(barra()).toHaveTextContent('2 selecionados')
+    // Filtro de tipo: a seleção recomeça.
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrar' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Interno' }))
+    await waitFor(() => expect(screen.queryByRole('toolbar', { name: 'Ações em lote' })).toBeNull())
+    expect(screen.getByRole('checkbox', { name: 'Selecionar OCO-0001' })).not.toBeChecked()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Todos os tipos' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Filtrar/ })) // fecha o menu
+    // O item que sai da lista (atualização) sai da seleção e não volta marcado.
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Selecionar SUP-0002' }))
+    expect(barra()).toHaveTextContent('1 selecionado')
+    const notar = async (texto: string) => {
+      fireEvent.click(within(detalhe()).getByRole('button', { name: 'Nota interna' }))
+      fireEvent.change(screen.getByLabelText('Texto da nota interna'), { target: { value: texto } })
+      fireEvent.click(screen.getByRole('button', { name: 'Registrar nota' }))
+    }
+    api.listar.mockResolvedValue({ itens: [A], proximoCursor: null })
+    await notar('Primeira nota.')
+    await waitFor(() => expect(within(lista()).queryByText('SUP-0002')).toBeNull())
+    expect(screen.queryByRole('toolbar', { name: 'Ações em lote' })).toBeNull()
+    api.listar.mockResolvedValue({ itens: [A, B], proximoCursor: null })
+    await notar('Segunda nota.')
+    expect(await within(lista()).findByText('SUP-0002')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Selecionar SUP-0002' })).not.toBeChecked()
+  })
+
+  // Revisão de 02/12: clique duplo mandava 2 rodadas (a 2ª toda em 409) e assumia o que já tinha dono.
+  it('assumir em lote: só os sem dono (avisa os pulados) e o botão trava durante a rodada', async () => {
+    api.listar.mockResolvedValue({ itens: [A, { ...B, responsavelId: 'outra', responsavel: 'Carla Souza' }], proximoCursor: null })
+    let soltar: () => void = () => {}
+    api.atualizar.mockImplementation(() => new Promise((r) => { soltar = () => r(chamado(A, { responsavelId: 'eu' })) }))
+    render(<Tela />)
+    await screen.findByRole('region', { name: 'Chamado SUP-0001' })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar SUP-0001' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar SUP-0002' }))
+    const assumir = within(barra()).getByRole('button', { name: 'Assumir' })
+    fireEvent.click(assumir)
+    fireEvent.click(assumir)
+    await waitFor(() => expect(within(barra()).getByRole('button', { name: 'Assumir' })).toBeDisabled())
+    expect(api.atualizar).toHaveBeenCalledTimes(1)
+    expect(api.atualizar).toHaveBeenCalledWith(T1, 3, { assumir: true })
+    await act(async () => { soltar() })
+    await waitFor(() => expect(vi.mocked(showToast)).toHaveBeenCalledWith('Você assumiu 1 chamado. 1 já tinha responsável e ficou como estava.', 'warning'))
+    expect(api.atualizar).toHaveBeenCalledTimes(1)
   })
 
   it('assumir em lote assume cada um com a versão do item da fila (sem reler) e limpa a seleção', async () => {

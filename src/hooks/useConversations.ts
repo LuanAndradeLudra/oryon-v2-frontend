@@ -6,11 +6,11 @@ import { donoDoEvento, type EventoDeAtribuicao } from '@/lib/conversationSignals
 import { ehFila } from '@/lib/filtrosDaInbox'
 import { connectSocket } from '@/services/socket'
 import { useAuth } from '@/contexts/AuthContext'
-import type { Conversation, ConversationFilters, ConversationStatusCounts, PendingCounts, SocketAiPauseUpdated, SocketConversationStatusUpdated, SocketMessageNew, Tag, User, DealOutcomeInput } from '@/types'
+import type { Conversation, ConversationFilters, ConversationStatusCounts, PendingCounts, SocketAiPauseUpdated, SocketConversationStatusUpdated, SocketMessageNew, Tag, User, DealOutcomeInput, JanelaDaConversa } from '@/types'
 import { usarPreBusca } from '@/lib/preBusca'
 import { chaveDaLista } from '@/lib/preBuscaConversas'
 import { aplicarNaConversa, aplicarNaLista, useMudancaDeEtiqueta } from '@/lib/etiquetasAoVivo'
-import { sincronizarRelogio } from '@/lib/janela'
+import { janelaMaisRecente, sincronizarRelogio } from '@/lib/janela'
 
 /**
  * Phase 27 — sentinel timestamp used by the UI to mean "pause indefinitely
@@ -41,6 +41,22 @@ const VOLTA_DA_ABA_MS = 30_000
  */
 const FILA_POR_PAGINA = 100
 const FILA_MAX_PAGINAS = 5
+
+/**
+ * SCRUM-JANELA — recarga da lista: a resposta pode ter saído do servidor antes
+ * de um evento de socket que já atualizou a janela da linha. A `janela` mais
+ * nova (pelo `calculadaEm`) fica; o resto vem da recarga.
+ */
+export function comJanelaMaisRecente(atuais: Conversation[], recarregadas: Conversation[]): Conversation[] {
+  if (atuais.length === 0) return recarregadas
+  const porId = new Map(atuais.map((c) => [c.id, c.janela]))
+  return recarregadas.map((c) => {
+    const atual = porId.get(c.id)
+    if (!atual || !c.janela) return c
+    const escolhida = janelaMaisRecente(atual, c.janela)
+    return escolhida === c.janela ? c : { ...c, janela: escolhida }
+  })
+}
 
 export function useConversations(filters: ConversationFilters = {}) {
   const { user } = useAuth()
@@ -118,7 +134,7 @@ export function useConversations(filters: ConversationFilters = {}) {
           for (const c of resp.data) if (!todas.some((x) => x.id === c.id)) todas.push(c)
         }
         if (fetchTokenRef.current !== token) return
-        setConversations(todas)
+        setConversations((prev) => comJanelaMaisRecente(prev, todas))
         sincronizarRelogio(todas[0]?.janela) // SCRUM-JANELA — relógio do servidor
         loadedConvIds.current = new Set(todas.map((c) => c.id))
         setHasMore(false)
@@ -137,7 +153,7 @@ export function useConversations(filters: ConversationFilters = {}) {
       const buscarLista = () => withRetry(() => conversationsApi.list(filtersRef.current, 1, PAGE_SIZE))
       const { data } = await (pre ? pre.catch(buscarLista) : buscarLista())
       if (fetchTokenRef.current !== token) return
-      setConversations(data.data)
+      setConversations((prev) => comJanelaMaisRecente(prev, data.data))
       sincronizarRelogio(data.data[0]?.janela) // SCRUM-JANELA — relógio do servidor
       loadedConvIds.current = new Set(data.data.map((c) => c.id))
       setHasMore(data.hasMore)
@@ -253,6 +269,21 @@ export function useConversations(filters: ConversationFilters = {}) {
     )
   }, [])
 
+  /** SCRUM-JANELA — a `janela` do socket na linha, só se não for mais velha que a atual. */
+  const aplicarJanela = useCallback((id: string, janela: JanelaDaConversa) => {
+    setConversations((prev) => {
+      let mudou = false
+      const prox = prev.map((c) => {
+        if (c.id !== id) return c
+        const escolhida = janelaMaisRecente(c.janela, janela)
+        if (escolhida === c.janela) return c
+        mudou = true
+        return { ...c, janela: escolhida }
+      })
+      return mudou ? prox : prev
+    })
+  }, [])
+
   /**
    * SCRUM-561 — patch a row and then EVICT it if it no longer belongs.
    *
@@ -355,8 +386,9 @@ export function useConversations(filters: ConversationFilters = {}) {
         // to the sender. Mirror that locally so the assignedUser pill
         // re-renders without waiting for a refetch.
         ...(payload.assignedUser !== undefined ? { assignedUser: payload.assignedUser ?? undefined } : {}),
-        // SCRUM-JANELA — a janela vem pronta do servidor em toda mensagem.
-        ...(payload.janela ? { janela: payload.janela } : {}),
+        // SCRUM-JANELA — a janela vem pronta do servidor em toda mensagem;
+        // evento atrasado (mais velho que a da linha) não volta o estado.
+        ...(payload.janela ? { janela: janelaMaisRecente(updated[idx].janela, payload.janela) } : {}),
       }
       const [item] = updated.splice(idx, 1)
       return [item, ...updated]
@@ -621,5 +653,6 @@ export function useConversations(filters: ConversationFilters = {}) {
     setAiPause,
     interveneAi,
     patchConv,
+    aplicarJanela,
   }
 }

@@ -219,6 +219,15 @@ export const adminSupportApi = {
   lote(itens: ItemDoLote[], desfecho: DesfechoDoLote) {
     return api.post<ResultadoDoLote>('/admin/support/tickets/lote', { itens, desfecho }).then((r) => r.data)
   },
+  /**
+   * Revisão de 02/12 — a equipe desfaz o PRÓPRIO encerramento (o sem resposta do chamado da
+   * empresa, ou o da ocorrência interna): volta à análise e devolve o chamado completo. O motivo
+   * é opcional (até 500) e a empresa o lê no histórico. 409 se alguém mexeu; 400 se não está
+   * encerrado ou se foi a empresa quem encerrou.
+   */
+  reabrir(id: string, dto: { version: number; motivo?: string }) {
+    return api.post<ChamadoDaEquipe>(`/admin/support/tickets/${id}/reabrir`, dto).then((r) => r.data)
+  },
   /** Encerrar a ocorrência interna, com motivo (SCRUM-1389). */
   encerrarOcorrencia(id: string, motivo: string, version: number) {
     return api.post<ChamadoDaEquipe>(`/admin/support/tickets/${id}/encerrar-ocorrencia`, { motivo, version }).then((r) => r.data)

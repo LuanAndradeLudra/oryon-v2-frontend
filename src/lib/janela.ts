@@ -55,6 +55,8 @@ export interface JanelaNaTela {
   /** BJ7 — motivo `trocou_numero`: quando e para qual número. */
   trocouNumeroEm: Date | null
   numeroNovo: string | null
+  /** Quando o servidor calculou esta janela (null no backend antigo). */
+  calculadaEm?: Date | null
 }
 
 const data = (iso: string | null | undefined): Date | null => {
@@ -74,6 +76,7 @@ export function estadoDaJanela(j: JanelaDaConversa, agoraLocal = Date.now()): Ja
     templateOrigem: j.templateOrigem ?? null,
     trocouNumeroEm: data(j.trocouNumeroEm),
     numeroNovo: j.numeroNovo ?? null,
+    calculadaEm: data(j.calculadaEm),
   }
   if (j.estado === 'fechada') {
     return { ...base, estado: base.templateEnviadoEm ? 'aguardando' : 'fechada', motivo: j.motivo ?? 'passou_24h', restanteMs: 0 }
@@ -92,6 +95,19 @@ export function janelaLegada(restanteMs: number): JanelaNaTela {
   const base = { fechaEm: null, ultimaEntradaEm: null, templateEnviadoEm: null, templateOrigem: null, trocouNumeroEm: null, numeroNovo: null }
   if (restanteMs <= 0) return { ...base, estado: 'fechada', motivo: 'passou_24h', restanteMs: 0 }
   return { ...base, estado: restanteMs <= FECHANDO_MS ? 'fechando' : 'aberta', motivo: null, restanteMs }
+}
+
+/**
+ * Evento fora de ordem (socket atrasado, recarga que chega depois do evento):
+ * a `janela` que chega só substitui a atual se não for mais velha. Sem
+ * `calculadaEm` válido em uma das duas, não há como ordenar — vale a que chegou.
+ */
+export function janelaMaisRecente(atual: JanelaDaConversa | null | undefined, nova: JanelaDaConversa): JanelaDaConversa {
+  if (!atual) return nova
+  const tAtual = new Date(atual.calculadaEm ?? '').getTime()
+  const tNova = new Date(nova.calculadaEm ?? '').getTime()
+  if (!Number.isFinite(tAtual) || !Number.isFinite(tNova)) return nova
+  return tNova >= tAtual ? nova : atual
 }
 
 /** A conversa como a tela usa: com `janela` do servidor, ou null (backend antigo). */

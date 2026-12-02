@@ -108,8 +108,25 @@ describe('useFechamentoComDesfazer', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(ESPERA_DO_DESFAZER_MS) })
     expect(api.lote).toHaveBeenCalledTimes(1)
     expect(showToast).toHaveBeenCalledWith('SUP-0001: Alguém mudou este chamado agora há pouco.', 'error')
-    expect(onEnviado).toHaveBeenCalled()
+    expect(onEnviado).toHaveBeenCalledWith(new Set(['c1', 'c2']))
     expect(result.current.pendentes.size).toBe(0)
+    vi.useRealTimers()
+  })
+
+  // Revisão de 02/12: o aviso seguinte (o fluxo avança sozinho) cobria o "Desfazer" do anterior.
+  it('cada aviso de "Desfazer" pede para continuar visível; o 1º segue desfazível depois do 2º', async () => {
+    api.encerrar.mockResolvedValue({} as never)
+    const { result } = renderHook(() => useFechamentoComDesfazer({ onEnviado: vi.fn() }))
+    act(() => { result.current.aplicar([sup('c1', 'SUP-0001')], engano) })
+    act(() => { result.current.aplicar([sup('c2', 'SUP-0002')], engano) })
+    const [primeiro, segundo] = vi.mocked(showToast).mock.calls.map((c) => c[2]!)
+    expect(primeiro).toEqual(expect.objectContaining({ label: 'Desfazer', manterVisivel: true }))
+    expect(segundo).toEqual(expect.objectContaining({ label: 'Desfazer', manterVisivel: true }))
+    act(() => { primeiro.onClick() })
+    expect(result.current.pendentes).toEqual(new Set(['c2']))
+    await act(async () => { await vi.advanceTimersByTimeAsync(ESPERA_DO_DESFAZER_MS) })
+    expect(api.encerrar).toHaveBeenCalledTimes(1)
+    expect(api.encerrar).toHaveBeenCalledWith('c2', expect.anything())
     vi.useRealTimers()
   })
 

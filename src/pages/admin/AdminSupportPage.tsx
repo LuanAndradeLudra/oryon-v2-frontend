@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { CheckCheck, LifeBuoy, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -47,7 +47,8 @@ const LIMITE = 30
 const primeiroAberto = (itens: ItemDaFila[]) => { const o = ordemDaFila(itens, Date.now()); return (o.find((x) => !fechado(x)) ?? o[0])?.id ?? null }
 const texto = (v: string | null) => v
 const lerFila = (v: string | null): FilaDaEquipe => (v === 'minha' || v === 'sem_dono' ? v : 'todos')
-const lerAtalho = (v: string | null): AtalhoDaFila | null => (v === 'urgentes' || v === 'sem_resposta' || v === 'com_cliente' ? v : null)
+/** Só os atalhos que têm aba (Urgentes, Aguardando). `sem_resposta` (links antigos) não tem: é ignorado e sai da URL. */
+const lerAtalho = (v: string | null): AtalhoDaFila | null => (v === 'urgentes' || v === 'com_cliente' ? v : null)
 const lerSituacao = (v: string | null): SituacaoDaFila => (v === 'encerrados' || v === 'todos' ? v : 'abertos')
 const lerUuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null)
 const lerOrigem = (v: string | null): OrigemDoProblema | null => (v && v in ORIGENS_DO_PROBLEMA ? v as OrigemDoProblema : null)
@@ -95,8 +96,27 @@ export function AdminSupportPage() {
   const colunaCabe = useMediaQuery('(min-width: 1280px)')
   const agora = useRelogioDoMinuto()
   const [chamadoId, setChamadoId] = useEstadoNaUrl<string | null>('chamado', { padrao: null, ler: lerUuid, escrever: texto, historico: 'push' })
-  const [fila, setFila] = useEstadoNaUrl<FilaDaEquipe>('fila', { padrao: 'todos', ler: lerFila, escrever: (v) => (v === 'todos' ? null : v), resetar: ['chamado'] })
+  // O mesmo `chamado`, trocado SEM empilhar: o avanço depois de fechar e o desfazer (o Voltar leva à lista, não ao fechado).
+  const [, trocarChamadoId] = useEstadoNaUrl<string | null>('chamado', { padrao: null, ler: lerUuid, escrever: texto })
+  const [filaDaUrl, setFila] = useEstadoNaUrl<FilaDaEquipe>('fila', { padrao: 'todos', ler: lerFila, escrever: (v) => (v === 'todos' ? null : v), resetar: ['chamado'] })
   const [atalho, setAtalho] = useEstadoNaUrl<AtalhoDaFila | null>('atalho', { padrao: null, ler: lerAtalho, escrever: texto, resetar: ['chamado'] })
+  // Aba com atalho (Urgentes, Aguardando) é sobre todos: um `fila=minha` junto (link antigo) seria um filtro invisível.
+  const fila: FilaDaEquipe = atalho ? 'todos' : filaDaUrl
+  // URL antiga: tira o atalho sem aba e a fila escondida pelo atalho (sem empilhar e sem perder o `chamado`).
+  const [params, setParams] = useSearchParams()
+  const atalhoBruto = params.get('atalho')
+  const filaBruta = params.get('fila')
+  useEffect(() => {
+    const atalhoSemAba = atalhoBruto !== null && !lerAtalho(atalhoBruto)
+    const filaEscondida = !!lerAtalho(atalhoBruto) && filaBruta !== null
+    if (!atalhoSemAba && !filaEscondida) return
+    setParams((p) => {
+      const n = new URLSearchParams(p)
+      if (atalhoSemAba) n.delete('atalho')
+      if (filaEscondida) n.delete('fila')
+      return n
+    }, { replace: true })
+  }, [atalhoBruto, filaBruta, setParams])
   const [situacao, setSituacao] = useEstadoNaUrl<SituacaoDaFila>('situacao', { padrao: 'abertos', ler: lerSituacao, escrever: (v) => (v === 'abertos' ? null : v), resetar: ['chamado'] })
   const [empresa, setEmpresa] = useEstadoNaUrl<string | null>('empresa', { padrao: null, ler: lerUuid, escrever: texto, resetar: ['chamado'] })
   const [origem, setOrigem] = useEstadoNaUrl<OrigemDoProblema | null>('origem', { padrao: null, ler: lerOrigem, escrever: texto, resetar: ['chamado'] })
@@ -135,18 +155,31 @@ export function AdminSupportPage() {
   const daChave = lista?.chave === chave ? lista : null
 
   // ORY-139: resolvidos/encerrados nos últimos 6 s saem da fila na hora; o envio só sai quando o "Desfazer" vence.
-  const { pendentes, aplicar } = useFechamentoComDesfazer({ onEnviado: () => { carregarResumo(); setPedido((v) => v + 1); setPedidoDoDetalhe((v) => v + 1) } })
+  const { pendentes, aplicar } = useFechamentoComDesfazer({
+    onEnviado: (ids) => {
+      // O chamado fechado que ainda está na URL (Voltar do navegador durante os 6 s) não vira o aberto sozinho:
+      // a URL passa a apontar para o que está na tela (no celular, a lista).
+      if (chamadoIdAtual.current && ids.has(chamadoIdAtual.current)) trocarChamadoId(selecionadoAtual.current)
+      carregarResumo(); setPedido((v) => v + 1); setPedidoDoDetalhe((v) => v + 1)
+    },
+  })
   // O filtro por tipo é da tela (o backend não tem o tipo como filtro): vale sobre a página carregada.
   const itens = daChave ? daChave.itens.filter((c) => !pendentes.has(c.id) && (!tipo || tipoDe(c) === tipo)) : null
   const ordem = itens ? ordemDaFila(itens, agora) : []
   const visao = visaoDe(fila, atalho)
   const mudarVisao = (v: VisaoDaFila) => { setFila(RECORTE_DA_VISAO[v].fila); setAtalho(RECORTE_DA_VISAO[v].atalho) }
 
-  // ORY-138: seleção em lote. Some da seleção o que saiu da lista (filtro, envio).
+  // ORY-138: seleção em lote. Some da seleção o que saiu da lista (filtro, tipo, envio): a barra conta e age
+  // sobre o MESMO conjunto — os marcados que estão na lista.
   const [marcados, setMarcados] = useState<ReadonlySet<string>>(new Set())
   const marcar = (id: string) => setMarcados((m) => { const n = new Set(m); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const doLote = (itens ?? []).filter((x) => marcados.has(x.id))
-  useEffect(() => { setMarcados(new Set()) }, [chave])
+  useEffect(() => { setMarcados(new Set()) }, [chave, tipo])
+  const idsNaLista = (itens ?? []).map((x) => x.id).join(',')
+  useEffect(() => {
+    const naLista = new Set(idsNaLista.split(','))
+    setMarcados((m) => ([...m].every((id) => naLista.has(id)) ? m : new Set([...m].filter((id) => naLista.has(id)))))
+  }, [idsNaLista])
   const [carregandoMais, setCarregandoMais] = useState(false)
   const carregarMais = async () => {
     if (!daChave?.proximo) return
@@ -260,41 +293,67 @@ export function AdminSupportPage() {
   const fechar = (alvos: Array<Pick<ItemDaFila, 'id' | 'numero' | 'kind' | 'version'>>, d: Desfecho) => {
     const ids = new Set(alvos.map((a) => a.id))
     // A versão que a pessoa VIU vai junto: quem mudou o chamado nos 6 s do "Desfazer" não é sobrescrito.
-    aplicar(alvos.map((a) => ({ id: a.id, numero: a.numero, kind: a.kind, version: a.version })), d, { onDesfazer: () => setChamadoId(alvos[0].id) })
+    aplicar(alvos.map((a) => ({ id: a.id, numero: a.numero, kind: a.kind, version: a.version })), d, { onDesfazer: () => trocarChamadoId(alvos[0].id) })
     setMarcados(new Set())
     if (selecionadoId && ids.has(selecionadoId)) {
       const abertos = ordem.filter((x) => !fechado(x))
       const i = abertos.findIndex((x) => x.id === selecionadoId)
       const proximo = [...abertos.slice(i + 1), ...abertos.slice(0, Math.max(i, 0))].find((x) => !ids.has(x.id))?.id ?? null
       setAutomatico({ chave, id: proximo })
-      setChamadoId(proximo)
+      // Sem empilhar: no celular, o Voltar leva à lista — nunca ao chamado que acabou de ser fechado.
+      trocarChamadoId(proximo)
     }
   }
 
+  /**
+   * Assumir em lote: só os SEM dono (como no painel do chamado) — quem já tem responsável fica
+   * como está e o aviso diz quantos foram pulados. O botão trava durante a rodada (clique duplo
+   * mandava a 2ª rodada, toda em 409, e o aviso dizia "0 de N").
+   */
+  const [assumindo, setAssumindo] = useState(false)
+  const assumindoAgora = useRef(false)
   const assumirLote = async () => {
-    const lote = doLote
+    if (assumindoAgora.current) return
+    const lote = doLote.filter((x) => !x.responsavelId)
+    const pulados = doLote.length - lote.length
+    const aviso = !pulados ? '' : pulados === 1
+      ? ' 1 já tinha responsável e ficou como estava.'
+      : ` ${pulados} já tinham responsável e ficaram como estavam.`
+    if (!lote.length) {
+      showToast(`Nenhum chamado assumido:${aviso}`, 'warning')
+      return
+    }
+    assumindoAgora.current = true
+    setAssumindo(true)
     let feitos = 0
-    for (const x of lote) {
-      // A versão do item da fila (a que a pessoa viu): quem mudou no meio-tempo fica de fora (409).
-      try { await adminSupportApi.atualizar(x.id, x.version, { assumir: true }); feitos += 1 } catch { /* segue com os outros */ }
+    try {
+      for (const x of lote) {
+        // A versão do item da fila (a que a pessoa viu): quem mudou no meio-tempo fica de fora (409).
+        try { await adminSupportApi.atualizar(x.id, x.version, { assumir: true }); feitos += 1 } catch { /* segue com os outros */ }
+      }
+    } finally {
+      assumindoAgora.current = false
+      setAssumindo(false)
     }
     setMarcados(new Set())
-    showToast(feitos === lote.length ? `Você assumiu ${feitos} ${feitos === 1 ? 'chamado' : 'chamados'}.` : `Você assumiu ${feitos} de ${lote.length}; os outros mudaram agora há pouco.`,
-      feitos === lote.length ? 'success' : 'warning')
+    const todos = feitos === lote.length
+    showToast((todos ? `Você assumiu ${feitos} ${feitos === 1 ? 'chamado' : 'chamados'}.` : `Você assumiu ${feitos} de ${lote.length}; os outros mudaram agora há pouco.`) + aviso,
+      todos && !pulados ? 'success' : 'warning')
     carregarResumo(); setPedido((v) => v + 1); setPedidoDoDetalhe((v) => v + 1)
   }
   const soOco = doLote.length > 0 && doLote.every((x) => x.kind === 'oco')
   const soSup = doLote.length > 0 && doLote.every((x) => x.kind === 'sup')
   // ORY-131 (B): "Duplicado de outro chamado…" no lote só quando todos são da mesma empresa (o principal é dela).
   const mesmaEmpresa = soSup && doLote.every((x) => x.tenantId === doLote[0].tenantId)
-  const barraDeLote = marcados.size > 0 ? (
+  const barraDeLote = doLote.length > 0 ? (
     <div className="flex items-center gap-1.5 h-[33px] border-b border-surface-800 -mx-3 px-3" role="toolbar" aria-label="Ações em lote">
       <button type="button" onClick={() => setMarcados(new Set())} title="Limpar a seleção"
         className="inline-flex items-center gap-1 text-[12.5px] text-surface-300 hover:text-surface-50 whitespace-nowrap">
-        <X className="w-3.5 h-3.5" aria-hidden />{marcados.size} {marcados.size === 1 ? 'selecionado' : 'selecionados'}
+        <X className="w-3.5 h-3.5" aria-hidden />{doLote.length} {doLote.length === 1 ? 'selecionado' : 'selecionados'}
       </button>
       <span className="ml-auto flex items-center gap-1.5">
-        <Button size="sm" variant="ghost" leftIcon={<CheckCheck className="w-3.5 h-3.5" />} onClick={() => void assumirLote()}>Assumir</Button>
+        <Button size="sm" variant="ghost" leftIcon={<CheckCheck className="w-3.5 h-3.5" />} loading={assumindo} disabled={assumindo}
+          title="Assume os sem dono; quem já tem responsável fica como está" onClick={() => void assumirLote()}>Assumir</Button>
         {soOco || soSup
           ? <ResolverDaFila interno={soOco} onEscolher={(d) => fechar(doLote, d)}
             duplicado={mesmaEmpresa ? { tenantId: doLote[0].tenantId, tenantNome: doLote[0].tenantNome, excluir: doLote.map((x) => x.id) } : undefined} />

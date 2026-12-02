@@ -1863,8 +1863,9 @@ export interface SocketMessageStatus {
  *  chega minutos/segundos depois da mensagem já estar na tela. */
 export interface MediaReading {
   /** `indisponivel` (01/12): falha temporária (provedor fora); o backend tenta
-   *  de novo na próxima mensagem do contato, até 3 vezes, e depois vira `falhou`. */
-  status: 'ok' | 'ilegivel' | 'sem_suporte' | 'grande_demais' | 'falhou' | 'indisponivel'
+   *  de novo na próxima mensagem do contato, até 3 vezes, e depois vira `falhou`.
+   *  `apagado`: o texto da leitura foi apagado (pedido LGPD) — a tela trata como sem leitura. */
+  status: 'ok' | 'ilegivel' | 'sem_suporte' | 'grande_demais' | 'falhou' | 'indisponivel' | 'apagado'
   tipo: string | null
   texto: string | null
 }

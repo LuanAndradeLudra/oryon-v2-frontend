@@ -82,12 +82,17 @@ export function CompositorDoChamado({ c, onAtualizar, onRecarregar, onAbrir, cam
     return novo
   })
   /** Depois do envio, limpa só se o campo ainda é o texto enviado: o que foi escrito durante a requisição fica (revisão do Portão 3). */
-  const limparEnviado = (campo: ModoDoCompositor, enviado: string, extra: Partial<Rascunho> = {}) => setRascunho((r) => {
-    if (r[campo].trim() !== enviado) return r
-    const novo = { ...r, [campo]: '', ...extra }
-    rascunhos.set(c.id, novo)
-    return novo
-  })
+  /**
+   * O rascunho guardado (módulo) é limpo DIRETO, pelo id do chamado: se a pessoa trocou de chamado
+   * durante o envio, o compositor já desmontou e o updater do estado nunca roda — o texto enviado
+   * ficaria como rascunho e poderia ser enviado de novo.
+   */
+  const limparEnviado = (campo: ModoDoCompositor, enviado: string, extra: Partial<Rascunho> = {}) => {
+    const limpo = (r: Rascunho): Rascunho => (r[campo].trim() === enviado ? { ...r, [campo]: '', ...extra } : r)
+    const guardado = rascunhos.get(c.id)
+    if (guardado) rascunhos.set(c.id, limpo(guardado))
+    setRascunho(limpo)
+  }
   const [ativo, setAtivo] = useState(false)
   const [menu, setMenu] = useState<'causa' | 'enviar' | 'modelos' | null>(null)
   const [enviando, setEnviando] = useState(false)

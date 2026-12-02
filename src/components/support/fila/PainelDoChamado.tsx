@@ -19,6 +19,7 @@ import {
 } from './modeloDaFila'
 import { IconeDoTipo, PontoDaSituacao, SeloP } from './PecasDaFila'
 import { ProblemaDoChamado } from './ProblemaDoChamado'
+import { ReabrirDoChamado, podeReabrir } from './ReabrirDoChamado'
 import { ResolverDaFila } from './ResolverDaFila'
 import { TIPOS, fechado, prazoEmTexto, tipoDe } from './tipoDoChamado'
 import type { Desfecho } from './textosPadrao'
@@ -259,6 +260,8 @@ export function PainelDoChamado({ c, agora, onAtualizar, onRecarregar, onAbrir, 
             )}
           </div>
         )}
+        {/* Revisão de 02/12 — a equipe desfaz o próprio encerramento (sem resposta ou ocorrência interna). */}
+        {podeReabrir(c) && <ReabrirDoChamado key={c.id} c={c} onAtualizar={onAtualizar} onRecarregar={onRecarregar} />}
       </div>
 
       {/* ── Decisões ── */}

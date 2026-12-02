@@ -214,7 +214,9 @@ function ItemDaLista({ c, agora, ativo, marcado, algumMarcado, onAbrir, onMarcar
   return (
     <li>
       <div role="button" tabIndex={0} data-item-da-fila={c.id} aria-current={ativo ? 'true' : undefined}
-        onClick={() => onAbrir(c.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onAbrir(c.id) } }}
+        onClick={() => onAbrir(c.id)}
+        // Só a própria linha abre pelo teclado: Espaço na caixa de seleção (dentro dela) marca, não abre.
+        onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onAbrir(c.id) } }}
         className={cn('group w-full text-left px-3 py-2.5 flex gap-2.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-500',
           marcado ? 'bg-[var(--fila-marcado-bg)]' : ativo ? 'bg-[var(--sel)]' : 'hover:bg-[var(--rowhover)]')}>
         <span className="relative w-8 h-8 flex-shrink-0">

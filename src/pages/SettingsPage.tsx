@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { SettingsLayout, firstVisibleSection, MULTI_PIPELINE_SECTIONS, papelAlcancaSecao } from '@/components/settings/SettingsLayout'
 import { useMultiPipeline } from '@/hooks/useMultiPipeline'
 import { useCobrancaOculta } from '@/hooks/useCobrancaOculta'
-import { useUsoDoContrato } from '@/hooks/useUsoDoContrato'
+import { guardaDaCobranca, useUsoDoContrato } from '@/hooks/useUsoDoContrato'
 import { destinoDeVolta, preservarVolta } from '@/lib/voltarPara'
 import { DesktopRecommendedBanner } from '@/components/common/DesktopRecommendedBanner'
 import { useDesktopRecommendedBanner } from '@/hooks/useDesktopRecommendedBanner'
@@ -184,11 +184,16 @@ export function SettingsPage() {
   // FF_OCULTAR_COBRANCA (PO 12/10): tenant com cobrança fora do Oryon também não abre.
   // ORY-84: a não ser que tenha contrato fora dos créditos — e, enquanto essa
   // resposta não chega (URL aberta direto), espera em vez de redirecionar.
-  if (section === 'billing' && contratoDaConta.ativo && contratoDaConta.carregando) {
-    return null
-  }
-  if (section === 'billing' && (!billingSettingsEnabled(user?.email) || cobrancaOculta)) {
-    return <NavegarSePresente to={preservarVolta('/settings/account', searchParams)} replace />
+  // Revisão de 02/12: se a carga FALHOU sem contrato guardado, não dá para saber se a
+  // conta tem contrato — a seção abre com o aviso de "não foi possível carregar" (o hook
+  // tenta de novo em 30 s) em vez de mandar para Minha conta.
+  if (section === 'billing') {
+    const guarda = guardaDaCobranca(contratoDaConta, {
+      telaLigada: billingSettingsEnabled(user?.email) && !cobrancaOculta,
+      telaDoContratoLigada: isFeatureVisible('settingsBilling'),
+    })
+    if (guarda === 'esperar') return null
+    if (guarda === 'sair') return <NavegarSePresente to={preservarVolta('/settings/account', searchParams)} replace />
   }
   // D12 — Conectores escondidos: a URL direta também fecha.
   if (section === 'connectors' && !isFeatureVisible('connectorsSelfService')) {

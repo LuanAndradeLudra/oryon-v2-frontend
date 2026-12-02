@@ -8,11 +8,12 @@ import { setTokens, clearTokens, getRefreshToken } from '@/services/auth-storage
 import { registerPushNotifications, unregisterPushNotifications, syncTokenWithBackend } from '@/services/push-registration'
 import { SKIP_AUTH_REFRESH, renovarSessao } from '@/services/api'
 import { resetBillingState } from '@/hooks/useBilling'
+import { resetUsoDoContrato } from '@/hooks/useUsoDoContrato'
 import { resetLinhasComIA } from '@/hooks/useLinhasComIA'
 import { filaDeEnvio } from '@/lib/filaDeEnvio'
 import { limparSessao } from '@/lib/limpezaDaSessao'
 import { resetAccountState } from '@/hooks/useAccountState'
-import { definirCobrancaOculta, definirContratoForaDosCreditos } from '@/lib/billingLinks'
+import { definirCobrancaOculta } from '@/lib/billingLinks'
 import { cobrancaOcultaPara } from '@/config/featureFlags'
 import { descartarDestinoOAuth, guardarDestinoOAuth } from '@/lib/destinoOAuth'
 
@@ -230,8 +231,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // saldo/plano do tenant que saiu para a próxima sessão.
     resetBillingState()
     // ORY-84: a tela do contrato fora dos créditos não segue aberta para a próxima
-    // sessão (o store de useUsoDoContrato é por conta e não vaza).
-    definirContratoForaDosCreditos(false)
+    // sessão; zera também o store do uso (e descarta a resposta em voo da conta
+    // que saiu — ela travava a próxima conta em "carregando").
+    resetUsoDoContrato()
     resetLinhasComIA()
     // Fila de envio do chat (SCRUM-1161): nada da sessão que saiu é enviado.
     filaDeEnvio.limpar()

@@ -27,6 +27,9 @@ interface Estado {
 
 /** O backend guarda por 10 min; aqui basta recarregar ao montar depois de 5 min. */
 const FRESCO_MS = 5 * 60 * 1000
+/** Depois de uma falha, tenta de novo bem antes dos 5 min. */
+export const RETENTAR_APOS_ERRO_MS = 30 * 1000
+let retentativa: ReturnType<typeof setTimeout> | null = null
 
 let estado: Estado = { tenantId: null, uso: null, carregando: false, erro: false, em: 0 }
 const assinantes = new Set<() => void>()
@@ -35,23 +38,40 @@ function emitir() {
   for (const fn of assinantes) fn()
 }
 
+function cancelarRetentativa() {
+  if (retentativa) clearTimeout(retentativa)
+  retentativa = null
+}
+
 async function carregar(tenantId: string) {
-  estado = { tenantId, uso: estado.tenantId === tenantId ? estado.uso : null, carregando: true, erro: false, em: estado.em }
+  cancelarRetentativa()
+  const mesmaConta = estado.tenantId === tenantId
+  // Na mesma conta, a falha anterior vale até a resposta nova: a tela que mostra o
+  // "não foi possível carregar" (falhouSemContrato) não some a cada nova tentativa.
+  estado = { tenantId, uso: mesmaConta ? estado.uso : null, carregando: true, erro: mesmaConta && estado.erro, em: mesmaConta ? estado.em : 0 }
   emitir()
   try {
     const uso = await billingApi.getUsoDoContrato()
-    if (estado.tenantId !== tenantId) return // trocou de conta no meio
+    // Trocou de conta (ou saiu) no meio: a resposta é da conta anterior.
+    if (estado.tenantId !== tenantId) return
     estado = { tenantId, uso, carregando: false, erro: false, em: Date.now() }
   } catch {
     if (estado.tenantId !== tenantId) return
-    // Sem dado: mantém o último que houver; a tela mostra "indisponível".
-    estado = { ...estado, carregando: false, erro: true, em: Date.now() }
+    // Sem dado: mantém o último que houver; a tela mostra "indisponível". Uma
+    // falha não vale como "sem contrato" por 5 min: tenta de novo em 30 s
+    // (enquanto alguém usa o dado) e, ao montar, já conta como velho.
+    estado = { ...estado, carregando: false, erro: true, em: Date.now() - FRESCO_MS + RETENTAR_APOS_ERRO_MS }
+    retentativa = setTimeout(() => {
+      retentativa = null
+      if (estado.tenantId === tenantId && estado.erro && !estado.carregando && assinantes.size > 0) void carregar(tenantId)
+    }, RETENTAR_APOS_ERRO_MS)
   }
   emitir()
 }
 
-/** Zera o store (usado nos testes; o logout zera só o billingLinks, e o store é por conta). */
+/** Zera o store: no logout (AuthContext) e nos testes. Resposta em voo da conta anterior é descartada. */
 export function resetUsoDoContrato() {
+  cancelarRetentativa()
   estado = { tenantId: null, uso: null, carregando: false, erro: false, em: 0 }
   definirContratoForaDosCreditos(false)
   emitir()
@@ -67,6 +87,31 @@ export interface UsoDoContratoResultado {
   ativo: boolean
 }
 
+/**
+ * Revisão de 02/12 — a carga do contrato falhou e não há contrato guardado: não dá para
+ * saber se a conta tem contrato. A tela de cobrança não manda para "Minha conta"; mostra o
+ * contrato com o aviso de "não foi possível carregar" (o hook tenta de novo em 30 s).
+ */
+export function falhouSemContrato(r: Pick<UsoDoContratoResultado, 'ativo' | 'erro' | 'contrato'>): boolean {
+  return r.ativo && r.erro && !r.contrato
+}
+
+/**
+ * A guarda da URL /settings/billing (ORY-84 + revisão de 02/12):
+ *  • carga falhou sem contrato guardado → abre a tela do contrato (com o aviso), se a tela
+ *    de cobrança existe para quem vê (`telaDoContratoLigada`);
+ *  • ainda carregando → espera, em vez de redirecionar antes da hora;
+ *  • senão, como hoje: abre se a tela está ligada para a conta (`telaLigada`).
+ */
+export function guardaDaCobranca(
+  r: Pick<UsoDoContratoResultado, 'ativo' | 'carregando' | 'erro' | 'contrato'>,
+  { telaLigada, telaDoContratoLigada }: { telaLigada: boolean; telaDoContratoLigada: boolean },
+): 'esperar' | 'abrir' | 'sair' {
+  if (falhouSemContrato(r)) return telaDoContratoLigada ? 'abrir' : 'sair'
+  if (r.ativo && r.carregando) return 'esperar'
+  return telaLigada ? 'abrir' : 'sair'
+}
+
 export function useUsoDoContrato(): UsoDoContratoResultado {
   const { user, featureFlags } = useAuth()
   const tenantId = user?.tenantId ?? null
@@ -77,9 +122,11 @@ export function useUsoDoContrato(): UsoDoContratoResultado {
     if (!ativo || !tenantId) return
     const r = () => renderizar((n) => n + 1)
     assinantes.add(r)
+    // Outra conta carrega mesmo com um pedido em voo: esse pedido é da conta
+    // anterior (troca de sessão) e a resposta dele é descartada.
     const outraConta = estado.tenantId !== tenantId
     const velho = Date.now() - estado.em >= FRESCO_MS
-    if (!estado.carregando && (outraConta || velho)) void carregar(tenantId)
+    if (outraConta || (!estado.carregando && velho)) void carregar(tenantId)
     return () => {
       assinantes.delete(r)
     }

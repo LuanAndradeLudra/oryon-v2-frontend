@@ -649,6 +649,8 @@ export function MediaReadingNote({ message }: { message: Message }) {
   if (!reading || (message.type !== 'image' && message.type !== 'document')) return null
   // 01/12: `lendo` é só a reserva do backend enquanto lê — vale como "sem leitura".
   if ((reading.status as string) === 'lendo') return null
+  // Leitura apagada (LGPD): sem leitura — nem o link, nem o aviso de falha.
+  if (reading.status === 'apagado') return null
   const texto = reading.texto ? readingText(reading.texto) : ''
   const lida = (reading.status === 'ok' || reading.status === 'ilegivel') && texto
   // 01/12: falha temporária — honesto e curto; o backend tenta de novo sozinho.

@@ -25,7 +25,7 @@ vi.mock('@/services/socket', () => ({
   }),
 }))
 
-import { useConversations } from '@/hooks/useConversations'
+import { comJanelaMaisRecente, useConversations } from '@/hooks/useConversations'
 import { conversationsApi } from '@/services/api'
 
 const listMock = vi.mocked(conversationsApi.list)
@@ -74,6 +74,35 @@ describe('useConversations — tempo real', () => {
       } as unknown as SocketMessageNew)
     })
     expect(result.current.conversations[0].janela).toEqual(aguardando)
+  })
+
+  it('SCRUM-JANELA: evento atrasado (janela mais velha) não volta o estado da linha', async () => {
+    const fechada = { estado: 'fechada', motivo: 'passou_24h', fechaEm: null, ultimaEntradaEm: '2026-09-28T10:00:00.000Z', templateAguardandoDesde: null, calculadaEm: '2026-09-30T12:00:00.000Z' } as const
+    const { result } = await montar({}, [conv('c1', { janela: fechada })])
+    const velha = { ...fechada, estado: 'aberta', motivo: null, fechaEm: '2026-09-29T10:00:00.000Z', calculadaEm: '2026-09-28T10:00:00.000Z' } as const
+    act(() => {
+      result.current.handleNewMessage({
+        conversationId: 'c1', unreadCount: 0,
+        message: { id: 'm', conversationId: 'c1', direction: 'inbound', type: 'text', body: 'oi', sentAt: '2026-09-28T10:00:00.000Z' },
+        janela: velha,
+      } as unknown as SocketMessageNew)
+    })
+    expect(result.current.conversations[0].janela).toEqual(fechada)
+    // O status da mensagem (message:status) pelo mesmo caminho: só a mais nova entra.
+    act(() => { result.current.aplicarJanela('c1', velha) })
+    expect(result.current.conversations[0].janela).toEqual(fechada)
+    const nova = { ...fechada, motivo: 'recusada_pela_meta', calculadaEm: '2026-09-30T12:05:00.000Z' } as const
+    act(() => { result.current.aplicarJanela('c1', nova) })
+    expect(result.current.conversations[0].janela).toEqual(nova)
+  })
+
+  it('SCRUM-JANELA: a recarga da lista não troca a janela da linha por uma mais velha', () => {
+    const nova = { estado: 'fechada', motivo: 'passou_24h', fechaEm: null, ultimaEntradaEm: null, templateAguardandoDesde: '2026-09-30T12:00:00.000Z', calculadaEm: '2026-09-30T12:00:00.000Z' } as const
+    const velha = { ...nova, templateAguardandoDesde: null, calculadaEm: '2026-09-30T11:59:00.000Z' } as const
+    const recarregadas = comJanelaMaisRecente([conv('c1', { janela: nova })], [conv('c1', { janela: velha, unreadCount: 3 }), conv('c2', { janela: velha })])
+    expect(recarregadas[0].janela).toEqual(nova)
+    expect(recarregadas[0].unreadCount).toBe(3)
+    expect(recarregadas[1].janela).toEqual(velha)
   })
 
   it('mensagem da IA não mexe na última resposta humana', async () => {

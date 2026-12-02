@@ -21,7 +21,7 @@ import { Link } from 'react-router-dom'
 import { useComVolta } from '@/hooks/useComVolta'
 import { isAdminTier } from '@/lib/roleHelpers'
 import { PEDIR_TEMPLATE_EVENT } from '@/lib/pedidoDeTemplate'
-import { avisoDoComposer, janelaLegada, rodapeDoComposer, type JanelaNaTela } from '@/lib/janela'
+import { agoraNoServidor, avisoDoComposer, janelaLegada, rodapeDoComposer, type JanelaNaTela } from '@/lib/janela'
 import { PainelDeConfiguracao } from '@/components/settings/PainelDeConfiguracao'
 import { QuickReplies } from '@/components/settings/sections/QuickReplies'
 
@@ -187,8 +187,10 @@ export function MessageInput({ onSend, contactId, conversationId, windowOpen, wi
   const [text, setText] = useState('')
   // SCRUM-JANELA FJ3 — "aguardando o contato" vem do servidor (sobrevive a
   // recarregar). Isto é só a ponte entre o envio do template daqui e o evento
-  // do servidor que confirma o estado.
-  const [templateEnviadoAqui, setTemplateEnviadoAqui] = useState<Date | null>(null)
+  // do servidor que confirma o estado: vale só enquanto a `janela` da tela for
+  // anterior ao envio (ver `telaDaJanela`). Guarda a conversa junto — nunca
+  // passa para outra conversa.
+  const [templateEnviadoAqui, setTemplateEnviadoAqui] = useState<{ conversa: string | undefined; em: Date } | null>(null)
   const [allResponses, setAllResponses] = useState<CannedResponse[]>([])
   const [pickerResponses, setPickerResponses] = useState<CannedResponse[]>([])
   const [pickerActive, setPickerActive] = useState(false)
@@ -473,10 +475,16 @@ export function MessageInput({ onSend, contactId, conversationId, windowOpen, wi
   // abre a escolha de template aqui (o cartão da janela fechada já está na tela).
   const carregarTemplatesRef = useRef(carregarTemplates)
   carregarTemplatesRef.current = carregarTemplates
+  // O seletor só existe no cartão da janela fechada (e com botão de template):
+  // com a janela aberta, bloqueado ou trocou de número, o pedido é ignorado —
+  // senão ficava "aberto" escondido e aparecia sozinho mais tarde.
+  const seletorPodeAbrirRef = useRef(false)
+  seletorPodeAbrirRef.current = !windowOpen && !blockedReason && janela?.motivo !== 'trocou_numero'
   useEffect(() => {
     if (!conversationId) return
     const abrir = (e: Event) => {
       if ((e as CustomEvent<{ conversationId?: string }>).detail?.conversationId !== conversationId) return
+      if (!seletorPodeAbrirRef.current) return
       carregarTemplatesRef.current()
       setTemplatePickerOpen(true)
     }
@@ -613,8 +621,13 @@ export function MessageInput({ onSend, contactId, conversationId, windowOpen, wi
   // SCRUM-JANELA FJ3 — os textos saem do estado da janela (PLANO §3.1). Sem
   // `janela` (backend antigo), a regra antiga pelo que falta.
   const baseDaJanela = janela ?? janelaLegada(windowOpen ? (windowHoursLeft ?? 24) * 3_600_000 : 0)
-  const telaDaJanela: JanelaNaTela = templateEnviadoAqui && baseDaJanela.estado === 'fechada'
-    ? { ...baseDaJanela, estado: 'aguardando', templateEnviadoEm: templateEnviadoAqui }
+  // A ponte só vale enquanto a janela da tela é de ANTES do envio: a primeira
+  // janela recalculada depois dele manda (ex.: a Meta recusou o template e o
+  // servidor devolve "fechada" sem template aguardando).
+  const envioDaqui = templateEnviadoAqui && templateEnviadoAqui.conversa === conversationId ? templateEnviadoAqui.em : null
+  const janelaAnteriorAoEnvio = !!envioDaqui && (!baseDaJanela.calculadaEm || baseDaJanela.calculadaEm.getTime() < envioDaqui.getTime())
+  const telaDaJanela: JanelaNaTela = envioDaqui && janelaAnteriorAoEnvio && baseDaJanela.estado === 'fechada'
+    ? { ...baseDaJanela, estado: 'aguardando', templateEnviadoEm: envioDaqui }
     : baseDaJanela
 
   if (!windowOpen) {
@@ -693,7 +706,8 @@ export function MessageInput({ onSend, contactId, conversationId, windowOpen, wi
           onClose={() => setPreviewTemplate(null)}
           onSent={() => {
             onCancelReply?.()
-            setTemplateEnviadoAqui(new Date())
+            // No relógio do servidor, para comparar com o `calculadaEm` da janela.
+            setTemplateEnviadoAqui({ conversa: conversationId, em: new Date(agoraNoServidor()) })
             setPreviewTemplate(null)
           }}
         />

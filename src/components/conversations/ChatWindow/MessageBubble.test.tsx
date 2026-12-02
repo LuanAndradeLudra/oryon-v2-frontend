@@ -118,4 +118,10 @@ describe('MediaReadingNote', () => {
     const lendo = { status: 'lendo', tipo: null, texto: null } as unknown as typeof lida
     expect(render(<MediaReadingNote message={{ ...baseMessage, type: 'image', mediaReading: lendo }} />).container.textContent).toBe('')
   })
+
+  it('leitura apagada (LGPD): sem leitura — nem o link, nem o aviso de falha', () => {
+    const apagado = { status: 'apagado' as const, tipo: 'image', texto: null }
+    expect(render(<MediaReadingNote message={{ ...baseMessage, type: 'image', mediaReading: apagado }} />).container.textContent).toBe('')
+    expect(render(<MediaReadingNote message={{ ...baseMessage, type: 'document', mediaReading: apagado }} />).container.textContent).toBe('')
+  })
 })

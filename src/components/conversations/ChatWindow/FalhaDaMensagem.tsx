@@ -27,8 +27,13 @@ function usePapel(): string | undefined {
  */
 export function FalhaDaMensagem({ message }: { message: Message }) {
   const papel = usePapel()
+  const janela = useContext(JanelaDaConversaContexto)
   // FJ6 — trocou de número: template para o número antigo também não chega.
-  const trocouDeNumero = useContext(JanelaDaConversaContexto)?.motivo === 'trocou_numero'
+  const trocouDeNumero = janela?.motivo === 'trocou_numero'
+  // A escolha de template só existe no composer com a janela fechada: com ela
+  // aberta (o contato respondeu depois da falha), o botão não faria nada.
+  const janelaAberta = janela?.estado === 'aberta' || janela?.estado === 'fechando'
+  const admin = isAdminTier(papel)
   const falha = message.falha
   if (!falha) {
     const motivo = failureReason(message)
@@ -47,15 +52,18 @@ export function FalhaDaMensagem({ message }: { message: Message }) {
         <span>{falha.titulo}</span>
       </p>
       <p className="text-[11px] text-bubble-out-time leading-snug mt-0.5">{falha.explicacao} {falha.oQueFazer}</p>
-      {falha.acao === 'enviar_template' && !trocouDeNumero && (
+      {falha.acao === 'enviar_template' && !trocouDeNumero && !janelaAberta && (
         <button type="button" className={ACAO} onClick={() => pedirTemplate(message.conversationId)}>
           Enviar template
         </button>
       )}
-      {falha.acao === 'revisar_template' && (
+      {/* Disparos → Templates é só de administrador (os demais voltam para o início). */}
+      {falha.acao === 'revisar_template' && (admin ? (
         <Link to="/campaigns?tab=templates" className={ACAO}>Revisar template</Link>
-      )}
-      {falha.acao === 'reconectar_numero' && isAdminTier(papel) && (
+      ) : (
+        <p className="mt-1 text-[11px] text-bubble-out-time">Peça a um administrador para revisar o template.</p>
+      ))}
+      {falha.acao === 'reconectar_numero' && admin && (
         <Link to="/settings/numbers" className={ACAO}>Reconectar número</Link>
       )}
     </div>

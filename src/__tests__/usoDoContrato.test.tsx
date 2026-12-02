@@ -28,7 +28,7 @@ vi.mock('@/components/settings/sections/BillingSettings', () => ({
 import { billingApi } from '@/services/billingApi'
 import type { UsoDoContrato } from '@/services/billingApi'
 import { useCobrancaOculta } from '@/hooks/useCobrancaOculta'
-import { resetUsoDoContrato, useUsoDoContrato } from '@/hooks/useUsoDoContrato'
+import { RETENTAR_APOS_ERRO_MS, falhouSemContrato, guardaDaCobranca, resetUsoDoContrato, useUsoDoContrato } from '@/hooks/useUsoDoContrato'
 import { billingSettingsEnabled, definirCobrancaOculta } from '@/lib/billingLinks'
 import { BillingPlan } from '@/components/settings/sections/BillingPlan'
 import { IndicadorDoContrato, resumir } from '@/components/billing/UsoDoContrato'
@@ -196,5 +196,126 @@ describe('conta COM FF_OCULTAR_COBRANCA', () => {
     expect(screen.getByTestId('sonda').textContent).toBe('oculta=true contrato=nenhum carregando=true')
     await act(async () => { liberar(SEM_CONTRATO) })
     expect(screen.getByTestId('sonda').textContent).toBe('oculta=true contrato=nenhum carregando=false')
+  })
+
+  it('troca de sessão com o pedido da conta anterior em voo: a nova carrega e a resposta antiga é descartada', async () => {
+    let liberarA: (u: UsoDoContrato) => void = () => {}
+    let liberarB: (u: UsoDoContrato) => void = () => {}
+    getUso
+      .mockReturnValueOnce(new Promise<UsoDoContrato>((r) => { liberarA = r }))
+      .mockReturnValueOnce(new Promise<UsoDoContrato>((r) => { liberarB = r }))
+    conta(['FF_OCULTAR_COBRANCA'], 'business_admin', 'tenant-a')
+    const { rerender } = render(<Sonda />)
+    expect(getUso).toHaveBeenCalledTimes(1)
+
+    conta(['FF_OCULTAR_COBRANCA'], 'business_admin', 'tenant-b')
+    rerender(<Sonda />)
+    // Antes: com o pedido de A em voo, B nem pedia — e ficava "carregando" para sempre.
+    expect(getUso).toHaveBeenCalledTimes(2)
+    await act(async () => { liberarA(USO_MENSAGENS) })
+    expect(screen.getByTestId('sonda').textContent).toBe('oculta=true contrato=nenhum carregando=true')
+    await act(async () => { liberarB(USO_INTERACOES) })
+    expect(screen.getByTestId('sonda').textContent).toBe('oculta=false contrato=interacoes carregando=false')
+  })
+
+  it('logout (reset) com pedido em voo: a resposta da conta que saiu não volta para o store', async () => {
+    let liberar: (u: UsoDoContrato) => void = () => {}
+    getUso.mockReturnValueOnce(new Promise<UsoDoContrato>((r) => { liberar = r }))
+    conta(['FF_OCULTAR_COBRANCA'], 'business_admin', 'tenant-a')
+    const { unmount } = render(<Sonda />)
+    unmount()
+    act(() => { resetUsoDoContrato() })
+    await act(async () => { liberar(USO_MENSAGENS) })
+    expect(billingSettingsEnabled()).toBe(false)
+    getUso.mockResolvedValueOnce(SEM_CONTRATO)
+    conta(['FF_OCULTAR_COBRANCA'], 'business_admin', 'tenant-b')
+    render(<Sonda />)
+    await waitFor(() => expect(screen.getByTestId('sonda').textContent).toBe('oculta=true contrato=nenhum carregando=false'))
+  })
+
+  it('falha na 1ª carga: tenta de novo em 30 s, não espera os 5 min', async () => {
+    vi.useFakeTimers()
+    try {
+      getUso.mockRejectedValueOnce(new Error('fora do ar')).mockResolvedValueOnce(USO_MENSAGENS)
+      conta(['FF_OCULTAR_COBRANCA'])
+      render(<Sonda />)
+      await act(async () => { await Promise.resolve() })
+      expect(getUso).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId('sonda').textContent).toContain('contrato=nenhum')
+      await act(async () => { vi.advanceTimersByTime(RETENTAR_APOS_ERRO_MS) })
+      expect(getUso).toHaveBeenCalledTimes(2)
+      await act(async () => { await Promise.resolve() })
+      expect(screen.getByTestId('sonda').textContent).toBe('oculta=false contrato=mensagens carregando=false')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('falha: quem monta depois dos 30 s já pede de novo (o erro não conta como "sem contrato" por 5 min)', async () => {
+    getUso.mockRejectedValueOnce(new Error('fora do ar'))
+    conta(['FF_OCULTAR_COBRANCA'])
+    const primeira = render(<Sonda />)
+    await waitFor(() => expect(screen.getByTestId('sonda').textContent).toContain('carregando=false'))
+    primeira.unmount()
+    const agora = Date.now()
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(agora + RETENTAR_APOS_ERRO_MS + 1)
+    try {
+      getUso.mockResolvedValueOnce(USO_MENSAGENS)
+      render(<Sonda />)
+      expect(getUso).toHaveBeenCalledTimes(2)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})
+
+describe('falha na 1ª carga: a tela de cobrança mostra o contrato com o aviso (revisão de 02/12)', () => {
+  const CONTRATO = USO_MENSAGENS.contrato
+  const ligadas = { telaLigada: false, telaDoContratoLigada: true }
+
+  it('guarda: falhou sem contrato → abre (não manda para Minha conta)', () => {
+    expect(guardaDaCobranca({ ativo: true, carregando: false, erro: true, contrato: null }, ligadas)).toBe('abrir')
+    // Mesmo durante a nova tentativa (a falha anterior vale até a resposta nova).
+    expect(guardaDaCobranca({ ativo: true, carregando: true, erro: true, contrato: null }, ligadas)).toBe('abrir')
+    // Tela de cobrança desligada para quem vê: continua saindo.
+    expect(guardaDaCobranca({ ativo: true, carregando: false, erro: true, contrato: null }, { telaLigada: false, telaDoContratoLigada: false })).toBe('sair')
+  })
+
+  it('guarda: o resto como antes (espera a 1ª resposta; sem contrato sai; com contrato abre)', () => {
+    expect(guardaDaCobranca({ ativo: true, carregando: true, erro: false, contrato: null }, ligadas)).toBe('esperar')
+    expect(guardaDaCobranca({ ativo: true, carregando: false, erro: false, contrato: null }, ligadas)).toBe('sair')
+    expect(guardaDaCobranca({ ativo: true, carregando: false, erro: false, contrato: CONTRATO }, { telaLigada: true, telaDoContratoLigada: true })).toBe('abrir')
+    // Conta comum (hook inativo): só a regra de hoje.
+    expect(guardaDaCobranca({ ativo: false, carregando: false, erro: false, contrato: null }, { telaLigada: true, telaDoContratoLigada: true })).toBe('abrir')
+    expect(guardaDaCobranca({ ativo: false, carregando: false, erro: false, contrato: null }, { telaLigada: false, telaDoContratoLigada: true })).toBe('sair')
+  })
+
+  it('falhouSemContrato: só com o hook ativo, erro e nenhum contrato guardado', () => {
+    expect(falhouSemContrato({ ativo: true, erro: true, contrato: null })).toBe(true)
+    expect(falhouSemContrato({ ativo: true, erro: true, contrato: CONTRATO })).toBe(false)
+    expect(falhouSemContrato({ ativo: false, erro: true, contrato: null })).toBe(false)
+    expect(falhouSemContrato({ ativo: true, erro: false, contrato: null })).toBe(false)
+  })
+
+  it('BillingPlan: mostra o aviso do contrato (não a tela de créditos) e, na nova tentativa, troca pelo contrato', async () => {
+    vi.useFakeTimers()
+    try {
+      let liberar: (u: UsoDoContrato) => void = () => {}
+      getUso.mockRejectedValueOnce(new Error('fora do ar')).mockReturnValueOnce(new Promise<UsoDoContrato>((r) => { liberar = r }))
+      conta(['FF_OCULTAR_COBRANCA'])
+      render(<MemoryRouter><BillingPlan /></MemoryRouter>)
+      await act(async () => { await Promise.resolve() })
+      expect(screen.getByText(/Não foi possível carregar o uso do mês agora/)).toBeTruthy()
+      expect(screen.queryByText('tela de créditos')).toBeNull()
+      // Nova tentativa em voo: segue na tela do contrato (carregando), sem cair na de créditos.
+      await act(async () => { vi.advanceTimersByTime(RETENTAR_APOS_ERRO_MS) })
+      expect(getUso).toHaveBeenCalledTimes(2)
+      expect(screen.getByText('Carregando o uso do mês…')).toBeTruthy()
+      expect(screen.queryByText('tela de créditos')).toBeNull()
+      await act(async () => { liberar(USO_MENSAGENS) })
+      expect(screen.getByText('15.240 de 25.000')).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

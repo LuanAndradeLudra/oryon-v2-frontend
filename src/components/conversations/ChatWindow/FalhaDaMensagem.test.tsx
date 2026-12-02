@@ -49,10 +49,25 @@ describe('FalhaDaMensagem', () => {
     window.removeEventListener(PEDIR_TEMPLATE_EVENT, ouvinte)
   })
 
-  it('template com problema leva a Disparos → Templates; reconectar só aparece para administrador', () => {
-    const { unmount } = render(<MemoryRouter><FalhaDaMensagem message={msg({ falha: { ...JANELA, acao: 'revisar_template' } })} /></MemoryRouter>)
+  it('template com problema: administrador vai a Disparos → Templates; os demais são orientados a pedir', () => {
+    const revisar = msg({ falha: { ...JANELA, acao: 'revisar_template' } })
+    const atendente = render(<MemoryRouter><FalhaDaMensagem message={revisar} /></MemoryRouter>)
+    expect(screen.queryByRole('link', { name: 'Revisar template' })).toBeNull()
+    expect(screen.getByText('Peça a um administrador para revisar o template.')).toBeInTheDocument()
+    atendente.unmount()
+    papel.atual = 'supervisor'
+    const supervisor = render(<MemoryRouter><FalhaDaMensagem message={revisar} /></MemoryRouter>)
+    expect(screen.queryByRole('link', { name: 'Revisar template' })).toBeNull()
+    supervisor.unmount()
+    papel.atual = 'admin'
+    const { unmount } = render(<MemoryRouter><FalhaDaMensagem message={revisar} /></MemoryRouter>)
     expect(screen.getByRole('link', { name: 'Revisar template' })).toHaveAttribute('href', '/campaigns?tab=templates')
+    expect(screen.queryByText(/Peça a um administrador/)).toBeNull()
     unmount()
+    papel.atual = 'agent'
+  })
+
+  it('reconectar só aparece para administrador', () => {
     const reconectar = msg({ falha: { ...JANELA, acao: 'reconectar_numero' } })
     const atendente = render(<MemoryRouter><FalhaDaMensagem message={reconectar} /></MemoryRouter>)
     expect(screen.queryByRole('link', { name: 'Reconectar número' })).toBeNull()
@@ -75,6 +90,30 @@ describe('FalhaDaMensagem', () => {
     )
     expect(screen.getByText('Janela de 24 h fechada')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Enviar template' })).toBeNull()
+  })
+
+  it('janela aberta ou fechando (o contato respondeu depois da falha): sem "Enviar template" — não abriria nada', () => {
+    const base = { motivo: null, fechaEm: new Date(), ultimaEntradaEm: new Date(), templateEnviadoEm: null, templateOrigem: null, trocouNumeroEm: null, numeroNovo: null } as const
+    for (const estado of ['aberta', 'fechando'] as const) {
+      const { unmount } = render(
+        <MemoryRouter>
+          <JanelaDaConversaContexto.Provider value={{ ...base, estado, restanteMs: 3_600_000 }}>
+            <FalhaDaMensagem message={msg({ falha: JANELA })} />
+          </JanelaDaConversaContexto.Provider>
+        </MemoryRouter>,
+      )
+      expect(screen.getByText('Janela de 24 h fechada')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Enviar template' })).toBeNull()
+      unmount()
+    }
+    render(
+      <MemoryRouter>
+        <JanelaDaConversaContexto.Provider value={{ ...base, estado: 'fechada', motivo: 'recusada_pela_meta', restanteMs: 0 }}>
+          <FalhaDaMensagem message={msg({ falha: JANELA })} />
+        </JanelaDaConversaContexto.Provider>
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('button', { name: 'Enviar template' })).toBeInTheDocument()
   })
 
   it('sem `falha` (backend antigo): a linha de antes', () => {
@@ -103,5 +142,21 @@ describe('composer: o pedido da bolha abre a escolha de template', () => {
     await act(async () => { pedirTemplate('c1') })
     // Atendente (28/10): não é mandado criar template em Disparos.
     expect(await screen.findByText(/Nenhum template aprovado para a linha do seu setor/)).toBeInTheDocument()
+  })
+
+  it('janela aberta: o pedido é ignorado e o seletor não fica "aberto" para quando a janela fechar', async () => {
+    const montar = (windowOpen: boolean) => (
+      <MemoryRouter>
+        <ContextMenuProvider>
+          <MessageInput onSend={vi.fn()} contactId="k1" conversationId="c1" windowOpen={windowOpen} />
+        </ContextMenuProvider>
+      </MemoryRouter>
+    )
+    const { rerender } = render(montar(true))
+    await act(async () => { pedirTemplate('c1') })
+    rerender(montar(false))
+    await act(async () => { await Promise.resolve() })
+    expect(screen.getByTestId('janela-fechada')).toBeInTheDocument()
+    expect(screen.queryByText(/Nenhum template aprovado|Carregando templates/)).toBeNull()
   })
 })

@@ -89,7 +89,8 @@ const temSessao = () => { try { return !!localStorage.getItem('oryon:session') }
 
 interface Pendente { enviar: () => Promise<void>; aviso: string; texto: string; caiuASessao: () => boolean }
 
-export function useFechamentoComDesfazer({ onEnviado }: { onEnviado: () => void }) {
+/** `onEnviado` recebe os ids que acabaram de sair dos pendentes (a tela não deve reabrir um deles sozinha). */
+export function useFechamentoComDesfazer({ onEnviado }: { onEnviado: (ids: ReadonlySet<string>) => void }) {
   const [pendentes, setPendentes] = useState<ReadonlySet<string>>(new Set())
   const fila = useRef(new Map<number, Pendente>())
   const aoEnviar = useRef(onEnviado)
@@ -113,12 +114,15 @@ export function useFechamentoComDesfazer({ onEnviado }: { onEnviado: () => void 
       // Já resolvido/encerrado ficou de fora: aviso. O resto (409 de quem mudou no meio-tempo, regra) é erro.
       for (const f of falhas) showToast(alvos.length === 1 ? f.erro : `${f.numero}: ${f.erro}`, f.pulado ? 'warning' : 'error')
       soltar(ids)
-      aoEnviar.current()
+      aoEnviar.current(ids)
     }
     const texto = textoDoAviso(alvos, d)
     const timer = window.setTimeout(() => { dismissToast(aviso); void enviar() }, ESPERA_DO_DESFAZER_MS)
+    // `manterVisivel`: o próximo fechamento (o fluxo avança sozinho) ou qualquer outro aviso
+    // não cobre este "Desfazer" — cada envio pendente continua desfazível até vencer.
     const aviso = showToast(texto, 'success', {
       label: 'Desfazer',
+      manterVisivel: true,
       onClick: () => {
         // Clique tardio (o envio já saiu): diz que não dá mais, nunca em silêncio.
         if (!fila.current.has(timer)) { showToast(AVISO_JA_ENVIADO, 'info'); return }
