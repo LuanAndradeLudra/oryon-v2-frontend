@@ -85,7 +85,7 @@ describe('MediaReadingNote', () => {
   const lida = {
     status: 'ok' as const,
     tipo: 'pedido_medico',
-    texto: '[Imagem do paciente — leitura automática, pode ter erro] Pedido médico: Ultrassom transvaginal.',
+    texto: '[Imagem do contato — leitura automática, pode ter erro] Pedido médico: Ultrassom transvaginal.',
   }
 
   it('fechada por padrão; ao abrir mostra o texto sem o marcador', () => {
@@ -100,6 +100,13 @@ describe('MediaReadingNote', () => {
     const { getByText } = render(<MediaReadingNote message={{ ...baseMessage, type: 'document', mediaReading: { status: 'falhou', tipo: null, texto: null } }} />)
     fireEvent.click(getByText('Ver leitura automática'))
     expect(getByText(/a IA não viu o conteúdo/)).toBeTruthy()
+  })
+
+  it('indisponível (falha temporária): avisa que tenta de novo, sem dizer que falhou', () => {
+    const { getByText, queryByText } = render(<MediaReadingNote message={{ ...baseMessage, type: 'image', mediaReading: { status: 'indisponivel', tipo: null, texto: null } }} />)
+    fireEvent.click(getByText('Ver leitura automática'))
+    expect(getByText('Leitura indisponível no momento; a IA tenta de novo na próxima mensagem.')).toBeTruthy()
+    expect(queryByText(/a IA não viu o conteúdo/)).toBeNull()
   })
 
   it('sem leitura, ou fora de imagem/documento: nada', () => {

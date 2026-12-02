@@ -635,7 +635,7 @@ export function textoDoDocumento(message: Message): string | null {
   return message.body
 }
 
-/** O texto da leitura sem o marcador "[Imagem do paciente — …]". */
+/** O texto da leitura sem o marcador inicial entre colchetes ("[Imagem … — leitura automática]"). */
 function readingText(texto: string): string {
   return texto.replace(/^\[[^\]]*\]\s*/, '').trim()
 }
@@ -651,6 +651,10 @@ export function MediaReadingNote({ message }: { message: Message }) {
   if ((reading.status as string) === 'lendo') return null
   const texto = reading.texto ? readingText(reading.texto) : ''
   const lida = (reading.status === 'ok' || reading.status === 'ilegivel') && texto
+  // 01/12: falha temporária — honesto e curto; o backend tenta de novo sozinho.
+  const aviso = reading.status === 'indisponivel'
+    ? 'Leitura indisponível no momento; a IA tenta de novo na próxima mensagem.'
+    : 'Não foi possível ler este arquivo; a IA não viu o conteúdo.'
   return (
     <div className="mt-1">
       {!open ? (
@@ -665,7 +669,7 @@ export function MediaReadingNote({ message }: { message: Message }) {
         <div className="pt-1 border-t border-current/15">
           <p className="text-2xs opacity-50 mb-0.5 font-medium">Leitura automática (pode ter erro)</p>
           <p className="text-xs opacity-90 leading-relaxed">
-            {lida ? texto : 'Não foi possível ler este arquivo; a IA não viu o conteúdo.'}
+            {lida ? texto : aviso}
           </p>
         </div>
       )}

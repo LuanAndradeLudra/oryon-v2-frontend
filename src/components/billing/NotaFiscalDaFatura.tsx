@@ -9,6 +9,16 @@ import type { ClientServiceInvoice } from '@/services/billingApi'
 
 const fmt = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString('pt-BR') : null)
 
+/** Só link `https:` válido vira botão; `javascript:`, `http:` e o resto somem. */
+function linkSeguro(url: string | null | undefined): string | null {
+  if (!url) return null
+  try {
+    return new URL(url).protocol === 'https:' ? url : null
+  } catch {
+    return null
+  }
+}
+
 export function NotaFiscalDaFatura({ nota }: { nota: ClientServiceInvoice | null | undefined }) {
   if (!nota) return null
   if (nota.status === 'processing') {
@@ -20,6 +30,8 @@ export function NotaFiscalDaFatura({ nota }: { nota: ClientServiceInvoice | null
     )
   }
   const emitida = fmt(nota.issuedAt)
+  const pdfUrl = linkSeguro(nota.pdfUrl)
+  const xmlUrl = linkSeguro(nota.xmlUrl)
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface-900 px-4 py-3">
       <div className="flex items-center gap-2 min-w-0">
@@ -30,13 +42,13 @@ export function NotaFiscalDaFatura({ nota }: { nota: ClientServiceInvoice | null
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
-        {nota.pdfUrl && (
-          <LinkButton href={nota.pdfUrl} target="_blank" rel="noopener noreferrer" variant="secondary" size="sm" leftIcon={<Download className="w-3.5 h-3.5" />}>
+        {pdfUrl && (
+          <LinkButton href={pdfUrl} target="_blank" rel="noopener noreferrer" variant="secondary" size="sm" leftIcon={<Download className="w-3.5 h-3.5" />}>
             Baixar nota (PDF)
           </LinkButton>
         )}
-        {nota.xmlUrl && (
-          <LinkButton href={nota.xmlUrl} target="_blank" rel="noopener noreferrer" variant="ghost" size="sm" leftIcon={<FileCode2 className="w-3.5 h-3.5" />}>
+        {xmlUrl && (
+          <LinkButton href={xmlUrl} target="_blank" rel="noopener noreferrer" variant="ghost" size="sm" leftIcon={<FileCode2 className="w-3.5 h-3.5" />}>
             XML
           </LinkButton>
         )}

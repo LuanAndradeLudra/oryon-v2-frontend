@@ -14,7 +14,9 @@ import type { ChamadoDaEquipe, ItemDaFila } from '@/types/support'
 import { AdminSupportPage } from './AdminSupportPage'
 
 vi.mock('@/hooks/useIsMobile', () => ({ useIsMobile: () => false }))
-vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => true }))
+// `colunaCabe` (≥ 1280 px): a revisão de 01/12 testa a tela estreita.
+const tela = vi.hoisted(() => ({ colunaCabe: true }))
+vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => tela.colunaCabe }))
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'eu', role: 'oryon_support', firstName: 'Sueli' } }) }))
 vi.mock('@/services/supportApi', () => ({
   adminSupportApi: {
@@ -71,6 +73,7 @@ const detalhe = () => screen.getByRole('region', { name: /^Chamado (SUP|OCO)-/ }
 
 beforeEach(() => {
   vi.clearAllMocks()
+  tela.colunaCabe = true
   limparSessao() // rascunhos do campo único (módulo, por sessão)
   // jsdom não implementa scrollIntoView (o menu do campo rola até ele ao abrir).
   Element.prototype.scrollIntoView = vi.fn()
@@ -494,6 +497,53 @@ describe('Tela do chamado (ORY-133)', () => {
     expect(barra).toHaveTextContent('Triado')
     expect(barra).toHaveTextContent('P1')
     fireEvent.click(screen.getByRole('button', { name: 'Mostrar as propriedades' }))
+  })
+
+  // Revisão de 01/12: abaixo de 1280 px o painel de 272 px esmagava a conversa (no celular sobravam ~100 px).
+  it('estreito (< 1280 px): as propriedades abrem numa gaveta por cima, nunca numa coluna ao lado; Esc fecha', async () => {
+    tela.colunaCabe = false
+    render(<Tela />)
+    await screen.findByRole('region', { name: 'Chamado SUP-0001' })
+    expect(screen.queryByRole('complementary', { name: 'Propriedades do chamado' })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Propriedades do chamado' })).toBeNull()
+    const mostrar = screen.getByRole('button', { name: 'Mostrar as propriedades' })
+    expect(mostrar).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(mostrar)
+    const gaveta = await screen.findByRole('dialog', { name: 'Propriedades do chamado' })
+    expect(within(detalhe()).queryByRole('dialog')).toBeNull() // por cima (portal), fora da coluna do chamado
+    expect(screen.queryByRole('complementary', { name: 'Propriedades do chamado' })).toBeNull()
+    // A ação continua ao alcance: Assumir e Resolver ▾ na gaveta.
+    const estado = within(gaveta).getByRole('group', { name: 'Estado do chamado' })
+    expect(within(estado).getByRole('button', { name: 'Assumir (A)' })).toBeInTheDocument()
+    await waitFor(() => expect(within(gaveta).getByRole('button', { name: 'Fechar as propriedades' })).toHaveFocus())
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Propriedades do chamado' })).toBeNull())
+  })
+
+  it('estreito: resolver pela gaveta fecha a gaveta e avança para o próximo', async () => {
+    tela.colunaCabe = false
+    render(<Tela />)
+    await screen.findByRole('region', { name: 'Chamado SUP-0001' })
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar as propriedades' }))
+    const gaveta = await screen.findByRole('dialog', { name: 'Propriedades do chamado' })
+    fireEvent.click(within(within(gaveta).getByRole('group', { name: 'Estado do chamado' })).getByRole('button', { name: /Resolver/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Erro pontual da IA/ }))
+    expect(await screen.findByRole('region', { name: 'Chamado SUP-0002' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Propriedades do chamado' })).toBeNull())
+  })
+
+  // Revisão de 01/12: abrir a OCO gravava "viu a evidência" sem ninguém pedir.
+  it('abrir uma ocorrência de pico não lê a evidência; só o clique em "Ver os motivos do pico" lê, uma vez', async () => {
+    const OCO = item(T1, 'OCO-0009', { kind: 'oco', visivelParaEmpresa: false, origem: 'sinal_automatico', entrada: null })
+    api.listar.mockResolvedValue({ itens: [OCO], proximoCursor: null })
+    api.obter.mockResolvedValue(chamado(OCO, { conversationId: null, motivosDaPrioridade: ['padrão automático: pico da IA acima da média dos 7 dias anteriores'] }))
+    api.evidencia.mockResolvedValue({ chamado: { id: T1 }, replayHabilitado: false, evidencias: [] } as never)
+    render(<Tela />)
+    await screen.findByRole('region', { name: 'Chamado OCO-0009' })
+    expect(api.evidencia).not.toHaveBeenCalled()
+    fireEvent.click(within(detalhe()).getByRole('button', { name: 'Ver os motivos do pico' }))
+    expect(await within(detalhe()).findByText(/não traz os motivos agrupados/)).toBeInTheDocument()
+    expect(api.evidencia).toHaveBeenCalledTimes(1)
   })
 })
 

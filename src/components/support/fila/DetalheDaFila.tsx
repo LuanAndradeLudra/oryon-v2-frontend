@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { ArrowLeft, Eye, History, Lock, MoreHorizontal, PanelRightClose, PanelRightOpen, Wrench } from 'lucide-react'
+import { ArrowLeft, Eye, History, Lock, MoreHorizontal, PanelRightClose, PanelRightOpen, Wrench, X } from 'lucide-react'
+import { Drawer } from '@/components/ui/Drawer'
 import { Dropdown, DropdownItem } from '@/components/ui/Dropdown'
 import { showToast } from '@/hooks/useToast'
 import { cn, getApiErrorMessage } from '@/lib/utils'
@@ -12,7 +13,7 @@ import { CompositorDoChamado, type CampoDaFilaRef } from './CompositorDoChamado'
 import { AbaEvidencia } from './AbaEvidencia'
 import { AbaConversaDoCliente } from './AbaConversaDoCliente'
 import { LinhaDoTempoDoChamado } from './LinhaDoTempoDoChamado'
-import { PorQuePassouParaHumano } from './PorQuePassouParaHumano'
+import { PorQuePassouParaHumano, podeSerPico, useLeituraDoPico } from './PorQuePassouParaHumano'
 import { TIPOS, fechado, prazoEmTexto, tipoDe } from './tipoDoChamado'
 import type { Desfecho } from './textosPadrao'
 
@@ -30,11 +31,14 @@ const lerPainelEscondido = () => { try { return localStorage.getItem(CHAVE_DO_PA
  * junto; o estado (dono, situação, prioridade, prazo) mora no topo do painel.
  * Com o painel escondido, a barra mostra situação, P0/P1 e prazo. O compositor
  * fica no pé; enviar volta ao Histórico e rola até a resposta.
+ *
+ * Revisão de 01/12: abaixo de 1280 px (e no celular) as propriedades abrem numa
+ * GAVETA por cima (fechar, Esc, foco), nunca numa coluna que esmaga a conversa.
  */
 export function DetalheDaFila({ c, agora, colunaCabe, onAtualizar, onRecarregar, onAbrir, onVoltar, campoRef, onDesfecho, onQualidade }: {
   c: ChamadoDaEquipe
   agora: number
-  /** Cabe o painel ao lado (≥ 1280 px). Abaixo disso, ele começa escondido. */
+  /** Cabe o painel ao lado (≥ 1280 px). Abaixo disso, ele abre como gaveta por cima. */
   colunaCabe: boolean
   onAtualizar: (c: ChamadoDaEquipe) => void
   onRecarregar: () => void
@@ -46,12 +50,21 @@ export function DetalheDaFila({ c, agora, colunaCabe, onAtualizar, onRecarregar,
   onQualidade?: (tenantId: string) => void
 }) {
   const [aba, setAba] = useState<Aba>('historico')
-  const [escondido, setEscondido] = useState(() => !colunaCabe || lerPainelEscondido())
-  const painel = !escondido
-  const alternarPainel = () => setEscondido((v) => {
-    try { localStorage.setItem(CHAVE_DO_PAINEL, v ? '0' : '1') } catch { /* sem armazenamento: vale nesta tela */ }
-    return !v
-  })
+  const [escondido, setEscondido] = useState(lerPainelEscondido)
+  // Coluna ao lado só quando cabe; estreito, a gaveta (não lembrada: abre quando a pessoa pede).
+  const painel = colunaCabe && !escondido
+  const [gavetaAberta, setGavetaAberta] = useState(false)
+  const gaveta = !colunaCabe && gavetaAberta
+  const fecharGaveta = useRef<HTMLButtonElement>(null)
+  useEffect(() => { if (gaveta) requestAnimationFrame(() => fecharGaveta.current?.focus()) }, [gaveta])
+  const alternarPainel = () => {
+    if (!colunaCabe) { setGavetaAberta((v) => !v); return }
+    setEscondido((v) => {
+      try { localStorage.setItem(CHAVE_DO_PAINEL, v ? '0' : '1') } catch { /* sem armazenamento: vale nesta tela */ }
+      return !v
+    })
+  }
+  const { leitura: leituraDoPico, ler: lerPico } = useLeituraDoPico(c.id)
   const [maisAcoes, setMaisAcoes] = useState(false)
   const [baixando, setBaixando] = useState(false)
   const corpo = useRef<HTMLDivElement>(null)
@@ -123,7 +136,8 @@ export function DetalheDaFila({ c, agora, colunaCabe, onAtualizar, onRecarregar,
             ))}
           </span>
           <span className="w-px h-4 bg-surface-800 mx-0.5 flex-shrink-0" aria-hidden />
-          <button type="button" onClick={alternarPainel} aria-pressed={painel}
+          <button type="button" onClick={alternarPainel}
+            {...(colunaCabe ? { 'aria-pressed': painel } : { 'aria-expanded': gaveta, 'aria-haspopup': 'dialog' as const })}
             aria-label={painel ? 'Esconder as propriedades' : 'Mostrar as propriedades'} title={painel ? 'Esconder as propriedades' : 'Mostrar as propriedades'}
             className="w-7 h-7 rounded-[6px] flex items-center justify-center text-surface-400 hover:bg-[var(--rowhover)] hover:text-surface-100 flex-shrink-0">
             {painel ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
@@ -141,7 +155,7 @@ export function DetalheDaFila({ c, agora, colunaCabe, onAtualizar, onRecarregar,
 
         <div ref={corpo} className="flex-1 min-h-0 overflow-y-auto">
           <div className="max-w-[780px] mx-auto px-4 md:px-6 py-5 flex flex-col gap-4">
-            {aba === 'historico' && <LinhaDoTempoDoChamado c={c} extraDaAbertura={interno ? <PorQuePassouParaHumano key={c.id} c={c} /> : undefined} />}
+            {aba === 'historico' && <LinhaDoTempoDoChamado c={c} extraDaAbertura={podeSerPico(c) ? <PorQuePassouParaHumano leitura={leituraDoPico} onLer={lerPico} /> : undefined} />}
             {aba === 'evidencia' && <AbaEvidencia c={c} />}
             {aba === 'conversa' && c.conversationId && <AbaConversaDoCliente c={c} onAtualizar={onAtualizar} />}
           </div>
@@ -155,6 +169,26 @@ export function DetalheDaFila({ c, agora, colunaCabe, onAtualizar, onRecarregar,
           <PainelDoChamado c={c} agora={agora} onAtualizar={onAtualizar} onRecarregar={onRecarregar} onAbrir={onAbrir}
             onDesfecho={onDesfecho} onEscrever={() => campoRef.current?.focar(interno ? 'encerrar' : 'responder')} onQualidade={onQualidade} />
         </aside>
+      )}
+
+      {!colunaCabe && (
+        <Drawer open={gaveta} onClose={() => setGavetaAberta(false)} side="right" ariaLabel="Propriedades do chamado"
+          className="w-[300px] max-w-[88vw] bg-surface-950">
+          <div className="h-11 px-3 flex-shrink-0 flex items-center gap-2 border-b border-surface-800">
+            <span className="text-[13px] font-semibold text-surface-50">Propriedades</span>
+            <span className="font-mono text-[12px] text-surface-400">{c.numero}</span>
+            <button ref={fecharGaveta} type="button" onClick={() => setGavetaAberta(false)} aria-label="Fechar as propriedades" title="Fechar (Esc)"
+              className="ml-auto w-7 h-7 rounded-[6px] flex items-center justify-center text-surface-400 hover:bg-[var(--rowhover)] hover:text-surface-100">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="flex-1 min-h-0 overflow-y-auto">
+            <PainelDoChamado c={c} agora={agora} onAtualizar={onAtualizar} onRecarregar={onRecarregar} onAbrir={onAbrir}
+              onDesfecho={(d) => { setGavetaAberta(false); onDesfecho(d) }}
+              onEscrever={() => { setGavetaAberta(false); campoRef.current?.focar(interno ? 'encerrar' : 'responder') }}
+              onQualidade={onQualidade && ((tenantId) => { setGavetaAberta(false); onQualidade(tenantId) })} />
+          </div>
+        </Drawer>
       )}
     </section>
   )

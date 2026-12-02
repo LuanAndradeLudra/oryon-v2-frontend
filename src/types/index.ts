@@ -1862,7 +1862,9 @@ export interface SocketMessageStatus {
 /** Miniatura de PDF gerada de forma assíncrona (fila `media-thumbnail`) —
  *  chega minutos/segundos depois da mensagem já estar na tela. */
 export interface MediaReading {
-  status: 'ok' | 'ilegivel' | 'sem_suporte' | 'grande_demais' | 'falhou'
+  /** `indisponivel` (01/12): falha temporária (provedor fora); o backend tenta
+   *  de novo na próxima mensagem do contato, até 3 vezes, e depois vira `falhou`. */
+  status: 'ok' | 'ilegivel' | 'sem_suporte' | 'grande_demais' | 'falhou' | 'indisponivel'
   tipo: string | null
   texto: string | null
 }

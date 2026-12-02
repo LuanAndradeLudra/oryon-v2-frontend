@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { showToast } from '@/hooks/useToast'
+import { dismissToast, showToast } from '@/hooks/useToast'
 import { getApiErrorMessage } from '@/lib/utils'
 import { adminSupportApi } from '@/services/supportApi'
 import { desfechoDoLote, type Desfecho } from './textosPadrao'
@@ -76,11 +76,22 @@ export function textoDoAviso(alvos: AlvoDoFechamento[], d: Desfecho): string {
  *
  * Risco aceito (épico): fechar a ABA nesses 6 s cancela o envio e o chamado
  * volta para a fila — o navegador pergunta antes de sair. Sair da tela dentro
- * do app (desmontar) envia na hora, para não perder o que a pessoa decidiu.
+ * do app (desmontar) envia na hora, para não perder o que a pessoa decidiu, e
+ * troca o aviso por um sem "Desfazer" (revisão de 01/12: o botão ficava vivo e
+ * o clique tardio não fazia nada). SAIR DA CONTA nesses 6 s não envia: a sessão
+ * já foi apagada quando a tela desmonta (o pedido cairia em 401 e o erro na
+ * tela de login) — o chamado continua aberto, como no fechar a aba.
  */
+export const AVISO_JA_ENVIADO = 'Já foi enviado: não dá mais para desfazer.'
+
+/** A sessão do app (a mesma chave do AuthContext): sair da conta a apaga antes de a tela desmontar. */
+const temSessao = () => { try { return !!localStorage.getItem('oryon:session') } catch { return true } }
+
+interface Pendente { enviar: () => Promise<void>; aviso: string; texto: string; caiuASessao: () => boolean }
+
 export function useFechamentoComDesfazer({ onEnviado }: { onEnviado: () => void }) {
   const [pendentes, setPendentes] = useState<ReadonlySet<string>>(new Set())
-  const fila = useRef(new Map<number, () => Promise<void>>())
+  const fila = useRef(new Map<number, Pendente>())
   const aoEnviar = useRef(onEnviado)
   useEffect(() => { aoEnviar.current = onEnviado })
 
@@ -92,26 +103,32 @@ export function useFechamentoComDesfazer({ onEnviado }: { onEnviado: () => void 
     if (!alvos.length) return
     const ids = new Set(alvos.map((a) => a.id))
     setPendentes((p) => new Set([...p, ...ids]))
+    const logadoNoClique = temSessao()
+    const caiuASessao = () => logadoNoClique && !temSessao()
     const enviar = async () => {
       fila.current.delete(timer)
       const falhas = await enviarFechamento(alvos, d)
+      // Saiu da conta durante o envio: nenhum erro na tela de login.
+      if (caiuASessao()) return
       // Já resolvido/encerrado ficou de fora: aviso. O resto (409 de quem mudou no meio-tempo, regra) é erro.
       for (const f of falhas) showToast(alvos.length === 1 ? f.erro : `${f.numero}: ${f.erro}`, f.pulado ? 'warning' : 'error')
       soltar(ids)
       aoEnviar.current()
     }
-    const timer = window.setTimeout(() => { void enviar() }, ESPERA_DO_DESFAZER_MS)
-    fila.current.set(timer, enviar)
-    showToast(textoDoAviso(alvos, d), 'success', {
+    const texto = textoDoAviso(alvos, d)
+    const timer = window.setTimeout(() => { dismissToast(aviso); void enviar() }, ESPERA_DO_DESFAZER_MS)
+    const aviso = showToast(texto, 'success', {
       label: 'Desfazer',
       onClick: () => {
-        if (!fila.current.has(timer)) return // já saiu
+        // Clique tardio (o envio já saiu): diz que não dá mais, nunca em silêncio.
+        if (!fila.current.has(timer)) { showToast(AVISO_JA_ENVIADO, 'info'); return }
         window.clearTimeout(timer)
         fila.current.delete(timer)
         soltar(ids)
         onDesfazer?.()
       },
     }, ESPERA_DO_DESFAZER_MS)
+    fila.current.set(timer, { enviar, aviso, texto, caiuASessao })
   }, [soltar])
 
   // Fechar a aba com envio pendente: o navegador pergunta (o envio só sai quando o aviso vence).
@@ -122,11 +139,18 @@ export function useFechamentoComDesfazer({ onEnviado }: { onEnviado: () => void 
     return () => window.removeEventListener('beforeunload', avisar)
   }, [pendentes.size])
 
-  // Saiu da tela dentro do app: envia o que estava esperando, em vez de perder.
+  // Saiu da tela dentro do app: envia o que estava esperando, em vez de perder, e o aviso
+  // perde o "Desfazer" (não há mais o que desfazer). Saiu da conta: não envia nada.
   useEffect(() => () => {
     const restantes = [...fila.current.entries()]
     fila.current.clear()
-    for (const [timer, enviar] of restantes) { window.clearTimeout(timer); void enviar() }
+    for (const [timer, p] of restantes) {
+      window.clearTimeout(timer)
+      dismissToast(p.aviso)
+      if (p.caiuASessao()) continue
+      showToast(p.texto, 'success')
+      void p.enviar()
+    }
   }, [])
 
   return { pendentes, aplicar }

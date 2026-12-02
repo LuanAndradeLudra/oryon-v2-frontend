@@ -1,17 +1,17 @@
 // ORY-131 — o envio do desfecho: encerrar sem resposta (A e B) e o lote numa chamada só (E).
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
-import { showToast } from '@/hooks/useToast'
+import { dismissToast, showToast } from '@/hooks/useToast'
 import { adminSupportApi } from '@/services/supportApi'
 import { DESFECHOS, ENCERRAMENTOS, MOTIVOS_DA_OCO, desfechoDuplicado } from './textosPadrao'
 import {
-  ESPERA_DO_DESFAZER_MS, enviarDesfecho, enviarFechamento, textoDoAviso, useFechamentoComDesfazer, type AlvoDoFechamento,
+  AVISO_JA_ENVIADO, ESPERA_DO_DESFAZER_MS, enviarDesfecho, enviarFechamento, textoDoAviso, useFechamentoComDesfazer, type AlvoDoFechamento,
 } from './useFechamentoComDesfazer'
 
 vi.mock('@/services/supportApi', () => ({
   adminSupportApi: { obter: vi.fn(), responder: vi.fn(), encerrar: vi.fn(), encerrarOcorrencia: vi.fn(), lote: vi.fn() },
 }))
-vi.mock('@/hooks/useToast', async (original) => ({ ...(await original<typeof import('@/hooks/useToast')>()), showToast: vi.fn() }))
+vi.mock('@/hooks/useToast', async (original) => ({ ...(await original<typeof import('@/hooks/useToast')>()), showToast: vi.fn(), dismissToast: vi.fn() }))
 
 const api = vi.mocked(adminSupportApi)
 const sup = (id: string, numero: string, version = 7): AlvoDoFechamento => ({ id, numero, kind: 'sup', version })
@@ -131,5 +131,60 @@ describe('useFechamentoComDesfazer', () => {
     expect(api.encerrar).not.toHaveBeenCalled()
     expect(result.current.pendentes.size).toBe(0)
     vi.useRealTimers()
+  })
+
+  // Revisão de 01/12: sair da tela enviava na hora, mas o aviso seguia com um "Desfazer" que não fazia nada.
+  it('sair da tela com envio pendente: o aviso perde o "Desfazer" e o envio sai uma vez só', async () => {
+    api.encerrar.mockResolvedValue({} as never)
+    vi.mocked(showToast).mockReturnValueOnce('aviso-1')
+    const { result, unmount } = renderHook(() => useFechamentoComDesfazer({ onEnviado: vi.fn() }))
+    act(() => { result.current.aplicar([sup('c1', 'SUP-0001')], engano) })
+    unmount()
+    expect(dismissToast).toHaveBeenCalledWith('aviso-1')
+    expect(showToast).toHaveBeenLastCalledWith('SUP-0001 encerrado · Aberto por engano', 'success')
+    await act(async () => { await vi.advanceTimersByTimeAsync(ESPERA_DO_DESFAZER_MS * 2) })
+    expect(api.encerrar).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+
+  it('"Desfazer" depois do envio nunca é silencioso: avisa que não dá mais e não desfaz nada', async () => {
+    const onDesfazer = vi.fn()
+    api.encerrar.mockResolvedValue({} as never)
+    const { result, unmount } = renderHook(() => useFechamentoComDesfazer({ onEnviado: vi.fn() }))
+    act(() => { result.current.aplicar([sup('c1', 'SUP-0001')], engano, { onDesfazer }) })
+    const acao = vi.mocked(showToast).mock.calls[0][2]!
+    unmount()
+    act(() => { acao.onClick() })
+    expect(showToast).toHaveBeenLastCalledWith(AVISO_JA_ENVIADO, 'info')
+    expect(onDesfazer).not.toHaveBeenCalled()
+    await act(async () => { await vi.advanceTimersByTimeAsync(ESPERA_DO_DESFAZER_MS) })
+    expect(api.encerrar).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+
+  describe('sair da conta nos 6 s', () => {
+    beforeEach(() => { localStorage.setItem('oryon:session', '{}') })
+    afterEach(() => { localStorage.removeItem('oryon:session'); vi.useRealTimers() })
+
+    it('a sessão já foi apagada quando a tela desmonta: nada é enviado (o chamado fica aberto) e nenhum erro aparece', async () => {
+      vi.mocked(showToast).mockReturnValueOnce('aviso-1')
+      const { result, unmount } = renderHook(() => useFechamentoComDesfazer({ onEnviado: vi.fn() }))
+      act(() => { result.current.aplicar([sup('c1', 'SUP-0001')], engano) })
+      localStorage.removeItem('oryon:session') // o logout apaga a sessão antes de a tela sair
+      unmount()
+      await act(async () => { await vi.advanceTimersByTimeAsync(ESPERA_DO_DESFAZER_MS * 2) })
+      expect(dismissToast).toHaveBeenCalledWith('aviso-1')
+      expect(api.encerrar).not.toHaveBeenCalled()
+      expect(showToast).toHaveBeenCalledTimes(1) // só o aviso do clique
+    })
+
+    it('saiu durante o envio: a falha (401) não vira erro na tela de login', async () => {
+      api.encerrar.mockImplementation(async () => { localStorage.removeItem('oryon:session'); throw erro('Unauthorized') })
+      const { result } = renderHook(() => useFechamentoComDesfazer({ onEnviado: vi.fn() }))
+      act(() => { result.current.aplicar([sup('c1', 'SUP-0001')], engano) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(ESPERA_DO_DESFAZER_MS) })
+      expect(api.encerrar).toHaveBeenCalledTimes(1)
+      expect(showToast).toHaveBeenCalledTimes(1)
+    })
   })
 })

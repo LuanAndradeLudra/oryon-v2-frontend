@@ -25,6 +25,23 @@ describe('NotaFiscalDaFatura', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 
+  it.each([
+    ['javascript:', 'javascript:alert(document.cookie)'],
+    ['http:', 'http://asaas/nf.pdf'],
+    ['data:', 'data:text/html,<script>alert(1)</script>'],
+    ['texto solto', 'nf.pdf'],
+  ])('link %s não vira botão', (_label, ruim) => {
+    renderNota({ status: 'authorized', number: '7', pdfUrl: ruim, xmlUrl: ruim, issuedAt: null })
+    expect(screen.getByText('Nota fiscal nº 7')).toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('só o link https aparece quando o outro não é', () => {
+    renderNota({ status: 'authorized', number: '8', pdfUrl: 'javascript:alert(1)', xmlUrl: 'https://asaas/nf.xml', issuedAt: null })
+    expect(screen.queryByRole('link', { name: /Baixar nota \(PDF\)/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /XML/ })).toHaveAttribute('href', 'https://asaas/nf.xml')
+  })
+
   it('em emissão: só o aviso', () => {
     renderNota({ status: 'processing', number: null, pdfUrl: null, xmlUrl: null, issuedAt: null })
     expect(screen.getByText(/Nota fiscal em emissão/)).toBeInTheDocument()
