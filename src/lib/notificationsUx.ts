@@ -233,6 +233,12 @@ export function inlineActionFor(n: AppNotification): InlineAction | null {
     }
     case 'whatsapp_integration_error':
       return { label: 'Ver integração', href: '/settings/numbers', variant: 'primary' }
+    // ORY-199 (H7): o aviso do Copiloto já traz o destino (fila, linha ou a tela da limpeza).
+    case 'copilot_notice': {
+      if (!n.link || !n.link.startsWith('/')) return null
+      const label = n.link.startsWith('/conversations') ? 'Abrir a fila' : n.link.startsWith('/settings/numbers') ? 'Ver a linha' : 'Revisar'
+      return { label, href: n.link, variant: 'primary' }
+    }
     case 'security_alert':
       return { label: 'Minha conta', href: '/settings/account' }
     case 'billing_alert':

@@ -33,6 +33,7 @@ import { VerticalSettings }    from '@/components/settings/sections/VerticalSett
 import { CompanyBrain }        from '@/components/settings/sections/CompanyBrain'
 import { CopilotInstrucoes }   from '@/components/settings/sections/CopilotInstrucoes'
 import { Notifications }       from '@/components/settings/sections/Notifications'
+import { AvisosDoCopiloto } from '@/components/settings/sections/AvisosDoCopiloto'
 import { AuditTrail }          from '@/components/settings/sections/AuditTrail'
 import { ProductsManager }     from '@/components/settings/sections/crm/ProductsManager'
 import { PractitionersManager } from '@/components/settings/sections/crm/PractitionersManager'
@@ -47,7 +48,7 @@ import { AplicativosExternosSettings } from '@/components/settings/sections/Apli
 import { AplicativosConectadosSettings } from '@/components/settings/sections/AplicativosConectadosSettings'
 import { NavegarSePresente } from '@/components/navegacao/NavegarSePresente'
 const VALID_SECTIONS = [
-  'account', 'notifications', 'company', 'company-brain', 'agents', 'departments', 'numbers',
+  'account', 'notifications', 'copilot-alerts', 'company', 'company-brain', 'agents', 'departments', 'numbers',
   'whatsapp-health', 'whatsapp-profile',
   'quick-replies', 'tags', 'billing', 'security', 'ad-accounts', 'vertical',
   'audit', 'crm-products', 'crm-practitioners', 'stages', 'pipeline-stages', 'pipeline-routing',
@@ -109,6 +110,7 @@ const HARD_BLOCK_LABELS: Record<string, { name: string; description: string }> =
 const SECTION_COMPONENTS: Record<string, React.ComponentType> = {
   account:          MyAccount,
   notifications:    Notifications,
+  'copilot-alerts': AvisosDoCopiloto,
   company:          CompanyProfile,
   'company-brain':  CompanyBrain,
   agents:           AgentManagement,
@@ -183,8 +185,8 @@ export function SettingsPage() {
   if (section === 'connectors' && !isFeatureVisible('connectorsSelfService')) {
     return <NavegarSePresente to={preservarVolta(`/settings/${firstVisibleSection(user?.role ?? 'admin', { multiPipeline })}`, searchParams)} replace />
   }
-  // Copilot desligado pela flag de tela: a seção dele também fecha.
-  if (section === 'copilot' && !isFeatureVisible('copilot')) {
+  // ORY-198: a seção do Copilot antigo fecha (o Copiloto novo mostra a memória em "O que sabe").
+  if (section === 'copilot') {
     return <NavegarSePresente to={preservarVolta(`/settings/${firstVisibleSection(user?.role ?? 'admin', { multiPipeline })}`, searchParams)} replace />
   }
   if (OWNER_ONLY_SECTIONS.has(section) && !isOwnerTier(user?.role)) {

@@ -61,6 +61,17 @@ describe('Aplicativos conectados (ORY-98)', () => {
   })
 })
 
+// ORY-199/200 — "Avisos do Copiloto" só nas contas do piloto (`copilot: true`), para todos os papéis.
+describe('Avisos do Copiloto (piloto)', () => {
+  it('fora do piloto não aparece; no piloto aparece logo depois de Notificações', () => {
+    expect(sectionsOf('admin')).not.toContain('copilot-alerts')
+    for (const papel of ['agent', 'supervisor', 'admin']) {
+      const s = visibleSettingsNav(papel, { copiloto: true }).flatMap((d) => d.clusters.flatMap((c) => c.items.map((i) => i.section)))
+      expect(s.indexOf('copilot-alerts')).toBe(s.indexOf('notifications') + 1)
+    }
+  })
+})
+
 // F13-903 — a situação do contato ganhou seção própria em Configurações → CRM.
 // Não é do módulo de funis: vale com ou sem FF_MULTI_PIPELINE.
 describe('visibleSettingsNav · situação do contato (F13-903)', () => {

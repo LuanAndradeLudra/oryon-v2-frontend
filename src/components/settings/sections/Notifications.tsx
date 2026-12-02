@@ -37,6 +37,7 @@ const CATEGORY_DESCRIPTIONS: Record<NotificationCategory, string> = {
   automations: 'Execuções e falhas das suas automações.',
   support: 'Andamento dos chamados com a equipe Oryon. Vale também para os avisos por e-mail e WhatsApp.',
   security: 'Alertas críticos e erros de integração. Alguns são obrigatórios e não podem ser desativados.',
+  copilot: 'Avisos automáticos do Copiloto, sem IA. Escolha quais avisos receber em Avisos do Copiloto.',
   billing: 'Faturas, vencimentos, pagamentos e avisos de suspensão. Os alertas de atraso e suspensão são obrigatórios (Termos 17.2).',
 }
 

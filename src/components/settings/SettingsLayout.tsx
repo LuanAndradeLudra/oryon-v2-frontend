@@ -5,11 +5,12 @@ import { SettingsSidebarItem } from './SettingsSidebarItem'
 import { SettingsSectionsProvider, SettingsOutline } from './SettingsSection'
 import { SettingsBreadcrumbCtx, FaixaDoTopoCtx } from './settingsBreadcrumb'
 import { useParams } from 'react-router-dom'
-import { isRouteVisible, isFeatureVisible } from '@/config/featureFlags'
+import { isRouteVisible } from '@/config/featureFlags'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { MobilePageHeader } from '@/components/layout/MobilePageHeader'
 import { isOwnerTier } from '@/lib/roleHelpers'
 import { useCobrancaOculta } from '@/hooks/useCobrancaOculta'
+import { useCopilotoNoContrato } from '@/components/copiloto/acesso'
 
 interface SettingsLayoutProps {
   children: ReactNode
@@ -31,6 +32,8 @@ export interface SettingsNavOptions {
   multiPipeline?: boolean
   /** FF_OCULTAR_COBRANCA (PO 12/10): tira "Plano & faturamento" do menu. */
   cobrancaOculta?: boolean
+  /** ORY-200 (piloto, 02/12): a conta tem `copilot: true` no contrato. Sem isso, sem "Avisos do Copiloto". */
+  copiloto?: boolean
 }
 
 // Sinônimos por seção — a busca encontra "etiquetas" mesmo com a seção
@@ -149,7 +152,8 @@ export const SETTINGS_NAV: NavDomain[] = [
           // Auditoria do Dashboard (12/11): arquiva sozinho as conversas paradas (admin, igual ao backend).
           { section: 'inactivity',    label: 'Encerramento por inatividade', adminOnly: true },
           // SCRUM-1253 (11/10): instruções do Copilot para todos os papéis (fora do menu se o Copilot estiver desligado).
-          { section: 'copilot',       label: 'Copilot',           hidden: !isFeatureVisible('copilot') },
+          // ORY-198: as instruções do Copilot antigo não valem para o Copiloto novo (ele tem "O que sabe").
+          { section: 'copilot',       label: 'Copilot',           hidden: true },
         ],
       },
       {
@@ -180,6 +184,8 @@ export const SETTINGS_NAV: NavDomain[] = [
         items: [
           { section: 'account',       label: 'Minha conta' },
           { section: 'notifications', label: 'Notificações' },
+          // ORY-199 (H7): os avisos automáticos do Copiloto (sem IA), de cada pessoa.
+          { section: 'copilot-alerts', label: 'Avisos do Copiloto' },
           // ORY-98: as conexões são de cada pessoa ("as minhas"). Revisão do épico (18/11, 3ª rodada):
           // fica em Conta, depois de "Minha conta" e "Notificações" — em Automação ela virava a 1ª seção do atendente.
           { section: 'connected-apps', label: 'Aplicativos conectados' },
@@ -213,6 +219,7 @@ export function visibleSettingsNav(currentRole: string, opts: SettingsNavOptions
     if (item.supervisorOnly && currentRole === 'agent') return false
     if (item.multiPipelineOnly && !opts.multiPipeline) return false
     if (item.section === 'billing' && opts.cobrancaOculta) return false
+    if (item.section === 'copilot-alerts' && !opts.copiloto) return false
     return isRouteVisible(`/settings/${item.section}`)
   }
   return SETTINGS_NAV
@@ -291,6 +298,7 @@ function NavClusterGroup({ cluster, activeSection, searching, currentRole }: {
 export function SettingsLayout({ children, currentRole = 'admin', multiPipeline = false, fullWidth = false }: SettingsLayoutProps) {
   const isMobile = useIsMobile()
   const cobrancaOculta = useCobrancaOculta()
+  const copiloto = useCopilotoNoContrato()
   const { section: activeSection } = useParams()
   // Canvas 5b: Conectores usa a coluna inteira (padding 26/32/24, sem max-width).
   const wide = fullWidth || activeSection === 'connectors'
@@ -309,7 +317,7 @@ export function SettingsLayout({ children, currentRole = 'admin', multiPipeline 
     if (normalize(item.label).includes(query)) return true
     return (SEARCH_KEYWORDS[item.section] ?? []).some((kw) => normalize(kw).includes(query))
   }
-  const nav = visibleSettingsNav(currentRole, { multiPipeline, cobrancaOculta })
+  const nav = visibleSettingsNav(currentRole, { multiPipeline, cobrancaOculta, copiloto })
     .map((d) => ({
       ...d,
       clusters: d.clusters

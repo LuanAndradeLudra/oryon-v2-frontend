@@ -13,6 +13,7 @@ export type NotificationCategory =
   | 'support'
   | 'security'
   | 'billing'
+  | 'copilot'
 
 /**
  * Phase 19: shape returned by `GET /notification-preferences`. Each row is
