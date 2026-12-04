@@ -10,6 +10,7 @@ import { MenuC5 } from './Camada'
 import { IconeC5 } from './IconesDoCopiloto'
 import { AnelFranquia, Autonomia } from './Marca'
 import { MODOS, NIVEIS, NOTA_DA_ACAO_CRITICA } from './opcoes'
+import { mesPorExtenso } from './estado'
 
 function Chevron() { return <IconeC5 nome="chev" className="c5-chev" /> }
 
@@ -101,7 +102,7 @@ export function IndicadorDaFranquia({ aoDetalhes }: { aoDetalhes?: () => void } 
       </button>
       <MenuC5 aberto={aberto} aoFechar={() => setAberto(false)} ancora={ref} alinhar="direita" largura={280} papel="dialog" rotulo="Franquia">
         <div className="c5-uso">
-          <b style={{ fontSize: 14, fontWeight: 600 }}>Franquia de {f.mes}</b>
+          <b style={{ fontSize: 14, fontWeight: 600 }}>Franquia de {mesPorExtenso(f.mes)}</b>
           <div className="c5-barra-uso"><i style={{ width: `${pct}%` }} /></div>
           <dl>
             <dt>Usado</dt><dd className="c5-num">{pct}%</dd>

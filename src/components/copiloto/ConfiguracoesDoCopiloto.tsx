@@ -17,6 +17,7 @@ import { ModalC5 } from './Camada'
 import { avisar } from './avisos'
 import { IconeC5 } from './IconesDoCopiloto'
 import { AnelFranquia } from './Marca'
+import { mesPorExtenso } from './estado'
 
 export type SecaoDasConfiguracoes = 'geral' | 'personalizacao' | 'memoria' | 'tarefas' | 'avisos' | 'uso' | 'dados'
 
@@ -108,7 +109,7 @@ function Uso() {
   return (
     <>
       <h3>Uso e franquia</h3>
-      <p className="c5-apoio">{f ? `${f.mes} · renova em ${f.renova}.` : 'A franquia de IA do mês vem com o plano.'}</p>
+      <p className="c5-apoio">{f ? `${mesPorExtenso(f.mes)} · renova em ${f.renova}.` : 'A franquia de IA do mês vem com o plano.'}</p>
       {erro && <p className="c5-menu-vazio" style={{ padding: 0 }}>Não deu para ler a franquia agora.</p>}
       {f && (
         <>

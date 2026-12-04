@@ -41,6 +41,13 @@ function useConversasRecentes() {
     copilotoApi.conversas().then(setLista).catch(() => setLista((l) => l ?? []))
   }, [])
   useEffect(recarregar, [recarregar])
+  // Conversas abertas em outra aba ou aparelho aparecem quando a pessoa volta para esta (04/12).
+  useEffect(() => {
+    const aoVoltar = () => { if (document.visibilityState === 'visible') recarregar() }
+    window.addEventListener('focus', aoVoltar)
+    document.addEventListener('visibilitychange', aoVoltar)
+    return () => { window.removeEventListener('focus', aoVoltar); document.removeEventListener('visibilitychange', aoVoltar) }
+  }, [recarregar])
   return { lista, recarregar }
 }
 
@@ -191,7 +198,11 @@ export function CopilotoPagina() {
   const [busca, setBusca] = useState(false)
   const abrirConfig = useCallback((secao?: SecaoDasConfiguracoes | string) => { setGaveta(false); setConfig({ aberta: true, secao: (secao as SecaoDasConfiguracoes) ?? 'geral' }) }, [])
 
+  // Retomar a última conversa só vale enquanto a pessoa não escolheu nada (bateria de 04/12: Ctrl K logo ao
+  // entrar e, ~2 s depois, a lista carregava e a tela pulava para a última conversa, apagando o que ela digitava).
+  const retomou = useRef(false)
   const ir = useCallback((mudar: { conversa?: string | null; aba?: Aba }) => {
+    retomou.current = true
     setParams((p) => {
       const n = new URLSearchParams(p)
       if (mudar.conversa !== undefined) { if (mudar.conversa) n.set('conversa', mudar.conversa); else n.delete('conversa') }
@@ -201,7 +212,6 @@ export function CopilotoPagina() {
     setGaveta(false)
   }, [setParams])
 
-  const retomou = useRef(false)
   useEffect(() => {
     if (retomou.current || !lista) return
     retomou.current = true
@@ -251,6 +261,10 @@ export function CopilotoPagina() {
               <header className="c5-cab">{hamb}{recolhida && abreBarra}<span className="c5-titulo" style={{ cursor: 'default' }}><span className="c5-t">Esperando você</span></span></header>
               <EsperandoVoce conversas={lista} gestao={gestao} aoAbrir={(id) => ir({ conversa: id, aba: 'conversa' })} />
             </div>
+          ) : aba === 'conversa' && !conversaId && !preloadedMessage && lista === null && !retomou.current ? (
+            // A lista ainda não chegou e vai decidir se retoma a última conversa: sem caixa de pedido
+            // até lá, para nada digitado se perder no pulo (04/12).
+            <div className="c5-principal"><div className="c5-esqueleto" role="status" aria-label="Carregando o Copiloto" style={{ padding: 24 }}><div className="c5-esq-l" style={{ width: '60%' }} /><div className="c5-esq-l" style={{ width: '40%' }} /></div></div>
           ) : (
             <Conversa
               key={chave}

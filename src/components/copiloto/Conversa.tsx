@@ -31,7 +31,7 @@ import { avisar } from './avisos'
 import './v5.css'
 import './v5-app.css'
 
-const saudacao = (h: number) => (h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite')
+const saudacao = (h: number) => (h >= 5 && h < 12 ? 'Bom dia' : h >= 12 && h < 18 ? 'Boa tarde' : 'Boa noite')
 
 /** "Agora na conta": três números vivos no estado vazio (o clique vira um pedido pronto). */
 function AgoraNaConta({ aoPedir, paraVoce }: { aoPedir: (t: string) => void; paraVoce: number }) {
@@ -158,6 +158,10 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
 
   const erroVisivel = erro ?? c.erro
   const ocupado = enviando || c.trabalhando
+  const enviandoAgora = useRef(false)
+  // A conversa que este envio acabou de criar, até a página trocar o `conversaId` (a fila usa ela).
+  const idRecemCriado = useRef<string | null>(null)
+  const textoEmEnvio = useRef('')
   const suaVez = esperandoVoce(c.estado)
 
   // A decisão pendente do último turno vai para a caixa de pedido (um bloco só).
@@ -191,32 +195,44 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       }
       return
     }
-    if (ocupado) {
+    // O mesmo texto que está saindo agora (o segundo Enter leu a caixa antes de ela limpar): ignora.
+    if (enviandoAgora.current && t === textoEmEnvio.current) return
+    if (ocupado || enviandoAgora.current) {
       setFila((f) => [...f, { id: proximoDaFila.current++, texto: t }])
       if (pedido === texto) setTexto('')
       return
     }
+    // Trava imediata e caixa limpa no ato (bateria de 04/12): com dois Enter numa conversa nova, o texto
+    // ficava na caixa até a criação terminar, o segundo Enter ia para a fila e a fila criava outra conversa.
+    enviandoAgora.current = true
+    textoEmEnvio.current = t
+    const limpou = pedido === texto
+    if (limpou) setTexto('')
     setEnviando(true)
     setErro(null)
     c.limparErro()
     try {
-      if (!conversaId) {
+      const destino = conversaId ?? idRecemCriado.current
+      if (!destino) {
         const nova = await copilotoApi.novaConversa({ nivel: nivelInicial })
+        idRecemCriado.current = nova.id
         if (modoInicial !== 'perguntar') await copilotoApi.ajustar(nova.id, { modo: modoInicial })
         await copilotoApi.pedir(nova.id, t, extras(t))
         aoNascer?.(nova.id)
         aoMudarConversa(nova.id)
       } else {
-        await copilotoApi.pedir(conversaId, t, extras(t))
+        await copilotoApi.pedir(destino, t, extras(t))
       }
-      if (pedido === texto) setTexto('')
       setMencoes([])
       setModos({ entrevista: false, profunda: false })
       setAnexos([])
       irParaOFim(true)
     } catch (e) {
+      // Não enviou: o texto volta para a caixa, para a pessoa não perder o que escreveu.
+      if (limpou) setTexto((atual) => atual || t)
       setErro(e instanceof ErroDoCopiloto ? e : new ErroDoCopiloto('Não deu para enviar o pedido.', 0))
     } finally {
+      enviandoAgora.current = false
       setEnviando(false)
     }
   }

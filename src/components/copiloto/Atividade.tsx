@@ -24,7 +24,21 @@ function Ponto({ estado }: { estado: 'feito' | 'agora' | 'erro' | 'nao-feito' | 
   return <span className="c5-p" aria-hidden="true">{estado === 'feito' ? <IconeC5 nome="check" tamanho={14} /> : estado === 'erro' ? <IconeC5 nome="fechar" tamanho={14} /> : <i />}</span>
 }
 
-export function Atividade({ plano, trilha, emAndamento, suaVez, inicioEm, fimEm, motivoDoFim, aoVivo }: {
+/** Linhas iguais seguidas viram uma só com a contagem (bateria de 04/12: 47 linhas "Consultou as conversas"). */
+type LinhaDaTrilha = { item: ItemDaTrilha; vezes: number }
+export function agruparTrilha(trilha: ItemDaTrilha[]): LinhaDaTrilha[] {
+  const linhas: LinhaDaTrilha[] = []
+  for (const item of trilha) {
+    const ant = linhas[linhas.length - 1]
+    if (ant && item.tipo === 'etapa' && ant.item.tipo === 'etapa' && ant.item.texto === item.texto && ant.item.erro === item.erro) ant.vezes++
+    else linhas.push({ item, vezes: 1 })
+  }
+  return linhas
+}
+/** O chip da fonte só quando diz algo que o rótulo não diz ("Consultou as conversas · conversas" repetia). */
+const fonteUtil = (texto: string, fonte: string | null) => (fonte && !texto.toLowerCase().includes(fonte.toLowerCase()) ? fonte : null)
+
+export function Atividade({ plano, trilha, emAndamento, suaVez, inicioEm, fimEm, motivoDoFim, aoVivo, recusadas = 0 }: {
   plano: EtapaDoPlano[]
   trilha: ItemDaTrilha[]
   emAndamento: boolean
@@ -34,6 +48,8 @@ export function Atividade({ plano, trilha, emAndamento, suaVez, inicioEm, fimEm,
   fimEm: string | null
   motivoDoFim: string | null
   aoVivo: boolean
+  /** Aprovações que a pessoa recusou: a ferramenta volta com erro, mas não é falha (04/12). */
+  recusadas?: number
 }) {
   const [aberto, setAberto] = useState<boolean | null>(null)
   const idCorpo = useId()
@@ -41,7 +57,7 @@ export function Atividade({ plano, trilha, emAndamento, suaVez, inicioEm, fimEm,
   if (!plano.length && !trilha.length && !emAndamento) return null
 
   const etapas = trilha.filter((x): x is Extract<ItemDaTrilha, { tipo: 'etapa' }> => x.tipo === 'etapa')
-  const falhas = etapas.filter((x) => x.erro).length
+  const falhas = Math.max(0, etapas.filter((x) => x.erro).length - recusadas)
   const inicio = new Date(inicioEm).getTime()
   const tempo = Number.isFinite(inicio) ? duracao((fimEm ? new Date(fimEm).getTime() : agora) - inicio) : ''
   const mostrar = aberto ?? (emAndamento || motivoDoFim === 'erro')
@@ -52,12 +68,14 @@ export function Atividade({ plano, trilha, emAndamento, suaVez, inicioEm, fimEm,
   const n = etapas.length
   const nEtapas = `${n} ${n === 1 ? 'etapa' : 'etapas'}`
   const estadoDaMarca = emAndamento ? (suaVez ? 'espera' : 'vivo') : falhas || motivoDoFim === 'erro' ? 'erro' : 'parado'
+  let recusasAMarcar = recusadas
   const titulo = emAndamento
     ? null
     : motivoDoFim === 'erro' ? <><b>Não consegui terminar</b>{n ? ` · ${nEtapas}` : ''}</>
       : motivoDoFim === 'interrupted' ? <><b>Parado</b> · depois de {nEtapas}</>
         : falhas ? <><b>Concluído com {falhas} {falhas === 1 ? 'falha' : 'falhas'}</b> · {nEtapas}</>
-          : <><b>Concluído</b> · {nEtapas}</>
+          : recusadas ? <><b>Concluído</b> · você recusou {recusadas === 1 ? '1 mudança' : `${recusadas} mudanças`}</>
+            : <><b>Concluído</b> · {nEtapas}</>
 
   return (
     <div className="c5-turno-ativ">
@@ -83,8 +101,13 @@ export function Atividade({ plano, trilha, emAndamento, suaVez, inicioEm, fimEm,
               const est = e.estado === 'feito' ? 'feito' : e.estado === 'fazendo' ? 'agora' : e.estado === 'nao_feito' ? 'nao-feito' : 'pendente'
               return <li key={`p${i}`} className={cn(est !== 'pendente' && `c5-${est}`)}><Ponto estado={est} /><span className="sr-only">{{ feito: 'feito', agora: 'fazendo agora', 'nao-feito': 'não feito', pendente: 'a fazer' }[est]}: </span>{e.texto}</li>
             })}
-            {trilha.map((x) => {
-              if (x.tipo === 'etapa') return <li key={x.seq} className={x.erro ? 'c5-erro' : 'c5-feito'}><Ponto estado={x.erro ? 'erro' : 'feito'} />{x.texto}{x.erro ? <span className="c5-fonte"> · não deu certo</span> : x.fonte ? <span className="c5-fonte"> · {x.fonte}</span> : null}</li>
+            {agruparTrilha(trilha).map(({ item: x, vezes }) => {
+              if (x.tipo === 'etapa') {
+                // As primeiras etapas com erro de uma conversa com recusa são as recusadas: aparecem neutras.
+                const recusada = x.erro && recusasAMarcar > 0 && recusasAMarcar-- > 0
+                const fonte = fonteUtil(x.texto, x.fonte)
+                return <li key={x.seq} className={x.erro && !recusada ? 'c5-erro' : 'c5-feito'}><Ponto estado={x.erro && !recusada ? 'erro' : 'feito'} />{x.texto}{vezes > 1 && <span className="c5-fonte"> ×{vezes}</span>}{recusada ? <span className="c5-fonte"> · recusado por você</span> : x.erro ? <span className="c5-fonte"> · não deu certo</span> : fonte ? <span className="c5-fonte"> · {fonte}</span> : null}</li>
+              }
               if (x.tipo === 'passo') return <li key={x.seq} className="c5-feito"><Ponto estado="feito" />{x.texto}</li>
               if (x.tipo === 'mensagem') return <li key={x.seq}><Ponto estado="pendente" /><span style={{ fontStyle: 'italic' }}>{x.texto}</span></li>
               return null

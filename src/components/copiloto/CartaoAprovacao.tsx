@@ -25,7 +25,7 @@ function Detalhes({ a }: { a: AprovacaoNaTela }) {
   return (
     <dl className="c5-detalhes">
       {campos.map((c) => (
-        <div key={c.rotulo} className="c5-det"><dt>{c.rotulo}</dt><dd>{c.codigo ? <code>{c.valor}</code> : c.valor}</dd></div>
+        <div key={c.rotulo} className="c5-det"><dt>{c.rotulo}</dt><dd>{/^#[0-9a-f]{6}$/i.test(c.valor) ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span aria-hidden="true" style={{ width: 14, height: 14, borderRadius: 4, background: c.valor, display: 'inline-block' }} />{c.valor}</span> : c.codigo ? <code>{c.valor}</code> : c.valor}</dd></div>
       ))}
     </dl>
   )

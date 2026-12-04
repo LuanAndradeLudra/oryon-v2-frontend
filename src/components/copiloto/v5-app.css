@@ -90,3 +90,10 @@
 .c5-gaveta-app > .c5 { flex:1; min-height:0; }
 .c5-painel > .c5-conversa { flex:1; min-height:0; }
 .c5-caixa textarea:focus-visible, .c5-caixa input:focus-visible, .c5-titulo-input:focus-visible, .c5-linha-conv input:focus-visible, .c5-busca-campo input:focus-visible, .c5-escolha input:focus-visible { outline:none; }
+
+/* Toque no celular (bateria de 04/12): os botões de ação tinham 36×36 px e o recibo da atividade 24 px de
+   altura; a especificação v5 pede 40–44 px em tela de toque. */
+@media (pointer: coarse) {
+  .c5 .c5-icbt { min-width: 44px; min-height: 44px; }
+  .c5 .c5-atividade > button { min-height: 40px; }
+}

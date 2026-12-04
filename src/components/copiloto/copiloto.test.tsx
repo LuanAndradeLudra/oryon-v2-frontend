@@ -623,3 +623,26 @@ describe('visual v5: versões do pedido', () => {
     expect(editar).toHaveBeenCalledWith(e.turnos[0].seq, 'Como foi novembro em Petrópolis?')
   })
 })
+
+import { agruparTrilha, Atividade } from './Atividade'
+import { mesPorExtenso, tituloDaAprovacao } from './estado'
+describe('bateria na homologação (04/12)', () => {
+  const etapa = (seq: number, texto: string, erro = false) => ({ tipo: 'etapa' as const, seq, id: `e${seq}`, texto, icone: 'dados', menor: false, fonte: 'conversas', erro })
+
+  it('a trilha junta linhas iguais seguidas com a contagem', () => {
+    const linhas = agruparTrilha([etapa(1, 'Consultou as conversas'), etapa(2, 'Consultou as conversas'), etapa(3, 'Leu mensagens'), etapa(4, 'Consultou as conversas')])
+    expect(linhas.map((l) => l.vezes)).toEqual([2, 1, 1])
+  })
+
+  it('recusa da pessoa não aparece como falha', () => {
+    render(<Atividade plano={[]} trilha={[etapa(1, 'Consultou as etiquetas'), etapa(2, 'Pediu para: salvar etiqueta', true)]} emAndamento={false} suaVez={false} inicioEm="2026-12-04T04:00:00Z" fimEm="2026-12-04T04:00:20Z" motivoDoFim="end_turn" aoVivo={false} recusadas={1} />)
+    expect(screen.queryByText(/falha/)).toBeNull()
+    expect(screen.getByText(/você recusou 1 mudança/)).toBeTruthy()
+  })
+
+  it('o cartão diz o objeto e a franquia diz o mês por extenso', () => {
+    expect(tituloDaAprovacao({ nome: 'salvar_etiqueta', entrada: { nome: 'Teste de interface', cor: '#3b82f6' }, critica: false }).titulo).toBe('Criar a etiqueta Teste de interface')
+    expect(tituloDaAprovacao({ nome: 'salvar_etiqueta', entrada: { id: 'x', nome: 'VIP' }, critica: false }).titulo).toBe('Mudar a etiqueta VIP')
+    expect(mesPorExtenso('2026-12')).toBe('dezembro de 2026')
+  })
+})

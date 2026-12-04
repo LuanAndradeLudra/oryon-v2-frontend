@@ -252,7 +252,26 @@ export function tituloDaAprovacao(a: Pick<AprovacaoNaTela, 'nome' | 'entrada' | 
   if (a.critica && campanha && Number.isFinite(n)) {
     return { titulo: `Disparar ${campanha} para ${n} ${n === 1 ? 'contato' : 'contatos'}`, botao: `Disparar para ${n}`, recusar: 'Não disparar' }
   }
-  return { titulo: nomeDaAcao(a.nome), botao: a.critica ? 'Confirmar' : 'Aprovar', recusar: 'Recusar' }
+  // Título com o objeto quando a entrada traz o nome (04/12: "Criar ou mudar uma etiqueta" não dizia qual).
+  const nome = typeof e.nome === 'string' && e.nome.trim() ? e.nome.trim().slice(0, 60) : null
+  const comNome: Record<string, (x: string) => string> = {
+    salvar_etiqueta: (x) => `${e.id ? 'Mudar' : 'Criar'} a etiqueta ${x}`,
+    salvar_etapa_do_funil: (x) => `${e.id ? 'Mudar' : 'Criar'} a etapa ${x}`,
+    salvar_produto: (x) => `${e.id ? 'Mudar' : 'Cadastrar'} o produto ${x}`,
+    salvar_resposta_pronta: (x) => `${e.id ? 'Mudar' : 'Criar'} a resposta pronta ${x}`,
+    salvar_setor: (x) => `${e.id ? 'Mudar' : 'Criar'} o setor ${x}`,
+    criar_funil: (x) => `Criar o funil ${x}`,
+  }
+  const titulo = nome && comNome[a.nome] ? comNome[a.nome](nome) : nomeDaAcao(a.nome)
+  return { titulo, botao: a.critica ? 'Confirmar' : 'Aprovar', recusar: 'Recusar' }
+}
+
+/** "2026-12" → "dezembro de 2026" (a franquia vinha com o mês cru, 04/12). */
+export function mesPorExtenso(mes: string): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(mes)
+  if (!m) return mes
+  const nomes = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
+  return `${nomes[Number(m[2]) - 1] ?? m[2]} de ${m[1]}`
 }
 
 /** A vez é da pessoa: o turno está aberto e há pergunta sem resposta ou aprovação aberta. */
