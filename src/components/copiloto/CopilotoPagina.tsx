@@ -1,32 +1,176 @@
-// ─── O Copiloto no app: a página e a gaveta (ORY-198) ────────────────────────
+// ─── O Copiloto no app: a página, o painel lateral e a gaveta (visual v5) ────
 //
-// Quem vê: o papel de gestão (super_admin, business_admin, admin) e o módulo `copilot` do contrato.
-// A conversa aberta fica na URL (?conversa=) na página; ao abrir sem conversa, volta para a mais
-// recente se ela for de menos de 4 horas (fechar a aba no meio do pedido e voltar mostra tudo).
+// Quem vê: o papel de gestão e o módulo `copilot` do contrato. A conversa aberta fica na URL
+// (?conversa=); ao abrir sem conversa, volta para a mais recente se for de menos de 4 horas.
+//
+// Visual v5: barra lateral mais apagada que o conteúdo, só texto nas conversas (a atual com fundo, a
+// que trabalha com a marca girando, a que espera com o ponto âmbar), "Esperando você" com contador,
+// Buscar (Ctrl /), menu "⋯" por conversa, franquia e Configurações no rodapé. Com o artefato aberto ao
+// lado, a barra recolhe. No celular, a barra vira gaveta. Painel e gaveta mostram a mesma conversa.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
-import { Maximize2, Plus, X } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useCopilotContext } from '@/contexts/CopilotContext'
+import { useIsMobile } from '@/hooks/useIsMobile'
 import { isAdminTier } from '@/lib/roleHelpers'
 import { cn } from '@/lib/utils'
+import { areaDaRota } from '@/components/support/supportModel'
 import { copilotoApi, type ResumoDaConversa } from './api'
 import { Conversa } from './Conversa'
-import { conversaParaRetomar, usePodeVerCopiloto } from './acesso'
-import { OQueSabe, Pendencias } from './Pendencias'
+import { agruparPorData, conversaParaRetomar, usePodeVerCopiloto } from './acesso'
+import { IconeTresPontos, Marca } from './Marca'
+import { NOME_DO_COPILOTO } from './nome'
+import { EsperandoVoce } from './Pendencias'
+import { usePropostasDeMemoria } from './usePropostasDeMemoria'
+import { useChaveDaConversa } from './useChaveDaConversa'
+import { useAcoesDaConversa, type AcoesDaConversa } from './useAcoesDaConversa'
+import { ApagarConversa } from './ApagarConversa'
+import { ConfiguracoesDoCopiloto, type SecaoDasConfiguracoes } from './ConfiguracoesDoCopiloto'
+import { AvisosC5, MenuC5 } from './Camada'
+import { IconeC5 } from './IconesDoCopiloto'
+import { FranquiaNaBarra } from './Controles'
+import { Busca } from './Busca'
+import './v5.css'
+import './v5-app.css'
 
 function useConversasRecentes() {
   const [lista, setLista] = useState<ResumoDaConversa[] | null>(null)
   const recarregar = useCallback(() => {
-    copilotoApi.conversas().then(setLista).catch(() => setLista([]))
+    copilotoApi.conversas().then(setLista).catch(() => setLista((l) => l ?? []))
   }, [])
   useEffect(recarregar, [recarregar])
   return { lista, recarregar }
 }
 
-type Aba = 'conversa' | 'pendencias' | 'sabe'
+type Aba = 'conversa' | 'pendencias'
+const ehMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+
+function LinhaDaConversa({ c, atual, aoEscolher, acoes }: { c: ResumoDaConversa; atual: boolean; aoEscolher: (id: string) => void; acoes: AcoesDaConversa }) {
+  const [menu, setMenu] = useState(false)
+  const [editando, setEditando] = useState(false)
+  const [rascunho, setRascunho] = useState('')
+  const ref = useRef<HTMLButtonElement>(null)
+  const salvar = () => {
+    setEditando(false)
+    if (rascunho.trim() && rascunho.trim() !== (c.titulo ?? '')) void acoes.renomear(c.id, rascunho)
+  }
+  if (editando) {
+    return (
+      <div className="c5-linha-conv c5-atual">
+        <input
+          autoFocus
+          aria-label="Nome da conversa"
+          value={rascunho}
+          maxLength={120}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setRascunho(e.target.value)}
+          onBlur={salvar}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { e.preventDefault(); salvar() }
+            if (e.key === 'Escape') { e.preventDefault(); setEditando(false) }
+          }}
+        />
+      </div>
+    )
+  }
+  return (
+    <div className={cn('c5-linha-conv', atual && 'c5-atual', menu && 'c5-menu-aberto')}>
+      <button type="button" className="c5-conv" onClick={() => aoEscolher(c.id)} aria-current={atual ? 'true' : undefined} title={c.titulo ?? undefined}>
+        <span className="c5-t">{c.titulo ?? 'Conversa sem pedido'}</span>
+        {c.estado === 'trabalhando' ? <Marca estado="vivo" tamanho={14} /> : c.esperando ? <span className="c5-esperando" aria-label="esperando você" /> : null}
+      </button>
+      <button ref={ref} type="button" className="c5-mais-conv" aria-label={`Opções da conversa ${c.titulo ?? ''}`.trim()} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><IconeTresPontos /></button>
+      <MenuC5 aberto={menu} aoFechar={() => setMenu(false)} ancora={ref} lado="baixo" largura={240} className="c5-estreito" rotulo="Opções da conversa">
+        <button type="button" className="c5-opcao c5-uma" role="menuitem" onClick={() => { setMenu(false); setRascunho(c.titulo ?? ''); setEditando(true) }}><span className="c5-ico"><IconeC5 nome="config" tamanho={16} /></span><span className="c5-txt"><span className="c5-nm">Renomear</span></span></button>
+        <button type="button" className="c5-opcao c5-uma" role="menuitem" onClick={() => { setMenu(false); void acoes.fixar(c.id, !c.fixada) }}><span className="c5-ico"><IconeC5 nome="fixar" tamanho={16} /></span><span className="c5-txt"><span className="c5-nm">{c.fixada ? 'Desafixar' : 'Fixar'}</span></span></button>
+        <div className="c5-sep" />
+        <button type="button" className="c5-opcao c5-uma c5-perigo" role="menuitem" onClick={() => { setMenu(false); acoes.pedirApagar(c.id, c.titulo) }}><span className="c5-ico"><IconeC5 nome="fechar" tamanho={16} /></span><span className="c5-txt"><span className="c5-nm">Apagar</span></span></button>
+      </MenuC5>
+    </div>
+  )
+}
+
+/**
+ * Visual v5: as versões de um pedido editado são conversas à parte no gateway, mas na barra contam
+ * como uma conversa só (como no ChatGPT): fica a versão aberta ou, se nenhuma, a mais recente.
+ * Ramos continuam como linhas próprias.
+ */
+function umaLinhaPorConversa(lista: ResumoDaConversa[], aberta: string | null) {
+  const porId = new Map(lista.map((c) => [c.id, c]))
+  const raiz = (c: ResumoDaConversa) => {
+    let atual = c
+    const vistas = new Set<string>()
+    while (atual.origem?.tipo === 'versao' && porId.has(atual.origem.id) && !vistas.has(atual.id)) { vistas.add(atual.id); atual = porId.get(atual.origem.id)! }
+    return atual.id
+  }
+  const escolhida = new Map<string, ResumoDaConversa>()
+  for (const c of lista) {
+    const r = raiz(c)
+    const ja = escolhida.get(r)
+    if (!ja || c.id === aberta || (ja.id !== aberta && c.atualizadaEm > ja.atualizadaEm)) escolhida.set(r, c)
+  }
+  const ficam = new Set([...escolhida.values()].map((c) => c.id))
+  return lista.filter((c) => ficam.has(c.id))
+}
+
+function BarraDeConversas({ lista, conversaId, aba, nEsperando, aoEscolher, aoNova, aoBuscar, aoEsperando, aoRecolher, acoes, erro, aoAbrirConfiguracoes }: {
+  lista: ResumoDaConversa[] | null
+  conversaId: string | null
+  aba: Aba
+  nEsperando: number
+  aoEscolher: (id: string) => void
+  aoNova: () => void
+  aoBuscar: () => void
+  aoEsperando: () => void
+  aoRecolher: () => void
+  acoes: AcoesDaConversa
+  erro?: string | null
+  aoAbrirConfiguracoes: (secao?: SecaoDasConfiguracoes) => void
+}) {
+  const grupos = useMemo(() => {
+    const todas = umaLinhaPorConversa(lista ?? [], conversaId)
+    const fixadas = todas.filter((c) => c.fixada)
+    return [...(fixadas.length ? [{ nome: 'Fixadas', itens: fixadas }] : []), ...agruparPorData(todas.filter((c) => !c.fixada))]
+  }, [lista, conversaId])
+  const trabalhando = (lista ?? []).some((c) => c.estado === 'trabalhando')
+  return (
+    <aside className="c5-barra" aria-label="Conversas do Copiloto">
+      <div className="c5-barra-topo">
+        <Marca estado={trabalhando ? 'vivo' : 'parado'} tamanho={22} />
+        <b>{NOME_DO_COPILOTO}</b>
+        <button type="button" className="c5-icbt" onClick={aoRecolher} title="Recolher a barra" aria-label="Recolher a barra"><IconeC5 nome="painel" tamanho={16} /></button>
+      </div>
+      <button type="button" className="c5-item" onClick={aoNova}><IconeC5 nome="nova" />Nova conversa<kbd>{ehMac() ? '⌘K' : 'Ctrl K'}</kbd></button>
+      <button type="button" className="c5-item" onClick={aoBuscar}><IconeC5 nome="buscar" />Buscar<kbd>{ehMac() ? '⌘/' : 'Ctrl /'}</kbd></button>
+      <button type="button" className={cn('c5-item c5-espera')} onClick={aoEsperando} aria-current={aba === 'pendencias' ? 'page' : undefined} style={aba === 'pendencias' ? { background: 'var(--hover)', color: 'var(--tx)' } : undefined}>
+        <IconeC5 nome="espera" />Esperando você{nEsperando > 0 && <span className="c5-cont c5-num">{nEsperando}</span>}
+      </button>
+      <nav className="c5-lista" aria-label="Conversas">
+        {erro && <p className="c5-vazio-lista" role="alert" style={{ color: 'var(--warn)' }}>{erro}</p>}
+        {lista && grupos.length === 0 && <p className="c5-vazio-lista">As suas conversas aparecem aqui.</p>}
+        {grupos.map((g) => (
+          <div key={g.nome}>
+            <div className="c5-grupo">{g.nome}</div>
+            {g.itens.map((c) => <LinhaDaConversa key={c.id} c={c} atual={c.id === conversaId && aba === 'conversa'} aoEscolher={aoEscolher} acoes={acoes} />)}
+          </div>
+        ))}
+      </nav>
+      <div className="c5-barra-pe">
+        <FranquiaNaBarra aoDetalhes={() => aoAbrirConfiguracoes('uso')} />
+        <button type="button" className="c5-item" onClick={() => aoAbrirConfiguracoes()}><IconeC5 nome="config" />Configurações</button>
+      </div>
+    </aside>
+  )
+}
+
+
+/** Visual v5: de onde a conversa saiu, com o título da original (para a faixa do ramo). */
+function origemNaLista(lista: ResumoDaConversa[] | null | undefined, id: string | null) {
+  const o = id ? lista?.find((c) => c.id === id)?.origem : null
+  return o ? { id: o.id, tipo: o.tipo, titulo: lista?.find((c) => c.id === o.id)?.titulo ?? null } : null
+}
 
 export function CopilotoPagina() {
   const { user } = useAuth()
@@ -34,135 +178,243 @@ export function CopilotoPagina() {
   const { lista, recarregar } = useConversasRecentes()
   const { preloadedMessage, clearPreload } = useCopilotContext()
   const conversaId = params.get('conversa')
-  const aba = (params.get('aba') as Aba | null) ?? 'conversa'
+  const aba = (params.get('aba') as Aba | null) === 'pendencias' ? 'pendencias' : 'conversa'
   const gestao = isAdminTier(user?.role)
   const pode = usePodeVerCopiloto()
+  const { chave, aoNascer } = useChaveDaConversa(conversaId)
+  const { itens: propostas } = usePropostasDeMemoria(gestao, lista)
+  const nEsperando = (lista ?? []).filter((c) => c.esperando).length + (propostas?.length ?? 0)
+  const [folhaAoLado, setFolhaAoLado] = useState(false)
+  const [config, setConfig] = useState<{ aberta: boolean; secao: SecaoDasConfiguracoes }>({ aberta: false, secao: 'geral' })
+  const [recolhida, setRecolhida] = useState(false)
+  const [gaveta, setGaveta] = useState(false)
+  const [busca, setBusca] = useState(false)
+  const abrirConfig = useCallback((secao?: SecaoDasConfiguracoes | string) => { setGaveta(false); setConfig({ aberta: true, secao: (secao as SecaoDasConfiguracoes) ?? 'geral' }) }, [])
 
   const ir = useCallback((mudar: { conversa?: string | null; aba?: Aba }) => {
     setParams((p) => {
       const n = new URLSearchParams(p)
-      if (mudar.conversa !== undefined) {
-        if (mudar.conversa) n.set('conversa', mudar.conversa)
-        else n.delete('conversa')
-      }
-      if (mudar.aba) {
-        if (mudar.aba === 'conversa') n.delete('aba')
-        else n.set('aba', mudar.aba)
-      }
+      if (mudar.conversa !== undefined) { if (mudar.conversa) n.set('conversa', mudar.conversa); else n.delete('conversa') }
+      if (mudar.aba) { if (mudar.aba === 'conversa') n.delete('aba'); else n.set('aba', mudar.aba) }
       return n
     }, { replace: true })
+    setGaveta(false)
   }, [setParams])
 
-  // Abrir sem conversa: retoma a recente (uma vez, quando a lista chega).
   const retomou = useRef(false)
   useEffect(() => {
     if (retomou.current || !lista) return
     retomou.current = true
-    if (!conversaId && !preloadedMessage) {
+    if (!conversaId && !preloadedMessage && aba === 'conversa') {
       const id = conversaParaRetomar(lista)
-      if (id) ir({ conversa: id })
+      if (id) setParams((p) => { const n = new URLSearchParams(p); n.set('conversa', id); return n }, { replace: true })
     }
-  }, [lista, conversaId, preloadedMessage, ir])
+  }, [lista, conversaId, preloadedMessage, aba, setParams])
 
-  // Fora da gestão (a rota /copilot não tem regra por papel no menu), volta para o início.
+  const { acoes, dialogo, erro: erroDasAcoes } = useAcoesDaConversa(recarregar, (id) => { if (id === conversaId) ir({ conversa: null, aba: 'conversa' }) })
+
+  useEffect(() => {
+    const atalho = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
+      if (e.key.toLowerCase() === 'k') { e.preventDefault(); ir({ conversa: null, aba: 'conversa' }) }
+      if (e.key === '/') { e.preventDefault(); setBusca(true) }
+    }
+    window.addEventListener('keydown', atalho)
+    return () => window.removeEventListener('keydown', atalho)
+  }, [ir])
+
   if (!pode) return <Navigate to="/home" replace />
 
-  const abas: Array<{ id: Aba; nome: string }> = [
-    { id: 'conversa', nome: 'Conversa' },
-    ...(gestao ? [{ id: 'pendencias' as const, nome: 'Pendências' }] : []),
-    { id: 'sabe', nome: 'O que sabe' },
-  ]
+  const hamb = <button type="button" className="c5-icbt c5-hamb" onClick={() => setGaveta(true)} aria-label="Abrir as conversas"><IconeC5 nome="menu" /></button>
+  const abreBarra = <button type="button" className="c5-icbt c5-abre-barra" onClick={() => setRecolhida(false)} aria-label="Mostrar a barra" title="Mostrar a barra"><IconeC5 nome="painel" tamanho={16} /></button>
 
   return (
-    <div className="flex h-full min-h-0 flex-col md:flex-row">
-      <aside className="flex max-h-48 shrink-0 flex-col border-b border-surface-800 md:max-h-none md:w-64 md:border-r md:border-b-0" aria-label="Conversas do Copiloto">
-        <div className="space-y-2 p-3">
-          <nav className="flex gap-1" aria-label="Seções do Copiloto">
-            {abas.map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                aria-current={aba === a.id ? 'page' : undefined}
-                onClick={() => ir({ aba: a.id })}
-                className={cn('whitespace-nowrap rounded-md px-2 py-1 text-xs', aba === a.id ? 'bg-surface-800 text-surface-50' : 'text-surface-400 hover:bg-surface-800')}
-              >
-                {a.nome}
-              </button>
-            ))}
-          </nav>
-          <button type="button" onClick={() => ir({ conversa: null, aba: 'conversa' })} className="flex w-full items-center gap-2 rounded-md border border-surface-700 px-2 py-1.5 text-sm text-surface-200 hover:bg-surface-800">
-            <Plus size={14} aria-hidden="true" /> Nova conversa
-          </button>
-        </div>
-        <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-          {lista?.map((c) => (
-            <li key={c.id}>
-              <button
-                type="button"
-                onClick={() => ir({ conversa: c.id, aba: 'conversa' })}
-                aria-current={c.id === conversaId ? 'true' : undefined}
-                className={cn('w-full truncate rounded-md px-2 py-1.5 text-left text-sm', c.id === conversaId ? 'bg-surface-800 text-surface-50' : 'text-surface-300 hover:bg-surface-800')}
-              >
-                {c.estado === 'trabalhando' && <span className="mr-1 text-[var(--color-brand-500)]" aria-label="trabalhando">●</span>}
-                {c.titulo ?? 'Conversa sem pedido'}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </aside>
-      <main className="min-h-0 min-w-0 flex-1">
-        {aba === 'pendencias' && gestao ? <Pendencias /> : aba === 'sabe' ? <OQueSabe /> : (
-          <Conversa
-            key={conversaId ?? 'nova'}
-            conversaId={conversaId}
-            aoMudarConversa={(id) => {
-              ir({ conversa: id })
-              recarregar()
-            }}
-            preparado={preloadedMessage}
-            aoUsarPreparado={clearPreload}
-            aoTerminarTurno={recarregar}
-          />
-        )}
-      </main>
+    <div className="c5 c5-raiz">
+      <div className={cn('c5-app', folhaAoLado && 'c5-com-folha', recolhida && 'c5-barra-recolhida', gaveta && 'c5-gaveta-aberta')}>
+        <BarraDeConversas
+          lista={lista}
+          conversaId={conversaId}
+          aba={aba}
+          nEsperando={nEsperando}
+          aoEscolher={(id) => ir({ conversa: id, aba: 'conversa' })}
+          aoNova={() => ir({ conversa: null, aba: 'conversa' })}
+          aoBuscar={() => { setGaveta(false); setBusca(true) }}
+          aoEsperando={() => ir({ aba: 'pendencias' })}
+          aoRecolher={() => { if (gaveta) setGaveta(false); else setRecolhida(true) }}
+          acoes={acoes}
+          erro={erroDasAcoes}
+          aoAbrirConfiguracoes={abrirConfig}
+        />
+        <main className="c5-principal-pagina">
+          {aba === 'pendencias' ? (
+            <div className="c5-principal">
+              <header className="c5-cab">{hamb}{recolhida && abreBarra}<span className="c5-titulo" style={{ cursor: 'default' }}><span className="c5-t">Esperando você</span></span></header>
+              <EsperandoVoce conversas={lista} gestao={gestao} aoAbrir={(id) => ir({ conversa: id, aba: 'conversa' })} />
+            </div>
+          ) : (
+            <Conversa
+              key={chave}
+              conversaId={conversaId}
+              aoNascer={aoNascer}
+              aoMudarConversa={(id) => { ir({ conversa: id }); recarregar() }}
+              preparado={preloadedMessage}
+              aoUsarPreparado={clearPreload}
+              aoTerminarTurno={recarregar}
+              aoMudarFolha={setFolhaAoLado}
+              titulo={lista?.find((c) => c.id === conversaId)?.titulo ?? null}
+              origem={origemNaLista(lista, conversaId)}
+              paraVoce={nEsperando}
+              aoAbrirConfiguracoes={abrirConfig}
+              aoRamificar={(id) => { ir({ conversa: id, aba: 'conversa' }); recarregar() }}
+              cabecalho={{
+                recentes: lista && umaLinhaPorConversa(lista, conversaId),
+                aoEscolher: (id) => ir({ conversa: id, aba: 'conversa' }),
+                aoNova: () => ir({ conversa: null, aba: 'conversa' }),
+                aoAbrirRecentes: recarregar,
+                inicio: <>{hamb}{recolhida && abreBarra}</>,
+                acoes,
+                aoAbrirConfiguracoes: () => abrirConfig(),
+              }}
+            />
+          )}
+        </main>
+        <div className="c5-fundo-gaveta" onClick={() => setGaveta(false)} />
+      </div>
+      <ApagarConversa dialogo={dialogo} />
+      <ConfiguracoesDoCopiloto aberta={config.aberta} inicial={config.secao} aoFechar={() => setConfig((c) => ({ ...c, aberta: false }))} />
+      <Busca
+        aberta={busca}
+        aoFechar={() => setBusca(false)}
+        conversas={lista}
+        aoAbrir={(id) => ir({ conversa: id, aba: 'conversa' })}
+        acoes={[
+          { id: 'nova', nome: 'Nova conversa', icone: 'nova', fazer: () => ir({ conversa: null, aba: 'conversa' }) },
+          { id: 'espera', nome: 'Ver o que espera você', icone: 'espera', fazer: () => ir({ aba: 'pendencias' }) },
+          { id: 'config', nome: 'Configurações do Copiloto', icone: 'config', fazer: () => abrirConfig() },
+        ]}
+      />
+      <AvisosC5 />
     </div>
   )
 }
 
-/** A gaveta global (botão do topo, "Perguntar à IA"): a mesma conversa, em tamanho compacto. */
-export function CopilotoGaveta() {
-  const { isOpen, close, preloadedMessage, clearPreload } = useCopilotContext()
-  const pode = usePodeVerCopiloto()
-  const location = useLocation()
+/** O que a gaveta e o painel mostram: a mesma conversa, compacta, com o cabeçalho de ações. */
+function ConteudoDoPainel({ aoFechar }: { aoFechar: () => void }) {
+  const { isOpen, preloadedMessage, clearPreload } = useCopilotContext()
+  const { pathname } = useLocation()
   const [conversaId, setConversaId] = useState<string | null>(null)
+  const { chave, aoNascer } = useChaveDaConversa(conversaId)
+  const { lista, recarregar } = useConversasRecentes()
   const procurou = useRef(false)
+  const area = areaDaRota(pathname)
+  const [semTela, setSemTela] = useState<string | null>(null)
+  const tela = area && semTela !== pathname ? area : null
+  const { acoes, dialogo } = useAcoesDaConversa(recarregar, (id) => setConversaId((atual) => (atual === id ? null : atual)))
+  const [config, setConfig] = useState<{ aberta: boolean; secao: SecaoDasConfiguracoes }>({ aberta: false, secao: 'geral' })
 
   useEffect(() => {
-    if (!isOpen || procurou.current || !pode) return
+    if (!isOpen || procurou.current) return
     procurou.current = true
     if (preloadedMessage) return
     copilotoApi.conversas().then((l) => setConversaId(conversaParaRetomar(l))).catch(() => undefined)
-  }, [isOpen, pode, preloadedMessage])
+  }, [isOpen, preloadedMessage])
 
-  if (!pode || location.pathname.startsWith('/copilot') || !isOpen) return null
+  const paginaHref = `/copilot${conversaId ? `?conversa=${conversaId}` : ''}`
+  return (
+    <div className="c5 c5-painel">
+      <ApagarConversa dialogo={dialogo} />
+      <ConfiguracoesDoCopiloto aberta={config.aberta} inicial={config.secao} aoFechar={() => setConfig((c) => ({ ...c, aberta: false }))} />
+      <AvisosC5 />
+      <Conversa
+        key={chave}
+        conversaId={conversaId}
+        aoNascer={aoNascer}
+        aoMudarConversa={(id) => { setConversaId(id); recarregar() }}
+        preparado={preloadedMessage}
+        aoUsarPreparado={clearPreload}
+        aoTerminarTurno={recarregar}
+        compacto
+        titulo={lista?.find((c) => c.id === conversaId)?.titulo ?? null}
+        origem={origemNaLista(lista, conversaId)}
+        tela={tela}
+        aoTirarTela={() => setSemTela(pathname)}
+        aoAbrirConfiguracoes={(secao) => setConfig({ aberta: true, secao: (secao as SecaoDasConfiguracoes) ?? 'geral' })}
+        aoRamificar={(id) => { setConversaId(id); recarregar() }}
+        cabecalho={{
+          recentes: lista && umaLinhaPorConversa(lista, conversaId),
+          aoEscolher: setConversaId,
+          aoNova: () => setConversaId(null),
+          aoAbrirRecentes: recarregar,
+          paginaHref,
+          aoIrParaPagina: aoFechar,
+          acoes,
+          aoAbrirConfiguracoes: () => setConfig({ aberta: true, secao: 'geral' }),
+          inicio: <span style={{ paddingLeft: 4, display: 'inline-grid' }}><Marca /></span>,
+          fim: (
+            <>
+              <button type="button" className="c5-icbt" aria-label="Nova conversa" title="Nova conversa" onClick={() => setConversaId(null)}><IconeC5 nome="nova" tamanho={16} /></button>
+              <Link to={paginaHref} onClick={aoFechar} className="c5-icbt" aria-label="Abrir em tela cheia" title="Abrir em tela cheia"><IconeC5 nome="expandir" tamanho={16} /></Link>
+              <button type="button" className="c5-icbt" aria-label="Fechar" title="Fechar" onClick={aoFechar}><IconeC5 nome="fechar" tamanho={16} /></button>
+            </>
+          ),
+        }}
+      />
+    </div>
+  )
+}
 
+const LARGURA = { min: 380, max: 640, padrao: 440, chave: 'copiloto:largura-do-painel' }
+const larguraGuardada = () => {
+  try {
+    const n = Number(localStorage.getItem(LARGURA.chave))
+    return Number.isFinite(n) && n >= LARGURA.min && n <= LARGURA.max ? n : LARGURA.padrao
+  } catch {
+    return LARGURA.padrao
+  }
+}
+
+/** Computador: o painel fixo à direita, dentro do layout do app (a borda esquerda arrasta). */
+export function CopilotoPainel() {
+  const { isOpen, close } = useCopilotContext()
+  const pode = usePodeVerCopiloto()
+  const location = useLocation()
+  const isMobile = useIsMobile()
+  const [largura, setLargura] = useState(larguraGuardada)
+
+  const arrastar = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    const mover = (ev: PointerEvent) => setLargura(Math.min(LARGURA.max, Math.max(LARGURA.min, window.innerWidth - ev.clientX)))
+    const soltar = () => {
+      window.removeEventListener('pointermove', mover)
+      window.removeEventListener('pointerup', soltar)
+      setLargura((l) => {
+        try { localStorage.setItem(LARGURA.chave, String(l)) } catch { /* sem armazenamento: só não guarda */ }
+        return l
+      })
+    }
+    window.addEventListener('pointermove', mover)
+    window.addEventListener('pointerup', soltar)
+  }
+
+  if (isMobile || !pode || !isOpen || location.pathname.startsWith('/copilot')) return null
+  return (
+    <aside aria-label={NOME_DO_COPILOTO} style={{ width: largura }} className="c5-painel-lateral">
+      <div role="separator" aria-orientation="vertical" aria-label="Arrastar para mudar a largura do painel" onPointerDown={arrastar} className="c5-alca" />
+      <ConteudoDoPainel aoFechar={close} />
+    </aside>
+  )
+}
+
+/** Celular: o Copiloto em tela cheia por cima do app. */
+export function CopilotoGaveta() {
+  const { isOpen, close } = useCopilotContext()
+  const pode = usePodeVerCopiloto()
+  const location = useLocation()
+  const isMobile = useIsMobile()
+  if (!isMobile || !pode || location.pathname.startsWith('/copilot') || !isOpen) return null
   return createPortal(
-    <div
-      role="dialog"
-      aria-label="Copiloto"
-      className="fixed inset-x-0 bottom-0 z-50 flex h-[85vh] flex-col rounded-t-2xl border border-surface-700 bg-surface-950 shadow-2xl md:inset-x-auto md:right-6 md:bottom-6 md:h-[min(720px,85vh)] md:w-[440px] md:rounded-2xl"
-    >
-      <div className="flex items-center justify-between gap-2 border-b border-surface-800 px-3 py-2">
-        <span className="text-sm font-semibold text-surface-50">Copiloto</span>
-        <div className="flex items-center gap-1">
-          <button type="button" aria-label="Nova conversa" title="Nova conversa" onClick={() => setConversaId(null)} className="rounded-md p-1.5 text-surface-300 hover:bg-surface-800"><Plus size={16} /></button>
-          <Link to={`/copilot${conversaId ? `?conversa=${conversaId}` : ''}`} onClick={close} aria-label="Abrir em tela cheia" title="Abrir em tela cheia" className="rounded-md p-1.5 text-surface-300 hover:bg-surface-800"><Maximize2 size={16} /></Link>
-          <button type="button" aria-label="Fechar" onClick={close} className="rounded-md p-1.5 text-surface-300 hover:bg-surface-800"><X size={16} /></button>
-        </div>
-      </div>
-      <div className="min-h-0 flex-1">
-        <Conversa key={conversaId ?? 'nova'} conversaId={conversaId} aoMudarConversa={setConversaId} preparado={preloadedMessage} aoUsarPreparado={clearPreload} compacto />
-      </div>
+    <div role="dialog" aria-label={NOME_DO_COPILOTO} className="c5-gaveta-app">
+      <ConteudoDoPainel aoFechar={close} />
     </div>,
     document.body,
   )

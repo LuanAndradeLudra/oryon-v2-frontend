@@ -29,6 +29,7 @@ import { useMultiPipeline } from '@/hooks/useMultiPipeline'
 import { useModuleAccess } from '@/hooks/useAccountState'
 import { moduleForPath } from '@/lib/billingModules'
 import { cn } from '@/lib/utils'
+import { NOME_DO_COPILOTO } from '@/components/copiloto/nome'
 
 interface Item {
   href: string
@@ -56,7 +57,7 @@ const SECTIONS: Section[] = [
       { href: '/marketing', label: 'Marketing', description: 'Meta Ads e funil', Icon: Megaphone },
       { href: '/automations', label: 'Automacoes', description: 'Fluxos automaticos', Icon: Workflow },
       { href: '/agents', label: 'Agentes IA', description: 'Assistentes autonomos', Icon: Bot },
-      { href: '/copilot', label: 'Copilot AI', description: 'Analise com IA', Icon: Sparkles },
+      { href: '/copilot', label: NOME_DO_COPILOTO, description: 'Análises e ações com IA', Icon: Sparkles },
     ],
   },
   {

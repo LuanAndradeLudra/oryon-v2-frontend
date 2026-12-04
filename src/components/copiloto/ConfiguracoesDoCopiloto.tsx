@@ -1,0 +1,175 @@
+// ─── Configurações do Copiloto (visual v5) ───────────────────────────────────
+//
+// Janela com as seções à esquerda (abas no topo em telas estreitas; tela cheia no celular):
+// Geral (padrões da conversa nova e atalhos), Personalização (/perfil.md da pessoa), Memória, Tarefas
+// prontas, Avisos (atalho para as Configurações do app), Uso e franquia, Dados e privacidade.
+
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { cn } from '@/lib/utils'
+import { copilotoApi, ErroDoCopiloto, type EstadoDaFranquia, type PerfilDoCopiloto } from './api'
+import { TAREFAS_PRONTAS } from './comandos'
+import { NOME_DO_COPILOTO } from './nome'
+import { MODOS, NIVEIS } from './opcoes'
+import { gravarPadroes, lerPadroes, type PadroesDaConversa } from './padroes'
+import { OQueSabe } from './Pendencias'
+import { ModalC5 } from './Camada'
+import { avisar } from './avisos'
+import { IconeC5 } from './IconesDoCopiloto'
+import { AnelFranquia } from './Marca'
+
+export type SecaoDasConfiguracoes = 'geral' | 'personalizacao' | 'memoria' | 'tarefas' | 'avisos' | 'uso' | 'dados'
+
+const SECOES: Array<{ id: SecaoDasConfiguracoes; nome: string }> = [
+  { id: 'geral', nome: 'Geral' },
+  { id: 'personalizacao', nome: 'Personalização' },
+  { id: 'memoria', nome: 'Memória' },
+  { id: 'tarefas', nome: 'Tarefas prontas' },
+  { id: 'avisos', nome: 'Avisos' },
+  { id: 'uso', nome: 'Uso e franquia' },
+  { id: 'dados', nome: 'Dados e privacidade' },
+]
+
+function Seg<T extends string>({ rotulo, valor, opcoes, aoEscolher }: { rotulo: string; valor: T; opcoes: Array<{ valor: T; nome: string; dica?: string }>; aoEscolher: (v: T) => void }) {
+  return (
+    <span className="c5-seg-cfg" role="radiogroup" aria-label={rotulo}>
+      {opcoes.map((o) => <button key={o.valor} type="button" role="radio" aria-checked={valor === o.valor} aria-pressed={valor === o.valor} title={o.dica} onClick={() => aoEscolher(o.valor)}>{o.nome}</button>)}
+    </span>
+  )
+}
+
+function Geral() {
+  const [p, setP] = useState<PadroesDaConversa>(lerPadroes)
+  const mudar = (novo: PadroesDaConversa) => { setP(novo); gravarPadroes(novo) }
+  const atalhos: Array<[string, string]> = [['Nova conversa', 'Ctrl K'], ['Buscar', 'Ctrl /'], ['Tarefas prontas', '/ no início'], ['Dados da conta', '@'], ['Fechar painel ou menu', 'Esc'], ['Quebrar a linha', 'Shift + Enter']]
+  return (
+    <>
+      <h3>Geral</h3>
+      <p className="c5-apoio">Como toda conversa nova começa. Dá para mudar em cada conversa, na caixa de pedido.</p>
+      <div className="c5-campo"><span className="c5-rot"><b>Raciocínio</b><small>{NIVEIS.find((n) => n.valor === p.nivel)?.resultado}</small></span><Seg rotulo="Raciocínio padrão" valor={p.nivel} opcoes={NIVEIS} aoEscolher={(nivel) => mudar({ ...p, nivel })} /></div>
+      <div className="c5-campo"><span className="c5-rot"><b>Autonomia</b><small>{MODOS.find((m) => m.valor === p.modo)?.resultado}</small></span><Seg rotulo="Autonomia padrão" valor={p.modo} opcoes={MODOS.map((m) => ({ ...m, nome: m.nome === 'Baixo risco sozinho' ? 'Baixo risco' : m.nome }))} aoEscolher={(modo) => mudar({ ...p, modo })} /></div>
+      <div className="c5-campo c5-coluna-c"><span className="c5-rot"><b>Atalhos</b></span><dl className="c5-atalhos">{atalhos.map(([k, v]) => <div key={k} style={{ display: 'contents' }}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></div>
+    </>
+  )
+}
+
+const TAMANHOS: Array<{ valor: PerfilDoCopiloto['tamanho']; nome: string; dica: string }> = [
+  { valor: 'curtas', nome: 'Curtas', dica: 'Direto ao número e à próxima ação.' },
+  { valor: 'equilibradas', nome: 'Equilibradas', dica: 'A conclusão e o porquê, em poucas linhas.' },
+  { valor: 'detalhadas', nome: 'Detalhadas', dica: 'O raciocínio e o que mudou.' },
+]
+const FORMATOS: Array<{ valor: PerfilDoCopiloto['formato']; nome: string; dica: string }> = [
+  { valor: 'tabela', nome: 'Tabela', dica: 'Tabela curta, com o total no fim.' },
+  { valor: 'grafico', nome: 'Gráfico', dica: 'Gráfico quando ajudar, com a tabela embaixo.' },
+  { valor: 'texto', nome: 'Texto', dica: 'Texto corrido, sem tabela quando der.' },
+]
+
+function Personalizacao() {
+  const [p, setP] = useState<PerfilDoCopiloto | null>(null)
+  const [salvando, setSalvando] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  useEffect(() => {
+    copilotoApi.preferencias().then(setP).catch((e: unknown) => { setP({ tamanho: 'equilibradas', formato: 'tabela', sobre: '' }); setErro(e instanceof ErroDoCopiloto ? e.message : 'Não deu para ler as suas preferências.') })
+  }, [])
+  const salvar = () => {
+    if (!p) return
+    setSalvando(true)
+    setErro(null)
+    copilotoApi.salvarPreferencias(p).then((x) => { setP(x); avisar('Preferências salvas') }).catch((e: unknown) => setErro(e instanceof ErroDoCopiloto ? e.message : 'Não deu para salvar agora.')).finally(() => setSalvando(false))
+  }
+  return (
+    <>
+      <h3>Personalização</h3>
+      <p className="c5-apoio">Como o {NOME_DO_COPILOTO} fala com você. Fica na sua memória; vale para todas as suas conversas.</p>
+      {!p ? <div className="c5-esqueleto"><div className="c5-esq-l" style={{ width: '80%' }} /><div className="c5-esq-l" style={{ width: '60%' }} /></div> : (
+        <>
+          <div className="c5-campo"><span className="c5-rot"><b>Tamanho das respostas</b><small>{TAMANHOS.find((t) => t.valor === p.tamanho)?.dica}</small></span><Seg rotulo="Tamanho das respostas" valor={p.tamanho} opcoes={TAMANHOS} aoEscolher={(tamanho) => setP({ ...p, tamanho })} /></div>
+          <div className="c5-campo"><span className="c5-rot"><b>Quando houver números</b><small>{FORMATOS.find((f) => f.valor === p.formato)?.dica}</small></span><Seg rotulo="Formato preferido" valor={p.formato} opcoes={FORMATOS} aoEscolher={(formato) => setP({ ...p, formato })} /></div>
+          <div className="c5-campo c5-coluna-c">
+            <label className="c5-rot" htmlFor="copiloto-sobre"><b>O que mais devo saber sobre você</b><small>Até 600 caracteres · ex.: “Cuido das unidades de Petrópolis e Itaipava.”</small></label>
+            <textarea id="copiloto-sobre" maxLength={600} value={p.sobre} onChange={(e) => setP({ ...p, sobre: e.target.value })} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <button type="button" className={cn('c5-bt-pri', salvando && 'c5-carregando')} disabled={salvando} onClick={salvar}>Salvar</button>
+              {erro && <span style={{ fontSize: 12, color: 'var(--danger)' }} role="alert">{erro}</span>}
+              <span className="c5-num" style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--tx3)' }}>{p.sobre.length}/600</span>
+            </div>
+          </div>
+        </>
+      )}
+    </>
+  )
+}
+
+function Uso() {
+  const [f, setF] = useState<EstadoDaFranquia | null>(null)
+  const [erro, setErro] = useState(false)
+  useEffect(() => { copilotoApi.franquia().then(setF).catch(() => setErro(true)) }, [])
+  const pct = f ? Math.min(100, Math.round(f.usadoPct)) : 0
+  return (
+    <>
+      <h3>Uso e franquia</h3>
+      <p className="c5-apoio">{f ? `${f.mes} · renova em ${f.renova}.` : 'A franquia de IA do mês vem com o plano.'}</p>
+      {erro && <p className="c5-menu-vazio" style={{ padding: 0 }}>Não deu para ler a franquia agora.</p>}
+      {f && (
+        <>
+          <div className="c5-uso-grande"><AnelFranquia pct={pct} tamanho={56} /><div><b className="c5-num">{pct}%</b><div style={{ fontSize: 13, color: 'var(--tx3)' }}>da franquia usada</div></div></div>
+          <div className="c5-campo"><span className="c5-rot"><b>No ritmo atual</b><small>Projeção para o fim do mês</small></span><span>{f.projecao}</span></div>
+          <div className="c5-campo"><span className="c5-rot"><b>Se acabar</b><small>Até renovar, respondo no nível Rápido</small></span><span style={{ color: 'var(--tx3)', fontSize: 13 }}>{f.esgotada ? 'acabou' : 'automático'}</span></div>
+        </>
+      )}
+    </>
+  )
+}
+
+export function ConfiguracoesDoCopiloto({ aberta, aoFechar, inicial = 'geral' }: { aberta: boolean; aoFechar: () => void; inicial?: SecaoDasConfiguracoes }) {
+  return (
+    <ModalC5 aberto={aberta} aoFechar={aoFechar} rotulo={`Configurações do ${NOME_DO_COPILOTO}`} tipo="config">
+      {aberta && <CorpoDasConfiguracoes key={inicial} inicial={inicial} aoFechar={aoFechar} />}
+    </ModalC5>
+  )
+}
+
+function CorpoDasConfiguracoes({ inicial, aoFechar }: { inicial: SecaoDasConfiguracoes; aoFechar: () => void }) {
+  const [secao, setSecao] = useState<SecaoDasConfiguracoes>(inicial)
+  return (
+    <>
+      <div className="c5-modal-cab"><b>Configurações do {NOME_DO_COPILOTO}</b><button type="button" className="c5-icbt" onClick={aoFechar} aria-label="Fechar"><IconeC5 nome="fechar" tamanho={16} /></button></div>
+      <div className="c5-cfg">
+        <nav aria-label="Seções">
+          {SECOES.map(({ id, nome }) => <button key={id} type="button" aria-current={secao === id} onClick={() => setSecao(id)}>{nome}</button>)}
+        </nav>
+        <div key={secao} className="c5-cfg-corpo">
+          {secao === 'geral' && <Geral />}
+          {secao === 'personalizacao' && <Personalizacao />}
+          {secao === 'memoria' && <OQueSabe />}
+          {secao === 'tarefas' && (
+            <>
+              <h3>Tarefas prontas</h3>
+              <p className="c5-apoio">Pedidos bem escritos para o que você faz toda semana. Digite "/" no começo da caixa de pedido.</p>
+              {TAREFAS_PRONTAS.map((t) => <div key={t.comando} className="c5-campo"><span className="c5-rot"><b>/{t.comando}</b><small>{t.descricao}</small></span></div>)}
+            </>
+          )}
+          {secao === 'avisos' && (
+            <>
+              <h3>Avisos</h3>
+              <p className="c5-apoio">Eu aviso sozinho quando algo pede atenção: fila parada, campanha com erro, franquia perto do fim. Os horários e os tipos ficam nas Configurações do app.</p>
+              <div><Link to="/settings/copilot-alerts" onClick={aoFechar} className="c5-bt-sec" style={{ width: 'fit-content' }}><IconeC5 nome="externo" tamanho={16} />Abrir Avisos do {NOME_DO_COPILOTO}</Link></div>
+            </>
+          )}
+          {secao === 'uso' && <Uso />}
+          {secao === 'dados' && (
+            <>
+              <h3>Dados e privacidade</h3>
+              <p className="c5-apoio">O que fica guardado e por quanto tempo.</p>
+              <div className="c5-campo"><span className="c5-rot"><b>Conversas</b><small>Conversas, artefatos, anexos e arquivos gerados saem depois de 90 dias sem uso, aqui e na Anthropic, que processa o {NOME_DO_COPILOTO}.</small></span><span style={{ color: 'var(--tx3)', fontSize: 13 }}>90 dias</span></div>
+              <div className="c5-campo"><span className="c5-rot"><b>Apagar agora</b><small>No menu de cada conversa (título ou “⋯” na lista). Não dá para desfazer.</small></span></div>
+              <div className="c5-campo"><span className="c5-rot"><b>Anexos</b><small>Podem ter dados de pacientes: vão só para o {NOME_DO_COPILOTO} e saem junto com a conversa. Anexo que não foi usado num pedido sai em 1 dia.</small></span></div>
+              <div className="c5-campo"><span className="c5-rot"><b>Memória da conta</b><small>Regras da casa e decisões ficam enquanto durar o contrato e só mudam pelo "Esperando você". Nela não entra dado de paciente.</small></span></div>
+              <div className="c5-campo"><span className="c5-rot"><b>Uso</b><small>Os números de uso continuam depois de apagar uma conversa, sem o texto do pedido.</small></span></div>
+            </>
+          )}
+        </div>
+      </div>
+    </>
+  )
+}

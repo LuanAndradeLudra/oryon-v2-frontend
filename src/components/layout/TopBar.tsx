@@ -40,6 +40,7 @@ import { useMultiPipeline } from '@/hooks/useMultiPipeline'
 import { useCobrancaOculta } from '@/hooks/useCobrancaOculta'
 import { topBarHoverProps, TopBarHoverBloom, TopBarHoverIcon } from './topBarHover'
 import api from '@/services/api'
+import { NOME_DO_COPILOTO } from '@/components/copiloto/nome'
 import {
   categoryOf,
   CATEGORY_STYLE,
@@ -59,7 +60,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/marketing': 'Marketing',
   '/automations': 'Automações',
   '/agents': 'Agentes IA',
-  '/copilot': 'Copilot AI',
+  '/copilot': NOME_DO_COPILOTO,
   '/team': 'Nexus',
   '/settings': 'Configurações',
   // Rotas de admin resolvem pelo caminho completo (o segmento é sempre /admin).
@@ -84,7 +85,7 @@ const PAGE_SUBTITLES: Record<string, string> = {
   '/marketing': 'Estratégia e canais',
   '/automations': 'Fluxos automáticos',
   '/agents': 'Construtor de IA',
-  '/copilot': 'Assistente Oryon',
+  '/copilot': 'Análises e ações na sua conta, com a sua aprovação',
   '/team': 'Habilidades dos agentes',
   '/settings': 'Central do workspace',
   '/admin/billing': 'Console do operador',
@@ -120,7 +121,7 @@ const SEARCH_INDEX = ([
   { type: 'page', label: 'Marketing', description: 'Meta Ads e funil de conversão', href: '/marketing', Icon: Megaphone, keywords: ['meta', 'ads', 'facebook', 'instagram', 'funil', 'tráfego'] },
   { type: 'page', label: 'Automações', description: 'Fluxos e regras automáticas', href: '/automations', Icon: Workflow, keywords: ['fluxo', 'regras', 'bot', 'trigger', 'automático'] },
   { type: 'page', label: 'Agentes IA', description: 'Assistentes autônomos com IA', href: '/agents', Icon: Bot, keywords: ['ia', 'inteligência', 'artificial', 'assistente', 'agente'] },
-  { type: 'page', label: 'Copilot AI', description: 'Análise e ação com IA', href: '/copilot', Icon: Sparkles, keywords: ['oryon', 'ai', 'copiloto', 'análise'] },
+  { type: 'page', label: NOME_DO_COPILOTO, description: 'Análise e ação com IA', href: '/copilot', Icon: Sparkles, keywords: ['oryon', 'ai', 'copiloto', 'análise'] },
   { type: 'page', label: 'Nexus', description: 'Chat interno da equipe', href: '/team', Icon: MessagesSquare, keywords: ['time', 'equipe', 'interno', 'chat', 'colaboração'] },
 
   // ── Ações em Conversas
@@ -155,7 +156,7 @@ const SEARCH_INDEX = ([
   { type: 'action', label: 'Funil de marketing', description: 'Visualizar funil de atribuição', href: '/marketing', Icon: BarChart3, keywords: ['funil', 'atribuição', 'conversão'] },
 
   // ── Ações no Copilot
-  { type: 'action', label: 'Sessões do Copilot', description: 'Histórico de conversas com IA', href: '/copilot', Icon: BookOpen, keywords: ['sessões', 'histórico', 'conversas'] },
+  { type: 'action', label: 'Conversas do Copiloto', description: 'Histórico de conversas com o Copiloto', href: '/copilot', Icon: BookOpen, keywords: ['sessões', 'histórico', 'conversas'] },
 
   // ── Dashboard
   { type: 'action', label: 'Relatório de agentes', description: 'Performance por atendente', href: '/dashboard', Icon: Users, keywords: ['agentes', 'atendentes', 'performance'] },
@@ -1570,8 +1571,8 @@ export function TopBar() {
           <motion.button
             {...topBarHoverProps}
             onClick={() => openCopilot()}
-            title="Abrir Copilot"
-            aria-label="Abrir Copilot"
+            title="Abrir o Copiloto"
+            aria-label="Abrir o Copiloto"
             className="relative flex items-center justify-center w-7 h-7 rounded-[6px] text-brand-400 hover:text-brand-300 transition-colors"
           >
             {/* SCRUM-1253: hover animado (fundo floresce + faísca cintila). */}

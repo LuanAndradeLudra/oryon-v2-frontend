@@ -2,6 +2,7 @@
 // Vira elementos React, nunca HTML cru. Porte de `md` (`copiloto-lab/public/app.js`).
 
 import type { ReactNode } from 'react'
+import { cn } from '@/lib/utils'
 
 function emLinha(s: string, chave: string): ReactNode[] {
   const partes: ReactNode[] = []
@@ -24,6 +25,8 @@ function emLinha(s: string, chave: string): ReactNode[] {
 const LINHA_DE_TABELA = /^\s*\|.*\|\s*$/
 const SEPARADOR = /^\s*\|[\s:|-]+\|\s*$/
 const ITEM = /^\s*([-*]|\d+\.)\s+/
+// Célula numérica (para alinhar à direita): 1.234 · 12,5% · R$ 1.200,00 · -3 · +8 pp · 4 h · 2x.
+const NUMERO = /^[+\-−]?\s*(R\$\s*|US\$\s*)?[\d.,]+\s*(%|pp|p\.p\.|x|h|min|s|d|dias?)?$/i
 
 /** Markdown → blocos React. */
 export function blocosDoTexto(fonte: string): ReactNode[] {
@@ -46,17 +49,29 @@ export function blocosDoTexto(fonte: string): ReactNode[] {
       const rows: string[] = []
       while (i < linhas.length && LINHA_DE_TABELA.test(linhas[i])) rows.push(linhas[i++])
       const celulas = (r: string) => r.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim())
+      const sep = rows.find((r) => SEPARADOR.test(r))
       const [cab, ...resto] = rows.filter((r) => !SEPARADOR.test(r))
+      const corpo = resto.map(celulas)
+      // Fase 6 da auditoria de UI (P3): como nos grandes, sem grade nem moldura; só a linha entre as
+      // fileiras, o cabeçalho discreto e os números alinhados à direita, com algarismos de mesma largura.
+      const direita = celulas(cab ?? '').map((_, j) => {
+        if (j === 0) return false // a primeira coluna é o rótulo da linha (mesmo quando é um número, como a semana)
+        const marca = sep ? celulas(sep)[j] ?? '' : ''
+        if (/^:-+:$/.test(marca)) return false
+        if (/-:$/.test(marca)) return true
+        const vals = corpo.map((r) => (r[j] ?? '').replace(/\*\*|`/g, '').trim()).filter((v) => v && v !== '-' && v !== '—')
+        return vals.length > 0 && vals.every((v) => NUMERO.test(v))
+      })
       out.push(
-        <div key={chave} className="my-2 overflow-x-auto rounded-lg border border-surface-700" role="region" aria-label={`Tabela com ${resto.length} ${resto.length === 1 ? 'linha' : 'linhas'}`} tabIndex={0}>
-          <table className="w-full border-collapse text-sm">
-            <thead className="bg-surface-800">
-              <tr>{celulas(cab ?? '').map((c, j) => <th key={j} scope="col" className="px-3 py-2 text-left font-semibold text-surface-100">{emLinha(c, `${chave}h${j}`)}</th>)}</tr>
+        <div key={chave} className="my-3 overflow-x-auto" role="region" aria-label={`Tabela com ${resto.length} ${resto.length === 1 ? 'linha' : 'linhas'}`} tabIndex={0}>
+          <table className="w-full border-collapse text-[14px] leading-5">
+            <thead>
+              <tr className="border-b border-surface-700">{celulas(cab ?? '').map((c, j) => <th key={j} scope="col" className={cn('px-3 pb-2 text-[13px] font-semibold text-surface-400 first:pl-0 last:pr-0', direita[j] ? 'text-right' : 'text-left')}>{emLinha(c, `${chave}h${j}`)}</th>)}</tr>
             </thead>
             <tbody>
-              {resto.map((r, ri) => (
-                <tr key={ri} className="border-t border-surface-700">
-                  {celulas(r).map((c, j) => <td key={j} className="px-3 py-2 align-top text-surface-200">{emLinha(c, `${chave}r${ri}c${j}`)}</td>)}
+              {corpo.map((r, ri) => (
+                <tr key={ri} className="border-b border-surface-800 last:border-b-0">
+                  {r.map((c, j) => <td key={j} className={cn('px-3 py-2 align-top text-surface-200 first:pl-0 last:pr-0', direita[j] && 'text-right tabular-nums')}>{emLinha(c, `${chave}r${ri}c${j}`)}</td>)}
                 </tr>
               ))}
             </tbody>

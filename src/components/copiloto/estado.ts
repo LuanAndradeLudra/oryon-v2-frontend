@@ -5,6 +5,7 @@
 // e resposta. Sem IA e sem estado escondido no navegador.
 
 import type { EventoDaTrilha, FaltaDeOrigem, PerguntaDoCopiloto } from './api'
+import { textoLegivel } from './leitorDeArtefatos'
 
 export type ItemDaTrilha =
   | { tipo: 'mensagem'; seq: number; texto: string }
@@ -40,7 +41,8 @@ export interface PerguntaNaTela {
 
 export interface EtapaDoPlano {
   texto: string
-  estado: 'pendente' | 'fazendo' | 'feito'
+  /** 'nao_feito': o turno acabou (parado, recusado, erro) antes desta etapa (fase 3 da auditoria, I10). */
+  estado: 'pendente' | 'fazendo' | 'feito' | 'nao_feito'
 }
 
 export interface TurnoNaTela {
@@ -54,6 +56,13 @@ export interface TurnoNaTela {
   perguntas: PerguntaNaTela[]
   propostas: Array<{ id: string; texto: string }>
   fim: { motivo: string; aviso: string | null } | null
+  /** Quando o pedido entrou e quando o turno acabou (o recibo "Concluído em N etapas · 6 s"). */
+  inicioEm: string
+  fimEm: string | null
+  /** Fase 11: os arquivos que foram junto do pedido. */
+  anexos: Array<{ id: string; nome: string; tamanho: number }>
+  /** Fase 12: os arquivos que o Copiloto gerou neste pedido (para baixar). */
+  arquivos: Array<{ id: string; nome: string; tipo: string; tamanho: number }>
 }
 
 export interface EstadoDaConversa {
@@ -75,7 +84,10 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
   if (ev.tipo === 'turno') {
     novo.turnos.push({
       seq: ev.seq, pedido: s(ev.pedido), agente: s(ev.agente), rebaixado: (ev.rebaixado as string | null) ?? null,
+      arquivos: [],
+      anexos: Array.isArray(ev.anexos) ? (ev.anexos as Array<{ id?: unknown; nome?: unknown; tamanho?: unknown }>).map((a) => ({ id: String(a.id ?? ''), nome: String(a.nome ?? 'arquivo'), tamanho: Number(a.tamanho ?? 0) })) : [],
       plano: [], itens: [], aprovacoes: [], perguntas: [], propostas: [], fim: null,
+      inicioEm: s(ev.em), fimEm: null,
     })
     return novo
   }
@@ -137,11 +149,17 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
     case 'respondido':
       t.perguntas = t.perguntas.map((p) => (p.id === ev.id ? { ...p, respondida: { resumo: s(ev.resumo), acao: s(ev.acao) } } : p))
       break
+    case 'arquivo':
+      if (!t.arquivos.some((a) => a.id === s(ev.id))) t.arquivos = [...t.arquivos, { id: s(ev.id), nome: s(ev.nome) || 'arquivo', tipo: s(ev.mime), tamanho: Number(ev.tamanho ?? 0) }]
+      break
     case 'proposta':
       t.propostas = [...t.propostas, { id: s(ev.id), texto: s(ev.texto) }]
       break
     case 'fim_turno':
       t.fim = { motivo: s(ev.motivo), aviso: (ev.aviso as string | undefined) ?? null }
+      t.fimEm = s(ev.em) || null
+      // O plano não fica preso em "fazendo": o que não terminou vira "não feito".
+      t.plano = t.plano.map((e) => (e.estado === 'feito' ? e : { ...e, estado: 'nao_feito' }))
       // O que ficou esperando a pessoa não vale mais.
       t.aprovacoes = t.aprovacoes.map((a) => (a.estado === 'aberta' ? { ...a, estado: 'expirada' } : a))
       break
@@ -190,21 +208,79 @@ const NOMES_DAS_ACOES: Record<string, string> = {
   salvar_rascunho_de_campanha: 'Salvar o rascunho de uma campanha',
   salvar_pergunta_do_agente: 'Gravar uma pergunta frequente do agente de IA',
   sincronizar_modelos: 'Sincronizar os modelos de mensagem com a Meta',
-  confirmar_acao: 'Executar a ação preparada (2ª confirmação)',
+  confirmar_acao: 'Confirmar a ação preparada',
 }
 export const nomeDaAcao = (n: string) => {
   if (NOMES_DAS_ACOES[n]) return NOMES_DAS_ACOES[n]
   const frase = n.replace(/_/g, ' ')
   return frase.charAt(0).toUpperCase() + frase.slice(1)
 }
+// Fase 4 da auditoria de UI (O7): rótulos com acento e em linguagem de gestor.
+const ROTULOS: Record<string, string> = {
+  destinatarios: 'Destinatários', horario: 'Horário', publico: 'Público', fora: 'Fora do envio', modelo: 'Modelo de mensagem',
+  mensagem: 'Mensagem', nome: 'Nome', campanha: 'Campanha', etiqueta: 'Etiqueta', etapa: 'Etapa', funil: 'Funil', contato: 'Contato',
+  pergunta: 'Pergunta', resposta: 'Resposta', descricao: 'Descrição', valor: 'Valor', data: 'Data', quando: 'Quando',
+}
 /** Nome de campo em linguagem de gestor (nada de snake_case à vista). */
 export const rotuloDoCampo = (k: string) => {
+  if (ROTULOS[k]) return ROTULOS[k]
   const f = k.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()
   return f.charAt(0).toUpperCase() + f.slice(1)
 }
-/** Os campos simples da entrada, legíveis (ids longos e objetos ficam nos detalhes). */
+/**
+ * Os campos simples da entrada, legíveis (ids longos e objetos ficam nos detalhes). `codigo`: o valor
+ * é um identificador técnico (ex.: o nome de um modelo da Meta, "retorno_checkup") e aparece como tal.
+ */
 export const camposLegiveis = (entrada: Record<string, unknown>) =>
   Object.entries(entrada)
     .filter(([, v]) => ['string', 'number', 'boolean'].includes(typeof v) && !/^[0-9a-f-]{20,}$/i.test(String(v)))
     .slice(0, 5)
-    .map(([k, v]) => ({ rotulo: rotuloDoCampo(k), valor: typeof v === 'boolean' ? (v ? 'sim' : 'não') : String(v).slice(0, 240) }))
+    .map(([k, v]) => ({
+      rotulo: rotuloDoCampo(k),
+      valor: typeof v === 'boolean' ? (v ? 'sim' : 'não') : String(v).slice(0, 240),
+      codigo: typeof v === 'string' && /^[a-z0-9]+(_[a-z0-9]+)+$/.test(v),
+    }))
+
+/**
+ * O título do cartão: verbo + objeto + escala ("Disparar Retorno de dezembro para 24 contatos").
+ * Sem dados para isso, o nome da ação em português.
+ */
+export function tituloDaAprovacao(a: Pick<AprovacaoNaTela, 'nome' | 'entrada' | 'critica'>): { titulo: string; botao: string; recusar: string } {
+  const e = a.entrada
+  const campanha = typeof e.campanha === 'string' ? e.campanha : null
+  const n = typeof e.destinatarios === 'number' || typeof e.destinatarios === 'string' ? Number(e.destinatarios) : NaN
+  if (a.critica && campanha && Number.isFinite(n)) {
+    return { titulo: `Disparar ${campanha} para ${n} ${n === 1 ? 'contato' : 'contatos'}`, botao: `Disparar para ${n}`, recusar: 'Não disparar' }
+  }
+  return { titulo: nomeDaAcao(a.nome), botao: a.critica ? 'Confirmar' : 'Aprovar', recusar: 'Recusar' }
+}
+
+/** A vez é da pessoa: o turno está aberto e há pergunta sem resposta ou aprovação aberta. */
+export const esperandoVoce = (e: EstadoDaConversa): boolean => {
+  const t = e.turnos[e.turnos.length - 1]
+  if (!t || t.fim || e.encerrada) return false
+  return t.perguntas.some((p) => !p.respondida) || t.aprovacoes.some((a) => a.estado === 'aberta')
+}
+
+/** "6 s", "1 min 20 s". */
+export function duracao(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000))
+  if (s < 60) return `${s} s`
+  const m = Math.floor(s / 60)
+  return s % 60 ? `${m} min ${s % 60} s` : `${m} min`
+}
+
+/**
+ * Fase 7 da auditoria de UI: a conversa em Markdown, para "Exportar conversa (.md)". Leva cada pedido
+ * e a resposta final (a trilha de ferramentas fica de fora: é bastidor).
+ */
+export function conversaEmMarkdown(e: EstadoDaConversa, titulo: string | null, agora = new Date()): string {
+  const data = agora.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  const partes = [`# ${titulo ?? 'Conversa com o Copiloto'}`, '', `_Exportada do Copiloto em ${data}._`]
+  for (const t of e.turnos) {
+    const { resposta } = separarResposta(t)
+    partes.push('', `## ${t.pedido}`, '')
+    partes.push(resposta.length ? resposta.map((m) => textoLegivel(m.texto)).join('\n\n') : '_(sem resposta)_')
+  }
+  return partes.join('\n') + '\n'
+}

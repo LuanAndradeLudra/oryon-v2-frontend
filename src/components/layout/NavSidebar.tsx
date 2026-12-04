@@ -42,6 +42,7 @@ import { rotaPermitida } from '@/lib/rotasPorPapel'
 import { useModuleAccess } from '@/hooks/useAccountState'
 import { MODULE_BY_ROUTE } from '@/lib/billingModules'
 import { usePlanosDaUnidade } from '@/hooks/usePlanosDaUnidade'
+import { NOME_DO_COPILOTO } from '@/components/copiloto/nome'
 
 interface NavSidebarProps {
   totalUnread?: number
@@ -263,7 +264,7 @@ export function NavSidebar({ totalUnread = 0, forceExpanded = false }: NavSideba
     { icon: <Megaphone className="w-[16.5px] h-[16.5px]" />, label: 'Marketing',   href: '/marketing' },
     { icon: <Workflow className="w-[16.5px] h-[16.5px]" />,   label: 'Automações',  href: '/automations' },
     { icon: <Bot className="w-[16.5px] h-[16.5px]" />,        label: 'Agentes IA',  href: '/agents' },
-    { icon: <CopilotMark className="w-[16.5px] h-[16.5px]" />,   label: 'Copilot AI', href: '/copilot',
+    { icon: <CopilotMark className="w-[16.5px] h-[16.5px]" />,   label: NOME_DO_COPILOTO, href: '/copilot',
       nudge: !checklist.copilot ? 'Setup' : undefined },
     // Épico de suporte (SCRUM-1383): chamados da empresa com a Oryon (flag do tenant; regra em rotaPermitida).
     { icon: <LifeBuoy className="w-[16.5px] h-[16.5px]" />,   label: 'Suporte',     href: '/support', nudge: undefined as string | undefined },

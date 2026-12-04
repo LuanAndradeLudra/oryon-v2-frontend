@@ -855,12 +855,59 @@ let refreshPromise: Promise<boolean> | null = null
 export function renovarSessao(): Promise<boolean> {
   if (!isRefreshing || !refreshPromise) {
     isRefreshing = true
-    refreshPromise = attemptRefresh().finally(() => {
+    refreshPromise = renovarEntreAbas().finally(() => {
       isRefreshing = false
       refreshPromise = null
     })
   }
   return refreshPromise
+}
+
+/**
+ * A fila acima vale dentro de UMA aba. Com duas abas abertas, o token vence nas duas ao mesmo
+ * tempo e cada uma renovava por conta própria: a segunda chegava com a chave já trocada, levava
+ * 401, apagava a sessão e a outra aba saía junto (ela escuta a sessão sumir). Agora:
+ *  - as abas renovam uma de cada vez (cadeado do navegador);
+ *  - quem pega o cadeado logo depois de OUTRA aba ter renovado não renova de novo: os cookies
+ *    novos já valem para todas; só confere a sessão;
+ *  - se a renovação ainda assim voltar recusada (navegador sem cadeado), confere a sessão antes
+ *    de desistir: se outra aba trocou a chave, a sessão segue viva.
+ * No app nativo não há abas: segue o caminho de sempre.
+ */
+const RENOVADA_POR = 'oryon:sessao-renovada'
+const JANELA_ENTRE_ABAS_MS = 15_000
+const ESTA_ABA = Math.random().toString(36).slice(2)
+
+async function sessaoViva(): Promise<boolean> {
+  try {
+    await axios.get(`${apiBaseUrl()}/auth/me`, { withCredentials: true, ...SKIP_AUTH_REFRESH })
+    return true
+  } catch {
+    return false
+  }
+}
+
+function outraAbaAcabouDeRenovar(): boolean {
+  try {
+    const r = JSON.parse(localStorage.getItem(RENOVADA_POR) ?? 'null') as { aba?: string; em?: number } | null
+    return Boolean(r && r.aba !== ESTA_ABA && typeof r.em === 'number' && Date.now() - r.em < JANELA_ENTRE_ABAS_MS)
+  } catch {
+    return false
+  }
+}
+
+async function renovarEntreAbas(): Promise<boolean> {
+  if (isNativePlatform()) return attemptRefresh()
+  const renovar = async () => {
+    if (outraAbaAcabouDeRenovar() && (await sessaoViva())) return true
+    if (await attemptRefresh()) {
+      try { localStorage.setItem(RENOVADA_POR, JSON.stringify({ aba: ESTA_ABA, em: Date.now() })) } catch { /* sem armazenamento: segue */ }
+      return true
+    }
+    return sessaoViva()
+  }
+  const cadeado = typeof navigator !== 'undefined' ? navigator.locks : undefined
+  return cadeado ? cadeado.request('oryon:renovar-sessao', renovar) : renovar()
 }
 
 /** Requests that carry this flag bypass the 401→refresh interceptor.

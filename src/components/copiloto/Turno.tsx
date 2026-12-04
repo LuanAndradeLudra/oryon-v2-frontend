@@ -1,116 +1,207 @@
-// ─── Um pedido e o que o Copiloto fez (ORY-198) ──────────────────────────────
+// ─── Um pedido e o que o Copiloto fez (visual v5) ────────────────────────────
+//
+// O pedido (balão à direita, com Copiar e Editar ao passar o mouse), a atividade, os cartões de decisão
+// (quando a decisão está encaixada na caixa de pedido, aqui fica só a linha "Esperando a sua decisão
+// na caixa abaixo"), a resposta surgindo, o cartão do artefato, os arquivos, o aviso do fim e a linha
+// da base dos números com as ações (copiar, útil, não útil, ramificar).
 
 import { useState } from 'react'
-import { Banner } from '@/components/ui/Banner'
+import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
+import { Atividade } from './Atividade'
 import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
 import { CartaoPerguntas, type RespostaDoCartao } from './CartaoPerguntas'
-import { fontesDoTurno, separarResposta, type ItemDaTrilha, type TurnoNaTela } from './estado'
+import { fontesDoTurno, separarResposta, type TurnoNaTela } from './estado'
 import { EscritaSuave } from './TextoRico'
-
-const MARCA_DO_PLANO = { feito: '✓', fazendo: '●', pendente: '○' } as const
-const NOME_DO_PLANO = { feito: 'feito', fazendo: 'fazendo agora', pendente: 'a fazer' } as const
-
-function Plano({ etapas }: { etapas: TurnoNaTela['plano'] }) {
-  if (!etapas.length) return null
-  return (
-    <ol aria-label="Plano" className="space-y-1 rounded-lg border border-surface-700 bg-surface-900 px-3 py-2 text-sm">
-      {etapas.map((e, i) => (
-        <li key={i} className={cn('flex gap-2', e.estado === 'feito' ? 'text-surface-400' : e.estado === 'fazendo' ? 'text-surface-50' : 'text-surface-300')}>
-          <span aria-hidden="true" className={cn('w-4 shrink-0 text-center', e.estado === 'fazendo' && 'text-[var(--color-brand-500)]')}>{MARCA_DO_PLANO[e.estado]}</span>
-          <span><span className="sr-only">{NOME_DO_PLANO[e.estado]}: </span>{e.texto}</span>
-        </li>
-      ))}
-    </ol>
-  )
-}
-
-function LinhaDaTrilha({ x }: { x: ItemDaTrilha }) {
-  if (x.tipo === 'revisao') return null
-  if (x.tipo === 'aviso') return <li className="text-sm text-[var(--color-warning)]">{x.texto}</li>
-  if (x.tipo === 'mensagem') return <li className="text-sm italic text-surface-300">{x.texto}</li>
-  if (x.tipo === 'passo') return <li className="text-xs text-surface-400">{x.texto}</li>
-  return (
-    <li className={cn('flex gap-2', x.menor ? 'text-xs text-surface-500' : 'text-sm text-surface-300', x.erro && 'text-[var(--color-danger)]')}>
-      <span aria-hidden="true">·</span>
-      <span>{x.texto}{x.erro ? ' (não deu certo)' : ''}</span>
-    </li>
-  )
-}
+import { CartaoDeArtefato, MontandoArtefato } from './Artefatos'
+import { segmentosDaMensagem, textoLegivel, type Artefato } from './leitorDeArtefatos'
+import { tamanhoLegivel } from './anexosNaCaixa'
+import { IconeC5 } from './IconesDoCopiloto'
+import { IconeLapis, IconeRamo, Marca } from './Marca'
+import { avisar } from './avisos'
 
 export interface AcoesDoTurno {
   decidir: (acaoId: string, aprovar: boolean, motivo?: string) => Promise<void>
   responder: (perguntaId: string, r: RespostaDoCartao) => Promise<void>
   avaliar: (seq: number, nota: 'boa' | 'ruim') => Promise<void>
+  /** Refaz o mesmo pedido (o "Tentar de novo" do erro). */
+  repetir: (pedido: string) => void
+  abrirArtefato: (a: Artefato) => void
+  versaoDoArtefato: (a: Artefato) => number
+  baixarArquivo?: (id: string, nome: string) => Promise<void>
+  /** Visual v5: editar o pedido e começar uma nova versão da conversa daqui. */
+  editar?: (seq: number, texto: string) => void
+  /** Visual v5: abrir uma conversa nova com tudo até este turno. */
+  ramificar?: (seq: number) => void
 }
 
-export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes }: {
+export function LinhaAguarda() {
+  return <div className="c5-aguarda c5-entra"><Marca estado="espera" tamanho={14} /><span>Esperando a sua decisão na caixa abaixo</span><IconeC5 nome="chev" className="c5-seta-baixo" /></div>
+}
+
+function ArquivoGerado({ a, aoBaixar }: { a: { id: string; nome: string; tamanho: number }; aoBaixar?: (id: string, nome: string) => Promise<void> }) {
+  const [estado, setEstado] = useState<'parado' | 'baixando' | 'erro'>('parado')
+  const baixar = () => {
+    if (!aoBaixar || estado === 'baixando') return
+    setEstado('baixando')
+    aoBaixar(a.id, a.nome).then(() => setEstado('parado'), () => setEstado('erro'))
+  }
+  return (
+    <li className="c5-arquivo">
+      <span className="c5-glifo"><IconeC5 nome="planilha" tamanho={20} /></span>
+      <span className="c5-txt"><b title={a.nome}>{a.nome}</b><small style={estado === 'erro' ? { color: 'var(--danger)' } : undefined}>{estado === 'erro' ? 'Não consegui baixar' : estado === 'baixando' ? 'Baixando…' : `Arquivo gerado · ${tamanhoLegivel(a.tamanho)}`}</small></span>
+      <button type="button" className="c5-bt-sec" onClick={baixar} disabled={!aoBaixar || estado === 'baixando'}>
+        {estado === 'baixando' ? <Marca estado="vivo" tamanho={16} /> : <IconeC5 nome="baixar" tamanho={16} />}{estado === 'erro' ? 'Tentar de novo' : estado === 'baixando' ? 'Baixando' : 'Baixar'}
+      </button>
+    </li>
+  )
+}
+
+/** Visual v5: as versões deste pedido (‹ 1/2 ›); cada versão é uma conversa. */
+export interface VersoesDoPedido { atual: number; total: number; aoIr: (indice: number) => void }
+
+function NavegacaoDeVersoes({ v }: { v: VersoesDoPedido }) {
+  const primeira = v.atual === 0
+  const ultima = v.atual === v.total - 1
+  return (
+    <span className="c5-versoes-ped" aria-label={`Versão ${v.atual + 1} de ${v.total}`}>
+      <button type="button" className="c5-icbt" aria-label="Versão anterior" disabled={primeira} style={primeira ? { opacity: 0.35 } : undefined} onClick={() => v.aoIr(v.atual - 1)}><span style={{ display: 'inline-grid', transform: 'rotate(90deg)' }}><IconeC5 nome="chev" tamanho={14} /></span></button>
+      <span className="c5-num">{v.atual + 1}/{v.total}</span>
+      <button type="button" className="c5-icbt" aria-label="Próxima versão" disabled={ultima} style={ultima ? { opacity: 0.35 } : undefined} onClick={() => v.aoIr(v.atual + 1)}><span style={{ display: 'inline-grid', transform: 'rotate(-90deg)' }}><IconeC5 nome="chev" tamanho={14} /></span></button>
+    </span>
+  )
+}
+
+function Pedido({ t, aoEditar, versoes }: { t: TurnoNaTela; aoEditar?: (texto: string) => void; versoes?: VersoesDoPedido }) {
+  const [editando, setEditando] = useState(false)
+  const [rascunho, setRascunho] = useState(t.pedido)
+  const enviar = () => { const v = rascunho.trim(); if (!v) return; setEditando(false); if (v !== t.pedido) aoEditar?.(v) }
+  const copiar = () => navigator.clipboard?.writeText(t.pedido).then(() => avisar('Copiado'), () => {})
+  return (
+    <div className="c5-pedido c5-entra">
+      {t.anexos.length > 0 && (
+        <div className="c5-chips" role="list" aria-label="Arquivos anexados ao pedido">
+          {t.anexos.map((a) => <span key={a.id || a.nome} role="listitem" className="c5-chip" title={a.nome}><IconeC5 nome="anexo" />{a.nome} · {tamanhoLegivel(a.tamanho)}</span>)}
+        </div>
+      )}
+      {editando ? (
+        <div className="c5-edicao c5-entra">
+          <textarea
+            autoFocus
+            rows={Math.min(8, Math.max(1, Math.ceil(rascunho.length / 60)))}
+            aria-label="Editar o pedido"
+            value={rascunho}
+            onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
+            onChange={(e) => setRascunho(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar() }
+              if (e.key === 'Escape') { e.preventDefault(); setEditando(false); setRascunho(t.pedido) }
+            }}
+          />
+          <div className="c5-pe"><small>Uma nova versão da conversa começa daqui.</small><button type="button" className="c5-bt-sec" onClick={() => { setEditando(false); setRascunho(t.pedido) }}>Cancelar</button><button type="button" className="c5-bt-pri" onClick={enviar}>Enviar</button></div>
+        </div>
+      ) : (
+        <>
+          <div className="c5-balao">{t.pedido}</div>
+          <div className="c5-linha-ped">
+            {versoes && versoes.total > 1 && <NavegacaoDeVersoes v={versoes} />}
+            <span className="c5-acoes-ped">
+              <button type="button" className="c5-icbt" onClick={copiar} aria-label="Copiar o pedido" title="Copiar"><IconeC5 nome="copiar" tamanho={16} /></button>
+              {aoEditar && <button type="button" className="c5-icbt" onClick={() => { setRascunho(t.pedido); setEditando(true) }} aria-label="Editar e reenviar" title="Editar e reenviar"><IconeLapis /></button>}
+            </span>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, encaixado = false, versoes }: {
   t: TurnoNaTela
+  versoes?: VersoesDoPedido
+  artefatoAberto?: { chave: string; seq: number } | null
+  compacto?: boolean
   ultimo: boolean
   aoVivoDesde: number
   avaliacoes: Record<number, 'boa' | 'ruim'>
   acoes: AcoesDoTurno
+  /** A decisão aberta deste turno está encaixada na caixa de pedido. */
+  encaixado?: boolean
 }) {
   const { trilha, resposta } = separarResposta(t)
   const fontes = fontesDoTurno(t)
   const emAndamento = !t.fim
-  const [trilhaAberta, setTrilhaAberta] = useState(false)
-  const mostrarTrilha = emAndamento || trilhaAberta
   const abertas = t.aprovacoes.filter((a) => a.estado === 'aberta')
+  const perguntaAberta = t.perguntas.some((p) => !p.respondida)
+  const suaVez = emAndamento && (perguntaAberta || abertas.length > 0)
   const emLote = abertas.filter((a) => !a.critica)
   const usarLote = emLote.length >= 3
   const ultimaResposta = resposta[resposta.length - 1]
   const nota = ultimaResposta ? avaliacoes[ultimaResposta.seq] : undefined
+  const copiar = () => {
+    const texto = resposta.map((m) => textoLegivel(m.texto)).join('\n\n').trim()
+    navigator.clipboard?.writeText(texto).then(() => avisar('Copiado'), () => {})
+  }
+  const mostrarAguarda = encaixado && (perguntaAberta || abertas.length > 0)
 
   return (
-    <article className="space-y-3" aria-label={`Pedido: ${t.pedido}`}>
-      <div className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-surface-800 px-4 py-2 text-sm text-surface-50">{t.pedido}</div>
+    <article className="c5-turno-wrap" aria-label={`Pedido: ${t.pedido}`}>
+      <Pedido t={t} versoes={versoes} aoEditar={acoes.editar ? (v) => acoes.editar!(t.seq, v) : undefined} />
+      <div className="c5-turno c5-entra">
+        <Atividade plano={t.plano} trilha={trilha} emAndamento={emAndamento} suaVez={suaVez} inicioEm={t.inicioEm} fimEm={t.fimEm} motivoDoFim={t.fim?.motivo ?? null} aoVivo={ultimo} />
 
-      <Plano etapas={t.plano} />
+        {t.perguntas.filter((p) => p.respondida || !encaixado).map((p) => <CartaoPerguntas key={p.id} p={p} aoResponder={(r) => acoes.responder(p.id, r)} />)}
+        {!encaixado && usarLote && <RevisaoEmLote abertas={emLote} aoDecidir={(id, aprovar) => acoes.decidir(id, aprovar)} />}
+        {t.aprovacoes
+          .filter((a) => a.estado !== 'aberta' || (!encaixado && !(usarLote && !a.critica)))
+          .map((a) => <CartaoAprovacao key={a.acaoId} a={a} aoDecidir={(aprovar, motivo) => acoes.decidir(a.acaoId, aprovar, motivo)} />)}
+        {mostrarAguarda && <LinhaAguarda />}
 
-      {trilha.length > 0 && (
-        <div>
-          {!emAndamento && (
-            <button type="button" className="text-xs text-surface-400 hover:text-surface-200" aria-expanded={trilhaAberta} onClick={() => setTrilhaAberta((a) => !a)}>
-              {trilhaAberta ? 'Esconder o que fiz' : `Ver o que fiz (${trilha.filter((x) => x.tipo === 'etapa').length} passos)`}
-            </button>
-          )}
-          {mostrarTrilha && <ul className="mt-1 space-y-1 border-l border-surface-700 pl-3" aria-label="O que o Copiloto fez" aria-live={ultimo ? 'polite' : undefined}>{trilha.map((x) => <LinhaDaTrilha key={x.seq} x={x} />)}</ul>}
-        </div>
-      )}
+        {resposta.map((m) => segmentosDaMensagem(m.texto, m.seq).map((sg, i) => {
+          const chave = `${m.seq}-${i}`
+          if (sg.tipo === 'texto') return <EscritaSuave key={chave} texto={sg.texto} aoVivo={m.seq >= aoVivoDesde} />
+          if (sg.tipo === 'montando') return <MontandoArtefato key={chave} />
+          const a = sg.artefato
+          return <CartaoDeArtefato key={chave} a={a} versao={acoes.versaoDoArtefato(a)} aberto={artefatoAberto?.chave === a.chave && artefatoAberto.seq === a.seq} aoAbrir={() => acoes.abrirArtefato(a)} />
+        }))}
 
-      {t.perguntas.map((p) => <CartaoPerguntas key={p.id} p={p} aoResponder={(r) => acoes.responder(p.id, r)} />)}
+        {t.arquivos.length > 0 && (
+          <ul className="c5-arquivos" aria-label="Arquivos para baixar">
+            {t.arquivos.map((a) => <ArquivoGerado key={a.id} a={a} aoBaixar={acoes.baixarArquivo} />)}
+          </ul>
+        )}
 
-      {usarLote && <RevisaoEmLote abertas={emLote} aoDecidir={(id, aprovar) => acoes.decidir(id, aprovar)} />}
-      {t.aprovacoes
-        .filter((a) => !(usarLote && a.estado === 'aberta' && !a.critica))
-        .map((a) => <CartaoAprovacao key={a.acaoId} a={a} aoDecidir={(aprovar, motivo) => acoes.decidir(a.acaoId, aprovar, motivo)} />)}
+        {t.propostas.map((p) => (
+          <div key={p.id} className="c5-fim-turno"><IconeC5 nome="conferido" tamanho={14} />Propus para a memória da conta: “{p.texto}”. A gestão decide em Esperando você.</div>
+        ))}
 
-      {resposta.map((m) => <EscritaSuave key={m.seq} texto={m.texto} aoVivo={m.seq >= aoVivoDesde} />)}
+        {t.rebaixado && <div className="c5-fim-turno"><IconeC5 nome="n-rapido" tamanho={14} />Respondi no nível Rápido: {t.rebaixado}</div>}
 
-      {t.propostas.map((p) => (
-        <p key={p.id} className="text-xs text-surface-400">Propus para a memória da conta: “{p.texto}”. A gestão decide em Pendências.</p>
-      ))}
-
-      {t.fim?.aviso && <Banner variant="warning">{t.fim.aviso}</Banner>}
-
-      {!emAndamento && ultimaResposta && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-surface-800 pt-2">
-          {fontes.length > 0 ? (
-            <p className="text-xs text-surface-400"><span className="font-medium text-surface-300">De onde vieram os dados:</span> {fontes.join(', ')}.</p>
-          ) : <span />}
-          <div className="flex items-center gap-1" role="group" aria-label="Avaliar esta resposta">
-            {nota ? (
-              <span className="text-xs text-surface-400">{nota === 'boa' ? 'Obrigado!' : 'Obrigado, vou usar isso para melhorar.'}</span>
-            ) : (
-              <>
-                <button type="button" aria-label="Resposta boa" className="rounded-md px-2 py-1 text-sm hover:bg-surface-800" onClick={() => acoes.avaliar(ultimaResposta.seq, 'boa')}>👍</button>
-                <button type="button" aria-label="Resposta ruim" className="rounded-md px-2 py-1 text-sm hover:bg-surface-800" onClick={() => acoes.avaliar(ultimaResposta.seq, 'ruim')}>👎</button>
-              </>
+        {t.fim?.aviso && (
+          <div role="status" className="c5-faixa c5-erro-f">
+            <IconeC5 nome="fechar" tamanho={16} />
+            <span>{t.fim.aviso}</span>
+            {ultimo && (
+              <span className="c5-acao" style={{ display: 'flex', gap: 6 }}>
+                <button type="button" className="c5-bt-sec" onClick={() => acoes.repetir(t.pedido)}>Tentar de novo</button>
+                <Link to="/support?novo=1" className="c5-lnk">Abrir chamado</Link>
+              </span>
             )}
           </div>
-        </div>
-      )}
+        )}
+
+        {!emAndamento && ultimaResposta && (
+          <div className={cn('c5-base', !ultimo && 'c5-base-oculta')}>
+            {fontes.length > 0 && <><IconeC5 nome="conferido" /><span>Consultei {fontes.join(', ')}</span></>}
+            <span className="c5-acoes" role="group" aria-label="Ações da resposta">
+              <button type="button" className="c5-icbt" onClick={copiar} aria-label="Copiar resposta" title="Copiar"><IconeC5 nome="copiar" tamanho={16} /></button>
+              <button type="button" className="c5-icbt c5-util" aria-pressed={nota === 'boa'} disabled={Boolean(nota)} onClick={() => { void acoes.avaliar(ultimaResposta.seq, 'boa'); avisar('Obrigado pelo retorno') }} aria-label="Resposta útil" title="Útil"><IconeC5 nome="util" tamanho={16} /></button>
+              <button type="button" className="c5-icbt c5-util" aria-pressed={nota === 'ruim'} disabled={Boolean(nota)} onClick={() => { void acoes.avaliar(ultimaResposta.seq, 'ruim'); avisar('Obrigado, vou usar isso para melhorar') }} aria-label="Resposta não foi útil" title="Não foi útil"><span style={{ display: 'inline-grid', transform: 'scaleY(-1)' }}><IconeC5 nome="util" tamanho={16} /></span></button>
+              {acoes.ramificar && <button type="button" className="c5-icbt" onClick={() => acoes.ramificar!(t.seq)} aria-label="Ramificar daqui" title="Ramificar a conversa daqui"><IconeRamo /></button>}
+            </span>
+          </div>
+        )}
+      </div>
     </article>
   )
 }

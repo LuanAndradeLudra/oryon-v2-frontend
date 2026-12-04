@@ -7,6 +7,8 @@ import { aplicarEvento, estadoVazio, trabalhando, type EstadoDaConversa } from '
 export interface ConversaNaTela {
   estado: EstadoDaConversa
   conectado: boolean
+  /** A conexão caiu depois de ter funcionado (só então a tela diz "Reconectando"). */
+  caiu: boolean
   modo: ModoDaConversa
   nivel: NivelDaConversa
   trabalhando: boolean
@@ -22,6 +24,8 @@ export interface ConversaNaTela {
 export function useConversa(conversaId: string | null): ConversaNaTela {
   const [estado, setEstado] = useState<EstadoDaConversa>(estadoVazio)
   const [conectado, setConectado] = useState(false)
+  const [caiu, setCaiu] = useState(false)
+  const jaConectou = useRef(false)
   const [modo, setModo] = useState<ModoDaConversa>('perguntar')
   const [nivel, setNivel] = useState<NivelDaConversa>('auto')
   const [erro, setErro] = useState<ErroDoCopiloto | null>(null)
@@ -43,7 +47,12 @@ export function useConversa(conversaId: string | null): ConversaNaTela {
       // O que foi gravado antes de abrir a tela aparece pronto; o que chega depois, escrito aos poucos.
       if (new Date(ev.em).getTime() >= abertoEm.current - 1_500) setAoVivoDesde((d) => Math.min(d, ev.seq))
       setEstado((e) => aplicarEvento(e, ev))
-    }, (c) => { if (ativo) setConectado(c) })
+    }, (c) => {
+      if (!ativo) return
+      setConectado(c)
+      if (c) jaConectou.current = true
+      setCaiu(!c && jaConectou.current)
+    })
     return () => {
       ativo = false
       parar()
@@ -75,5 +84,5 @@ export function useConversa(conversaId: string | null): ConversaNaTela {
     }
   }, [conversaId])
 
-  return { estado, conectado, modo, nivel, trabalhando: trabalhando(estado), erro, aoVivoDesde, pedir, parar, ajustar, limparErro: () => setErro(null) }
+  return { estado, conectado, caiu, modo, nivel, trabalhando: trabalhando(estado), erro, aoVivoDesde, pedir, parar, ajustar, limparErro: () => setErro(null) }
 }

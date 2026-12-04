@@ -1,52 +1,154 @@
-// ─── A conversa com o Copiloto (ORY-198) ─────────────────────────────────────
+// ─── A conversa com o Copiloto (visual v5) ───────────────────────────────────
 //
-// Usada na página /copilot e na gaveta. A conversa nasce no primeiro pedido. Tudo o que aparece sai
-// da trilha gravada no gateway: fechar e abrir de novo (a aba, a gaveta) mostra o mesmo.
+// Usada na página /copilot e no painel/gaveta. A conversa nasce no primeiro pedido; tudo o que aparece
+// sai da trilha gravada no gateway. Visual v5: a decisão pendente (pergunta ou aprovação) fica encaixada
+// no topo da caixa de pedido, num bloco só; escrever na caixa nessa hora responde a pergunta ou recusa a
+// ação dizendo o que fazer de diferente. A folha do artefato fica ao lado (ou por cima, quando estreito).
 
-import { useEffect, useRef, useState } from 'react'
-import { Banner } from '@/components/ui/Banner'
-import { Button } from '@/components/ui/Button'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useAuth } from '@/contexts/AuthContext'
+import { homeApi } from '@/services/api'
 import { cn } from '@/lib/utils'
 import { copilotoApi, ErroDoCopiloto, type ModoDaConversa, type NivelDaConversa } from './api'
-import { Controles } from './Controles'
-import { Turno } from './Turno'
+import { CaixaDePedido, type ModosDoPedido, type PedidoNaFila } from './CaixaDePedido'
+import { TAREFAS_PRONTAS, type Mencao } from './comandos'
+import { lerPadroes } from './padroes'
+import { ANEXOS_POR_PEDIDO, problemaDoArquivo, type AnexoNaCaixa } from './anexosNaCaixa'
+import { Cabecalho, type CabecalhoDaConversa } from './Cabecalho'
+import { IndicadorDaFranquia, PilulaDoModo, PilulaDoNivel } from './Controles'
+import { conversaEmMarkdown, esperandoVoce, separarResposta } from './estado'
+import { FolhaDoArtefato } from './Artefatos'
+import { artefatosDaConversa, NOME_DO_TIPO, type Artefato } from './leitorDeArtefatos'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { Turno, type AcoesDoTurno } from './Turno'
 import { useConversa } from './useConversa'
+import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
+import { CartaoPerguntas } from './CartaoPerguntas'
+import { IconeC5 } from './IconesDoCopiloto'
+import { IconeRamo, Marca } from './Marca'
+import { avisar } from './avisos'
+import './v5.css'
+import './v5-app.css'
 
-const SUGESTOES = [
-  'Como foi o atendimento da IA e da equipe este mês?',
-  'Quais campanhas trouxeram mais respostas?',
-  'O que mais trava as conversas no funil?',
-]
+const saudacao = (h: number) => (h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite')
 
-export function Conversa({ conversaId, aoMudarConversa, preparado, aoUsarPreparado, compacto, aoTerminarTurno }: {
+/** "Agora na conta": três números vivos no estado vazio (o clique vira um pedido pronto). */
+function AgoraNaConta({ aoPedir, paraVoce }: { aoPedir: (t: string) => void; paraVoce: number }) {
+  const [n, setN] = useState<{ esperando: number; semDono: number | null; resolvidas: number } | null>(null)
+  useEffect(() => {
+    let vivo = true
+    homeApi.getStats().then((r) => {
+      if (!vivo) return
+      const s = r.data
+      setN({ esperando: s.waitingCount ?? s.queueCount ?? 0, semDono: s.unassignedCount ?? null, resolvidas: s.conversationsResolvedToday ?? 0 })
+    }).catch(() => undefined)
+    return () => { vivo = false }
+  }, [])
+  if (!n) return null
+  return (
+    <div className="c5-agora" role="list" aria-label="Agora na conta">
+      <button type="button" role="listitem" onClick={() => aoPedir('Quem está esperando atendimento agora?')}>
+        <span className="c5-k">Agora</span><b className="c5-num">{n.esperando}</b><small>conversas esperando{n.semDono ? `, ${n.semDono} sem responsável` : ''}</small>
+      </button>
+      <button type="button" role="listitem" onClick={() => aoPedir('Como está o atendimento de hoje?')}>
+        <span className="c5-k">Hoje</span><b className="c5-num">{n.resolvidas}</b><small>conversas resolvidas</small>
+      </button>
+      <button type="button" role="listitem" onClick={() => aoPedir('O que está esperando uma decisão minha?')}>
+        <span className="c5-k">Para você</span><b className="c5-num">{paraVoce}</b><small>esperando sua decisão</small>
+      </button>
+    </div>
+  )
+}
+
+export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoUsarPreparado, compacto, aoTerminarTurno, cabecalho, titulo, tela, aoTirarTela, aoMudarFolha, paraVoce = 0, aoAbrirConfiguracoes, aoRamificar, origem = null }: {
   conversaId: string | null
-  /** A conversa nasceu (primeiro pedido) ou foi trocada (conversa nova com o resumo). */
   aoMudarConversa: (id: string) => void
-  /** Um pedido pronto vindo de outra tela ("Perguntar à IA"). Fica na caixa; a pessoa envia. */
+  aoNascer?: (id: string) => void
   preparado?: string | null
   aoUsarPreparado?: () => void
   compacto?: boolean
-  /** Um turno acabou (a lista de conversas atualiza o estado). */
   aoTerminarTurno?: () => void
+  cabecalho?: CabecalhoDaConversa
+  titulo?: string | null
+  /** "Vendo: tela" — a tela do app aberta ao lado vai como contexto do pedido. */
+  tela?: string | null
+  aoTirarTela?: () => void
+  /** A folha do artefato abriu ao lado (a página recolhe a barra de conversas). */
+  aoMudarFolha?: (aberta: boolean) => void
+  /** Quantas decisões esperam a pessoa (o terceiro número do estado vazio). */
+  paraVoce?: number
+  aoAbrirConfiguracoes?: (secao?: string) => void
+  /** Ramificar: abre uma conversa nova com tudo até um turno (a página troca para ela). */
+  aoRamificar?: (novaId: string) => void
+  /** Visual v5: de onde esta conversa saiu (a faixa "Ramificada de…" aparece só no ramo). */
+  origem?: { id: string; tipo: 'versao' | 'ramo'; titulo: string | null } | null
 }) {
   const c = useConversa(conversaId)
+  const { user } = useAuth()
   const [texto, setTexto] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState<ErroDoCopiloto | null>(null)
-  const [nivelInicial, setNivelInicial] = useState<NivelDaConversa>('auto')
-  const [modoInicial, setModoInicial] = useState<ModoDaConversa>('perguntar')
+  const [nivelInicial, setNivelInicial] = useState<NivelDaConversa>(() => lerPadroes().nivel)
+  const [modoInicial, setModoInicial] = useState<ModoDaConversa>(() => lerPadroes().modo)
   const fim = useRef<HTMLDivElement>(null)
+  const rolagem = useRef<HTMLDivElement>(null)
+  const colado = useRef(true)
+  const [temNovas, setTemNovas] = useState(false)
+  const [fila, setFila] = useState<PedidoNaFila[]>([])
+  const [mencoes, setMencoes] = useState<Mencao[]>([])
+  const [modos, setModos] = useState<ModosDoPedido>({ entrevista: false, profunda: false })
+  const [anexos, setAnexos] = useState<AnexoNaCaixa[]>([])
+  const [folhaCheia, setFolhaCheia] = useState(false)
+  // Visual v5: as versões dos pedidos editados (‹ 1/2 ›). Recarrega quando entra um turno novo.
+  const [versoes, setVersoes] = useState<Array<{ seq: number; ids: string[]; atual: number }>>([])
+  const nTurnos = c.estado.turnos.length
+  useEffect(() => {
+    let vivo = true
+    if (conversaId) copilotoApi.versoes(conversaId).then((v) => { if (vivo) setVersoes(v) })
+    return () => { vivo = false }
+  }, [conversaId, nTurnos])
+  const proximoAnexo = useRef(1)
+  const anexar = (arquivos: File[]) => {
+    const vagas = ANEXOS_POR_PEDIDO - anexos.length
+    for (const [i, arq] of arquivos.entries()) {
+      const chave = `a${proximoAnexo.current++}`
+      const problema = i >= vagas ? `Até ${ANEXOS_POR_PEDIDO} arquivos por pedido` : problemaDoArquivo(arq.name, arq.size)
+      setAnexos((l) => [...l, { chave, nome: arq.name, tamanho: arq.size, estado: problema ? 'erro' : 'subindo', erro: problema ?? undefined }])
+      if (problema) continue
+      copilotoApi.anexar(arq)
+        .then((r) => setAnexos((l) => l.map((a) => (a.chave === chave ? { ...a, estado: 'pronto', id: r.id } : a))))
+        .catch((e: unknown) => setAnexos((l) => l.map((a) => (a.chave === chave ? { ...a, estado: 'erro', erro: e instanceof ErroDoCopiloto ? e.message : 'Não deu para anexar' } : a))))
+    }
+  }
+  const tirarAnexo = (chave: string) => {
+    const a = anexos.find((x) => x.chave === chave)
+    if (a?.id) void copilotoApi.tirarAnexo(a.id).catch(() => undefined)
+    setAnexos((l) => l.filter((x) => x.chave !== chave))
+  }
+  const proximoDaFila = useRef(1)
+
+  const irParaOFim = useCallback((suave = false) => {
+    fim.current?.scrollIntoView?.({ block: 'end', behavior: suave ? 'smooth' : 'auto' })
+    colado.current = true
+    setTemNovas(false)
+  }, [])
 
   useEffect(() => {
-    if (preparado) {
-      setTexto(preparado)
-      aoUsarPreparado?.()
-    }
+    if (preparado) { setTexto(preparado); aoUsarPreparado?.() }
   }, [preparado, aoUsarPreparado])
 
   useEffect(() => {
-    fim.current?.scrollIntoView?.({ block: 'end' })
-  }, [c.estado.ultimoSeq])
+    if (colado.current) irParaOFim()
+    else setTemNovas(true)
+  }, [c.estado.ultimoSeq, irParaOFim])
+
+  const aoRolar = () => {
+    const el = rolagem.current
+    if (!el) return
+    colado.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100
+    if (colado.current) setTemNovas(false)
+  }
 
   const trabalhavaAntes = useRef(false)
   useEffect(() => {
@@ -56,10 +158,44 @@ export function Conversa({ conversaId, aoMudarConversa, preparado, aoUsarPrepara
 
   const erroVisivel = erro ?? c.erro
   const ocupado = enviando || c.trabalhando
+  const suaVez = esperandoVoce(c.estado)
+
+  // A decisão pendente do último turno vai para a caixa de pedido (um bloco só).
+  const ultimoTurno = c.estado.turnos[c.estado.turnos.length - 1]
+  const pendente = useMemo(() => {
+    if (!ultimoTurno || ultimoTurno.fim) return null
+    const pergunta = ultimoTurno.perguntas.find((p) => !p.respondida)
+    if (pergunta) return { tipo: 'pergunta' as const, pergunta }
+    const abertas = ultimoTurno.aprovacoes.filter((a) => a.estado === 'aberta')
+    if (!abertas.length) return null
+    const criticas = abertas.filter((a) => a.critica)
+    const emLote = abertas.filter((a) => !a.critica)
+    if (criticas.length) return { tipo: 'aprovacao' as const, aprovacao: criticas[0], abertas }
+    if (emLote.length >= 3) return { tipo: 'lote' as const, abertas: emLote }
+    return { tipo: 'aprovacao' as const, aprovacao: abertas[0], abertas }
+  }, [ultimoTurno])
+
+  const extras = (t: string) => ({ tela, mencoes: mencoes.filter((m) => t.includes(`@${m.nome}`)), ...modos, anexos: anexos.filter((a) => a.estado === 'pronto' && a.id).map((a) => a.id!) })
 
   const enviar = async (pedido = texto) => {
     const t = pedido.trim()
-    if (!t || ocupado) return
+    if (!t) return
+    // Com uma decisão encaixada, o texto é a resposta (pergunta) ou o "faça diferente" (aprovação).
+    if (pendente && conversaId) {
+      if (pedido === texto) setTexto('')
+      if (pendente.tipo === 'pergunta') {
+        const p = pendente.pergunta
+        await acoes.responder(p.id, p.entendi.length ? { acao: 'corrigir', texto: t } : { acao: 'responder', respostas: p.perguntas.map((_, i) => (i === 0 ? { escolhas: [], livre: t } : { escolhas: [] })) })
+      } else {
+        for (const a of pendente.abertas) await acoes.decidir(a.acaoId, false, t)
+      }
+      return
+    }
+    if (ocupado) {
+      setFila((f) => [...f, { id: proximoDaFila.current++, texto: t }])
+      if (pedido === texto) setTexto('')
+      return
+    }
     setEnviando(true)
     setErro(null)
     c.limparErro()
@@ -67,18 +203,31 @@ export function Conversa({ conversaId, aoMudarConversa, preparado, aoUsarPrepara
       if (!conversaId) {
         const nova = await copilotoApi.novaConversa({ nivel: nivelInicial })
         if (modoInicial !== 'perguntar') await copilotoApi.ajustar(nova.id, { modo: modoInicial })
-        await copilotoApi.pedir(nova.id, t)
+        await copilotoApi.pedir(nova.id, t, extras(t))
+        aoNascer?.(nova.id)
         aoMudarConversa(nova.id)
       } else {
-        await copilotoApi.pedir(conversaId, t)
+        await copilotoApi.pedir(conversaId, t, extras(t))
       }
-      setTexto('')
+      if (pedido === texto) setTexto('')
+      setMencoes([])
+      setModos({ entrevista: false, profunda: false })
+      setAnexos([])
+      irParaOFim(true)
     } catch (e) {
       setErro(e instanceof ErroDoCopiloto ? e : new ErroDoCopiloto('Não deu para enviar o pedido.', 0))
     } finally {
       setEnviando(false)
     }
   }
+
+  useEffect(() => {
+    if (ocupado || !fila.length || c.estado.encerrada) return
+    const [primeiro, ...resto] = fila
+    setFila(resto)
+    void enviar(primeiro.texto)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ocupado, fila.length])
 
   const continuarEmNova = async () => {
     if (!conversaId) return
@@ -91,108 +240,223 @@ export function Conversa({ conversaId, aoMudarConversa, preparado, aoUsarPrepara
     }
   }
 
-  const acoes = {
-    decidir: async (acaoId: string, aprovar: boolean, motivo?: string) => {
+  const artefatos = useMemo(() => artefatosDaConversa(c.estado, (t) => separarResposta(t).resposta), [c.estado])
+  const [escolha, setEscolha] = useState<{ alvo: { chave: string; seq: number } | null; ate: number }>({ alvo: null, ate: -1 })
+  const novoAoVivo = useMemo(() => {
+    let ultimo: Artefato | null = null
+    for (const g of artefatos) for (const v of g.versoes) if (v.seq >= c.aoVivoDesde && (!ultimo || v.seq > ultimo.seq)) ultimo = v
+    return ultimo
+  }, [artefatos, c.aoVivoDesde])
+  const mostrado = novoAoVivo && novoAoVivo.seq > escolha.ate ? { chave: novoAoVivo.chave, seq: novoAoVivo.seq } : escolha.alvo
+  const escolher = (alvo: { chave: string; seq: number } | null) => setEscolha({ alvo, ate: novoAoVivo?.seq ?? -1 })
+  const grupoAberto = mostrado ? artefatos.find((g) => g.chave === mostrado.chave) ?? null : null
+  const largo = useMediaQuery('(min-width: 1024px)')
+  const flutuante = Boolean(compacto) || !largo
+  const folhaAoLado = Boolean(grupoAberto) && !flutuante
+  useEffect(() => { aoMudarFolha?.(folhaAoLado) }, [folhaAoLado, aoMudarFolha])
+  useEffect(() => { if (!grupoAberto) setFolhaCheia(false) }, [grupoAberto])
+  useEffect(() => {
+    if (!grupoAberto) return
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('.c5-camada [role="menu"], .c5-camada [role="dialog"]')) return
+      if (folhaCheia) { setFolhaCheia(false); return }
+      setEscolha({ alvo: null, ate: novoAoVivo?.seq ?? -1 })
+    }
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [grupoAberto, novoAoVivo, folhaCheia])
+
+  const acoes: AcoesDoTurno = {
+    decidir: async (acaoId, aprovar, motivo) => {
       if (!conversaId) return
-      try {
-        await copilotoApi.decidir(conversaId, acaoId, aprovar, motivo)
-      } catch (e) {
-        if (e instanceof ErroDoCopiloto) setErro(e)
-      }
+      try { await copilotoApi.decidir(conversaId, acaoId, aprovar, motivo) } catch (e) { if (e instanceof ErroDoCopiloto) setErro(e) }
     },
-    responder: async (perguntaId: string, r: Parameters<typeof copilotoApi.responder>[2]) => {
+    responder: async (perguntaId, r) => {
       if (!conversaId) return
-      try {
-        await copilotoApi.responder(conversaId, perguntaId, r)
-      } catch (e) {
-        if (e instanceof ErroDoCopiloto) setErro(e)
-      }
+      try { await copilotoApi.responder(conversaId, perguntaId, r) } catch (e) { if (e instanceof ErroDoCopiloto) setErro(e) }
     },
-    avaliar: async (seq: number, nota: 'boa' | 'ruim') => {
-      if (conversaId) await copilotoApi.avaliar(conversaId, seq, nota).catch(() => undefined)
+    avaliar: async (seq, nota) => { if (conversaId) await copilotoApi.avaliar(conversaId, seq, nota).catch(() => undefined) },
+    repetir: (pedido) => void enviar(pedido),
+    // Clicar no cartão só abre (fechar é pelo X ou Esc).
+    abrirArtefato: (a) => escolher({ chave: a.chave, seq: a.seq }),
+    baixarArquivo: async (id, nome) => {
+      if (!conversaId) return
+      const blob = await copilotoApi.baixarArquivo(conversaId, id)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = nome
+      link.click()
+      URL.revokeObjectURL(url)
     },
+    versaoDoArtefato: (a) => (artefatos.find((g) => g.chave === a.chave)?.versoes.findIndex((v) => v.seq === a.seq) ?? 0) + 1,
+    editar: conversaId && !ocupado && aoRamificar ? async (seq, novo) => {
+      try { const nova = await copilotoApi.editarPedido(conversaId, seq, novo, extras(novo)); aoRamificar(nova.id) } catch (e) { if (e instanceof ErroDoCopiloto) setErro(e); else avisar('Não deu para editar agora', 'fechar', true) }
+    } : undefined,
+    ramificar: conversaId && aoRamificar ? async (seq) => {
+      try { const nova = await copilotoApi.ramificar(conversaId, seq); avisar('Conversa ramificada daqui'); aoRamificar(nova.id) } catch { avisar('Não deu para ramificar agora', 'fechar', true) }
+    } : undefined,
+  }
+
+  const doca = pendente && conversaId ? (
+    pendente.tipo === 'pergunta' ? <CartaoPerguntas key={pendente.pergunta.id} p={pendente.pergunta} aoResponder={(r) => acoes.responder(pendente.pergunta.id, r)} />
+      : pendente.tipo === 'lote' ? <RevisaoEmLote abertas={pendente.abertas} aoDecidir={(id, aprovar) => acoes.decidir(id, aprovar)} />
+        : <CartaoAprovacao key={pendente.aprovacao.acaoId} a={pendente.aprovacao} aoDecidir={(aprovar, motivo) => acoes.decidir(pendente.aprovacao.acaoId, aprovar, motivo)} />
+  ) : null
+
+  const caixa = (
+    <CaixaDePedido
+      texto={texto}
+      aoMudar={setTexto}
+      aoEnviar={() => void enviar()}
+      aoParar={() => void c.parar()}
+      ocupado={ocupado && !pendente}
+      podeParar={!suaVez}
+      desligado={c.estado.encerrada}
+      placeholder={c.estado.encerrada
+        ? 'Esta conversa foi encerrada. Abra uma nova.'
+        : pendente?.tipo === 'pergunta' ? 'Ou escreva a sua resposta…'
+          : pendente ? 'Ou diga o que fazer de diferente…'
+            : ocupado ? 'Escreva o próximo pedido: ele entra na fila'
+              : 'Pergunte sobre a operação ou peça uma mudança'}
+      fila={fila}
+      aoTirarDaFila={(id) => setFila((f) => f.filter((p) => p.id !== id))}
+      mencoes={mencoes}
+      aoMudarMencoes={setMencoes}
+      modos={modos}
+      aoMudarModos={setModos}
+      paletaAbaixo={!conversaId && c.estado.turnos.length === 0}
+      anexos={anexos}
+      aoAnexar={anexar}
+      aoTirarAnexo={tirarAnexo}
+      doca={doca}
+      contexto={tela ? { texto: tela, aoTirar: aoTirarTela } : null}
+      esquerda={<PilulaDoModo modo={conversaId ? c.modo : modoInicial} aoAjustar={({ modo }) => (conversaId ? void c.ajustar({ modo }) : setModoInicial(modo))} />}
+      direita={(
+        <>
+          <PilulaDoNivel nivel={conversaId ? c.nivel : nivelInicial} aoAjustar={({ nivel }) => (conversaId ? void c.ajustar({ nivel }) : setNivelInicial(nivel))} aoPadroes={aoAbrirConfiguracoes ? () => aoAbrirConfiguracoes('geral') : undefined} />
+          <IndicadorDaFranquia aoDetalhes={aoAbrirConfiguracoes ? () => aoAbrirConfiguracoes('uso') : undefined} />
+        </>
+      )}
+    />
+  )
+
+  const tituloNaTela = titulo ?? c.estado.turnos[0]?.pedido ?? null
+  const exportar = () => {
+    const md = conversaEmMarkdown(c.estado, tituloNaTela)
+    const url = URL.createObjectURL(new Blob([md], { type: 'text/markdown;charset=utf-8' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `copiloto-${nomeDeArquivo(tituloNaTela)}.md`
+    a.click()
+    URL.revokeObjectURL(url)
+    avisar('Conversa exportada', 'baixar')
+  }
+  const topo = cabecalho && (
+    <Cabecalho
+      cab={cabecalho}
+      conversaId={conversaId}
+      titulo={conversaId ? tituloNaTela : null}
+      agente={ultimoTurno?.agente || null}
+      aoExportar={c.estado.turnos.length ? exportar : undefined}
+      compacto={compacto}
+      artefatos={artefatos.map((g) => {
+        const v = g.versoes[g.versoes.length - 1]
+        return { chave: g.chave, titulo: v.titulo, tipo: NOME_DO_TIPO[v.tipo], tipoBruto: v.tipo, versoes: g.versoes.length }
+      })}
+      artefatoAberto={mostrado?.chave ?? null}
+      aoAbrirArtefato={(chave) => {
+        const g = artefatos.find((x) => x.chave === chave)
+        if (g) escolher({ chave, seq: g.versoes[g.versoes.length - 1].seq })
+      }}
+    />
+  )
+
+  // Ainda sem conversa: a marca lenta, a saudação, a caixa no centro, "Agora na conta" e tarefas.
+  if (!conversaId && c.estado.turnos.length === 0) {
+    const nome = user?.firstName?.trim().split(/\s+/)[0]
+    return (
+      <div className="c5-conversa">
+        <div className="c5-principal">
+          {topo}
+          <div className="c5-vazio">
+            <Marca estado="lento" tamanho={36} />
+            <h1>{saudacao(new Date().getHours())}{nome ? `, ${nome}` : ''}</h1>
+            <div className="c5-vazio-caixa">{caixa}</div>
+            {erroVisivel && <div className="c5-faixa c5-erro-f" style={{ width: 'min(620px, 100%)' }}><IconeC5 nome="fechar" tamanho={16} /><span>{erroVisivel.message}</span></div>}
+            {!compacto && <AgoraNaConta aoPedir={(t) => void enviar(t)} paraVoce={paraVoce} />}
+            <div className="c5-tarefas">
+              {TAREFAS_PRONTAS.slice(0, 4).map((t) => <button key={t.comando} type="button" className="c5-tarefa" onClick={() => setTexto(t.texto)} title={t.descricao}>{t.descricao.split(':')[0].replace(/^O que /, 'O que ')}</button>)}
+            </div>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className={cn('flex flex-wrap items-center justify-between gap-2 border-b border-surface-800 py-2', compacto ? 'px-3' : 'px-4')}>
-        <Controles
-          nivel={conversaId ? c.nivel : nivelInicial}
-          modo={conversaId ? c.modo : modoInicial}
-          aoAjustar={(campos) => {
-            if (conversaId) void c.ajustar(campos)
-            else {
-              if (campos.nivel) setNivelInicial(campos.nivel)
-              if (campos.modo) setModoInicial(campos.modo)
-            }
-          }}
-        />
-        {conversaId && !c.conectado && <span className="text-xs text-surface-500" role="status">Reconectando…</span>}
-      </div>
-
-      <div className={cn('min-h-0 flex-1 space-y-6 overflow-y-auto py-4', compacto ? 'px-3' : 'px-4')}>
-        {c.estado.contaminada && (
-          <Banner variant="info">Nesta conversa eu li mensagens de clientes. Mudanças de risco alto vão sempre esperar a sua aprovação.</Banner>
+    <div className={cn('c5-conversa', folhaCheia && 'c5-com-folha-cheia')}>
+      <div className="c5-principal">
+        {topo}
+        <div ref={rolagem} onScroll={aoRolar} className="c5-rolagem">
+          <div className="c5-coluna">
+            {origem?.tipo === 'ramo' && <div className="c5-faixa c5-faixa-ramo"><IconeRamo /><span>Ramificada de “{origem.titulo ?? 'outra conversa'}”. A original continua como estava.</span><button type="button" className="c5-lnk c5-acao" onClick={() => aoMudarConversa(origem.id)}>Ver a original</button></div>}
+            {c.estado.contaminada && <div className="c5-faixa"><IconeC5 nome="espera" tamanho={16} /><span>Nesta conversa eu li mensagens de clientes. Mudanças de risco alto vão sempre esperar a sua aprovação.</span></div>}
+            {c.estado.turnos.map((t, i) => {
+              const ultimo = i === c.estado.turnos.length - 1
+              const v = conversaId ? versoes.find((x) => x.seq === t.seq) : undefined
+              const navegacao = v ? { atual: v.atual, total: v.ids.length, aoIr: (i: number) => { if (v.ids[i]) aoMudarConversa(v.ids[i]) } } : undefined
+              return <Turno key={t.seq} t={t} ultimo={ultimo} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} artefatoAberto={mostrado} encaixado={ultimo && Boolean(pendente)} versoes={navegacao} />
+            })}
+            {conversaId && !c.conectado && c.estado.turnos.length === 0 && <EsqueletoDaConversa />}
+            {conversaId && c.caiu && <div className="c5-faixa" role="status"><Marca estado="vivo" tamanho={16} /><span>Reconectando… o que eu já fiz continua salvo.</span></div>}
+            <div ref={fim} />
+          </div>
+        </div>
+        {temNovas && (
+          <button type="button" className="c5-novas" onClick={() => irParaOFim(true)}>
+            <span style={{ display: 'inline-grid' }}><IconeC5 nome="chev" tamanho={14} /></span> Novas mensagens
+          </button>
         )}
-        {!conversaId && (
-          <div className="space-y-3">
-            <p className="text-sm text-surface-300">Peça uma análise, uma consulta ou uma mudança na conta. Eu mostro o que fiz e nada muda sem a sua aprovação.</p>
-            <div className="flex flex-col gap-2">
-              {SUGESTOES.map((s) => (
-                <button key={s} type="button" onClick={() => void enviar(s)} className="rounded-lg border border-surface-700 px-3 py-2 text-left text-sm text-surface-200 hover:bg-surface-800">{s}</button>
-              ))}
+        {erroVisivel && (
+          <div className="c5-erro-caixa">
+            <div className="c5-faixa c5-erro-f">
+              <IconeC5 nome="fechar" tamanho={16} />
+              <span>{erroVisivel.message}</span>
+              {erroVisivel.codigo === 'conversa_no_limite'
+                ? <button type="button" className="c5-bt-sec c5-acao" onClick={continuarEmNova}>Abrir conversa nova</button>
+                : erroVisivel.status === 402 ? <Link to="/settings/billing" className="c5-lnk c5-acao">Ver plano</Link> : null}
             </div>
           </div>
         )}
-        {c.estado.turnos.map((t, i) => (
-          <Turno key={t.seq} t={t} ultimo={i === c.estado.turnos.length - 1} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} />
-        ))}
-        {c.trabalhando && <p className="text-xs text-surface-400" role="status">Trabalhando…</p>}
-        <div ref={fim} />
+        <div className="c5-rodape">{caixa}</div>
       </div>
-
-      {erroVisivel && (
-        <div className={cn('pb-2', compacto ? 'px-3' : 'px-4')}>
-          <Banner
-            variant={erroVisivel.status === 402 ? 'neutral' : 'warning'}
-            action={erroVisivel.codigo === 'conversa_no_limite'
-              ? <Button size="sm" variant="neutral" onClick={continuarEmNova}>Abrir conversa nova</Button>
-              : undefined}
-          >
-            {erroVisivel.message}
-          </Banner>
-        </div>
-      )}
-
-      <form
-        className={cn('flex items-end gap-2 border-t border-surface-800 py-3', compacto ? 'px-3' : 'px-4')}
-        onSubmit={(e) => {
-          e.preventDefault()
-          void enviar()
-        }}
-      >
-        <label htmlFor="copiloto-pedido" className="sr-only">Seu pedido</label>
-        <textarea
-          id="copiloto-pedido"
-          rows={2}
-          value={texto}
-          onChange={(e) => setTexto(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault()
-              void enviar()
-            }
-          }}
-          placeholder={c.estado.encerrada ? 'Esta conversa foi encerrada. Abra uma nova.' : 'Peça ao Copiloto…'}
-          disabled={c.estado.encerrada}
-          className="min-h-[44px] flex-1 resize-none rounded-lg border border-surface-700 bg-surface-900 px-3 py-2 text-sm text-surface-50 placeholder:text-surface-500"
+      {grupoAberto && (
+        <FolhaDoArtefato
+          key={grupoAberto.chave}
+          versoes={grupoAberto.versoes}
+          indice={Math.max(0, grupoAberto.versoes.findIndex((v) => v.seq === mostrado?.seq))}
+          aoTrocarVersao={(i) => escolher({ chave: grupoAberto.chave, seq: grupoAberto.versoes[i].seq })}
+          aoFechar={() => escolher(null)}
+          flutuante={flutuante}
+          cheia={folhaCheia}
+          aoLarguraTotal={() => setFolhaCheia((x) => !x)}
         />
-        {c.trabalhando ? (
-          <Button type="button" variant="neutral" onClick={() => void c.parar()}>Parar</Button>
-        ) : (
-          <Button type="submit" variant="primary" disabled={!texto.trim() || ocupado}>Enviar</Button>
-        )}
-      </form>
+      )}
+    </div>
+  )
+}
+
+const nomeDeArquivo = (t: string | null) =>
+  (t ?? 'conversa').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'conversa'
+
+function EsqueletoDaConversa() {
+  return (
+    <div className="c5-esqueleto" role="status" aria-label="Carregando a conversa">
+      <div className="c5-esq-l c5-balao" />
+      <div className="c5-esq-l" style={{ width: '90%' }} />
+      <div className="c5-esq-l" style={{ width: '72%' }} />
+      <div className="c5-esq-l" style={{ width: '80%' }} />
     </div>
   )
 }

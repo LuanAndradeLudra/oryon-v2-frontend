@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { NavSidebar } from './NavSidebar'
 import { TopBar } from './TopBar'
@@ -9,6 +9,9 @@ import { useIsMobile } from '@/hooks/useIsMobile'
 import { OuvinteDoTempoReal } from './OuvinteDoTempoReal'
 import { registrarTela } from '@/lib/atividadeRecente'
 import { areaDaRota } from '@/components/support/supportModel'
+
+// Fase 5 da auditoria de UI do Copiloto: o painel fixo à direita, que empurra o conteúdo.
+const CopilotoPainel = lazy(() => import('@/components/copiloto/CopilotoPagina').then((m) => ({ default: m.CopilotoPainel })))
 
 function ShellLayout({ children }: { children: ReactNode }) {
   const isMobile = useIsMobile()
@@ -39,6 +42,7 @@ function ShellLayout({ children }: { children: ReactNode }) {
         {/* div (não <main>) — as páginas declaram seu próprio <main> interno */}
         <div id="main-content" className="flex flex-1 min-w-0 overflow-hidden">{children}</div>
       </div>
+      <Suspense fallback={null}><CopilotoPainel /></Suspense>
     </div>
   )
 }

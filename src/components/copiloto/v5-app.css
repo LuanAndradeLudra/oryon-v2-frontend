@@ -1,0 +1,92 @@
+/* ═══ Copiloto v5: ajustes que só existem no app (o resto vem de v5.css, gerado da bancada) ═══ */
+
+/* Camada dos menus, modais e avisos: portal no <body> que herda os tokens. */
+.c5.c5-camada { position:fixed; inset:0; z-index:70; pointer-events:none; height:auto; container-type:normal; background:none; }
+.c5.c5-camada > * { pointer-events:auto; }
+.c5-camada .c5-menu-fundo, .c5-camada .c5-fundo-modal { position:fixed; }
+.c5-camada .c5-modal { position:fixed; }
+.c5-camada .c5-aviso-flut { position:fixed; }
+.c5-camada .c5-menu.c5-folha-baixo { position:fixed; }
+
+/* No app o Copiloto ocupa a área ao lado da navegação do próprio app. */
+.c5.c5-raiz { display:block; background:var(--bg); }
+.c5-raiz .c5-app { height:100%; }
+
+/* Painel lateral e gaveta: a conversa sem a barra, ocupando tudo. */
+.c5.c5-painel { display:flex; flex-direction:column; background:var(--bg); }
+.c5-painel .c5-principal { flex:1; min-height:0; }
+
+/* A camada não está dentro do contêiner do Copiloto: as quebras dos modais vão por largura da tela. */
+@media (max-width:1023px) {
+  .c5-camada .c5-cfg { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
+  .c5-camada .c5-cfg nav { flex-direction:row; border-right:0; border-bottom:1px solid var(--menu-borda); overflow-x:auto; }
+}
+@media (max-width:767px) {
+  .c5-camada .c5-modal.c5-config { width:100%; height:100%; border-radius:0; top:0; left:0; transform:none; animation:c5-aparece var(--dur-2) ease both; }
+  .c5-camada .c5-modal { top:16px; }
+  .c5-camada .c5-campo { flex-direction:column; align-items:stretch; gap:10px; }
+  .c5-camada .c5-opcao { min-height:44px; }
+}
+
+/* Caixa de pedido no app */
+.c5-caixa-envolve { position:relative; max-width:740px; margin:0 auto; }
+.c5-caixa-envolve .c5-caixa { max-width:none; }
+.c5-paleta { position:absolute; left:0; bottom:calc(100% + 8px); width:min(380px, 100%); max-height:340px; transform-origin:bottom left; }
+.c5-soltar { position:absolute; inset:0; z-index:5; display:grid; place-items:center; grid-auto-flow:column; gap:8px; justify-content:center; background:color-mix(in srgb, var(--raise) 90%, transparent); font-size:14px; font-weight:500; border-radius:inherit; box-shadow:inset 0 0 0 2px var(--tx3); }
+.c5-caixa { position:relative; }
+.c5-caixa.c5-desligada { opacity:.6; }
+.c5-aviso-anexo { margin:-2px 0 8px; font-size:12px; color:var(--tx3); line-height:1.4; }
+.c5-pilula:disabled, .c5-mais:disabled { opacity:.5; cursor:default; }
+
+/* Conversa no app */
+.c5-turno-ativ { display:flex; flex-direction:column; gap:10px; }
+.c5-tecnico { font-size:12px; color:var(--tx3); }
+.c5-tecnico summary { cursor:pointer; width:fit-content; }
+.c5-tecnico summary:hover { color:var(--tx2); }
+.c5-tecnico pre { margin:8px 0 0; max-height:220px; overflow:auto; padding:10px 12px; border-radius:var(--r-md); background:var(--bg); border:1px solid var(--borda); font-size:12px; color:var(--tx2); }
+.c5-det code { font:12px ui-monospace, monospace; background:var(--hover); padding:1px 6px; border-radius:4px; }
+.c5-lnk:disabled, .c5-bt-pri:disabled, .c5-bt-sec:disabled { opacity:.55; cursor:default; }
+.c5-escolha .c5-k .c5-ic { width:14px; height:14px; }
+.c5-resposta table { width:100%; border-collapse:collapse; font-size:13px; margin:4px 0 12px; }
+.c5-resposta th { text-align:left; font-weight:400; color:var(--tx3); font-size:12px; padding:8px 10px; border-bottom:1px solid var(--borda2); }
+.c5-resposta td { padding:10px; border-bottom:1px solid var(--borda); }
+.c5-turno-wrap { display:flex; flex-direction:column; gap:14px; }
+.c5-arquivos { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:8px; }
+.c5-base-oculta .c5-acoes { opacity:0; transition:opacity var(--dur-1) ease; }
+.c5-turno-wrap:hover .c5-base-oculta .c5-acoes, .c5-base-oculta .c5-acoes:focus-within { opacity:1; }
+@container c5 (max-width:767px) { .c5-base-oculta .c5-acoes { opacity:1; } }
+.c5-resposta strong { color:var(--tx); font-weight:600; }
+.c5-resposta code { font-size:.9em; background:var(--hover); color:var(--tx); padding:1px 5px; border-radius:4px; }
+.c5-icbt:disabled { cursor:default; }
+
+/* Artefato no app */
+.c5-barrinha.c5-indet i { width:40%; animation:c5-indet 1.2s ease-in-out infinite; }
+@keyframes c5-indet { from { transform:translateX(-100%); } to { transform:translateX(250%); } }
+.c5-folha.c5-flutuante { position:absolute; inset:0; width:auto; z-index:40; border-left:0; }
+.c5-folha.c5-cheia { width:auto; flex:1; }
+.c5-variavel { background:rgba(245,165,36,.18); color:#FCD34D; border-radius:3px; padding:0 2px; }
+[data-theme="light"] .c5 .c5-variavel { color:#92400E; }
+.c5-folha-topo .c5-t { flex:1; }
+@media (prefers-reduced-motion: reduce) { .c5-barrinha.c5-indet i { animation:none; width:60%; } }
+
+/* Conversa: coluna principal + folha ao lado (ou por cima, quando estreito) */
+.c5-conversa { position:relative; display:flex; height:100%; min-height:0; min-width:0; }
+.c5-conversa > .c5-principal { flex:1; min-width:0; display:flex; flex-direction:column; }
+.c5-conversa.c5-com-folha-cheia > .c5-principal { display:none; }
+.c5-vazio-caixa { width:min(740px, 100%); text-align:left; }
+.c5-novas { position:absolute; left:50%; transform:translateX(-50%); bottom:150px; z-index:5; display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 12px; border-radius:999px; background:var(--menu); border:1px solid var(--menu-borda); box-shadow:var(--sombra-menu); font-size:13px; color:var(--tx); }
+.c5-erro-caixa { padding:0 16px 8px; } .c5-erro-caixa .c5-faixa { max-width:740px; margin:0 auto; }
+
+/* Página, painel lateral e gaveta */
+.c5-raiz { height:100%; width:100%; min-width:0; flex:1; }
+.c5-raiz .c5-app { position:relative; overflow:hidden; }
+.c5-principal-pagina { min-width:0; min-height:0; display:flex; flex-direction:column; }
+.c5-principal-pagina > * { flex:1; min-height:0; }
+.c5-painel-lateral { position:relative; display:flex; flex-direction:column; height:100%; flex-shrink:0; border-left:1px solid var(--borda, rgba(255,255,255,.08)); animation:c5-folha var(--dur-3, 260ms) var(--saida, ease) both; }
+.c5-painel-lateral > .c5 { flex:1; min-height:0; }
+.c5-alca { position:absolute; top:0; bottom:0; left:-4px; width:8px; z-index:10; cursor:col-resize; }
+.c5-alca:hover { background:color-mix(in srgb, #2DD4BF 30%, transparent); }
+.c5-gaveta-app { position:fixed; inset:0; z-index:50; display:flex; flex-direction:column; padding-top:env(safe-area-inset-top); }
+.c5-gaveta-app > .c5 { flex:1; min-height:0; }
+.c5-painel > .c5-conversa { flex:1; min-height:0; }
+.c5-caixa textarea:focus-visible, .c5-caixa input:focus-visible, .c5-titulo-input:focus-visible, .c5-linha-conv input:focus-visible, .c5-busca-campo input:focus-visible, .c5-escolha input:focus-visible { outline:none; }

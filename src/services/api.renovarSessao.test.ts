@@ -42,3 +42,39 @@ describe('renovarSessao · fila única', () => {
     expect(chamadas).toBe(2)
   })
 })
+
+describe('renovarSessao · duas abas abertas', () => {
+  const original = axios.defaults.adapter
+  afterEach(() => { axios.defaults.adapter = original; localStorage.removeItem('oryon:sessao-renovada') })
+
+  /** /auth/refresh e /auth/me respondem o status pedido; conta as chamadas de cada um. */
+  function servidor(refresh: number, me: number) {
+    const chamadas = { refresh: 0, me: 0 }
+    axios.defaults.adapter = async (config) => {
+      const url = config.url ?? ''
+      const status = url.includes('/auth/refresh') ? (chamadas.refresh++, refresh) : url.includes('/auth/me') ? (chamadas.me++, me) : 200
+      if (status >= 400) throw Object.assign(new Error(String(status)), { isAxiosError: true, response: { status, data: {}, headers: {}, config }, config })
+      return { data: {}, status, statusText: 'OK', headers: {}, config }
+    }
+    return chamadas
+  }
+
+  it('a outra aba trocou a chave primeiro: o 401 da renovação não desloga, porque a sessão segue viva', async () => {
+    const chamadas = servidor(401, 200)
+    expect(await renovarSessao()).toBe(true)
+    expect(chamadas).toEqual({ refresh: 1, me: 1 })
+  })
+
+  it('a outra aba acabou de renovar: esta não renova de novo, só confere a sessão', async () => {
+    localStorage.setItem('oryon:sessao-renovada', JSON.stringify({ aba: 'outra', em: Date.now() }))
+    const chamadas = servidor(200, 200)
+    expect(await renovarSessao()).toBe(true)
+    expect(chamadas).toEqual({ refresh: 0, me: 1 })
+  })
+
+  it('renovação recusada e sessão morta de fato: aí sim volta falso (vai para o login)', async () => {
+    const chamadas = servidor(401, 401)
+    expect(await renovarSessao()).toBe(false)
+    expect(chamadas).toEqual({ refresh: 1, me: 1 })
+  })
+})

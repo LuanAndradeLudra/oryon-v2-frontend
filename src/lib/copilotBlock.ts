@@ -41,7 +41,7 @@ export interface CopilotBlockNotice {
   action?: { label: string; href: string }
 }
 
-const FALLBACK_CAUSE = 'O Copilot está indisponível para esta conta.'
+const FALLBACK_CAUSE = 'O Copiloto está indisponível para esta conta.'
 
 function mailto(subject: string): string {
   return `mailto:${CONTACT}?subject=${encodeURIComponent(subject)}`

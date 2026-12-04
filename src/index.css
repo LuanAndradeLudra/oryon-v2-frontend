@@ -2481,3 +2481,71 @@ svg.w-5:not([data-landing-root] *) { width: 20px; height: 20px; }
 @media (max-width: 1099px) {
   .tabela-agentes :is(th, td):last-child { display: none; }
 }
+
+/* Copiloto (fase 2 da auditoria de UI): entrada suave de chips e cartões. */
+@keyframes cop-entrar {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [class*='cop-entrar'] { animation: none !important; }
+}
+
+/* Copiloto (fase 3 da auditoria de UI): tokens de movimento, entrada, brilho do status e giro.
+   Valores das referências: 150 ms (troca), 240 ms (entrada e expansão), curva padrão. */
+:root {
+  --cop-dur-1: 150ms;
+  --cop-dur-2: 240ms;
+  --cop-ease: cubic-bezier(0.4, 0, 0.2, 1);
+}
+.cop-entrar { animation: cop-entrar var(--cop-dur-2) var(--cop-ease) both; }
+@keyframes cop-girar { to { transform: rotate(360deg); } }
+@keyframes cop-brilho { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.cop-brilho {
+  background-image: linear-gradient(90deg, var(--color-surface-400, #8fa5a5) 0%, var(--color-surface-400, #8fa5a5) 40%, var(--color-surface-50, #f6fafa) 50%, var(--color-surface-400, #8fa5a5) 60%, var(--color-surface-400, #8fa5a5) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: cop-brilho 2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cop-entrar, .cop-brilho { animation: none !important; }
+  .cop-brilho { color: var(--color-surface-300, #b5c8c8); background-image: none; }
+}
+
+/* Copiloto (fase 5 da auditoria de UI): a folha do celular e o painel lateral entrando. */
+@keyframes cop-folha { from { transform: translateX(-16px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes cop-painel { from { transform: translateX(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Copiloto (fase 7 da auditoria de UI, v3): elevação por tom, não por borda.
+   canvas < barra < folha < elevado < menu; linhas de 1 px a 7% e 11%. A ação principal é neutra
+   (clara no escuro, escura no claro), como ChatGPT e Claude; o teal fica para foco, seleção e "vivo". */
+:root {
+  --cop-bg: #060909;
+  --cop-side: #090E0E;
+  --cop-sheet: #0D1313;
+  --cop-raise: #131B1B;
+  --cop-menu: #172020;
+  --cop-line: rgba(255, 255, 255, 0.07);
+  --cop-line-2: rgba(255, 255, 255, 0.11);
+  --cop-acao-bg: #ECF1F1;
+  --cop-acao-tx: #060909;
+}
+[data-theme="light"] {
+  --cop-bg: #F4F6F9;
+  --cop-side: #EEF1F5;
+  --cop-sheet: #FFFFFF;
+  --cop-raise: #E7EBF0;
+  --cop-menu: #FFFFFF;
+  --cop-line: rgba(15, 20, 34, 0.07);
+  --cop-line-2: rgba(15, 20, 34, 0.12);
+  --cop-acao-bg: #0F1422;
+  --cop-acao-tx: #FFFFFF;
+}
+/* A marca do Copiloto pulsa enquanto ele trabalha. */
+@keyframes cop-pulsar {
+  50% { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-brand-500) 60%, transparent), 0 0 0 4px color-mix(in srgb, var(--color-brand-500) 10%, transparent); }
+}
+.cop-pulsar { animation: cop-pulsar 2s var(--cop-ease) infinite; }
+@media (prefers-reduced-motion: reduce) { .cop-pulsar { animation: none !important; } }

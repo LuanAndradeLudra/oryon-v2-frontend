@@ -36,12 +36,35 @@ export interface EventoDaTrilha {
   [campo: string]: unknown
 }
 
+/** Fase 10: o que vai junto do pedido — a tela ao lado, os dados citados com "@" e as chaves do "+". */
+export interface ExtrasDoPedido {
+  tela?: string | null
+  mencoes?: Array<{ tipo: string; id: string; nome: string }>
+  entrevista?: boolean
+  profunda?: boolean
+  /** Fase 11: ids dos anexos já enviados. */
+  anexos?: string[]
+}
+
+/** Fase 12: Configurações do Copiloto → Personalização (o /perfil.md na memória da pessoa). */
+export interface PerfilDoCopiloto {
+  tamanho: 'curtas' | 'equilibradas' | 'detalhadas'
+  formato: 'tabela' | 'grafico' | 'texto'
+  sobre: string
+}
+
 export interface ResumoDaConversa {
   id: string
   nivel: NivelDaConversa
   estado: 'livre' | 'trabalhando' | 'encerrada'
+  /** Visual v5: há pergunta ou aprovação esperando a pessoa. */
+  esperando?: boolean
+  /** Visual v5: de onde a conversa saiu (versão de um pedido ou ramo). */
+  origem?: { id: string; seq: number; tipo: 'versao' | 'ramo' } | null
   titulo: string | null
   atualizadaEm: string
+  /** Fase 8: fixada no topo da barra. */
+  fixada?: boolean
 }
 
 export interface EstadoDaFranquia {
@@ -101,9 +124,54 @@ export const copilotoApi = {
     chamar<{ id: string; nivel: NivelDaConversa; continuou?: boolean }>('/copiloto/conversas', json(p)),
   estado: (id: string) =>
     chamar<{ id: string; nivel: NivelDaConversa; modo: ModoDaConversa; estado: ResumoDaConversa['estado'] }>(`/copiloto/conversas/${id}`),
+  /** Fase 8: renomear (título vazio volta ao 1º pedido) e fixar. */
+  marcar: (id: string, campos: { titulo?: string | null; fixada?: boolean }) =>
+    chamar<unknown>(`/copiloto/conversas/${id}`, { method: 'PATCH', body: JSON.stringify(campos) }),
+  /** Fase 8: apaga a conversa aqui e na Anthropic (não dá para desfazer). */
+  apagar: (id: string) => chamar<unknown>(`/copiloto/conversas/${id}`, { method: 'DELETE' }),
   ajustar: (id: string, campos: { modo?: ModoDaConversa; nivel?: NivelDaConversa }) =>
     chamar<{ modo: ModoDaConversa; nivel: NivelDaConversa }>(`/copiloto/conversas/${id}`, { method: 'PATCH', body: JSON.stringify(campos) }),
-  pedir: (id: string, texto: string) => chamar<{ classe: string; agente: string }>(`/copiloto/conversas/${id}/pedidos`, json({ texto })),
+  pedir: (id: string, texto: string, extra: ExtrasDoPedido = {}) => chamar<{ classe: string; agente: string }>(`/copiloto/conversas/${id}/pedidos`, json({
+    texto,
+    ...(extra.tela ? { tela: extra.tela } : {}),
+    ...(extra.mencoes?.length ? { mencoes: extra.mencoes.map(({ tipo, id: mid, nome }) => ({ tipo, id: mid, nome })) } : {}),
+    ...(extra.entrevista ? { entrevista: true } : {}),
+    ...(extra.profunda ? { profunda: true } : {}),
+    ...(extra.anexos?.length ? { anexos: extra.anexos } : {}),
+  })),
+  /** Visual v5: editar um pedido abre uma versão nova da conversa (cópia até antes dele + o pedido novo). */
+  //  Em duas etapas: o gateway cria a versão (sem o pedido) e a tela manda o pedido novo nela.
+  editarPedido: async (id: string, seq: number, texto: string, extra: ExtrasDoPedido = {}) => {
+    const nova = await chamar<{ id: string }>(`/copiloto/conversas/${id}/versoes`, json({ ate: seq }))
+    await copilotoApi.pedir(nova.id, texto, extra)
+    return nova
+  },
+  /** Visual v5: ramificar abre uma conversa nova com tudo até o turno (inclusive). */
+  ramificar: (id: string, seq: number) => chamar<{ id: string }>(`/copiloto/conversas/${id}/ramos`, json({ ate: seq })),
+  /** Visual v5: as versões de cada pedido editado (para a navegação ‹ 1/2 ›). */
+  versoes: (id: string) => chamar<{ versoes: Array<{ seq: number; ids: string[]; atual: number }> }>(`/copiloto/conversas/${id}/versoes`).then((r) => r.versoes).catch(() => []),
+  /** Fase 11: manda o arquivo (o corpo é o próprio arquivo; o nome vai no cabeçalho). */
+  anexar: (arquivo: File) =>
+    chamar<{ id: string; nome: string; tipo: string; tamanho: number }>('/copiloto/anexos', {
+      method: 'POST',
+      body: arquivo,
+      headers: { 'Content-Type': arquivo.type || 'application/octet-stream', 'X-Nome-Do-Arquivo': encodeURIComponent(arquivo.name) },
+    }),
+  /** Fase 12: as preferências que a pessoa define nas Configurações. */
+  preferencias: () => chamar<PerfilDoCopiloto>('/copiloto/preferencias'),
+  salvarPreferencias: (p: PerfilDoCopiloto) => chamar<PerfilDoCopiloto>('/copiloto/preferencias', { method: 'PUT', body: JSON.stringify(p) }),
+  /** Fase 12: baixar um arquivo que o Copiloto gerou (vem como Blob). */
+  baixarArquivo: async (conversaId: string, arquivoId: string): Promise<Blob> => {
+    const token = await getAgentToken()
+    const res = await fetch(`${COPILOTO_BASE}/copiloto/conversas/${conversaId}/arquivos/${arquivoId}`, { headers: { Authorization: `Bearer ${token}` } })
+    if (!res.ok) {
+      const corpo = (await res.json().catch(() => ({}))) as { error?: string }
+      throw new ErroDoCopiloto(corpo.error ?? 'Não deu para baixar agora.', res.status)
+    }
+    return res.blob()
+  },
+  /** Tira um anexo antes de enviar (sai também da Anthropic). */
+  tirarAnexo: (id: string) => chamar<unknown>(`/copiloto/anexos/${id}`, { method: 'DELETE' }),
   parar: (id: string) => chamar<{ ok: true }>(`/copiloto/conversas/${id}/parar`, json({})),
   decidir: (id: string, acaoId: string, aprovar: boolean, motivo?: string) =>
     chamar<{ estado: string }>(`/copiloto/conversas/${id}/acoes/${acaoId}`, json({ aprovar, ...(motivo ? { motivo } : {}) })),
