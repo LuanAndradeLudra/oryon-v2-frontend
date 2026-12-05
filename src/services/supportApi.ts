@@ -1,12 +1,12 @@
 import { api } from './api'
 import type { ModeloDoFormulario, OrigemDoProblema, TipoDePedido } from '@/components/support/supportModel'
 import type {
-  AnexoEnviado, ChamadoDaEmpresa, ChamadoDaEquipe, ContextoDaConversaDeSuporte, ConversaDoChamado, ConversaoParaChamado, EmpresaParaChamado,
+  AnexoEnviado, ChamadoDaEmpresa, ChamadoDaEquipe, ContextoDaConversaDeSuporte, ConversaDoChamado, ConversaoParaChamado, DesfechoDoLote, EmpresaParaChamado, ItemDoLote,
   EvidenciasDoChamado, FiltrosDaFila, NovoChamado, PaginaDaFila, PaginaDeChamados, ProblemaCompleto, ResultadoDaConversao, ResumoDaFila,
   PedidoDeRascunho, PreviaDoEmailDaQualidade, QualidadeDaEmpresa, ResumoDoChamado, ResumoPorVez, StatusDoProblema, SugestoesDoChamado, VezDoChamado,
-  VisaoDaCalibracao, VisaoDaQualidade,
+  ResultadoDoLote, VisaoDaCalibracao, VisaoDaQualidade,
 } from '@/types/support'
-import type { CausaRaiz, Prioridade } from '@/components/support/fila/modeloDaFila'
+import type { CausaRaiz, MotivoDoEncerramento, Prioridade } from '@/components/support/fila/modeloDaFila'
 import type { Categoria, StatusChamado } from '@/components/support/supportModel'
 
 /**
@@ -204,6 +204,29 @@ export const adminSupportApi = {
   /** Ocorrência interna → chamado da empresa (SCRUM-1389), com o texto que ela vai ler. */
   abrirParaEmpresa(id: string, resumo: string, version: number) {
     return api.post<ChamadoDaEquipe>(`/admin/support/tickets/${id}/para-a-empresa`, { resumo, version }).then((r) => r.data)
+  },
+  /**
+   * ORY-131 (A e B) — encerrar o chamado da empresa sem resposta (duplicado, engano, teste ou spam).
+   * No duplicado, `duplicadoDe` é o chamado principal (mesma empresa, em aberto). A empresa pode reabrir.
+   */
+  encerrar(id: string, dto: { motivo: MotivoDoEncerramento; duplicadoDe?: string; version: number }) {
+    return api.post<ChamadoDaEquipe>(`/admin/support/tickets/${id}/encerrar`, dto).then((r) => r.data)
+  },
+  /**
+   * ORY-131 (E) — o mesmo desfecho para 1 a 50 chamados; o resultado vem por item. Cada item leva a
+   * versão que a tela tinha: quem mudou no meio-tempo volta com erro só dele.
+   */
+  lote(itens: ItemDoLote[], desfecho: DesfechoDoLote) {
+    return api.post<ResultadoDoLote>('/admin/support/tickets/lote', { itens, desfecho }).then((r) => r.data)
+  },
+  /**
+   * Revisão de 02/12 — a equipe desfaz o PRÓPRIO encerramento (o sem resposta do chamado da
+   * empresa, ou o da ocorrência interna): volta à análise e devolve o chamado completo. O motivo
+   * é opcional (até 500) e a empresa o lê no histórico. 409 se alguém mexeu; 400 se não está
+   * encerrado ou se foi a empresa quem encerrou.
+   */
+  reabrir(id: string, dto: { version: number; motivo?: string }) {
+    return api.post<ChamadoDaEquipe>(`/admin/support/tickets/${id}/reabrir`, dto).then((r) => r.data)
   },
   /** Encerrar a ocorrência interna, com motivo (SCRUM-1389). */
   encerrarOcorrencia(id: string, motivo: string, version: number) {

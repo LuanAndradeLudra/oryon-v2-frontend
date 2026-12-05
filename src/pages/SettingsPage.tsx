@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { SettingsLayout, firstVisibleSection, MULTI_PIPELINE_SECTIONS, papelAlcancaSecao } from '@/components/settings/SettingsLayout'
 import { useMultiPipeline } from '@/hooks/useMultiPipeline'
 import { useCobrancaOculta } from '@/hooks/useCobrancaOculta'
+import { guardaDaCobranca, useUsoDoContrato } from '@/hooks/useUsoDoContrato'
 import { destinoDeVolta, preservarVolta } from '@/lib/voltarPara'
 import { DesktopRecommendedBanner } from '@/components/common/DesktopRecommendedBanner'
 import { useDesktopRecommendedBanner } from '@/hooks/useDesktopRecommendedBanner'
@@ -32,6 +33,7 @@ import { AdAccountsSettings }  from '@/components/settings/sections/AdAccountsSe
 import { VerticalSettings }    from '@/components/settings/sections/VerticalSettings'
 import { CompanyBrain }        from '@/components/settings/sections/CompanyBrain'
 import { CopilotInstrucoes }   from '@/components/settings/sections/CopilotInstrucoes'
+import { PerfilComIa }         from '@/components/settings/sections/PerfilComIa'
 import { Notifications }       from '@/components/settings/sections/Notifications'
 import { AuditTrail }          from '@/components/settings/sections/AuditTrail'
 import { ProductsManager }     from '@/components/settings/sections/crm/ProductsManager'
@@ -70,6 +72,8 @@ const VALID_SECTIONS = [
   // ORY-98: aplicativos de IA externos (política do workspace, admin) e as conexões (todos).
   'external-apps',
   'connected-apps',
+  // Política de Privacidade (A2): perfil do contato por IA, opção da empresa.
+  'ai-contact-profile',
 ]
 
 const OWNER_ONLY_SECTIONS = new Set<string>(['billing', 'connectors'])
@@ -135,6 +139,7 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType> = {
   inactivity:       InactivitySettings,
   'external-apps':  AplicativosExternosSettings,
   'connected-apps': AplicativosConectadosSettings,
+  'ai-contact-profile': PerfilComIa,
 }
 
 export function SettingsPage() {
@@ -147,6 +152,7 @@ export function SettingsPage() {
   const { user } = useAuth()
   const multiPipeline = useMultiPipeline()
   const cobrancaOculta = useCobrancaOculta()
+  const contratoDaConta = useUsoDoContrato()
   const banner = useDesktopRecommendedBanner(`settings/${section}`)
   const isMobile = useIsMobile()
   const navigate = useNavigate()
@@ -176,8 +182,18 @@ export function SettingsPage() {
   // CL5 (SCRUM-1200) — mesma fonte dos links de cobrança (billingLinks): com a
   // tela desligada nenhum atalho aponta para cá; a guarda cobre a URL digitada.
   // FF_OCULTAR_COBRANCA (PO 12/10): tenant com cobrança fora do Oryon também não abre.
-  if (section === 'billing' && (!billingSettingsEnabled(user?.email) || cobrancaOculta)) {
-    return <NavegarSePresente to={preservarVolta('/settings/account', searchParams)} replace />
+  // ORY-84: a não ser que tenha contrato fora dos créditos — e, enquanto essa
+  // resposta não chega (URL aberta direto), espera em vez de redirecionar.
+  // Revisão de 02/12: se a carga FALHOU sem contrato guardado, não dá para saber se a
+  // conta tem contrato — a seção abre com o aviso de "não foi possível carregar" (o hook
+  // tenta de novo em 30 s) em vez de mandar para Minha conta.
+  if (section === 'billing') {
+    const guarda = guardaDaCobranca(contratoDaConta, {
+      telaLigada: billingSettingsEnabled(user?.email) && !cobrancaOculta,
+      telaDoContratoLigada: isFeatureVisible('settingsBilling'),
+    })
+    if (guarda === 'esperar') return null
+    if (guarda === 'sair') return <NavegarSePresente to={preservarVolta('/settings/account', searchParams)} replace />
   }
   // D12 — Conectores escondidos: a URL direta também fecha.
   if (section === 'connectors' && !isFeatureVisible('connectorsSelfService')) {

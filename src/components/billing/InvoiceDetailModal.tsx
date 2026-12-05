@@ -17,6 +17,7 @@ import { getApiErrorMessage } from '@/lib/utils'
 import { invoiceStatusText, isCreditNote, signedAmount } from '@/lib/invoiceDisplay'
 import { billingApi, openInvoicePdf, type InvoiceDetailView } from '@/services/billingApi'
 import { PagamentoDaFatura } from './PagamentoDaFatura'
+import { NotaFiscalDaFatura } from './NotaFiscalDaFatura'
 
 const brl = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const fmt = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString('pt-BR') : '—')
@@ -130,6 +131,9 @@ export function InvoiceDetailModal({ invoiceId, onClose, onChanged, onOpenInvoic
               ))}
             </tbody>
           </table>
+
+          {/* NFS-e (ORY-80): só na fatura paga; nota com erro nunca chega ao cliente. */}
+          {inv.status === 'paid' && !creditNote && <NotaFiscalDaFatura nota={inv.serviceInvoice} />}
 
           {late && (
             <Banner variant="danger">

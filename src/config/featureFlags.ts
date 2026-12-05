@@ -31,8 +31,9 @@ const FLAGS_BASE = {
   // nextBestAction). Card "Contexto da IA" no topo da Visão Geral do
   // contato, com botão para gerar/regenerar manualmente. Desligado para
   // economizar tokens enquanto a feature não está sendo usada
-  // ativamente; combinar com FF_AUTO_AI_PROFILE_ON_RESOLVE=false no
-  // backend para zerar a geração silenciosa.
+  // ativamente. A geração em si (este botão e os gatilhos automáticos do
+  // backend) obedece à opção da empresa em Configurações › Perfil com IA
+  // (`organizations.aiContactProfileEnabled`, desligada por padrão).
   aiContextCard: false,
   // Botão "Perguntar à IA" / "Perguntar →" nos cards de Insights da IA.
   // Aparece em três lugares: Home (linha de insights), Dashboard

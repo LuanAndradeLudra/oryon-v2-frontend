@@ -106,3 +106,21 @@ describe('Contexto da IA (company-brain)', () => {
     expect(sectionsOf('supervisor')).not.toContain('company-brain')
   })
 })
+
+// Política de Privacidade (A2): quem liga o perfil com IA é o administrador do
+// Cliente (controlador) — a seção não aparece nem abre para supervisor/atendente.
+describe('visibleSettingsNav · Perfil com IA', () => {
+  it('aparece para os papéis de administrador', () => {
+    for (const role of ['admin', 'business_admin', 'super_admin']) {
+      expect(sectionsOf(role)).toContain('ai-contact-profile')
+      expect(papelAlcancaSecao('ai-contact-profile', role)).toBe(true)
+    }
+  })
+
+  it('não aparece nem abre por URL para supervisor e atendente', () => {
+    for (const role of ['supervisor', 'agent']) {
+      expect(sectionsOf(role)).not.toContain('ai-contact-profile')
+      expect(papelAlcancaSecao('ai-contact-profile', role)).toBe(false)
+    }
+  })
+})

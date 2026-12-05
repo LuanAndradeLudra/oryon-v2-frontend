@@ -6,7 +6,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { LayerProvider } from '@/contexts/LayerContext'
 import { adminSupportApi } from '@/services/supportApi'
 import type { IndicadorDaQualidade, QualidadeDaEmpresa, VisaoDaQualidade } from '@/types/support'
-import { QualidadeDasEmpresas } from './QualidadeDasEmpresas'
+import { PaginaDaQualidade } from './QualidadeDasEmpresas'
 import { IndicadoresDaQualidade } from '../IndicadoresDaQualidade'
 import { fracaoCurta, nomeDoPeriodo, textoDaFonte, valorEmDestaque } from '../qualidade'
 
@@ -49,6 +49,7 @@ beforeEach(() => vi.clearAllMocks())
 describe('helpers da qualidade', () => {
   it('número em destaque, fração curta, período e de onde vêm os números', () => {
     expect(valorEmDestaque(INDICADORES[0])).toBe('60%')
+    expect(valorEmDestaque(ind('respondeu_sozinha', 'x', 812, 1240, 65.5, ''))).toBe('65,5%')
     expect(valorEmDestaque(INDICADORES[4])).toBe('3')
     expect(valorEmDestaque(INDICADORES[7])).toBe('1 h 35 min')
     expect(valorEmDestaque(ind('agrupados', 'x', 0, 0, null, 'Nenhum chamado no período'))).toBe('—')
@@ -86,54 +87,71 @@ describe('IndicadoresDaQualidade (a tela da gestão e da equipe)', () => {
   })
 })
 
-describe('QualidadeDasEmpresas (equipe)', () => {
-  it('visão geral: uma linha por empresa, cada célula com n de d; abrir a empresa mostra os cartões dela', async () => {
-    api.qualidade.mockResolvedValue(VISAO)
-    api.qualidadeDaEmpresa.mockResolvedValue({ ...SETEMBRO, periodo: '2026-10', fechado: false, retrato: null })
-    render(<LayerProvider><QualidadeDasEmpresas onFechar={vi.fn()} /></LayerProvider>)
+describe('Página Qualidade (ORY-147)', () => {
+  const fora: IndicadorDaQualidade[] = [
+    ind('respondeu_sozinha', 'A IA respondeu sozinha', 655, 1000, 65.5, '655 turnos de 1000 turnos (65,5%)'),
+    ind('encaminhou', 'A IA encaminhou', 345, 1000, 34.5, '345 turnos de 1000 turnos (34,5%)'),
+    ind('sem_resposta', 'Turnos sem resposta', 5, 1000, 0.5, '5 turnos de 1000 turnos (0,5%)'),
+    ind('primeira_resposta', '1ª resposta', 95, 3, null, 'Mediana de 1 h 35 min (3 chamados respondidos)'),
+  ]
+
+  it('vírgula decimal; destaque só no que está fora do esperado; sem a coluna "Respostas da IA"', async () => {
+    api.qualidade.mockResolvedValue({ ...VISAO, empresas: [{ tenantId: 'alfa', empresa: 'Clínica Alfa', retrato: false, indicadores: fora }, VISAO.empresas[1]] })
+    render(<LayerProvider><PaginaDaQualidade /></LayerProvider>)
     const alfa = (await screen.findByRole('rowheader', { name: /Clínica Alfa/ })).closest('tr')!
     expect(api.qualidade).toHaveBeenCalledWith('7d')
+    expect(screen.queryByRole('columnheader', { name: /Respostas da IA/ })).toBeNull()
     const celulas = within(alfa).getAllByRole('cell')
-    expect(celulas[0]).toHaveTextContent('60%3 de 5')
-    expect(celulas[0]).toHaveAttribute('title', '3 respostas de 5 mensagens enviadas (60%)')
-    expect(celulas[6]).toHaveTextContent('1 h 35 min3 resp.')
-    // Sem indicador (empresa sem dados ainda): traço, nunca "0%".
+    expect(celulas[0]).toHaveTextContent('65,5%')
+    expect(celulas[0].textContent).not.toContain('65.5')
+    // Passou para humano 34,5% (> 30%) e 1ª resposta 1 h 35 min (> 1 h): fora do esperado. Sem resposta 0,5%: dentro.
+    const destacado = (c: HTMLElement) => c.querySelector('span')!.className.includes('fila-atencao')
+    expect(destacado(celulas[1])).toBe(true)
+    expect(destacado(celulas[2])).toBe(false)
+    expect(destacado(celulas[5])).toBe(true)
+    expect(celulas[1].querySelector('span')).toHaveAttribute('title', '345 turnos de 1000 turnos (34,5%)')
+    // Sem indicador: traço, nunca "0%".
     const beta = screen.getByRole('rowheader', { name: /Clínica Beta/ }).closest('tr')!
     expect(within(beta).getAllByRole('cell')[0]).toHaveTextContent('—')
-    fireEvent.change(screen.getByLabelText('Período'), { target: { value: '2026-09' } })
-    expect(api.qualidade).toHaveBeenLastCalledWith('2026-09')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Clínica Alfa' }))
-    expect(await screen.findByRole('list', { name: 'Indicadores de outubro de 2026' })).toBeInTheDocument()
-    expect(api.qualidadeDaEmpresa).toHaveBeenCalledWith('alfa', undefined)
-    // Mês em andamento não tem e-mail.
-    expect(screen.queryByRole('button', { name: /Ver o e-mail do mês/ })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Todas as empresas' }))
-    expect(await screen.findByRole('rowheader', { name: /Clínica Alfa/ })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('aberta pelo chamado já começa na empresa; o e-mail do mês fechado aparece numa prévia isolada', async () => {
-    api.qualidadeDaEmpresa.mockResolvedValue(SETEMBRO)
+  it('o período é um SegmentedControl (7 dias, mês atual, mês anterior)', async () => {
+    api.qualidade.mockResolvedValue(VISAO)
+    render(<LayerProvider><PaginaDaQualidade /></LayerProvider>)
+    await screen.findByRole('rowheader', { name: /Clínica Alfa/ })
+    const abas = within(screen.getByRole('tablist', { name: 'Período' })).getAllByRole('tab')
+    expect(abas).toHaveLength(3)
+    fireEvent.click(abas[2])
+    expect(api.qualidade).toHaveBeenLastCalledWith(expect.stringMatching(/^\d{4}-\d{2}$/))
+  })
+
+  it('a linha abre a gaveta da empresa; no mês fechado, a prévia do e-mail aparece isolada', async () => {
+    api.qualidade.mockResolvedValue({ ...VISAO, periodo: '7d' })
     api.previaDoEmailDaQualidade.mockResolvedValue({
-      assunto: 'Qualidade do atendimento · setembro de 2026 · Clínica Alfa', retrato: true,
+      assunto: 'Qualidade do atendimento · outubro de 2026 · Clínica Alfa', retrato: true,
       html: '<html><body><p>3 respostas de 5 mensagens enviadas (60%)</p></body></html>',
     })
-    render(<LayerProvider><QualidadeDasEmpresas inicial={{ tenantId: 'alfa', empresa: 'Clínica Alfa' }} onFechar={vi.fn()} /></LayerProvider>)
-    expect(await screen.findByRole('list', { name: 'Indicadores de setembro de 2026' })).toBeInTheDocument()
-    expect(api.qualidade).not.toHaveBeenCalled()
-    expect(screen.queryByRole('button', { name: 'Todas as empresas' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /Ver o e-mail do mês/ }))
+    render(<LayerProvider><PaginaDaQualidade empresaInicial="alfa" /></LayerProvider>)
+    const gaveta = await screen.findByRole('list', { name: 'Números da empresa' })
+    expect(gaveta).toHaveTextContent('50%')
+    // Últimos 7 dias não têm e-mail do mês.
+    expect(screen.queryByRole('button', { name: /Prévia do e-mail do mês/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }))
+    // Mês anterior (fechado): a prévia aparece.
+    api.qualidade.mockResolvedValue({ ...VISAO, periodo: '2026-10', fechado: true })
+    fireEvent.click(within(screen.getByRole('tablist', { name: 'Período' })).getAllByRole('tab')[2])
+    fireEvent.click(await screen.findByRole('button', { name: 'Clínica Alfa' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Prévia do e-mail do mês/ }))
     const previa = await screen.findByRole('region', { name: 'Prévia do e-mail do mês' })
-    expect(api.previaDoEmailDaQualidade).toHaveBeenCalledWith('alfa', '2026-09')
-    expect(previa).toHaveTextContent('Assunto: Qualidade do atendimento · setembro de 2026 · Clínica Alfa')
+    expect(previa).toHaveTextContent('Assunto: Qualidade do atendimento · outubro de 2026 · Clínica Alfa')
     const quadro = within(previa).getByTitle('Prévia do e-mail do mês')
     expect(quadro).toHaveAttribute('sandbox', 'allow-same-origin') // sem allow-scripts: nada roda no e-mail
-    expect(quadro.getAttribute('srcdoc')).toContain('3 respostas de 5 mensagens enviadas (60%)')
   })
 
   it('erro ao carregar: mensagem e tentar de novo', async () => {
     api.qualidade.mockRejectedValueOnce(new Error('rede')).mockResolvedValueOnce(VISAO)
-    render(<LayerProvider><QualidadeDasEmpresas onFechar={vi.fn()} /></LayerProvider>)
+    render(<LayerProvider><PaginaDaQualidade /></LayerProvider>)
     fireEvent.click(await screen.findByRole('button', { name: /Tentar novamente|Tentar de novo/ }))
     expect(await screen.findByRole('rowheader', { name: /Clínica Alfa/ })).toBeInTheDocument()
   })

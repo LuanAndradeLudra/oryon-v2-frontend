@@ -137,9 +137,18 @@ export function useMessages(conversationId: string | null, fila: FilaDeEnvio = f
   /** Preview estilo WhatsApp — a miniatura de PDF é gerada numa fila
    *  assíncrona (pedido do usuário 2026-09-22, sem card de Jira) e "encaixa"
    *  na bolha do documento já renderizada, sem precisar refetch. */
+  // O mesmo evento traz a miniatura do PDF ou a leitura automática (23/10):
+  // junta só o campo que veio, sem apagar o outro.
   const updateMediaThumbnail = useCallback((payload: SocketMediaReady) => {
     setMessages((prev) =>
-      prev.map((m) => (m.id === payload.messageId ? { ...m, mediaThumbnailUrl: payload.mediaThumbnailUrl } : m))
+      prev.map((m) => {
+        if (m.id !== payload.messageId) return m
+        return {
+          ...m,
+          ...(payload.mediaThumbnailUrl !== undefined ? { mediaThumbnailUrl: payload.mediaThumbnailUrl } : {}),
+          ...(payload.mediaReading !== undefined ? { mediaReading: payload.mediaReading } : {}),
+        }
+      })
     )
   }, [])
 

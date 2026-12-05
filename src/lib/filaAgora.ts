@@ -1,6 +1,7 @@
 import type { Conversation, WhatsAppNumberDetailed } from '@/types'
 import type { AgentConfig } from '@/services/agentsApi'
-import { computeWhatsAppWindow, type WhatsAppWindow } from '@/lib/whatsappWindow'
+import { computeWhatsAppWindow } from '@/lib/whatsappWindow'
+import { janelaDaConversa, janelaLegada, type JanelaNaTela } from '@/lib/janela'
 
 /**
  * Fila do Dashboard (direção A · Fila primeiro, decisões do PO de 27/09).
@@ -34,24 +35,34 @@ export interface ItemDaFila {
   iaPassou: boolean
   semDono: boolean
   /**
-   * Janela de 24h do WhatsApp — a MESMA regra do perfil do contato
-   * (`computeWhatsAppWindow`): exata quando o cliente falou por último,
-   * "ativa" sem contagem quando fomos nós (o backend não expõe
-   * `lastInboundAt` — P5 do SCRUM-1161).
+   * Janela de 24h do WhatsApp — SCRUM-JANELA FJ4: o estado pronto do servidor
+   * (`Conversation.janela`), o mesmo do composer. Sem ele (backend antigo), a
+   * regra anterior pelo autor da última mensagem; null quando ela não sabe.
    */
-  janela: WhatsAppWindow | null
+  janela: JanelaNaTela | null
 }
 
-/** Janela prestes a fechar: depois dela, só modelo aprovado (pago). */
+/** Janela prestes a fechar: depois dela, só template aprovado (pago). */
 export function janelaFechando(i: ItemDaFila): boolean {
-  return i.janela?.state === 'closing'
+  return i.janela?.estado === 'fechando'
 }
 
+/** Fechada — com ou sem template aguardando o contato. */
 export function janelaFechada(i: ItemDaFila): boolean {
-  return i.janela?.state === 'closed'
+  return i.janela?.estado === 'fechada' || i.janela?.estado === 'aguardando'
 }
 
-type ConversaDaFila = Pick<Conversation, 'lastMessageSenderKind' | 'lastMessageAt' | 'lastAgentReplyAt' | 'aiPausedUntil' | 'status' | 'assignedUser' | 'whatsappNumber'>
+/** Backend antigo: a regra anterior, convertida para o estado da tela (só exata quando o cliente falou por último).
+ *  Com o resumo do servidor, `doPaciente` é a última mensagem do paciente: aí a janela sai exata (12/11). */
+function janelaDaRegraAntiga(c: ConversaDaFila, now: number, doPaciente?: string | null): JanelaNaTela | null {
+  const antiga = doPaciente
+    ? computeWhatsAppWindow({ lastMessageAt: doPaciente, lastMessageSenderKind: 'client', now })
+    : computeWhatsAppWindow({ lastMessageAt: c.lastMessageAt, lastMessageSenderKind: c.lastMessageSenderKind, now })
+  if (!antiga || antiga.state === 'active') return null
+  return janelaLegada(antiga.state === 'closed' ? 0 : (antiga.hoursLeft ?? 0) * 3_600_000)
+}
+
+type ConversaDaFila = Pick<Conversation, 'lastMessageSenderKind' | 'lastMessageAt' | 'lastAgentReplyAt' | 'aiPausedUntil' | 'status' | 'assignedUser' | 'whatsappNumber' | 'janela'>
 
 /**
  * Linhas atendidas por um Agente IA ligado. A conversa não traz o agente da
@@ -178,8 +189,8 @@ export function montarFila(
       faixa: faixaDoPrazo(esperaMin),
       iaPassou: iaPassouParaEquipe(c, linhasComIA),
       semDono: !c.assignedUser,
-      // Com o servidor, `desde` é a última mensagem do paciente: a janela de 24h sai exata.
-      janela: computeWhatsAppWindow({ lastMessageAt: desde, lastMessageSenderKind: desdePorId ? 'client' : c.lastMessageSenderKind, now }),
+      // Servidor primeiro (SCRUM-JANELA); sem ele, a regra antiga — exata quando `desde` vem do resumo.
+      janela: janelaDaConversa(c, now) ?? janelaDaRegraAntiga(c, now, desdePorId ? desde : null),
     })
   }
   return out.sort((a, b) => b.esperaMin - a.esperaMin)

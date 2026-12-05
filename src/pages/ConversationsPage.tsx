@@ -32,10 +32,11 @@ import { useDealPanel } from '@/contexts/DealPanelContext'
 import { isAdminTier } from '@/lib/roleHelpers'
 import { haSobreposicaoAberta } from '@/lib/sobreposicaoAberta'
 import { aplicarNaConversa, useMudancaDeEtiqueta } from '@/lib/etiquetasAoVivo'
+import { janelaMaisRecente, sincronizarRelogio } from '@/lib/janela'
 import type {
   Conversation, ConversationFilters,
-  SocketAiPauseUpdated, SocketConversationStatusUpdated, SocketMessageNew,
-  Tag, User, DealOutcomeInput } from '@/types'
+  SocketAiPauseUpdated, SocketConversationStatusUpdated, SocketMessageNew, SocketMessageStatus,
+  Tag, User, DealOutcomeInput, JanelaDaConversa } from '@/types'
 import { useEstadoNaUrl, lerBool, escreverBool } from '@/hooks/useEstadoNaUrl'
 import { SupportReportProvider } from '@/components/support/SupportReportContext'
 import { FolhaDoChamadoNoCelular, PainelDoContatoOuChamado } from '@/components/support/ReportTicketPanel'
@@ -107,8 +108,17 @@ export function ConversationsPage() {
     error: erroDaLista, refetch: recarregarLista,
     handleNewMessage, handleAssigned, handleResolved, handleAiPauseUpdated, handleStatusUpdated, markAsRead,
     updateStatus, assignUser, transferUser,
-    addTag, removeTag, archiveConversation, setAiPause, interveneAi,
+    addTag, removeTag, archiveConversation, setAiPause, interveneAi, aplicarJanela,
   } = useConversations(filters)
+  // SCRUM-JANELA — a `janela` que chega (socket) só entra na conversa aberta se
+  // não for mais velha que a da tela: um evento atrasado travava o composer.
+  const aplicarJanelaNaAberta = useCallback((id: string, janela: JanelaDaConversa) => {
+    setActiveConversation((prev) => {
+      if (prev?.id !== id) return prev
+      const escolhida = janelaMaisRecente(prev.janela, janela)
+      return escolhida === prev.janela ? prev : { ...prev, janela: escolhida }
+    })
+  }, [])
   const linhasDaIA = useLinhasDaIA()
 
   // Ações que os atalhos globais chamam: a referência é trocada a cada render
@@ -192,6 +202,17 @@ export function ConversationsPage() {
 
   // ── Socket.IO real-time ────────────────────────────────────────────────────
   useSocket({
+    // SCRUM-JANELA — uma falha pode mudar a janela (131047, template que falhou):
+    // o evento traz o estado novo para a lista e para a conversa aberta.
+    onMessageStatus: useCallback((payload: SocketMessageStatus) => {
+      if (!payload.janela || !payload.conversationId) return
+      sincronizarRelogio(payload.janela)
+      const { conversationId, janela } = payload
+      // Evento atrasado não volta o estado (só aplica se não for mais velho).
+      aplicarJanela(conversationId, janela)
+      aplicarJanelaNaAberta(conversationId, janela)
+    }, [aplicarJanela, aplicarJanelaNaAberta]),
+
     onMessageNew: useCallback((payload: SocketMessageNew) => {
       handleNewMessage(payload)
       lerSeAberta(payload)
@@ -202,6 +223,9 @@ export function ConversationsPage() {
         const patch: Partial<Conversation> = {}
         if (payload.aiPausedUntil !== undefined) patch.aiPausedUntil = payload.aiPausedUntil
         if (payload.assignedUser !== undefined) patch.assignedUser = payload.assignedUser ?? undefined
+        // SCRUM-JANELA — a janela vem pronta do servidor; o composer não deduz mais pelo autor.
+        // Só se não for mais velha que a da tela (evento fora de ordem).
+        if (payload.janela) aplicarJanelaNaAberta(payload.conversationId, payload.janela)
         if (Object.keys(patch).length > 0) syncActive(payload.conversationId, patch)
         // Also mirror lastMessageAt, otherwise the 24h-window calc in
         // ChatWindow compares against a stale timestamp while the chat
@@ -219,7 +243,7 @@ export function ConversationsPage() {
           )
         }
       }
-    }, [handleNewMessage, activeConversation?.id, lerSeAberta]),
+    }, [handleNewMessage, activeConversation?.id, lerSeAberta, aplicarJanelaNaAberta]),
 
 
     onConversationResolved: useCallback((payload: { conversationId: string }) => {
@@ -249,6 +273,9 @@ export function ConversationsPage() {
         const patch: Partial<Conversation> = {}
         if (payload.aiPausedUntil !== undefined) patch.aiPausedUntil = payload.aiPausedUntil
         if (payload.assignedUser !== undefined) patch.assignedUser = payload.assignedUser ?? undefined
+        // SCRUM-JANELA — a janela vem pronta do servidor; o composer não deduz mais pelo autor.
+        // Só se não for mais velha que a da tela (evento fora de ordem).
+        if (payload.janela) aplicarJanelaNaAberta(payload.conversationId, payload.janela)
         if (Object.keys(patch).length > 0) syncActive(payload.conversationId, patch)
         // Also mirror lastMessageAt — see onMessageNew above for why and
         // for the out-of-order-delivery guard.
@@ -261,7 +288,7 @@ export function ConversationsPage() {
           )
         }
       }
-    }, [handleNewMessage, activeConversation?.id, lerSeAberta]),
+    }, [handleNewMessage, activeConversation?.id, lerSeAberta, aplicarJanelaNaAberta]),
 
     // Phase 27 — AI handoff pause/resume from another tab or operator. Keeps
     // the in-memory list in sync so opening that conversation later shows the
