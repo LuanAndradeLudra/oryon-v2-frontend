@@ -184,8 +184,8 @@ export function CampaignsTab({ onCountChange }: { onCountChange?: (n: number) =>
 
         <LineFilterChip value={lineFilter} onChange={setLineFilter} />
 
-        {/* PO 01/10: "Nova campanha" voltou da TopBar para a barra da lista
-            (revoga CAMP-HDR-04/05) — perto do que ela cria. */}
+        {/* PO 01/10: "Nova campanha" mora na barra da lista (revoga
+            CAMP-HDR-04/05) — perto do que ela cria. */}
         <Button
           size="sm"
           variant="primary"

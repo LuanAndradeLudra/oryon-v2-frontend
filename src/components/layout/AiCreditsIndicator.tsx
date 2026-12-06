@@ -1,8 +1,7 @@
 // ─── AI Credits Indicator ────────────────────────────────────────────────────
-// Rodapé da NavSidebar (SCRUM-1100 · handoff 3.12 "Consumo sempre visível").
-// Configurações e avatar saíram da sidebar (foram para o menu do usuário na
-// TopBar — ver TopBar.tsx); o rodapé agora é só isto: o anel de consumo de
-// créditos de IA, sempre visível, sem precisar entrar em Configurações.
+// Base da NavSidebar (SCRUM-1100 · handoff 3.12 "Consumo sempre visível"):
+// o anel de consumo de créditos de IA, sempre visível, sem precisar entrar em
+// Configurações, logo acima do menu da conta (MenuDaConta).
 //
 // Dado real: `useCreditGate`/`useBilling` (src/hooks/usePlanGate.ts e
 // useBilling.ts) já leem o snapshot de billing do backend

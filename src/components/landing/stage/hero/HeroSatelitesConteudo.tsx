@@ -22,7 +22,7 @@ export function ConteudoWhatsAppAparelho({ at, cena }: { at: HeroState; cena: He
   return <WhatsAppIphone at={at} cena={cena} />
 }
 
-/** O sino da TopBar: os mesmos itens de notificação do produto. */
+/** O sino do produto: os mesmos itens de notificação do produto. */
 export function ConteudoNotificacoes({ at }: { at: HeroState }) {
   const lista = heroNotifications(at)
   return (

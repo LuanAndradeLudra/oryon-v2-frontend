@@ -13,6 +13,8 @@ import { TemplatesTab } from '@/components/campaigns/TemplatesTab'
 import { AttributionTab } from '@/components/campaigns/AttributionTab'
 import { NavegarSePresente } from '@/components/navegacao/NavegarSePresente'
 import { templatesApi } from '@/services/api'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { useIsMobile } from '@/hooks/useIsMobile'
 
 type Tab = 'campaigns' | 'templates' | 'attribution'
 
@@ -37,8 +39,7 @@ export function CampaignsPage() {
     return () => { vivo = false }
   }, [])
   // Tab na URL (?tab=) — deep-linkável e sobrevive a reload; os tabs vivem
-  // IN-PAGE (padrão underline do app), não no TopBar global, onde eram
-  // invisíveis para quem escaneia a página.
+  // na página (padrão underline do app), logo abaixo do cabeçalho.
   const [searchParams, setSearchParams] = useSearchParams()
   const rawTab = searchParams.get('tab')
   const activeTab: Tab = rawTab === 'templates' || rawTab === 'attribution' ? rawTab : 'campaigns'
@@ -52,6 +53,7 @@ export function CampaignsPage() {
       return p
     }, { replace: true })
   const campaignsEnabled = isFeatureVisible('campaigns')
+  const isMobile = useIsMobile()
 
   if (!campaignsEnabled) {
     return <NavegarSePresente to="/home" replace />
@@ -69,6 +71,7 @@ export function CampaignsPage() {
 
   return (
     <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        {!isMobile && <PageHeader className="border-b-0 pb-0" title="Disparos" subtitle="Campanhas em massa" />}
         <Tabs
           tabs={tabOptions}
           value={activeTab}

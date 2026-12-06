@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 
 // SCRUM-1100: 'auto' segue o SO (prefers-color-scheme) — adicionado para o
-// SegmentedControl Auto/Claro/Escuro do novo menu do usuário na TopBar.
+// SegmentedControl Auto/Claro/Escuro do menu da conta (base da lateral).
 // 'dark'/'light' continuam explícitos e ganham de qualquer preferência do SO.
 export type Theme = 'dark' | 'light' | 'auto'
 /** Tema efetivamente aplicado no DOM (o que 'auto' resolve para). */

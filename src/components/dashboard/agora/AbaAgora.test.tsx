@@ -77,7 +77,6 @@ vi.mock('@/services/socket', () => ({ connectSocket: () => socket }))
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'u1', tenantId: 't', email: 'a@x', firstName: 'Ana', lastName: 'Prado', role: 'admin', isActive: true } }),
 }))
-vi.mock('@/contexts/TopBarActionsContext', () => ({ useRegisterTopBarSubtitle: () => {} }))
 const toast = vi.fn()
 vi.mock('@/hooks/useToast', () => ({ useToast: () => ({ toast, toasts: [], dismiss: vi.fn() }) }))
 

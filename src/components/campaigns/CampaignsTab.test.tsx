@@ -18,7 +18,6 @@ vi.mock('@/services/api', () => ({
 vi.mock('@/contexts/WorkspaceNumberContext', () => ({
   useWorkspaceNumber: () => ({ numbers: [{ id: 'l1', displayPhoneNumber: '+55 11 0000-0000' }], loading: false, refresh: vi.fn() }),
 }))
-vi.mock('@/contexts/TopBarActionsContext', () => ({ useRegisterTopBarActions: () => undefined }))
 vi.mock('@/hooks/useIsMobile', () => ({ useIsMobile: () => false }))
 vi.mock('@/components/common/WhatsappLineChip', () => ({ WhatsappLineChip: () => null }))
 vi.mock('./CampaignWizard', () => ({ CampaignWizard: () => null }))

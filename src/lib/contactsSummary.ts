@@ -3,7 +3,7 @@ import type { Contact } from '@/types'
 /** Chave do estado aberto/fechado do resumo — a página (ContactsPage) o guarda. */
 export const STATS_COLLAPSE_KEY = 'crm-stats-collapsed'
 
-/** Linha-resumo em texto — vai no tooltip do botão "Resumo" e no subtítulo da TopBar. */
+/** Linha-resumo em texto — vai no tooltip do botão "Resumo" e no subtítulo do cabeçalho de Contatos. */
 export function contactsSummaryText(contacts: Contact[], total: number, stageCounts?: Record<string, number>): string {
   const withTags = contacts.filter((c) => (c.tags?.length ?? 0) > 0).length
   const withOptIn = contacts.filter((c) => c.optIn).length

@@ -20,6 +20,7 @@ import {
   FileText,
   ListChecks,
   LifeBuoy,
+  Sparkles,
 } from 'lucide-react'
 import { suporteLigadoPara } from '@/config/featureFlags'
 import { CopilotMark } from '@/lib/icons'
@@ -44,6 +45,12 @@ import { rotaPermitida } from '@/lib/rotasPorPapel'
 import { useModuleAccess } from '@/hooks/useAccountState'
 import { MODULE_BY_ROUTE } from '@/lib/billingModules'
 import { usePlanosDaUnidade } from '@/hooks/usePlanosDaUnidade'
+import { useCopilotContext } from '@/contexts/CopilotContext'
+import { isAdminTier } from '@/lib/roleHelpers'
+import { BuscaGlobal } from './BuscaGlobal'
+import { IndicadorDeProntidao } from './IndicadorDeProntidao'
+import { MenuDaConta } from './MenuDaConta'
+import { NotificacoesNaLateral } from './notificacoes/NotificacoesNaLateral'
 
 interface NavSidebarProps {
   totalUnread?: number
@@ -154,10 +161,8 @@ export function NavSidebar({ totalUnread = 0, forceExpanded = false }: NavSideba
   const [whatsappUnread, setWhatsappUnread] = useState(totalUnread)
   const location = useLocation()
   const activeHref = '/' + location.pathname.split('/')[1]
-  // Configurações e logout saíram da sidebar (SCRUM-1100 · rodapé agora é só
-  // o consumo de créditos de IA) — `useAuth` aqui só precisa do usuário/flags
-  // que ainda decidem quais itens de navegação aparecem.
   const { user, organizationConfigured, featureFlags } = useAuth()
+  const { open: abrirCopilot } = useCopilotContext()
   const cobrancaOculta = useCobrancaOculta()
   const contratoDaConta = useUsoDoContrato().contrato
   const moduleAllowed = useModuleAccess()
@@ -282,6 +287,8 @@ export function NavSidebar({ totalUnread = 0, forceExpanded = false }: NavSideba
   // Oryon staff only — never shown to a customer's business_admin even if
   // they discover the URL (the route guard + agent-server gate also block them).
   const isOryonStaff = isOryonStaffHelper(user?.role)
+  // O painel do Copilot ao lado: a mesma regra do próprio painel (admin, módulo contratado), fora da página dele.
+  const copilotAoLado = isFeatureVisible('copilot') && isAdminTier(user?.role) && moduleAllowed('copilot') && !location.pathname.startsWith('/copilot')
 
   // When forceExpanded is true, the Sidebar primitive renders at fixed 228px
   // (via inline style). The wrapper className `[&_.nav-sidebar]:!w-full`
@@ -305,6 +312,11 @@ export function NavSidebar({ totalUnread = 0, forceExpanded = false }: NavSideba
           <div className="relative">
             <LogoSection onToggle={forceExpanded ? undefined : togglePinned} />
           </div>
+
+          {/* Busca global (a paleta do "/"): saiu da barra superior em 06/12/2026. */}
+          <nav className="flex flex-col gap-0.5 mb-1" aria-label="Busca">
+            <BuscaGlobal />
+          </nav>
 
           {/* GERAL */}
           {geralItems.length > 0 && (
@@ -440,16 +452,26 @@ export function NavSidebar({ totalUnread = 0, forceExpanded = false }: NavSideba
             </>
           )}
 
-          {/* Configurações saiu da sidebar (SCRUM-1100 · 3.13): agora é item
-              do menu do usuário na TopBar, que navega para a mesma rota
-              `/settings` — o contrato de URL não muda, só a porta de entrada. */}
         </div>
 
-        {/* Rodapé: só o consumo de créditos de IA (SCRUM-1100 · 3.12).
-            Configurações e avatar saíram para o menu do usuário na TopBar.
-            Some para tenant com cobrança fora do Oryon (FF_OCULTAR_COBRANCA).
-            ORY-84: com contrato fora dos créditos, mostra o uso do contrato. */}
-        {contratoDaConta ? <IndicadorDoContrato /> : !cobrancaOculta && <AiCreditsIndicator />}
+        {/* Base: o que era global na barra superior (saiu em 06/12/2026) + o consumo de créditos.
+            Pendências e o painel do Copilot só aparecem quando valem; a conta fica por último,
+            no canto, onde as pessoas procuram. */}
+        <div className="flex flex-col gap-0.5 pt-2 mt-1 border-t border-white/10 flex-shrink-0">
+          <IndicadorDeProntidao />
+          {copilotAoLado && (
+            <SidebarLink
+              icon={<Sparkles className="w-[16.5px] h-[16.5px]" />}
+              label="Copilot ao lado"
+              onClick={() => abrirCopilot()}
+            />
+          )}
+          <NotificacoesNaLateral />
+          {/* Some para tenant com cobrança fora do Oryon (FF_OCULTAR_COBRANCA). ORY-84: com contrato
+              fora dos créditos, mostra o uso do contrato. */}
+          {contratoDaConta ? <IndicadorDoContrato /> : !cobrancaOculta && <AiCreditsIndicator />}
+          <MenuDaConta />
+        </div>
       </SidebarBody>
     </Sidebar>
   )

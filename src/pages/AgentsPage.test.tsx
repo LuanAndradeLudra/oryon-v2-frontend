@@ -1,13 +1,11 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import type { ReactNode } from 'react'
 
 const h = vi.hoisted(() => ({
-  flags: null as null | ((v: { specWizard?: boolean }) => void), acao: null as ReactNode,
+  flags: null as null | ((v: { specWizard?: boolean }) => void),
   drafts: [] as Array<Record<string, unknown>>,
 }))
-vi.mock('@/contexts/TopBarActionsContext', () => ({ useRegisterTopBarActions: (n: ReactNode) => { h.acao = n } }))
 vi.mock('@/services/agentsApi', () => ({
   getAgentRuntimeFlags: () => new Promise((resolve) => { h.flags = resolve }),
   listSpecDrafts: vi.fn(async () => h.drafts),

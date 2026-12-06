@@ -8,7 +8,7 @@ import { SinoDaEquipe } from './SinoDaEquipe'
 const reload = vi.fn(async () => undefined)
 let naoLidas = 3
 vi.mock('@/hooks/useNotifications', () => ({ useNotifications: () => ({ unreadCount: naoLidas, reload }) }))
-vi.mock('@/components/layout/TopBar', () => ({
+vi.mock('@/components/layout/notificacoes/PainelDeNotificacoes', () => ({
   NotificationsPanel: ({ semPreferencias }: { semPreferencias?: boolean }) => (
     <div role="dialog" aria-label="Painel">{semPreferencias ? 'sem preferências' : 'com preferências'}</div>
   ),

@@ -160,7 +160,7 @@ export function instalarBackendDemo() {
   // Tudo concluído: sem banner de "termine de configurar" em cima da cena.
   rota('workspace/readiness', eq('get', '/workspace/readiness'), () => ({
     data: {
-      // `checks` é o campo que `unmetChecks` filtra — sem ele a TopBar
+      // `checks` é o campo que `unmetChecks` filtra — sem ele o indicador da lateral
       // quebrava com "Cannot read properties of undefined (reading 'filter')".
       // Vazio = nada pendente, que é o estado que a demonstração precisa.
       checks: [],
@@ -194,7 +194,7 @@ export function instalarBackendDemo() {
   }))
 
   // ── Perfil da empresa ─────────────────────────────────────────────────────
-  // O menu de perfil da TopBar mostra o nome da empresa (linha "Perfil da
+  // O menu da conta (base da lateral) mostra o nome da empresa (linha "Perfil da
   // empresa"); sem esta rota a landing chamava a API real.
   rota('settings/company', eq('get', '/settings/company'), () => ({
     data: { businessName: TENANT.nome, name: TENANT.nome, contactEmail: null },
@@ -357,7 +357,7 @@ export function instalarBackendDemo() {
   rota('internal/channels', eq('get', '/internal/channels'), () => ({ data: [] }))
   rota('internal/presence', eq('get', '/internal/presence'), () => ({ data: [] }))
 
-  // ── Notificações (sino da TopBar) ─────────────────────────────────────────
+  // ── Notificações (sino da lateral) ─────────────────────────────────────────
   rota('notifications', eq('get', '/notifications'), () => {
     const lista = heroNotifications(estado)
     return { data: { data: lista, unreadCount: lista.filter((n) => !n.isRead).length, nextCursor: null } }

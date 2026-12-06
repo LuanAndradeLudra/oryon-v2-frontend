@@ -226,7 +226,7 @@ export function ChatWindow({
   return (
     <div className="chat-shell-bg flex-1 flex flex-col min-w-0 min-h-0 relative overflow-hidden">
       {/* Phase 32 — the tenant-wide setup blockers banner moved into the
-          topbar (TopBarReadinessIndicator). The user_in_department blocker
+          sidebar (IndicadorDeProntidao). The user_in_department blocker
           still surfaces inline above the message input via
           MessageInput.blockedReason, since that's a per-flow gate that the
           operator needs to see right next to the send action. */}

@@ -2,8 +2,8 @@
  * Phase 20: UX helpers centralized in one place so every notification
  * surface (bell list, modal, settings page) uses the same palette + logic.
  *
- * Keeping this separate from TopBar.tsx means we can ship the power-user
- * features without ballooning that file past readability.
+ * Keeping this separate from the panel (layout/notificacoes) means we can ship the
+ * power-user features without ballooning that file past readability.
  */
 
 import type { AppNotification, NotificationMetaKnown } from '@/hooks/useNotifications'

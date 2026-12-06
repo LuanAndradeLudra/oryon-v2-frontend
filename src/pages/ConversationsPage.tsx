@@ -8,7 +8,7 @@ import { ConversationList } from '@/components/conversations/ConversationList/Co
 import { ChatWindow } from '@/components/conversations/ChatWindow/ChatWindow'
 import { ContactPanel } from '@/components/conversations/ContactPanel/ContactPanel'
 import { MobilePageHeader } from '@/components/layout/MobilePageHeader'
-import { ConversationsTopBarSlot } from '@/components/layout/ConversationsTopBarSlot'
+import { CabecalhoDaFila } from '@/components/conversations/ConversationList/CabecalhoDaFila'
 import { ordenarMinhas } from '@/components/conversations/ConversationList/ordenarMinhas'
 import { NewConversationModal } from '@/components/conversations/NewConversationModal'
 import { Fab } from '@/components/common/Fab'
@@ -746,9 +746,6 @@ export function ConversationsPage() {
     // compartilham o estado do chamado. Sempre montado: sem a flag do tenant
     // (ou sem conversa aberta) ele só desliga o recurso — a árvore não muda.
     <SupportReportProvider conversationId={activeConversation?.id ?? null} contatoNome={activeConversation?.contact.displayName || null}>
-      {/* CONV-HDR (spec 1d): contagens + chip da linha + "Nova conversa" na TopBar do Shell. */}
-      {!isMobile && <ConversationsTopBarSlot statusCounts={statusCounts} pendingCounts={pendingCounts} whatsappNumberId={filters.whatsappNumberId} />}
-
       {/* 1 — Conversation list. Mobile and desktop render the SAME list with
           the same props — only the outer wrapper differs (mobile adds the
           page header + flex column). Props are extracted into `listProps` so
@@ -763,6 +760,8 @@ export function ConversationsPage() {
           onLoadMore: loadMore,
           // Desktop: "+" ao lado da busca; no celular segue o botão flutuante.
           onNewConversation: isMobile ? undefined : openNewConversation,
+          // CONV-HDR (spec 1d): no computador, título, contagens da fila e chip da linha no topo da lista.
+          cabecalho: isMobile ? undefined : <CabecalhoDaFila statusCounts={statusCounts} pendingCounts={pendingCounts} whatsappNumberId={filters.whatsappNumberId} />,
           statusCounts,
           needsReviewCount,
           activeId: activeConversation?.id ?? null,

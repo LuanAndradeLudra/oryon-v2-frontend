@@ -28,7 +28,7 @@ export interface NotificationSource {
 
 /** Phase 17+18: typed view of known metadata keys. `NotificationMetadata`
  *  stays a `Record<string, unknown>` to avoid breaking other consumers —
- *  components that want type-safe rendering (TopBar modal) cast to this. */
+ *  components that want type-safe rendering (the notification detail modal) cast to this. */
 export interface NotificationMetaKnown {
   context?: string
   /** Retomadas (06/11): o plano de ação do aviso (`follow_up_plan`, `follow_up_plan_due`). */

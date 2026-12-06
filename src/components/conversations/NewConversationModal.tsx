@@ -18,7 +18,7 @@ import { TemplatePicker } from '@/components/templates/TemplatePicker'
 import { formatPhoneBR } from '@/lib/utils'
 import type { Contact, WhatsAppTemplate } from '@/types'
 
-// "Nova conversa" dentro de /conversations (PO, 24/09): antes o botão da TopBar
+// "Nova conversa" dentro de /conversations (PO, 24/09): antes o botão do topo
 // e o FAB mandavam pra /contacts. Dois passos num modal só:
 //   1. COM QUEM — busca por nome/telefone; cada resultado mostra o estado real
 //      (conversa aberta → abrir; senão → escolher template); sem resultado →

@@ -1215,7 +1215,7 @@ export interface ConversationFilters {
   tagId?: string
   contactId?: string
   search?: string
-  /** Scope listings to a single WhatsApp line. Set by the TopBar workspace
+  /** Scope listings to a single WhatsApp line. Set by the line
    *  switcher on the client; backend intersects with the user's allowed
    *  lines (department gating) so clients can never widen their own
    *  access. Omit to fetch across every line the user is authorized to

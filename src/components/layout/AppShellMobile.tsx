@@ -5,7 +5,7 @@ import { BottomTabBar } from './BottomTabBar'
 /**
  * Mobile shell â€” layout vertical com conteudo crescendo + tab bar fixa no
  * rodape. Cada pagina renderiza seu proprio header (MobilePageHeader) no topo
- * em vez de depender de um TopBar global, pattern padrao em apps mobile de CRM.
+ * em vez de depender de uma barra global (o computador também nao tem uma desde 06/12/2026).
  *
  * Quando uma conversa esta aberta em fullscreen mobile (/conversations?id=...),
  * a BottomTabBar e' escondida para dar mais espaco vertical ao chat. O usuario

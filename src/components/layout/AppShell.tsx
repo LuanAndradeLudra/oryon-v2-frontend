@@ -1,9 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { NavSidebar } from './NavSidebar'
-import { TopBar } from './TopBar'
 import { AppShellMobile } from './AppShellMobile'
-import { TopBarActionsProvider } from '@/contexts/TopBarActionsContext'
 import { WorkspaceNumberProvider } from '@/contexts/WorkspaceNumberContext'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { OuvinteDoTempoReal } from './OuvinteDoTempoReal'
@@ -34,11 +32,9 @@ function ShellLayout({ children }: { children: ReactNode }) {
         Ir para o conteúdo principal
       </a>
       <NavSidebar />
-      <div className="flex flex-col flex-1 min-w-0 overflow-hidden bg-surface-950">
-        <TopBar />
-        {/* div (não <main>) — as páginas declaram seu próprio <main> interno */}
-        <div id="main-content" className="flex flex-1 min-w-0 overflow-hidden">{children}</div>
-      </div>
+      {/* Sem barra superior (06/12/2026): busca, notificações e conta ficam na lateral, e cada
+          página traz o próprio cabeçalho. div (não <main>): as páginas declaram o <main> interno. */}
+      <div id="main-content" className="flex flex-1 min-w-0 overflow-hidden bg-surface-950">{children}</div>
     </div>
   )
 }
@@ -49,10 +45,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => { registrarTela(pathname, areaDaRota(pathname) ?? 'tela não identificada') }, [pathname])
   return (
     <WorkspaceNumberProvider>
-      <TopBarActionsProvider>
-        <OuvinteDoTempoReal />
-        <ShellLayout>{children}</ShellLayout>
-      </TopBarActionsProvider>
+      <OuvinteDoTempoReal />
+      <ShellLayout>{children}</ShellLayout>
     </WorkspaceNumberProvider>
   )
 }

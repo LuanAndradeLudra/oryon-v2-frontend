@@ -5,7 +5,6 @@ import { CopilotMark } from '@/lib/icons'
 import { useAuth } from '@/contexts/AuthContext'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { useCopilotSessions } from '@/hooks/useCopilotSessions'
-import { useRegisterTopBarActions } from '@/contexts/TopBarActionsContext'
 import type { CopilotAttachment } from '@/contexts/CopilotContext'
 import { SessionChat, type AbaDaBancada } from '../SessionChat'
 import { GlassChatInput } from '../GlassChatInput'
@@ -161,22 +160,23 @@ export function CopilotComBancada() {
       </button>}
     </div>
   )
-  useRegisterTopBarActions(celular ? null : topo, [sessions, conversa, celular, novaConversa, mudar, deleteSession, navigate, admin, seletorAberto, temMais, carregandoMais, carregarMais, buscarNoServidor, criando])
 
   const bancadaInicio = <InicioDaBancada onPedido={(t) => { void enviarDoInicio(t) }} />
 
   return (
     <div className="relative flex-1 flex flex-col min-w-0 h-full">
-      {celular && (
-        <div className="flex items-center gap-2 h-12 px-3 border-b border-surface-700 bg-surface-800 flex-shrink-0">
-          <div className="flex-1 min-w-0">{topo}</div>
+      {/* O cabeçalho da página: conversa, nova e base de conhecimento. No celular, também o botão da
+          bancada (no computador ela fica ao lado). */}
+      <div className="flex items-center gap-2 h-12 px-3 border-b border-surface-700 bg-surface-800 flex-shrink-0">
+        <div className="flex-1 min-w-0">{topo}</div>
+        {celular && (
           <button type="button" onClick={() => setBancadaAberta(true)} aria-label="Abrir bancada"
             className="relative inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[6px] border border-surface-700 bg-surface-800 text-xs font-semibold text-surface-200">
             <PanelRight className="w-4 h-4" aria-hidden /> Bancada
             {pendentesTotal > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-status-pending text-white text-[11px] leading-[18px] text-center tabular-nums">{pendentesTotal}</span>}
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
       <div className="flex-1 min-h-0 flex">
         {conversa && estadoDaConversa ? (

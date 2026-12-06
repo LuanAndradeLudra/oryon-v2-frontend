@@ -15,7 +15,7 @@ import { CATEGORY_CHIPS } from '@/components/notifications/notificationsMeta'
 import { cn } from '@/lib/utils'
 import { notificationLinkAllowed } from '@/lib/billingLinks'
 
-// SCRUM-1097 (23/09) — paridade com o popover do sino (TopBar.tsx): mesmo
+// SCRUM-1097 (23/09) — paridade com o painel do sino (layout/notificacoes): mesmo
 // NotificationItem, mesmo hook completo e, desde a direção A do painel, as
 // mesmas SEÇÕES POR CATEGORIA recolhíveis (mesma chave de localStorage).
 // A moldura (cabeçalho da página, aba lida/não lida) NÃO copia o markup do
@@ -28,7 +28,7 @@ const lerMostrar = (v: string | null): NotifFilter => (v === 'todas' ? 'all' : l
 const COLLAPSED_KEY = 'oryon:notif:collapsed'
 
 /** Descarta link malformado/incompleto — mesma guarda do popover do sino
- *  (TopBar.tsx isValidLink), contra "/undefined" ou "/null" que às vezes
+ *  (PainelDeNotificacoes isValidLink), contra "/undefined" ou "/null" que às vezes
  *  escapam de metadata mal formado vindo do backend. */
 function isValidLink(link: string | null | undefined): boolean {
   if (!link) return false
@@ -109,8 +109,8 @@ export function NotificationsPage() {
     // CL5 (SCRUM-1200) — sem a tela de cobrança, o link de cobrança cairia em "Minha conta".
     if (isValidLink(n.link) && notificationLinkAllowed(n.link!)) navigate(normalizeNotificationLink(n.link!))
     // Notificações agrupadas sem link próprio (metadata rico, ex. vários
-    // contatos) abrem um modal de detalhe no popover — essa peça é local ao
-    // TopBar.tsx, não foi extraída. Aqui elas só marcam como lida por ora.
+    // contatos) abrem um modal de detalhe no painel — essa peça é local ao
+    // PainelDeNotificacoes, não foi extraída. Aqui elas só marcam como lida por ora.
   }
 
   const empty = emptyStateFor('all', filter, showArchived)

@@ -77,14 +77,25 @@ export function PlanosDeAcaoPage() {
   useEffect(() => { ler() }, [ler])
   useAvisoDosPlanos(ler)
 
+  const configurarBtn = <Button variant="ghost" size="sm" leftIcon={<Settings2 className="w-4 h-4" aria-hidden />} onClick={() => setConfigurar(true)}>Configurar</Button>
   return (
     <div className="flex flex-col h-full w-full bg-surface-950 overflow-y-auto">
+      {!isMobile && (
+        <PageHeader
+          className="border-b-0 pb-0"
+          title="Planos de ação"
+          subtitle="Do gestor da rede. Os casos já vêm com o nome: retome cada pessoa e marque o resultado."
+          actions={configurarBtn}
+        />
+      )}
       {isMobile && <MobilePageHeader title="Planos de ação" />}
-      <main className="flex-1 px-4 md:px-6 pt-4 md:pt-6 pb-8 space-y-4 w-full min-w-0">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <p className="text-sm text-surface-400">Do gestor da rede. Os casos já vêm com o nome: retome cada pessoa e marque o resultado.</p>
-          <Button variant="ghost" size="sm" leftIcon={<Settings2 className="w-4 h-4" aria-hidden />} onClick={() => setConfigurar(true)}>Configurar</Button>
-        </div>
+      <main className="flex-1 px-4 md:px-6 pt-4 md:pt-4 pb-8 space-y-4 w-full min-w-0">
+        {isMobile && (
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <p className="text-sm text-surface-400">Do gestor da rede. Os casos já vêm com o nome: retome cada pessoa e marque o resultado.</p>
+            {configurarBtn}
+          </div>
+        )}
         <SegmentedControl label="Quais planos" value={filtro} onChange={setFiltro} options={[
           { value: 'ativos', label: 'Em andamento' },
           { value: 'vencidos', label: 'Vencidos' },

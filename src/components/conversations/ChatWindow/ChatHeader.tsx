@@ -494,7 +494,7 @@ export function ChatHeader({
                 situação mora no ContactPanel ao lado; aqui é só identidade. */}
           </div>
           {/* R2-1D-HDR: "telefone formatado · visto por último há N" (mock).
-              O número da LINHA saiu (já é o ConnectedLineChip da TopBar) e o
+              O número da LINHA saiu (já é o ConnectedLineChip do topo da lista) e o
               responsável mora em DADOS do painel. */}
           <div className="flex items-center gap-1.5 mt-0.5 text-xs leading-tight text-surface-400">
             <span className="truncate">{formatPhoneBR(contact.waId)}</span>

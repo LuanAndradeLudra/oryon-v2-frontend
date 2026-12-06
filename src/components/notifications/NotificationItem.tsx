@@ -10,8 +10,8 @@ import { iconFor } from './notificationsMeta'
 import { sentenceFor, toneFor } from './notificationSentence'
 
 /**
- * Item de notificação — SCRUM-1097 (23/09). Extraído do TopBar para ser a
- * MESMA peça no popover do sino (desktop) e na página /notifications
+ * Item de notificação — SCRUM-1097 (23/09). Extraído do painel do sino para ser a
+ * MESMA peça no painel de notificações (desktop) e na página /notifications
  * (mobile): antes eram duas UIs sem nada em comum (inventário do Farol).
  * Direção C: sem faixa colorida de 3px, sem chip de categoria por linha (o
  * ladrilho colorido já diz a categoria e é clicável = filtra), urgente =
