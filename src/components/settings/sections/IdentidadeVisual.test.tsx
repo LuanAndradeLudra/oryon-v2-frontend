@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { MemoryRouter } from 'react-router-dom'
 import type { MarcaDaEmpresa } from '@/services/marcaDaEmpresa'
 
 /** Configurações → Identidade visual (contrato MARCA-E-RELATORIOS, Frente 3 → Frontend). */
@@ -21,6 +22,7 @@ const BASE: MarcaDaEmpresa = {
   estilo: 'sobrio',
   tom: 'acolhedor, sem jargão médico',
   rodape: { telefone: '(24) 2242-0000' },
+  rodapeDoPerfil: null,
   logo: null,
   atualizadoEm: '2026-12-06T12:00:00.000Z',
 }
@@ -154,5 +156,74 @@ describe('Identidade visual · prévia ao vivo', () => {
     expect(screen.getByTestId('previa-rodape').textContent).toBe('(24) 2242-0000')
     fireEvent.change(screen.getByLabelText('Site'), { target: { value: 'clinica.com.br' } })
     expect(screen.getByTestId('previa-rodape').textContent).toBe('(24) 2242-0000 · clinica.com.br')
+  })
+})
+
+describe('Identidade visual · rodapé com o Perfil da empresa', () => {
+  const COM_PERFIL: MarcaDaEmpresa = {
+    ...BASE,
+    rodapeDoPerfil: {
+      endereco: 'Av. Paulo de Frontin, 455, Sala 2, Aterrado, Volta Redonda/RJ',
+      telefone: '(24) 3348-1000',
+      site: 'clinica.com.br',
+      instagram: '@clinica.vida',
+    },
+  }
+  const renderizar = () => render(<MemoryRouter><IdentidadeVisual /></MemoryRouter>)
+
+  it('campo vazio mostra o valor do perfil como sugestão, com "Do Perfil da empresa" e onde ele muda', async () => {
+    servir(COM_PERFIL)
+    renderizar()
+    const endereco = (await screen.findByLabelText('Endereço')) as HTMLInputElement
+    expect(endereco.value).toBe('')
+    expect(endereco.placeholder).toBe('Av. Paulo de Frontin, 455, Sala 2, Aterrado, Volta Redonda/RJ')
+    expect((screen.getByLabelText('Site') as HTMLInputElement).placeholder).toBe('clinica.com.br')
+    expect((screen.getByLabelText('Instagram') as HTMLInputElement).placeholder).toBe('@clinica.vida')
+    // Telefone preenchido no kit: vale o do kit, sem a marca do perfil. E-mail não tem padrão.
+    expect((screen.getByLabelText('Telefone') as HTMLInputElement).value).toBe('(24) 2242-0000')
+    expect((screen.getByLabelText('E-mail') as HTMLInputElement).placeholder).toBe('contato@suaclinica.com.br')
+    expect(screen.getAllByText(/^Do Perfil da empresa/)).toHaveLength(3)
+
+    expect(screen.getByRole('link', { name: 'Perfil da empresa' }).getAttribute('href')).toBe('/settings/company')
+    const contexto = screen.getAllByRole('link', { name: 'Contexto da IA' })
+    expect(contexto).toHaveLength(2)
+    expect(contexto[0].getAttribute('href')).toBe('/settings/company-brain')
+    expect(screen.getByRole('button', { name: /Sobre endereço: Em branco, o Copiloto usa o do Perfil da empresa \(Av\. Paulo de Frontin/ })).toBeTruthy()
+
+    // Escrever no campo tira a marca do perfil daquele campo.
+    fireEvent.change(screen.getByLabelText('Site'), { target: { value: 'www.outra.com.br' } })
+    expect(screen.getAllByText(/^Do Perfil da empresa/)).toHaveLength(2)
+  })
+
+  it('a prévia usa o combinado (kit por cima do perfil) e o Salvar manda só o que está no kit', async () => {
+    servir(COM_PERFIL)
+    put.mockImplementation(async (_url: string, corpo: Partial<MarcaDaEmpresa>) => ({ data: { ...COM_PERFIL, ...corpo } }))
+    renderizar()
+    const rodape = await screen.findByTestId('previa-rodape')
+    expect(rodape.textContent).toBe('Av. Paulo de Frontin, 455, Sala 2, Aterrado, Volta Redonda/RJ · (24) 2242-0000 · clinica.com.br · @clinica.vida')
+
+    fireEvent.change(screen.getByLabelText('Site'), { target: { value: 'www.outra.com.br' } })
+    expect(screen.getByTestId('previa-rodape').textContent).toBe('Av. Paulo de Frontin, 455, Sala 2, Aterrado, Volta Redonda/RJ · (24) 2242-0000 · www.outra.com.br · @clinica.vida')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }))
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/workspace/marca', expect.objectContaining({
+      rodape: { telefone: '(24) 2242-0000', site: 'www.outra.com.br' },
+    })))
+  })
+
+  it('empresa sem kit, com perfil: a prévia já sai com os dados do perfil', async () => {
+    servir({ ...COM_PERFIL, cores: null, tom: null, rodape: null })
+    renderizar()
+    expect((await screen.findByTestId('previa-rodape')).textContent).toBe('Av. Paulo de Frontin, 455, Sala 2, Aterrado, Volta Redonda/RJ · (24) 3348-1000 · clinica.com.br · @clinica.vida')
+    expect((screen.getByLabelText('Telefone') as HTMLInputElement).placeholder).toBe('(24) 3348-1000')
+    expect(screen.getAllByText(/^Do Perfil da empresa/)).toHaveLength(4)
+  })
+
+  it('supervisor vê a marca do perfil, sem link para editar', async () => {
+    auth.atual = { user: { id: 'u2', role: 'supervisor' } }
+    servir(COM_PERFIL)
+    renderizar()
+    expect(await screen.findAllByText(/^Do Perfil da empresa/)).toHaveLength(3)
+    expect(screen.queryByRole('link', { name: 'Contexto da IA' })).toBeNull()
   })
 })

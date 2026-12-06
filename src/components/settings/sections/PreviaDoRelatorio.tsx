@@ -23,6 +23,7 @@ export function PreviaDoRelatorio({ cores, fonte, estilo, rodape, logoUrl }: {
   cores: CoresDaMarca | null
   fonte: FonteDaMarca
   estilo: EstiloDaMarca
+  /** O rodapé que o Copiloto usa: o do kit por cima do Perfil da empresa (`combinarRodape`). */
   rodape: RodapeDaMarca | null
   logoUrl: string | null
 }) {
