@@ -4,8 +4,9 @@
 // abre — fechar é pelo X ou Esc. Ao lado (ou por cima, em telas estreitas e no painel): a folha como
 // documento, com versões ‹ v2 ›, copiar, baixar, largura total e fechar; abas por tipo (Visão geral /
 // Dados / Versões; na campanha, Prévia / Detalhes / Versões); números contando ao abrir.
+// A mesma folha abre os arquivos que o Copiloto gerou (PDF, HTML, imagem), com Baixar no cabeçalho.
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { csvDaTabela, NOME_DA_TELA, NOME_DO_TIPO, tabelasDoMarkdown, type Artefato, type Indicador } from './leitorDeArtefatos'
@@ -14,6 +15,9 @@ import { IconeC5 } from './IconesDoCopiloto'
 import { Marca } from './Marca'
 import { MenuC5 } from './Camada'
 import { avisar, GLIFO_DO_TIPO } from './avisos'
+import { tamanhoLegivel } from './anexosNaCaixa'
+import { ehIOS, GLIFO_DO_ARQUIVO, NOME_DO_VISUALIZADOR, visualizadorDoArquivo, type ArquivoDoCopiloto } from './arquivosGerados'
+import type { NomeDoIcone } from './IconesDoCopiloto'
 
 
 export function CartaoDeArtefato({ a, versao, aberto, aoAbrir }: { a: Artefato; versao: number; aberto: boolean; aoAbrir: () => void }) {
@@ -109,6 +113,43 @@ function TabelaDeDados({ linhas }: { linhas: string[][] }) {
   )
 }
 
+/** A folha ao lado (ou por cima): o topo com glifo, título e ações, e o corpo. Artefato e arquivo usam a mesma. */
+function MolduraDaFolha({ rotulo, glifo, titulo, subtitulo, meio, acoes, topoExtra, rotuloFechar, aoFechar, flutuante, cheia, aoLarguraTotal, children }: {
+  rotulo: string
+  glifo: NomeDoIcone
+  titulo: string
+  subtitulo: string
+  /** Entre o título e as ações (as versões ‹ v2 ›). */
+  meio?: ReactNode
+  /** As ações antes de "Largura total" e "Fechar". */
+  acoes: ReactNode
+  /** Dentro do topo, depois das ações (o menu ancorado num botão). */
+  topoExtra?: ReactNode
+  rotuloFechar: string
+  aoFechar: () => void
+  flutuante?: boolean
+  cheia?: boolean
+  aoLarguraTotal?: () => void
+  children: ReactNode
+}) {
+  return (
+    <section aria-label={rotulo} className={cn('c5-folha', flutuante && 'c5-flutuante', cheia && 'c5-cheia')}>
+      <div className="c5-folha-topo">
+        <span className="c5-glifo"><IconeC5 nome={glifo} tamanho={16} /></span>
+        <span className="c5-t"><b title={titulo}>{titulo}</b><small>{subtitulo}</small></span>
+        {meio}
+        <span className="c5-dir">
+          {acoes}
+          {aoLarguraTotal && !flutuante && <button type="button" className="c5-icbt" aria-label="Largura total" title="Largura total" aria-pressed={Boolean(cheia)} onClick={aoLarguraTotal}><IconeC5 nome="expandir" tamanho={16} /></button>}
+          <button type="button" className="c5-icbt" onClick={aoFechar} aria-label={rotuloFechar} title="Fechar (Esc)"><IconeC5 nome="fechar" tamanho={16} /></button>
+        </span>
+        {topoExtra}
+      </div>
+      {children}
+    </section>
+  )
+}
+
 export function FolhaDoArtefato({ versoes, indice, aoTrocarVersao, aoFechar, flutuante, cheia, aoLarguraTotal }: {
   versoes: Artefato[]
   indice: number
@@ -133,23 +174,30 @@ export function FolhaDoArtefato({ versoes, indice, aoTrocarVersao, aoFechar, flu
   const abas: Array<['visao' | 'dados' | 'versoes', string]> = campanha ? [['visao', 'Prévia'], ['dados', 'Detalhes'], ['versoes', 'Versões']] : [['visao', 'Visão geral'], ['dados', 'Dados'], ['versoes', 'Versões']]
 
   return (
-    <section aria-label={`Artefato: ${a.titulo}`} className={cn('c5-folha', flutuante && 'c5-flutuante', cheia && 'c5-cheia')}>
-      <div className="c5-folha-topo">
-        <span className="c5-glifo"><IconeC5 nome={GLIFO_DO_TIPO[a.tipo]} tamanho={16} /></span>
-        <span className="c5-t"><b title={a.titulo}>{a.titulo}</b><small>{NOME_DO_TIPO[a.tipo]}{campanha ? ' · rascunho' : ''}</small></span>
-        {versoes.length > 1 && (
-          <span className="c5-versoes">
-            <button type="button" className="c5-icbt" aria-label="Versão anterior" disabled={indice === 0} style={indice === 0 ? { opacity: 0.35 } : undefined} onClick={() => aoTrocarVersao(indice - 1)}><span style={{ display: 'inline-grid', transform: 'rotate(90deg)' }}><IconeC5 nome="chev" tamanho={14} /></span></button>
-            <span className="c5-num">v{indice + 1}</span>
-            <button type="button" className="c5-icbt" aria-label="Próxima versão" disabled={indice === versoes.length - 1} style={indice === versoes.length - 1 ? { opacity: 0.35 } : undefined} onClick={() => aoTrocarVersao(indice + 1)}><span style={{ display: 'inline-grid', transform: 'rotate(-90deg)' }}><IconeC5 nome="chev" tamanho={14} /></span></button>
-          </span>
-        )}
-        <span className="c5-dir">
+    <MolduraDaFolha
+      rotulo={`Artefato: ${a.titulo}`}
+      glifo={GLIFO_DO_TIPO[a.tipo]}
+      titulo={a.titulo}
+      subtitulo={`${NOME_DO_TIPO[a.tipo]}${campanha ? ' · rascunho' : ''}`}
+      rotuloFechar="Fechar o artefato"
+      aoFechar={aoFechar}
+      flutuante={flutuante}
+      cheia={cheia}
+      aoLarguraTotal={aoLarguraTotal}
+      meio={versoes.length > 1 && (
+        <span className="c5-versoes">
+          <button type="button" className="c5-icbt" aria-label="Versão anterior" disabled={indice === 0} style={indice === 0 ? { opacity: 0.35 } : undefined} onClick={() => aoTrocarVersao(indice - 1)}><span style={{ display: 'inline-grid', transform: 'rotate(90deg)' }}><IconeC5 nome="chev" tamanho={14} /></span></button>
+          <span className="c5-num">v{indice + 1}</span>
+          <button type="button" className="c5-icbt" aria-label="Próxima versão" disabled={indice === versoes.length - 1} style={indice === versoes.length - 1 ? { opacity: 0.35 } : undefined} onClick={() => aoTrocarVersao(indice + 1)}><span style={{ display: 'inline-grid', transform: 'rotate(-90deg)' }}><IconeC5 nome="chev" tamanho={14} /></span></button>
+        </span>
+      )}
+      acoes={(
+        <>
           <button type="button" className="c5-icbt" onClick={copiar} aria-label="Copiar" title="Copiar"><IconeC5 nome="copiar" tamanho={16} /></button>
           <button ref={refBaixar} type="button" className="c5-icbt" aria-label="Baixar" title="Baixar" aria-haspopup="menu" aria-expanded={menuBaixar} onClick={() => setMenuBaixar((m) => !m)}><IconeC5 nome="baixar" tamanho={16} /></button>
-          {aoLarguraTotal && !flutuante && <button type="button" className="c5-icbt" aria-label="Largura total" title="Largura total" aria-pressed={Boolean(cheia)} onClick={aoLarguraTotal}><IconeC5 nome="expandir" tamanho={16} /></button>}
-          <button type="button" className="c5-icbt" onClick={aoFechar} aria-label="Fechar o artefato" title="Fechar (Esc)"><IconeC5 nome="fechar" tamanho={16} /></button>
-        </span>
+        </>
+      )}
+      topoExtra={(
         <MenuC5 aberto={menuBaixar} aoFechar={() => setMenuBaixar(false)} ancora={refBaixar} lado="baixo" alinhar="direita" largura={240} className="c5-estreito" rotulo="Baixar">
           {tabelas.map((t, i) => (
             <button key={i} type="button" className="c5-opcao c5-uma" role="menuitem" onClick={() => { setMenuBaixar(false); csv(t, i) }}>
@@ -160,8 +208,8 @@ export function FolhaDoArtefato({ versoes, indice, aoTrocarVersao, aoFechar, flu
             <span className="c5-ico"><IconeC5 nome="relatorio" tamanho={16} /></span><span className="c5-txt"><span className="c5-nm">Documento (.md)</span></span>
           </button>
         </MenuC5>
-      </div>
-
+      )}
+    >
       <div className="c5-folha-rol">
         <div className="c5-doc">
           <div><h2>{a.titulo}</h2>{a.descricao && <p className="c5-sub">{a.descricao}</p>}</div>
@@ -199,6 +247,92 @@ export function FolhaDoArtefato({ versoes, indice, aoTrocarVersao, aoFechar, flu
           {tabelas.length > 0 && !campanha && <button type="button" className="c5-lnk" onClick={() => csv(tabelas[0], 0)}><IconeC5 nome="baixar" tamanho={16} />CSV</button>}
         </div>
       )}
-    </section>
+    </MolduraDaFolha>
+  )
+}
+
+type CargaDoArquivo = { estado: 'carregando' } | { estado: 'erro' } | { estado: 'pronto'; url: string | null; html: string | null }
+
+/**
+ * Um arquivo gerado pelo Copiloto aberto na folha. O blob vem do cache da conversa; a URL de blob
+ * (PDF e imagem) nasce aqui e é liberada ao fechar ou trocar de arquivo (a conversa monta uma folha
+ * por arquivo). HTML entra por srcdoc num iframe com `sandbox="allow-scripts"` e SEM
+ * `allow-same-origin`: os scripts do relatório rodam, mas numa origem opaca, longe da sessão.
+ * No iPhone/iPad o iframe de PDF só mostra a 1ª página: o PDF abre em tela cheia (window.open no
+ * clique, para o Safari não bloquear).
+ */
+export function FolhaDoArquivo({ arquivo, obterBlob, aoBaixar, aoFechar, flutuante, cheia, aoLarguraTotal }: {
+  arquivo: ArquivoDoCopiloto
+  obterBlob: (id: string) => Promise<Blob>
+  aoBaixar: () => void
+  aoFechar: () => void
+  flutuante?: boolean
+  cheia?: boolean
+  aoLarguraTotal?: () => void
+}) {
+  const visor = visualizadorDoArquivo(arquivo.tipo, arquivo.nome)
+  const [carga, setCarga] = useState<CargaDoArquivo>({ estado: 'carregando' })
+  const [tentativa, setTentativa] = useState(0)
+  const tipo = visor?.tipo ?? null
+  const mime = visor?.mime ?? ''
+
+  useEffect(() => {
+    if (!tipo) return
+    let vivo = true
+    let url: string | null = null
+    obterBlob(arquivo.id)
+      .then(async (blob) => {
+        const html = tipo === 'html' ? await blob.text() : null
+        if (!vivo) return
+        // Blob tipado: sem o mime certo o navegador baixa o PDF em vez de mostrar.
+        if (tipo !== 'html') url = URL.createObjectURL(blob.type === mime ? blob : new Blob([blob], { type: mime }))
+        setCarga({ estado: 'pronto', url, html })
+      })
+      .catch(() => { if (vivo) setCarga({ estado: 'erro' }) })
+    return () => {
+      vivo = false
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [arquivo.id, obterBlob, tipo, mime, tentativa])
+
+  // Só abre na folha o que tem visualizador (o cartão dos outros tipos só baixa).
+  if (!visor) return null
+  const pdfEmTelaCheia = visor.tipo === 'pdf' && ehIOS()
+  let corpo: ReactNode
+  if (carga.estado === 'carregando') {
+    corpo = <div className="c5-folha-aviso" role="status"><Marca estado="vivo" tamanho={20} /><span>Abrindo o arquivo…</span></div>
+  } else if (carga.estado === 'erro') {
+    corpo = <div className="c5-folha-aviso" role="alert"><span>Não consegui abrir o arquivo.</span><button type="button" className="c5-bt-sec" onClick={() => { setCarga({ estado: 'carregando' }); setTentativa((n) => n + 1) }}>Tentar de novo</button></div>
+  } else if (visor.tipo === 'html') {
+    corpo = <div className="c5-folha-visor"><iframe title={arquivo.nome} sandbox="allow-scripts" srcDoc={carga.html ?? ''} /></div>
+  } else if (pdfEmTelaCheia && carga.url) {
+    const url = carga.url
+    corpo = (
+      <div className="c5-folha-aviso">
+        <span>No iPhone e no iPad, o PDF abre em tela cheia para mostrar todas as páginas.</span>
+        <button type="button" className="c5-bt-pri" onClick={() => window.open(url, '_blank')}><IconeC5 nome="externo" tamanho={16} />Abrir em tela cheia</button>
+      </div>
+    )
+  } else if (visor.tipo === 'pdf') {
+    corpo = <div className="c5-folha-visor"><iframe title={arquivo.nome} src={carga.url ?? undefined} /></div>
+  } else {
+    corpo = <div className="c5-folha-visor c5-img"><img src={carga.url ?? undefined} alt={arquivo.nome} /></div>
+  }
+
+  return (
+    <MolduraDaFolha
+      rotulo={`Arquivo: ${arquivo.nome}`}
+      glifo={GLIFO_DO_ARQUIVO[visor.tipo]}
+      titulo={arquivo.nome}
+      subtitulo={`${NOME_DO_VISUALIZADOR[visor.tipo]} · ${tamanhoLegivel(arquivo.tamanho)}`}
+      rotuloFechar="Fechar o arquivo"
+      aoFechar={aoFechar}
+      flutuante={flutuante}
+      cheia={cheia}
+      aoLarguraTotal={aoLarguraTotal}
+      acoes={<button type="button" className="c5-icbt" onClick={aoBaixar} aria-label="Baixar o arquivo" title="Baixar"><IconeC5 nome="baixar" tamanho={16} /></button>}
+    >
+      {corpo}
+    </MolduraDaFolha>
   )
 }

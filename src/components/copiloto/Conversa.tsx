@@ -3,7 +3,8 @@
 // Usada na página /copilot e no painel/gaveta. A conversa nasce no primeiro pedido; tudo o que aparece
 // sai da trilha gravada no gateway. Visual v5: a decisão pendente (pergunta ou aprovação) fica encaixada
 // no topo da caixa de pedido, num bloco só; escrever na caixa nessa hora responde a pergunta ou recusa a
-// ação dizendo o que fazer de diferente. A folha do artefato fica ao lado (ou por cima, quando estreito).
+// ação dizendo o que fazer de diferente. A folha do artefato fica ao lado (ou por cima, quando estreito);
+// os arquivos gerados (PDF, HTML, imagem) abrem na mesma folha, um de cada vez.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -18,7 +19,8 @@ import { ANEXOS_POR_PEDIDO, problemaDoArquivo, type AnexoNaCaixa } from './anexo
 import { Cabecalho, type CabecalhoDaConversa } from './Cabecalho'
 import { IndicadorDaFranquia, PilulaDoModo, PilulaDoNivel } from './Controles'
 import { conversaEmMarkdown, esperandoVoce, separarResposta } from './estado'
-import { FolhaDoArtefato } from './Artefatos'
+import { FolhaDoArquivo, FolhaDoArtefato } from './Artefatos'
+import { baixarBlob, cacheDeArquivos, type ArquivoDoCopiloto } from './arquivosGerados'
 import { artefatosDaConversa, NOME_DO_TIPO, type Artefato } from './leitorDeArtefatos'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { Turno, type AcoesDoTurno } from './Turno'
@@ -264,23 +266,31 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     return ultimo
   }, [artefatos, c.aoVivoDesde])
   const mostrado = novoAoVivo && novoAoVivo.seq > escolha.ate ? { chave: novoAoVivo.chave, seq: novoAoVivo.seq } : escolha.alvo
-  const escolher = (alvo: { chave: string; seq: number } | null) => setEscolha({ alvo, ate: novoAoVivo?.seq ?? -1 })
+  // O arquivo gerado aberto na folha (vale só para a conversa em que foi aberto). Abrir ou fechar um
+  // artefato pela mão tira o arquivo; um artefato novo ao vivo passa por cima dele.
+  const [arquivoAberto, setArquivoAberto] = useState<{ conversa: string | null; arquivo: ArquivoDoCopiloto } | null>(null)
+  const escolher = (alvo: { chave: string; seq: number } | null) => { setEscolha({ alvo, ate: novoAoVivo?.seq ?? -1 }); setArquivoAberto(null) }
   const grupoAberto = mostrado ? artefatos.find((g) => g.chave === mostrado.chave) ?? null : null
+  const arquivoNaFolha = !grupoAberto && arquivoAberto?.conversa === conversaId ? arquivoAberto.arquivo : null
+  // Um download por arquivo nesta conversa: abrir e baixar usam o mesmo blob.
+  const arquivos = useMemo(() => cacheDeArquivos((id) => (conversaId ? copilotoApi.baixarArquivo(conversaId, id) : Promise.reject(new Error('Sem conversa')))), [conversaId])
   const largo = useMediaQuery('(min-width: 1024px)')
   const flutuante = Boolean(compacto) || !largo
-  const folhaAoLado = Boolean(grupoAberto) && !flutuante
+  const algoNaFolha = Boolean(grupoAberto || arquivoNaFolha)
+  const folhaAoLado = algoNaFolha && !flutuante
   useEffect(() => { aoMudarFolha?.(folhaAoLado) }, [folhaAoLado, aoMudarFolha])
-  useEffect(() => { if (!grupoAberto) setFolhaCheia(false) }, [grupoAberto])
+  useEffect(() => { if (!algoNaFolha) setFolhaCheia(false) }, [algoNaFolha])
   useEffect(() => {
-    if (!grupoAberto) return
+    if (!algoNaFolha) return
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || document.querySelector('.c5-camada [role="menu"], .c5-camada [role="dialog"]')) return
       if (folhaCheia) { setFolhaCheia(false); return }
       setEscolha({ alvo: null, ate: novoAoVivo?.seq ?? -1 })
+      setArquivoAberto(null)
     }
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
-  }, [grupoAberto, novoAoVivo, folhaCheia])
+  }, [algoNaFolha, novoAoVivo, folhaCheia])
 
   const acoes: AcoesDoTurno = {
     decidir: async (acaoId, aprovar, motivo) => {
@@ -297,14 +307,9 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     abrirArtefato: (a) => escolher({ chave: a.chave, seq: a.seq }),
     baixarArquivo: async (id, nome) => {
       if (!conversaId) return
-      const blob = await copilotoApi.baixarArquivo(conversaId, id)
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = nome
-      link.click()
-      URL.revokeObjectURL(url)
+      baixarBlob(await arquivos.obter(id), nome)
     },
+    abrirArquivo: (a) => { escolher(null); setArquivoAberto({ conversa: conversaId, arquivo: a }) },
     versaoDoArtefato: (a) => (artefatos.find((g) => g.chave === a.chave)?.versoes.findIndex((v) => v.seq === a.seq) ?? 0) + 1,
     editar: conversaId && !ocupado && aoRamificar ? async (seq, novo) => {
       try { const nova = await copilotoApi.editarPedido(conversaId, seq, novo, extras(novo)); aoRamificar(nova.id) } catch (e) { if (e instanceof ErroDoCopiloto) setErro(e); else avisar('Não deu para editar agora', 'fechar', true) }
@@ -422,7 +427,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
               const ultimo = i === c.estado.turnos.length - 1
               const v = conversaId ? versoes.find((x) => x.seq === t.seq) : undefined
               const navegacao = v ? { atual: v.atual, total: v.ids.length, aoIr: (i: number) => { if (v.ids[i]) aoMudarConversa(v.ids[i]) } } : undefined
-              return <Turno key={t.seq} t={t} ultimo={ultimo} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} artefatoAberto={mostrado} encaixado={ultimo && Boolean(pendente)} versoes={navegacao} />
+              return <Turno key={t.seq} t={t} ultimo={ultimo} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} artefatoAberto={mostrado} arquivoAberto={arquivoNaFolha?.id ?? null} encaixado={ultimo && Boolean(pendente)} versoes={navegacao} />
             })}
             {conversaId && !c.conectado && c.estado.turnos.length === 0 && <EsqueletoDaConversa />}
             {conversaId && c.caiu && <div className="c5-faixa" role="status"><Marca estado="vivo" tamanho={16} /><span>Reconectando… o que eu já fiz continua salvo.</span></div>}
@@ -447,13 +452,24 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
         )}
         <div className="c5-rodape">{caixa}</div>
       </div>
-      {grupoAberto && (
+      {grupoAberto ? (
         <FolhaDoArtefato
           key={grupoAberto.chave}
           versoes={grupoAberto.versoes}
           indice={Math.max(0, grupoAberto.versoes.findIndex((v) => v.seq === mostrado?.seq))}
           aoTrocarVersao={(i) => escolher({ chave: grupoAberto.chave, seq: grupoAberto.versoes[i].seq })}
           aoFechar={() => escolher(null)}
+          flutuante={flutuante}
+          cheia={folhaCheia}
+          aoLarguraTotal={() => setFolhaCheia((x) => !x)}
+        />
+      ) : arquivoNaFolha && (
+        <FolhaDoArquivo
+          key={arquivoNaFolha.id}
+          arquivo={arquivoNaFolha}
+          obterBlob={arquivos.obter}
+          aoBaixar={() => void acoes.baixarArquivo?.(arquivoNaFolha.id, arquivoNaFolha.nome).catch(() => avisar('Não consegui baixar o arquivo', 'fechar', true))}
+          aoFechar={() => setArquivoAberto(null)}
           flutuante={flutuante}
           cheia={folhaCheia}
           aoLarguraTotal={() => setFolhaCheia((x) => !x)}

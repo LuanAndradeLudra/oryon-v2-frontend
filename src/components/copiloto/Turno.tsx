@@ -2,8 +2,9 @@
 //
 // O pedido (balão à direita, com Copiar e Editar ao passar o mouse), a atividade, os cartões de decisão
 // (quando a decisão está encaixada na caixa de pedido, aqui fica só a linha "Esperando a sua decisão
-// na caixa abaixo"), a resposta surgindo, o cartão do artefato, os arquivos, o aviso do fim e a linha
-// da base dos números com as ações (copiar, útil, não útil, ramificar).
+// na caixa abaixo"), a resposta surgindo, o cartão do artefato, os arquivos (PDF, HTML e imagem abrem
+// na folha ao lado; todos baixam), o aviso do fim e a linha da base dos números com as ações (copiar,
+// útil, não útil, ramificar).
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -16,6 +17,7 @@ import { EscritaSuave } from './TextoRico'
 import { CartaoDeArtefato, MontandoArtefato } from './Artefatos'
 import { segmentosDaMensagem, textoLegivel, type Artefato } from './leitorDeArtefatos'
 import { tamanhoLegivel } from './anexosNaCaixa'
+import { GLIFO_DO_ARQUIVO, NOME_DO_VISUALIZADOR, visualizadorDoArquivo, type ArquivoDoCopiloto } from './arquivosGerados'
 import { IconeC5 } from './IconesDoCopiloto'
 import { IconeLapis, IconeRamo, Marca } from './Marca'
 import { avisar } from './avisos'
@@ -29,6 +31,8 @@ export interface AcoesDoTurno {
   abrirArtefato: (a: Artefato) => void
   versaoDoArtefato: (a: Artefato) => number
   baixarArquivo?: (id: string, nome: string) => Promise<void>
+  /** Abre o arquivo gerado na folha ao lado (só os que têm visualizador: PDF, HTML, imagem). */
+  abrirArquivo?: (a: ArquivoDoCopiloto) => void
   /** Visual v5: editar o pedido e começar uma nova versão da conversa daqui. */
   editar?: (seq: number, texto: string) => void
   /** Visual v5: abrir uma conversa nova com tudo até este turno. */
@@ -39,17 +43,25 @@ export function LinhaAguarda() {
   return <div className="c5-aguarda c5-entra"><Marca estado="espera" tamanho={14} /><span>Esperando a sua decisão na caixa abaixo</span><IconeC5 nome="chev" className="c5-seta-baixo" /></div>
 }
 
-function ArquivoGerado({ a, aoBaixar }: { a: { id: string; nome: string; tamanho: number }; aoBaixar?: (id: string, nome: string) => Promise<void> }) {
+function ArquivoGerado({ a, aberto, aoAbrir, aoBaixar }: { a: ArquivoDoCopiloto; aberto: boolean; aoAbrir?: (a: ArquivoDoCopiloto) => void; aoBaixar?: (id: string, nome: string) => Promise<void> }) {
   const [estado, setEstado] = useState<'parado' | 'baixando' | 'erro'>('parado')
+  const visor = visualizadorDoArquivo(a.tipo, a.nome)
   const baixar = () => {
     if (!aoBaixar || estado === 'baixando') return
     setEstado('baixando')
     aoBaixar(a.id, a.nome).then(() => setEstado('parado'), () => setEstado('erro'))
   }
+  const info = (
+    <>
+      <span className="c5-glifo"><IconeC5 nome={GLIFO_DO_ARQUIVO[visor?.tipo ?? 'outro']} tamanho={20} /></span>
+      <span className="c5-txt"><b title={a.nome}>{a.nome}</b><small style={estado === 'erro' ? { color: 'var(--danger)' } : undefined}>{estado === 'erro' ? 'Não consegui baixar' : estado === 'baixando' ? 'Baixando…' : `${visor ? NOME_DO_VISUALIZADOR[visor.tipo] : 'Arquivo gerado'} · ${tamanhoLegivel(a.tamanho)}`}</small></span>
+    </>
+  )
   return (
-    <li className="c5-arquivo">
-      <span className="c5-glifo"><IconeC5 nome="planilha" tamanho={20} /></span>
-      <span className="c5-txt"><b title={a.nome}>{a.nome}</b><small style={estado === 'erro' ? { color: 'var(--danger)' } : undefined}>{estado === 'erro' ? 'Não consegui baixar' : estado === 'baixando' ? 'Baixando…' : `Arquivo gerado · ${tamanhoLegivel(a.tamanho)}`}</small></span>
+    <li className={cn('c5-arquivo', aberto && 'c5-aberto')}>
+      {visor && aoAbrir
+        ? <button type="button" className="c5-arquivo-abrir" onClick={() => aoAbrir(a)} aria-pressed={aberto} aria-label={`Abrir ${a.nome} na folha ao lado`}>{info}</button>
+        : info}
       <button type="button" className="c5-bt-sec" onClick={baixar} disabled={!aoBaixar || estado === 'baixando'}>
         {estado === 'baixando' ? <Marca estado="vivo" tamanho={16} /> : <IconeC5 nome="baixar" tamanho={16} />}{estado === 'erro' ? 'Tentar de novo' : estado === 'baixando' ? 'Baixando' : 'Baixar'}
       </button>
@@ -116,10 +128,12 @@ function Pedido({ t, aoEditar, versoes }: { t: TurnoNaTela; aoEditar?: (texto: s
   )
 }
 
-export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, encaixado = false, versoes }: {
+export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, encaixado = false, versoes }: {
   t: TurnoNaTela
   versoes?: VersoesDoPedido
   artefatoAberto?: { chave: string; seq: number } | null
+  /** O id do arquivo gerado que está aberto na folha. */
+  arquivoAberto?: string | null
   compacto?: boolean
   ultimo: boolean
   aoVivoDesde: number
@@ -167,7 +181,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
 
         {t.arquivos.length > 0 && (
           <ul className="c5-arquivos" aria-label="Arquivos para baixar">
-            {t.arquivos.map((a) => <ArquivoGerado key={a.id} a={a} aoBaixar={acoes.baixarArquivo} />)}
+            {t.arquivos.map((a) => <ArquivoGerado key={a.id} a={a} aberto={arquivoAberto === a.id} aoAbrir={acoes.abrirArquivo} aoBaixar={acoes.baixarArquivo} />)}
           </ul>
         )}
 

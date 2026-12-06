@@ -34,6 +34,7 @@ import { VerticalSettings }    from '@/components/settings/sections/VerticalSett
 import { CompanyBrain }        from '@/components/settings/sections/CompanyBrain'
 import { CopilotInstrucoes }   from '@/components/settings/sections/CopilotInstrucoes'
 import { PerfilComIa }         from '@/components/settings/sections/PerfilComIa'
+import { IdentidadeVisual }    from '@/components/settings/sections/IdentidadeVisual'
 import { Notifications }       from '@/components/settings/sections/Notifications'
 import { AvisosDoCopiloto } from '@/components/settings/sections/AvisosDoCopiloto'
 import { AuditTrail }          from '@/components/settings/sections/AuditTrail'
@@ -75,6 +76,8 @@ const VALID_SECTIONS = [
   'connected-apps',
   // Política de Privacidade (A2): perfil do contato por IA, opção da empresa.
   'ai-contact-profile',
+  // Kit da marca que o Copiloto usa nos documentos (06/12): todos leem, admin edita.
+  'brand',
 ]
 
 const OWNER_ONLY_SECTIONS = new Set<string>(['billing', 'connectors'])
@@ -142,6 +145,7 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType> = {
   'external-apps':  AplicativosExternosSettings,
   'connected-apps': AplicativosConectadosSettings,
   'ai-contact-profile': PerfilComIa,
+  brand:            IdentidadeVisual,
 }
 
 export function SettingsPage() {

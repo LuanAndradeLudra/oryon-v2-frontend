@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  Search, Sparkles, Home, MessageSquare, BarChart3, Users, Send, Megaphone, Workflow, Bot, MessagesSquare, Settings, Building2, Smartphone, CreditCard, X, Tag, Clock, Filter, Download, PlusCircle, ArrowRight, ChevronRight, LayoutGrid, KanbanSquare, FileText, Inbox, Globe, Users2, BellRing, Plug, KeyRound, BookOpen,
+  Search, Sparkles, Home, MessageSquare, BarChart3, Users, Send, Megaphone, Workflow, Bot, MessagesSquare, Settings, Building2, Smartphone, CreditCard, X, Tag, Clock, Filter, Download, PlusCircle, ArrowRight, ChevronRight, LayoutGrid, KanbanSquare, FileText, Inbox, Globe, Users2, BellRing, Plug, KeyRound, BookOpen, Palette,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { cn } from '@/lib/utils'
@@ -109,6 +109,7 @@ const SEARCH_INDEX = ([
   { type: 'settings', label: 'Chaves de API', description: 'Chaves da API pública para n8n, ERP e site', href: '/settings/api-keys', Icon: KeyRound, keywords: ['api', 'chave', 'token', 'n8n', 'zapier', 'integracao', 'desenvolvedor'] },
   { type: 'settings', label: 'Conectores', description: 'Integrações com sistemas externos', href: '/settings/connectors', Icon: Plug, keywords: ['webhook', 'api', 'zapier', 'n8n', 'integracao', 'conectar', 'externo'] },
   { type: 'settings', label: 'Perfil da empresa', description: 'Nome e e-mail de contato da organização', href: '/settings/company', Icon: Building2, keywords: ['empresa', 'organizacao', 'cnpj', 'logo', 'setores', 'departamentos', 'nome'] },
+  { type: 'settings', label: 'Identidade visual', description: 'Logo, cores e rodapé dos documentos do Copiloto', href: '/settings/brand', Icon: Palette, keywords: ['marca', 'logo', 'cores', 'identidade', 'fonte', 'rodapé', 'relatório', 'pdf'] },
 ] as SearchItem[])
 
 // ── Notification types ─────────────────────────────────────────────────────────
