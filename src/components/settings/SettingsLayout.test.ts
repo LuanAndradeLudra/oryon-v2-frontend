@@ -135,3 +135,18 @@ describe('visibleSettingsNav · Perfil com IA', () => {
     }
   })
 })
+
+// Kit da marca do Copiloto (06/12): admin edita, supervisor só lê; o atendente fica fora do menu
+// (e continua entrando em "Minha conta").
+describe('Identidade visual (brand)', () => {
+  it('aparece para admin e supervisor, logo depois do perfil da empresa; não para o atendente', () => {
+    for (const papel of ['admin', 'supervisor']) {
+      const s = sectionsOf(papel)
+      expect(s.indexOf('brand')).toBe(s.indexOf('company') + 1)
+      expect(papelAlcancaSecao('brand', papel)).toBe(true)
+    }
+    expect(sectionsOf('agent')).not.toContain('brand')
+    expect(papelAlcancaSecao('brand', 'agent')).toBe(false)
+    expect(firstVisibleSection('agent')).toBe('account')
+  })
+})

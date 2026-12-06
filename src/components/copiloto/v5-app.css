@@ -67,6 +67,19 @@
 .c5-variavel { background:rgba(245,165,36,.18); color:#FCD34D; border-radius:3px; padding:0 2px; }
 [data-theme="light"] .c5 .c5-variavel { color:#92400E; }
 .c5-folha-topo .c5-t { flex:1; }
+.c5-arquivo { transition:background var(--dur-1) ease, border-color var(--dur-1) ease; }
+.c5-arquivo:has(.c5-arquivo-abrir):hover { background:var(--raise); border-color:var(--borda2); }
+.c5-arquivo.c5-aberto { border-color:var(--tx3); }
+.c5-arquivo-abrir { display:flex; align-items:center; gap:12px; flex:1; min-width:0; text-align:left; border-radius:var(--r-md); }
+.c5-arquivo-abrir:focus-visible { outline:2px solid var(--borda2); outline-offset:4px; }
+
+/* Arquivo gerado na folha: PDF e HTML ocupam o corpo todo; imagem centralizada; avisos no meio. */
+.c5-folha-visor { flex:1; min-height:0; display:flex; }
+.c5-folha-visor iframe { flex:1; width:100%; height:100%; border:0; background:#fff; }
+.c5-folha-visor.c5-img { overflow:auto; align-items:flex-start; justify-content:center; padding:20px; }
+.c5-folha-visor img { max-width:100%; height:auto; border-radius:var(--r-md); }
+.c5-folha-aviso { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:24px; text-align:center; font-size:14px; color:var(--tx2); }
+.c5-folha-aviso > span { max-width:340px; }
 @media (prefers-reduced-motion: reduce) { .c5-barrinha.c5-indet i { animation:none; width:60%; } }
 
 /* Conversa: coluna principal + folha ao lado (ou por cima, quando estreito) */

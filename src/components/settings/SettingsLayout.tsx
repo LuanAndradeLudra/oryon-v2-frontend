@@ -42,6 +42,7 @@ const SEARCH_KEYWORDS: Record<string, string[]> = {
   account:             ['perfil', 'senha', 'email', 'avatar'],
   notifications:       ['alertas', 'push', 'avisos'],
   company:             ['empresa', 'organização', 'logo'],
+  brand:               ['marca', 'logo', 'cores', 'identidade', 'fonte', 'rodapé', 'relatório', 'pdf'],
   'company-brain':     ['ia', 'contexto', 'cérebro', 'conhecimento', 'prompt', 'agentes'],
   copilot:             ['copilot', 'instruções', 'assistente', 'ia'],
   'ai-contact-profile': ['perfil', 'ia', 'resumo', 'privacidade', 'lgpd', 'paciente', 'dados de saúde'],
@@ -111,6 +112,9 @@ export const SETTINGS_NAV: NavDomain[] = [
       {
         items: [
           { section: 'company',          label: 'Perfil da empresa',    supervisorOnly: true },
+          // Kit da marca (06/12, Copiloto): o admin edita; supervisor vê só a leitura. Fora do menu do
+          // atendente para ele continuar entrando em "Minha conta".
+          { section: 'brand',            label: 'Identidade visual',    supervisorOnly: true },
           { section: 'numbers',          label: 'Números WhatsApp',     adminOnly: true },
           { section: 'whatsapp-profile', label: 'Perfil do WhatsApp',   adminOnly: true },
           { section: 'ad-accounts',      label: 'Contas de anúncios',   adminOnly: true },
