@@ -105,3 +105,23 @@ describe('AD12 — IPCA exige a taxa', () => {
     await waitFor(() => expect(api.upsertIndexRate).toHaveBeenCalledWith('2026-09', 0.44))
   })
 })
+
+describe('NFS-e — selo da nota na lista de faturas (ORY-80)', () => {
+  it('fatura paga com nota mostra o selo; com erro, o motivo fica no título; sem nota, nada', async () => {
+    const nota = (status: 'authorized' | 'error', extra: Record<string, unknown> = {}) => ({
+      id: `n-${status}`, status, provider: 'asaas', number: status === 'authorized' ? '321' : null, validationCode: null, pdfUrl: null, xmlUrl: null,
+      valueCents: 100000, issuedAt: null, canceledAt: null, cancelRequestedAt: null, lastError: null, attempts: 1, updatedAt: '2026-11-18T12:00:00.000Z', ...extra,
+    })
+    api.listInvoices.mockResolvedValue([
+      row('1', { status: 'paid', serviceInvoice: nota('authorized') }),
+      row('2', { status: 'paid', serviceInvoice: nota('error', { lastError: 'Código inválido' }) }),
+      row('3', { status: 'paid', serviceInvoice: null }),
+    ])
+    render(<AdminInvoices />)
+    await waitFor(() => expect(screen.getByText('F-1')).toBeInTheDocument())
+    expect(within(rowOf('F-1')).getByText('NF nº 321')).toBeInTheDocument()
+    const erro = within(rowOf('F-2')).getByText('NF com erro')
+    expect(erro.closest('[title]')).toHaveAttribute('title', 'Código inválido')
+    expect(within(rowOf('F-3')).queryByText(/^NF /)).not.toBeInTheDocument()
+  })
+})

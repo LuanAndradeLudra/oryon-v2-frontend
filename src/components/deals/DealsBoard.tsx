@@ -219,7 +219,7 @@ export function DealsBoard({
   //
   // A faixa usa `board-bar`, como o cabeçalho da página logo acima: as
   // duas formam a barra de contexto do funil, e só as colunas ficam no chão.
-  // No escuro o token É o chão (a barra se funde com a TopBar e só a borda a
+  // No escuro o token É o chão (a barra se funde com o cabeçalho e só a borda a
   // separa do quadro); no claro ela é branca e sobe. Antes era `surface-950/40`
   // — o próprio chão com um véu, que no tema claro
   // deixava a barra cinza enquanto os cards eram brancos, invertendo a

@@ -15,7 +15,6 @@ import { ConfirmModal } from '@/components/ui/Modal'
 
 import { useInternalChat } from '@/contexts/InternalChatContext'
 import { useAuth } from '@/contexts/AuthContext'
-import { useRegisterTopBarActions } from '@/contexts/TopBarActionsContext'
 import { PresenceDot } from '@/components/internal-chat/PresenceDot'
 import { MessageThread } from '@/components/internal-chat/MessageThread'
 import { MessageInput } from '@/components/internal-chat/MessageInput'
@@ -270,6 +269,18 @@ function TeamSidebar({ currentUserId, onNewChat, isAdmin, onCreateChannel }: {
 
   return (
     <div className="flex flex-col h-full w-full sm:w-[380px] bg-surface-950 border-r border-surface-700 flex-shrink-0">
+      {/* Cabeçalho: o título e as ações de criar (até 06/12/2026 ficavam na barra superior). */}
+      <div className="px-3 pt-3 flex items-center gap-2 flex-shrink-0">
+        <h1 className="text-[17px] leading-tight font-display font-semibold text-surface-50 mr-auto">Nexus</h1>
+        {isAdmin && (
+          <Button variant="secondary" size="sm" leftIcon={<Hash className="w-3.5 h-3.5" />} onClick={onCreateChannel}>
+            Canal
+          </Button>
+        )}
+        <Button variant="primary" size="sm" leftIcon={<Plus className="w-3.5 h-3.5" />} onClick={onNewChat}>
+          Nova
+        </Button>
+      </div>
       {/* Search */}
       <div className="px-3 pt-3 pb-3 flex-shrink-0">
         <div className="flex items-center gap-2 px-3 py-2 rounded-[6px] bg-surface-800 border border-surface-700 focus-within:border-blue-500/50 transition-colors">
@@ -823,29 +834,6 @@ function TeamChatPageDesktop() {
   // internal channels alongside the tenant's own admins.
   const isAdmin = isAdminTier(user?.role)
 
-  useRegisterTopBarActions(
-    <div className="flex items-center gap-2">
-      {isAdmin && (
-        <Button
-          variant="secondary"
-          size="sm"
-          leftIcon={<Hash className="w-3.5 h-3.5" />}
-          onClick={() => setShowCreateChannel(true)}
-        >
-          Canal
-        </Button>
-      )}
-      <Button
-        variant="primary"
-        size="sm"
-        leftIcon={<Plus className="w-3.5 h-3.5" />}
-        onClick={() => setShowNewChat(true)}
-      >
-        Nova
-      </Button>
-    </div>,
-    [isAdmin, showCreateChannel, showNewChat],
-  )
 
   const inputPlaceholder = activeChannel
     ? activeChannel.type === 'dm'

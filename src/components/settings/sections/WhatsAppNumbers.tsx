@@ -189,7 +189,7 @@ export function WhatsAppNumbers() {
   }
 
   /** R16 — promote a line to primary. Refreshes the workspace context too,
-   *  so the TopBar switcher picks up the change without a manual reload. */
+   *  so the line switcher picks up the change without a manual reload. */
   const handlePromote = async (numberId: string) => {
     if (promoting) return
     setPromoting(numberId)

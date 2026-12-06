@@ -26,13 +26,27 @@ describe('applyStatusUpdate', () => {
     expect(applyStatusUpdate(msg({ status: 'sending' }), { messageId: 'm1', status: 'sent' }).status).toBe('sent')
     expect(applyStatusUpdate(msg({ status: 'queued' }), { messageId: 'm1', status: 'sent' }).status).toBe('sent')
   })
-  it('failed não derruba delivered/read e é terminal (igual ao backend)', () => {
+  it('failed não derruba delivered/read; delivered/read vencem failed (igual ao backend)', () => {
     expect(shouldApplyStatus('delivered', 'failed')).toBe(false)
     expect(shouldApplyStatus('read', 'failed')).toBe(false)
-    expect(shouldApplyStatus('failed', 'delivered')).toBe(false)
-    expect(shouldApplyStatus('failed', 'read')).toBe(false)
+    expect(shouldApplyStatus('failed', 'delivered')).toBe(true)
+    expect(shouldApplyStatus('failed', 'read')).toBe(true)
     expect(shouldApplyStatus('sent', 'failed')).toBe(true)
     expect(shouldApplyStatus('queued', 'failed')).toBe(true)
+  })
+  it('failed não volta para sent/queued nem se repete', () => {
+    expect(shouldApplyStatus('failed', 'sent')).toBe(false)
+    expect(shouldApplyStatus('failed', 'queued')).toBe(false)
+    expect(shouldApplyStatus('failed', 'failed')).toBe(false)
+  })
+  it('failed que chega antes do delivered: a bolha passa a entregue e perde o erro', () => {
+    const m = msg({ status: 'failed', failedAt: 'F', errorCode: '131047', errorTitle: 'Janela de 24h' })
+    const r = applyStatusUpdate(m, { messageId: 'm1', status: 'delivered', deliveredAt: 'D' })
+    expect(r).toMatchObject({ status: 'delivered', deliveredAt: 'D', falha: null })
+    expect(r.failedAt).toBeUndefined()
+    expect(r.errorCode).toBeUndefined()
+    expect(r.errorTitle).toBeUndefined()
+    expect(applyStatusUpdate(m, { messageId: 'm1', status: 'read', readAt: 'R' })).toMatchObject({ status: 'read', readAt: 'R' })
   })
   it('aplica timestamps e motivo da falha do payload', () => {
     const r = applyStatusUpdate(msg(), {

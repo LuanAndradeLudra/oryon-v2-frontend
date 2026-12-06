@@ -80,13 +80,14 @@ export const DesktopSidebar = ({
         // destaca. (bg via token local .nav-sidebar continua p/ hovers/chips.)
         // SHELL-SIDEBAR-01/05 (spec shell.md): container 10 10 12.
         // Linha de 1px na borda direita (pedido do usuário 22/09): a sidebar vira
-        // moldura contínua e a hairline do TopBar nasce nela — sem degrau de cor.
-        // Hex fixo porque o rail é escuro nos dois temas.
+        // moldura contínua. Hex fixo porque o rail é escuro nos dois temas.
         'nav-sidebar h-full pt-2.5 pb-3 px-2.5 flex flex-col bg-transparent flex-shrink-0 overflow-hidden border-r border-[#243333]',
         'transition-[width] duration-200 ease-out will-change-[width]',
         className
       )}
       style={{ width: animate ? (open ? 228 : 62) : 228 }}
+      // Os painéis que a lateral abre (notificações, pendências) começam na borda dela (bordaDaLateral).
+      data-lateral=""
       onMouseEnter={onEnter}
       onMouseLeave={onLeave}
       {...props}
@@ -141,6 +142,10 @@ export const SidebarLink = memo(function SidebarLink({
   badge,
   nudge,
   onClick,
+  atalho,
+  abre,
+  aberto,
+  rotuloAcessivel,
 }: {
   href?: string
   icon: React.ReactNode
@@ -150,6 +155,13 @@ export const SidebarLink = memo(function SidebarLink({
   badge?: number
   nudge?: string
   onClick?: () => void
+  /** Tecla do atalho, mostrada à direita quando a lateral está aberta (ex.: "/" da busca). */
+  atalho?: string
+  /** Botão que abre um painel ao lado (busca, notificações): o tipo vai para `aria-haspopup`. */
+  abre?: 'dialog' | 'menu'
+  aberto?: boolean
+  /** Nome para leitor de tela quando o rótulo visível não basta (ex.: "Notificações (3 não lidas)"). */
+  rotuloAcessivel?: string
 }) {
   const { open, animate } = useSidebar()
   const reduceMotion = useReducedMotion()
@@ -231,6 +243,9 @@ export const SidebarLink = memo(function SidebarLink({
             {badge > 99 ? '99+' : badge}
           </span>
         )}
+        {atalho && (
+          <kbd className="ml-auto px-1 rounded-[6px] border border-white/20 text-2xs text-white/60 font-medium leading-4">{atalho}</kbd>
+        )}
         {nudge && (
           <span className="text-2xs font-semibold text-status-pending bg-status-pending-bg border border-status-pending-border px-1.5 py-0.5 rounded-full leading-none whitespace-nowrap hidden">
             {nudge}
@@ -254,7 +269,15 @@ export const SidebarLink = memo(function SidebarLink({
 
   if (onClick) {
     return (
-      <button onClick={onClick} title={title} className={cn('w-full text-left', className)}>
+      <button
+        type="button"
+        onClick={onClick}
+        title={title}
+        aria-label={rotuloAcessivel}
+        aria-haspopup={abre}
+        aria-expanded={abre ? Boolean(aberto) : undefined}
+        className={cn('w-full text-left', className)}
+      >
         {inner}
       </button>
     )

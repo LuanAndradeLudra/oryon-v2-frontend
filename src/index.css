@@ -175,7 +175,7 @@
    * tema porque delega pra --color-surface-900, que já tem light/dark. */
   --sf2: var(--color-surface-900);
   /* `--sf` (e o legado `--sf1`) = superfície do OBJETO no handoff (cartão,
-   * lista, painel — surface-800, ver "TopBar em --sf" abaixo). Eram usados
+   * lista, painel — surface-800). Eram usados
    * (drill de execuções, Observabilidade, Turnos gravados) sem nunca terem
    * sido definidos: o fundo ficava transparente (SCRUM-1253, 11/10). */
   --sf: var(--color-surface-800);
@@ -187,10 +187,6 @@
    * `surface-600`: no claro esse degrau é um cinza de TEXTO (#6B7385),
    * escuro demais pra uma borda. Usar `border-[var(--bd2)]`. */
   --bd2: #2E4040;
-  /* TopBar em --sf (mock) — mesma cor das colunas das telas de painéis; a junção
-     com a sidebar é marcada pela hairline da sidebar (pedido do usuário 22/09). */
-  --color-topbar: var(--color-surface-800);
-
   /* SCRUM-1097: superfície INVERTIDA de toast e tooltip (spec 1a TOK-22/23:
    * #ECF1F1/#060909 escuro · #1A1F2E/#FFFFFF claro) — o único par de cores
    * que troca de polaridade com o tema. Usar `bg-[var(--toast)]
@@ -239,7 +235,7 @@
    *   muted   #8FA5A5 → 400
    *   text    #ECF1F1 → 100 (componentes usam text-surface-100)  */
 
-  /* O CHÃO da aplicação — body, topbar e as superfícies "um passo abaixo do
+  /* O CHÃO da aplicação — body e as superfícies "um passo abaixo do
      painel". Era #0A0F0F, a 4 pontos por canal do #0E1414 dos cards de página:
      perto demais para o card descolar do fundo — 1.037:1 de contraste, que é
      quase nada. Desceu para #060909, que DOBRA o degrau (1.074:1).
@@ -314,8 +310,8 @@
      No CLARO ela sobe: o chão da página é cinza (#F1F3F7) e a barra é branca,
      o que separa "o que informa" de "o que é conteúdo". No ESCURO não há o que
      subir — o chão já é o mais escuro que existe, e qualquer elevação faria a
-     barra destoar da TopBar logo acima, que também está no chão. Então ela é o
-     PRÓPRIO chão, e quem separa a barra do quadro é a borda, não a cor.
+     barra destoar do cabeçalho da página logo acima, que também está no chão. Então
+     ela é o PRÓPRIO chão, e quem separa a barra do quadro é a borda, não a cor.
 
      Token semântico e não um degrau da escala justamente por isso: os dois
      temas querem papéis diferentes aqui, e nenhum degrau único serve aos dois
@@ -600,7 +596,7 @@ html, body, #root {
 
 /* ── Escala global da UI (desktop) ───────────────────────────────────────────
    Manopla única de escala: aumenta o tamanho base (rem) de TODO o app de uma vez
-   — sidebar, top bar, modais, textos e espaçamentos que usam medida relativa.
+   — sidebar, modais, textos e espaçamentos que usam medida relativa.
    Escopado a >=768px para não afetar o app mobile (Capacitor). Ajuste só o valor.
    OBS: elementos cravados em px fixo (ex.: text-[10px], size={N}) NÃO seguem
    esta manopla — precisariam de conversão px→rem para crescer junto. */
@@ -806,6 +802,13 @@ code, pre, kbd, samp {
 .animate-msg-in-right { animation: msg-slide-in-right 0.25s ease-out both; }
 .animate-conv-in      { animation: conv-slide-in      0.30s ease-out both; }
 .animate-slide-in-right { animation: slide-in-right   0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+/* Painéis que abrem ao lado da lateral (notificações, 06/12/2026): entram da esquerda, curto. */
+@keyframes gaveta-da-lateral {
+  from { opacity: 0; transform: translateX(-8px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+.animate-gaveta-lateral { animation: gaveta-da-lateral 0.16s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .animate-gaveta-lateral { animation: none; } }
 
 /* SCRUM-1158 — "pular para a mensagem citada": pisca a bolha de destino, tipo
  * WhatsApp. Achado em code review: animar `background-color` da própria bolha
@@ -1181,7 +1184,6 @@ code, pre, kbd, samp {
   --landing-palco: #F1F3F6;
   --ink-fg: #0F766E;
   --bd2: #A3ACBD;
-  --color-topbar: var(--color-surface-800);
   --toast: #1A1F2E;
   --toasttx: #FFFFFF;
 
@@ -1398,20 +1400,6 @@ code, pre, kbd, samp {
    nosso !important bloquearia sem reagir ao toque). */
 [data-theme="light"] .crm-manager-new-btn {
   background-color: var(--color-brand-600) !important;
-}
-
-/* Botão "Sessões" (topbar da /copilot) — mesmo pedido: verde mais escuro
-   (brand-600) no tema claro em vez do brand-600/20 translúcido, que fica
-   claro/pouco contrastante em fundo branco. Badge de contagem vira chip
-   translúcido branco pra continuar legível sobre o verde sólido. */
-[data-theme="light"] .copilot-sessions-btn-active {
-  background-color: var(--color-brand-600) !important;
-  border-color: var(--color-brand-600) !important;
-  color: #FFFFFF !important;
-}
-[data-theme="light"] .copilot-sessions-badge-active {
-  background-color: rgba(255, 255, 255, 0.2) !important;
-  color: #FFFFFF !important;
 }
 
 /* ── Scrollbar light ─────────────────────────────────────────────────────── */

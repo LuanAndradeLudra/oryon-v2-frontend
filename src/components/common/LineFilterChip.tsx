@@ -58,7 +58,7 @@ export function LineFilterChip({
         onClick={() => setOpen((v) => !v)}
         // Eixo 10 (achado ao vivo): altura vinha de padding (py-1.5 ≈ 29,7px)
         // em vez de altura fixa — h-7 + rounded-[6px] é a "receita da casa"
-        // (mesma medida do Button size="sm" e da pílula Buscar do TopBar).
+        // (mesma medida do Button size="sm").
         className={cn(
           'flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] text-xs font-medium transition-colors',
           'bg-surface-800 border border-[var(--bd2)] text-surface-200 hover:bg-[var(--rowhover)]',

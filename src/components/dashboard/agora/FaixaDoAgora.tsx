@@ -137,7 +137,7 @@ export function FaixaDoAgora({ fila, linhas, linhasComIA, verificarTotal, totais
       acao: { tipo: 'filtro', filtro: 'janela', rotulo: 'Filtrar as janelas fechando' },
       rotulo: 'Janela de 24h fechando',
       valor: String(fechando),
-      nota: fechadas > 0 ? `${fechadas} já ${fechadas === 1 ? 'fechou' : 'fecharam'} · só modelo` : 'nas próximas 2 h',
+      nota: fechadas > 0 ? `${fechadas} já ${fechadas === 1 ? 'fechou' : 'fecharam'} · só template` : 'nas próximas 2 h',
       tom: fechando > 0 ? 'atencao' : undefined,
       ajuda: <>
         <span className="block">Depois de 24 h da última mensagem do paciente, só dá para responder com um modelo aprovado (pago).</span>

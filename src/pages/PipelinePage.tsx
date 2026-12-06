@@ -12,7 +12,7 @@ import { useIsMobile } from '@/hooks/useIsMobile'
 import { Dropdown, DropdownItem } from '@/components/ui/Dropdown'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { Button } from '@/components/ui/Button'
-import { useRegisterTopBarActions, useRegisterTopBarSubtitle } from '@/contexts/TopBarActionsContext'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { FunnelsConfigDrawer } from '@/components/deals/FunnelsConfigDrawer'
 import { MobilePageHeader } from '@/components/layout/MobilePageHeader'
 import { PipelineBoardTab } from '@/components/deals/PipelineBoardTab'
@@ -150,19 +150,14 @@ export function PipelinePage() {
   }
 
   /**
-   * R2-1E-BAR-05 (mock 1e): a TopBar carrega "Funis / [seletor do funil]" e o
-   * "Novo negócio" primary à direita; o que sobra da página é UMA barra só
-   * (visão + busca + filtros + resumo + Etapas). Antes eram duas barras
-   * empilhadas — o cabeçalho da página (Voltar, seletor, busca, Novo, abas,
-   * engrenagem) e a barra de filtros.
-   *
-   * No mobile a TopBar não existe (há o MobilePageHeader), então seletor e
-   * "Novo negócio" descem para dentro da barra — nada some.
+   * R2-1E-BAR-05 (mock 1e): no computador o cabeçalho da página carrega "Funis", o seletor do
+   * funil e o "Novo negócio" primary à direita; o que sobra é UMA barra só (visão + busca +
+   * filtros + resumo + Etapas). No celular não há esse cabeçalho (há o MobilePageHeader), então
+   * seletor e "Novo negócio" descem para dentro da barra — nada some.
    */
   const pipelineAtual = pipelines.find((p) => p.id === id)
   const pipelineValido = pipelineAtual && !pipelineAtual.isArchived ? pipelineAtual : null
   const ativos = getActivePipelines(pipelines)
-  const noTopo = !isMobile
   const etapaInicial = pipelineValido ? getPipelineStages(pipelines, pipelineValido.id)[0] ?? null : null
   const processoAtual = pipelineValido ? pipelineKindOf(pipelineValido) === 'process' : false
   const substantivo = pipelineValido ? pipelineNoun(pipelineValido) : 'negócio'
@@ -251,12 +246,6 @@ export function PipelinePage() {
     </Button>
   ) : null
 
-  useRegisterTopBarSubtitle(noTopo ? seletorComTipo : null, [
-    noTopo, pipelineValido?.id, pipelineValido?.name, pipelineValido?.color, ativos.length, seletorAberto, tab,
-  ])
-  useRegisterTopBarActions(noTopo ? novoNegocioBtn : null, [
-    noTopo, tab, pipelineValido?.id, etapaInicial?.id, processoAtual, substantivo,
-  ])
 
   if (saindo) return null
   if (!id) return <NavegarSePresente to="/home" replace />
@@ -379,8 +368,20 @@ export function PipelinePage() {
        ele, o quadro empurra a página e quem rola é a tela inteira, não o
        `overflow-x-auto` das colunas. */
     <div className="flex-1 min-w-0 flex flex-col h-full bg-surface-950">
-      {isMobile && <MobilePageHeader title={pipeline.name} />}
-      <h1 className="sr-only">{pipeline.name}</h1>
+      {isMobile ? (
+        <>
+          <MobilePageHeader title={pipeline.name} />
+          <h1 className="sr-only">{pipeline.name}</h1>
+        </>
+      ) : (
+        <PageHeader
+          className="border-b-0 pb-2"
+          // O h1 nomeia o funil aberto (como no celular); à vista basta "Funis", o seletor mostra qual.
+          title={<>Funis<span className="sr-only">: {pipeline.name}</span></>}
+          subtitle={seletorComTipo}
+          actions={novoNegocioBtn}
+        />
+      )}
       {/* Trocar de funil é uma TROCA DE ASSUNTO, não um recarregamento: sai um
           quadro inteiro e entra outro, com outras etapas, outras cores e outros
           números. Sem transição os dois estados se sobrepunham num quadro só, e

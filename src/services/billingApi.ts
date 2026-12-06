@@ -42,6 +42,18 @@ export interface BillingSnapshot {
   }
 }
 
+/**
+ * NFS-e da fatura (épico ORY-69). O cliente só recebe a nota autorizada (número
+ * e links) ou em emissão; nota com erro nunca chega aqui.
+ */
+export interface ClientServiceInvoice {
+  status: 'authorized' | 'processing'
+  number: string | null
+  pdfUrl: string | null
+  xmlUrl: string | null
+  issuedAt: string | null
+}
+
 export interface BillingInvoiceRow {
   id: string
   number: string | null
@@ -70,6 +82,8 @@ export interface BillingInvoiceRow {
   referenceInvoiceId?: string | null
   /** CL7 — preenchido quando o cliente já contestou (uma contestação por fatura). */
   disputedAt?: string | null
+  /** NFS-e da fatura paga (null sem nota ou com a emissão desligada). */
+  serviceInvoice?: ClientServiceInvoice | null
 }
 
 export type CreditTransactionType = 'debit' | 'grant' | 'reset' | 'refund' | 'adjustment'
@@ -211,7 +225,33 @@ export function openInvoicePdf(invoiceId: string, secondCopy = false): Promise<v
   )
 }
 
+/**
+ * GET /settings/billing/uso (ORY-82) — contrato fechado FORA dos créditos
+ * (mensagens ou interações) e o uso do mês civil de Brasília. `contrato: null`
+ * = conta comum, segue com os créditos de IA.
+ */
+export interface ContratoForaDosCreditos {
+  modelo: 'mensagens' | 'interacoes'
+  mensalidadeCents: number
+  incluso: number
+  excedenteCents: number
+  metaPagaPor: 'oryon' | 'conta'
+}
+
+export interface UsoDoContrato {
+  contrato: ContratoForaDosCreditos | null
+  periodo: { inicio: string; fim: string; mes: string; diasNoMes: number; diaAtual: number }
+  /** Entregues pela Meta no mês (pagas e grátis); `gratisDaMeta` é só informativo. */
+  mensagens: { entregues: number; gratisDaMeta: number; porCategoria: Record<string, number> } | null
+  /** Contatos que escreveram, uma vez por dia de Brasília. */
+  interacoes: number | null
+  atualizadoEm: string
+}
+
 export const billingApi = {
+  async getUsoDoContrato(): Promise<UsoDoContrato> {
+    return (await api.get<UsoDoContrato>('/settings/billing/uso')).data
+  },
   async getContract(): Promise<ClientContract> {
     return (await api.get<ClientContract>('/settings/billing/contract')).data
   },

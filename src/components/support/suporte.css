@@ -170,3 +170,31 @@
 /* Modal (chamado sem conversa, 520 px): a coluna de rótulos pode ser mais
    larga que no painel de 308 px ("Impede agora" saía cortado). */
 .sup-modal .sup-rotulo { width: 120px; }
+
+/*
+ * FILA ENXUTA (ORY-131) — tipo do chamado e destaques com fundo SÓLIDO em tom
+ * suave, sem borda colorida (cores sólidas, não translúcidas). Texto ≥ 4,5:1
+ * sobre o próprio fundo nos dois temas.
+ */
+:root {
+  --fila-tipo-msg-bg: #17302D;   --fila-tipo-msg-fg: #8BDCCD;
+  --fila-tipo-conv-bg: #1C2A40;  --fila-tipo-conv-fg: #A6C6F2;
+  --fila-tipo-plat-bg: #263131;  --fila-tipo-plat-fg: #BCCDCD;
+  --fila-tipo-int-bg: #3A2B1E;   --fila-tipo-int-fg: #F1BD8E;
+  --fila-ok-bg: #1B3326;         --fila-ok-fg: #9AD9AE;
+  --fila-atencao-bg: #3A3022;    --fila-atencao-fg: #E2C38E;
+  --fila-neutro-bg: #262A30;     --fila-neutro-fg: #C3C8D0;
+  --fila-marcado-bg: #1E2736;
+}
+[data-theme="light"] {
+  --fila-tipo-msg-bg: #DCEFEB;   --fila-tipo-msg-fg: #135A52;
+  --fila-tipo-conv-bg: #E1EAF6;  --fila-tipo-conv-fg: #1F4677;
+  --fila-tipo-plat-bg: #E4EAEA;  --fila-tipo-plat-fg: #334545;
+  --fila-tipo-int-bg: #F5E7D8;   --fila-tipo-int-fg: #7A3E12;
+  --fila-ok-bg: #DFF0E4;         --fila-ok-fg: #1E5A33;
+  --fila-atencao-bg: #F3EAD9;    --fila-atencao-fg: #6E4E1C;
+  --fila-neutro-bg: #ECEEF1;     --fila-neutro-fg: #3E4550;
+  --fila-marcado-bg: #E6ECF6;
+}
+:root { --fila-perigo-bg: #3D2224; --fila-perigo-fg: #F2A7A7; }
+[data-theme="light"] { --fila-perigo-bg: #F6E0E0; --fila-perigo-fg: #7E2323; }

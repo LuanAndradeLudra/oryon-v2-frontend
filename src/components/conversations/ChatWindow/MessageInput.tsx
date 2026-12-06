@@ -1,7 +1,7 @@
 import { useCallback, useState, useRef, useEffect, type KeyboardEvent } from 'react'
 import {
   Send, Paperclip, AlertTriangle, Zap, Image, FileText, Video, ChevronDown,
-  Scissors, Copy, Clipboard, CopyCheck, CornerUpLeft, X, Settings2,
+  Scissors, Copy, Clipboard, CopyCheck, CornerUpLeft, X, Loader2, Settings2, Clock,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { CannedResponse, Message, SendMessageDto, WhatsAppTemplate } from '@/types'
@@ -20,6 +20,8 @@ import { useAuth } from '@/contexts/AuthContext'
 import { Link } from 'react-router-dom'
 import { useComVolta } from '@/hooks/useComVolta'
 import { isAdminTier } from '@/lib/roleHelpers'
+import { PEDIR_TEMPLATE_EVENT } from '@/lib/pedidoDeTemplate'
+import { agoraNoServidor, avisoDoComposer, janelaLegada, rodapeDoComposer, type JanelaNaTela } from '@/lib/janela'
 import { PainelDeConfiguracao } from '@/components/settings/PainelDeConfiguracao'
 import { QuickReplies } from '@/components/settings/sections/QuickReplies'
 
@@ -81,9 +83,13 @@ interface MessageInputProps {
   /** Used only by the "Escolher template" flow (24h window closed) to call
    *  contactsApi.sendTemplate — a real WhatsApp template, not a text message. */
   contactId: string
+  /** SCRUM-JANELA FJ2 — para a bolha com falha abrir a escolha de template desta conversa. */
+  conversationId?: string
   windowOpen: boolean
   /** Horas restantes da janela de 24h (só pra o aviso do rodapé do composer). */
   windowHoursLeft?: number
+  /** SCRUM-JANELA FJ3 — o estado da janela (do servidor) para os textos do composer. */
+  janela?: JanelaNaTela | null
   disabled?: boolean
   /**
    * When set, the input is locked with a clear explanation instead of
@@ -169,7 +175,7 @@ function QuickReplyPicker({
 
 // ── Main component ─────────────────────────────────────────────────────────────
 
-export function MessageInput({ onSend, contactId, windowOpen, windowHoursLeft, disabled, blockedReason, replyTo, onCancelReply }: MessageInputProps) {
+export function MessageInput({ onSend, contactId, conversationId, windowOpen, windowHoursLeft, janela, disabled, blockedReason, replyTo, onCancelReply }: MessageInputProps) {
   const { toast } = useToast()
   // Respostas rápidas se gerenciam aqui mesmo, num painel ao lado (mesma
   // seção de Configurações): a necessidade nasce escrevendo a mensagem.
@@ -179,7 +185,12 @@ export function MessageInput({ onSend, contactId, windowOpen, windowHoursLeft, d
   const [gerenciandoRespostas, setGerenciandoRespostas] = useState(false)
   const irCom = useComVolta()
   const [text, setText] = useState('')
-  const [templateSent, setTemplateSent] = useState(false)
+  // SCRUM-JANELA FJ3 — "aguardando o contato" vem do servidor (sobrevive a
+  // recarregar). Isto é só a ponte entre o envio do template daqui e o evento
+  // do servidor que confirma o estado: vale só enquanto a `janela` da tela for
+  // anterior ao envio (ver `telaDaJanela`). Guarda a conversa junto — nunca
+  // passa para outra conversa.
+  const [templateEnviadoAqui, setTemplateEnviadoAqui] = useState<{ conversa: string | undefined; em: Date } | null>(null)
   const [allResponses, setAllResponses] = useState<CannedResponse[]>([])
   const [pickerResponses, setPickerResponses] = useState<CannedResponse[]>([])
   const [pickerActive, setPickerActive] = useState(false)
@@ -446,17 +457,40 @@ export function MessageInput({ onSend, contactId, windowOpen, windowHoursLeft, d
   // Selecting a template opens a review modal (below) instead of sending
   // immediately, so the operator can inspect the full structure first.
   const [previewTemplate, setPreviewTemplate] = useState<WhatsAppTemplate | null>(null)
+  const carregarTemplates = () => {
+    if (templates.length > 0 || loadingTemplates) return
+    setLoadingTemplates(true)
+    setTemplatesError(null)
+    templatesApi.list('APPROVED')
+      .then((r) => setTemplates(Array.isArray(r.data) ? r.data : []))
+      .catch((e) => setTemplatesError(templateListError(e)))
+      .finally(() => setLoadingTemplates(false))
+  }
   const toggleTemplatePicker = () => {
-    if (!templatePickerOpen && templates.length === 0 && !loadingTemplates) {
-      setLoadingTemplates(true)
-      setTemplatesError(null)
-      templatesApi.list('APPROVED')
-        .then((r) => setTemplates(Array.isArray(r.data) ? r.data : []))
-        .catch((e) => setTemplatesError(templateListError(e)))
-        .finally(() => setLoadingTemplates(false))
-    }
+    if (!templatePickerOpen) carregarTemplates()
     setTemplatePickerOpen((v) => !v)
   }
+
+  // SCRUM-JANELA FJ2 — "Enviar template" na bolha com a falha de janela fechada
+  // abre a escolha de template aqui (o cartão da janela fechada já está na tela).
+  const carregarTemplatesRef = useRef(carregarTemplates)
+  carregarTemplatesRef.current = carregarTemplates
+  // O seletor só existe no cartão da janela fechada (e com botão de template):
+  // com a janela aberta, bloqueado ou trocou de número, o pedido é ignorado —
+  // senão ficava "aberto" escondido e aparecia sozinho mais tarde.
+  const seletorPodeAbrirRef = useRef(false)
+  seletorPodeAbrirRef.current = !windowOpen && !blockedReason && janela?.motivo !== 'trocou_numero'
+  useEffect(() => {
+    if (!conversationId) return
+    const abrir = (e: Event) => {
+      if ((e as CustomEvent<{ conversationId?: string }>).detail?.conversationId !== conversationId) return
+      if (!seletorPodeAbrirRef.current) return
+      carregarTemplatesRef.current()
+      setTemplatePickerOpen(true)
+    }
+    window.addEventListener(PEDIR_TEMPLATE_EVENT, abrir)
+    return () => window.removeEventListener(PEDIR_TEMPLATE_EVENT, abrir)
+  }, [conversationId])
 
   // Step 1 — pick a template: open the review modal (no send yet). O passo 2
   // (variáveis + prévia + envio real) vive em <TemplateSendModal>.
@@ -584,39 +618,51 @@ export function MessageInput({ onSend, contactId, windowOpen, windowHoursLeft, d
     )
   }
 
+  // SCRUM-JANELA FJ3 — os textos saem do estado da janela (PLANO §3.1). Sem
+  // `janela` (backend antigo), a regra antiga pelo que falta.
+  const baseDaJanela = janela ?? janelaLegada(windowOpen ? (windowHoursLeft ?? 24) * 3_600_000 : 0)
+  // A ponte só vale enquanto a janela da tela é de ANTES do envio: a primeira
+  // janela recalculada depois dele manda (ex.: a Meta recusou o template e o
+  // servidor devolve "fechada" sem template aguardando).
+  const envioDaqui = templateEnviadoAqui && templateEnviadoAqui.conversa === conversationId ? templateEnviadoAqui.em : null
+  const janelaAnteriorAoEnvio = !!envioDaqui && (!baseDaJanela.calculadaEm || baseDaJanela.calculadaEm.getTime() < envioDaqui.getTime())
+  const telaDaJanela: JanelaNaTela = envioDaqui && janelaAnteriorAoEnvio && baseDaJanela.estado === 'fechada'
+    ? { ...baseDaJanela, estado: 'aguardando', templateEnviadoEm: envioDaqui }
+    : baseDaJanela
+
   if (!windowOpen) {
+    const aviso = avisoDoComposer(telaDaJanela)
     return (
       <div className={COMPOSER_INVOLUCRO}>
-        <div className={cn('card-24h rounded-[10px] px-4 py-3 flex flex-col justify-center', COMPOSER_ALTURA)}>
+        <div className={cn('card-24h rounded-[10px] px-4 py-3 flex flex-col justify-center', COMPOSER_ALTURA)} data-testid="janela-fechada">
           <div className="flex items-center gap-2">
             <AlertTriangle className="card-24h-accent w-4 h-4 text-brand-400 flex-shrink-0" />
             <div className="flex-1 min-w-0">
-              <p className="card-24h-accent text-xs text-brand-300 font-semibold">Janela de 24h encerrada</p>
-              <p className="card-24h-accent text-[11px] text-brand-400/90 mt-0.5">
-                {templateSent ? 'Template enviado — aguardando resposta do contato.' : 'Selecione um template aprovado para reabrir a conversa'}
-              </p>
+              <p className="card-24h-accent text-xs text-brand-300 font-semibold">{aviso.titulo}</p>
+              <p className="card-24h-accent text-[11px] text-brand-400/90 mt-0.5">{aviso.texto}</p>
             </div>
-            {!templateSent && (
-              /* Mesmo padrão dos controles do cabeçalho do contato — o
-                 "Adicionar ao funil ▾" e o seletor de status. Os dois são
-                 superfície neutra com borda (`bg-surface-800` +
-                 `border-surface-700`), que é o que o DS chama de `secondary`.
-                 Antes era um color-chip teal sobre um card que JÁ é teal, e o
-                 botão se dissolvia dentro do próprio aviso. */
+            {/* Mesmo padrão dos controles do cabeçalho do contato — o
+                "Adicionar ao funil ▾" e o seletor de status. Os dois são
+                superfície neutra com borda (`bg-surface-800` +
+                `border-surface-700`), que é o que o DS chama de `secondary`.
+                Antes era um color-chip teal sobre um card que JÁ é teal, e o
+                botão se dissolvia dentro do próprio aviso. Com template já
+                aguardando resposta, o botão fica discreto (sem o primário). */}
+            {aviso.botao && (
               <Button
                 variant="secondary"
                 size="sm"
                 onClick={toggleTemplatePicker}
-                className="card-24h-cta flex-shrink-0" // SCRUM-1253: no claro vira o primário (index.css)
+                className={cn('flex-shrink-0', !aviso.botaoSecundario && 'card-24h-cta')} // SCRUM-1253: no claro vira o primário (index.css)
                 rightIcon={<ChevronDown className={cn('w-3 h-3', templatePickerOpen && 'rotate-180')} />}
               >
-                Escolher template
+                {aviso.botao}
               </Button>
             )}
           </div>
 
           {/* Template picker */}
-          {templatePickerOpen && !templateSent && (
+          {templatePickerOpen && (
             <div className="mt-3 border-t border-brand-600/20 pt-3">
               {loadingTemplates ? (
                 <p className="text-[11px] text-surface-500 text-center py-2">Carregando templates…</p>
@@ -660,7 +706,8 @@ export function MessageInput({ onSend, contactId, windowOpen, windowHoursLeft, d
           onClose={() => setPreviewTemplate(null)}
           onSent={() => {
             onCancelReply?.()
-            setTemplateSent(true)
+            // No relógio do servidor, para comparar com o `calculadaEm` da janela.
+            setTemplateEnviadoAqui({ conversa: conversationId, em: new Date(agoraNoServidor()) })
             setPreviewTemplate(null)
           }}
         />
@@ -671,6 +718,8 @@ export function MessageInput({ onSend, contactId, windowOpen, windowHoursLeft, d
   }
 
   const slashQuery = text.match(/^\/(\S*)$/)?.[1] ?? ''
+  // SCRUM-JANELA FJ3 — rodapé (aberta) e faixa âmbar (fechando, em toda tela).
+  const rodapeDaJanela = janela || windowHoursLeft !== undefined ? rodapeDoComposer(telaDaJanela) : null
 
   return (
     // min-w-0: item de um flex column (ChatWindow) — sem isto o `min-width:
@@ -679,6 +728,11 @@ export function MessageInput({ onSend, contactId, windowOpen, windowHoursLeft, d
     // uma largura já contida) e a fileira vazava a coluna do chat inteira.
     <div className={COMPOSER_INVOLUCRO}>
       <div className="relative">
+        {rodapeDaJanela?.faixa && (
+          <Banner variant="warning" icon={<Clock className="w-3.5 h-3.5" />} className="mb-2 py-1.5 text-[11px]">
+            <span data-testid="janela-fechando">{rodapeDaJanela.faixa}</span>
+          </Banner>
+        )}
         {pickerActive && (
           <QuickReplyPicker
             query={slashQuery}
@@ -897,9 +951,16 @@ export function MessageInput({ onSend, contactId, windowOpen, windowHoursLeft, d
             )}
 
             <div className="ml-auto flex items-center gap-2">
-              {windowHoursLeft !== undefined && (
-                <span className="hidden lg:inline text-[11px] text-surface-500 whitespace-nowrap" data-testid="window-notice">
-                  Janela de 24h aberta · fecha em {windowHoursLeft} h
+              {rodapeDaJanela && (
+                <span
+                  className={cn(
+                    'hidden lg:inline text-[11px] whitespace-nowrap',
+                    telaDaJanela.estado === 'fechando' ? 'text-status-pending font-semibold' : 'text-surface-500',
+                  )}
+                  title={rodapeDaJanela.dica}
+                  data-testid="window-notice"
+                >
+                  {rodapeDaJanela.rodape}
                 </span>
               )}
               {/* Emoji — raio/hover (CONV-CHAT-36) já vêm do primitivo. */}

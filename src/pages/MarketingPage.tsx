@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 
 import { useAuth } from '@/contexts/AuthContext'
-import { useRegisterTopBarActions } from '@/contexts/TopBarActionsContext'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { attributionApi, adAccountsApi, adSetsApi, conversionApi } from '@/services/api'
 import type {
   AdCampaignMetrics,
@@ -1082,15 +1082,16 @@ function MarketingPageDesktop() {
 
   useEffect(() => { void load() }, [load])
 
-  useRegisterTopBarActions(
+  const atualizar = (
     <button
+      type="button"
       onClick={() => void load(true)}
       className="p-1.5 rounded-[6px] border border-surface-700 text-surface-400 hover:text-surface-200 hover:border-surface-600 transition-colors"
       title="Atualizar dados"
+      aria-label="Atualizar dados"
     >
       <RefreshCw className={cn('w-3.5 h-3.5', refreshing && 'animate-spin')} />
-    </button>,
-    [refreshing],
+    </button>
   )
 
   // Derived totals from campaigns
@@ -1108,6 +1109,7 @@ function MarketingPageDesktop() {
   return (
     <>
     <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <PageHeader className="border-b-0 pb-0" title="Marketing" subtitle="Estratégia e canais" actions={atualizar} />
         {/* Content */}
         <div className="flex-1 overflow-y-auto px-6 py-5">
           {loading ? (

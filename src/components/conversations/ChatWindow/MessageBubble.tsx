@@ -5,8 +5,7 @@ import {
   Flag, LifeBuoy,
 } from 'lucide-react'
 import { cn, formatFullTime } from '@/lib/utils'
-import { failureReason } from '@/lib/messageStatus'
-import { filaDeEnvio, useEstadoNaFila } from '@/lib/filaDeEnvio'
+import { filaDeEnvio, podeTentarDeNovo, useEstadoNaFila } from '@/lib/filaDeEnvio'
 import { useContextMenu } from '@/hooks/useContextMenu'
 import { Avatar } from '@/components/ui/Avatar'
 import type { ContextMenuEntry } from '@/components/ui/ContextMenu'
@@ -20,6 +19,7 @@ import { ReplyQuoteBar } from './messageRenderers/ReplyQuoteBar'
 import { DocumentCard } from './messageRenderers/DocumentCard'
 import { useMediaViewer } from '@/components/ui/MediaViewer'
 import { AnomalyDetailModal } from './AnomalyDetailModal'
+import { FalhaDaMensagem } from './FalhaDaMensagem'
 import { guardReasonLabel } from '@/lib/guardReason'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { useSuporte } from '@/components/support/suporteDaConversa'
@@ -635,6 +635,50 @@ export function textoDoDocumento(message: Message): string | null {
   return message.body
 }
 
+/** O texto da leitura sem o marcador inicial entre colchetes ("[Imagem … — leitura automática]"). */
+function readingText(texto: string): string {
+  return texto.replace(/^\[[^\]]*\]\s*/, '').trim()
+}
+
+// Leitura automática de imagem/PDF/DOCX recebidos (23/10/2026): o operador vê
+// o que a IA "viu" do arquivo. Fechada por padrão, como a transcrição do áudio.
+// Exportado só pra teste.
+export function MediaReadingNote({ message }: { message: Message }) {
+  const [open, setOpen] = useState(false)
+  const reading = message.mediaReading
+  if (!reading || (message.type !== 'image' && message.type !== 'document')) return null
+  // 01/12: `lendo` é só a reserva do backend enquanto lê — vale como "sem leitura".
+  if ((reading.status as string) === 'lendo') return null
+  // Leitura apagada (LGPD): sem leitura — nem o link, nem o aviso de falha.
+  if (reading.status === 'apagado') return null
+  const texto = reading.texto ? readingText(reading.texto) : ''
+  const lida = (reading.status === 'ok' || reading.status === 'ilegivel') && texto
+  // 01/12: falha temporária — honesto e curto; o backend tenta de novo sozinho.
+  const aviso = reading.status === 'indisponivel'
+    ? 'Leitura indisponível no momento; a IA tenta de novo na próxima mensagem.'
+    : 'Não foi possível ler este arquivo; a IA não viu o conteúdo.'
+  return (
+    <div className="mt-1">
+      {!open ? (
+        <button
+          type="button"
+          className="text-2xs opacity-60 hover:opacity-90 underline-offset-2 hover:underline"
+          onClick={() => setOpen(true)}
+        >
+          Ver leitura automática
+        </button>
+      ) : (
+        <div className="pt-1 border-t border-current/15">
+          <p className="text-2xs opacity-50 mb-0.5 font-medium">Leitura automática (pode ter erro)</p>
+          <p className="text-xs opacity-90 leading-relaxed">
+            {lida ? texto : aviso}
+          </p>
+        </div>
+      )}
+    </div>
+  )
+}
+
 // Exportado só pra teste (src/.../MessageBubble.test.tsx) — sem hooks, dá pra
 // renderizar isolado sem mockar mídia autenticada/áudio do componente principal.
 export function TextContent({ message }: { message: Message }) {
@@ -907,6 +951,7 @@ export const MessageBubble = memo(function MessageBubble({ message, showAvatar, 
         )}
         <ReferralBanner message={message} />
         <MediaContent message={message} showTranscription={showTranscription} />
+        <MediaReadingNote message={message} />
         <TextContent message={message} />
 
         {/* Footer: [Ver transcrição (audio com texto Whisper)] … [hora] [status]
@@ -963,22 +1008,21 @@ export const MessageBubble = memo(function MessageBubble({ message, showAvatar, 
           </div>
         </div>
 
-        {/* Failed indicator */}
-        {message.status === 'failed' && (
-          <p className="text-[11px] text-danger mt-1" title={failureReason(message) ?? undefined}>
-            Falha no envio{failureReason(message) ? `: ${failureReason(message)}` : ''}
-          </p>
-        )}
+        {/* Failed indicator — SCRUM-JANELA FJ2: motivo em pt-BR, o que fazer e o botão. */}
+        {message.status === 'failed' && <FalhaDaMensagem message={message} />}
         {estadoNaFila === 'falhou' && (
           <div className="flex items-center gap-1.5 mt-1.5">
-            <button
-              type="button"
-              onClick={() => filaDeEnvio.tentarDeNovo(message.id)}
-              className="relative after:absolute after:-inset-1.5 after:content-[''] inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] border border-white/20 bg-white/10 hover:bg-white/15 text-[12px] font-semibold text-bubble-out-fg whitespace-nowrap transition-colors"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Tentar de novo
-            </button>
+            {/* ORY-28: "transport" = a Meta não confirmou, a mensagem pode ter saído — reenviar duplicaria. */}
+            {podeTentarDeNovo(message) && (
+              <button
+                type="button"
+                onClick={() => filaDeEnvio.tentarDeNovo(message.id)}
+                className="relative after:absolute after:-inset-1.5 after:content-[''] inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] border border-white/20 bg-white/10 hover:bg-white/15 text-[12px] font-semibold text-bubble-out-fg whitespace-nowrap transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Tentar de novo
+              </button>
+            )}
             <button
               type="button"
               onClick={() => filaDeEnvio.descartar(message.id)}

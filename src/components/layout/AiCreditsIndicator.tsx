@@ -1,8 +1,7 @@
 // ─── AI Credits Indicator ────────────────────────────────────────────────────
-// Rodapé da NavSidebar (SCRUM-1100 · handoff 3.12 "Consumo sempre visível").
-// Configurações e avatar saíram da sidebar (foram para o menu do usuário na
-// TopBar — ver TopBar.tsx); o rodapé agora é só isto: o anel de consumo de
-// créditos de IA, sempre visível, sem precisar entrar em Configurações.
+// Base da NavSidebar (SCRUM-1100 · handoff 3.12 "Consumo sempre visível"):
+// o anel de consumo de créditos de IA, sempre visível, sem precisar entrar em
+// Configurações, logo acima do menu da conta (MenuDaConta).
 //
 // Dado real: `useCreditGate`/`useBilling` (src/hooks/usePlanGate.ts e
 // useBilling.ts) já leem o snapshot de billing do backend
@@ -39,7 +38,7 @@ const TRACK_COLOR = '#243333'
 const RING_R = 9
 const RING_CIRC = 56.5
 
-function tierColor(pct: number): string {
+export function tierColor(pct: number): string {
   // Mesma semântica de risco do ProgressBar (src/components/ui/ProgressBar.tsx):
   // >=90% perigo, >=70% aviso, abaixo disso ok — só a paleta muda aqui.
   if (pct >= 0.9) return DANGER
@@ -67,7 +66,7 @@ function shortDate(iso: string | null | undefined): string | null {
  *  o viewBox 24x24 do handoff (r=9, stroke-width=2.5, dasharray=56.5) e só o
  *  `width`/`height` renderizado muda (24 colapsada, 22 expandida, 36 popover),
  *  o que escala o desenho inteiro sem recalcular a matemática do arco. */
-function CreditRing({ size, pct, color, track = TRACK_COLOR }: { size: number; pct: number; color: string; track?: string }) {
+export function CreditRing({ size, pct, color, track = TRACK_COLOR }: { size: number; pct: number; color: string; track?: string }) {
   const offset = RING_CIRC * (1 - Math.min(1, Math.max(0, pct)))
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" className="flex-shrink-0" aria-hidden>

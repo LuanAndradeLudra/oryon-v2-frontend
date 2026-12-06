@@ -388,6 +388,7 @@ export function ContactProfilePage() {
               lastActivityAt={lastConversation?.lastMessageAt}
               lastMessagePreview={lastConversation?.lastMessagePreview}
               lastMessageSenderKind={lastConversation?.lastMessageSenderKind}
+              janela={lastConversation?.janela}
               assignedTo={stats?.assignedTo ?? null}
               onBack={handleBack}
               backLabel={navState?.voltarLabel ?? 'Voltar para contatos'}

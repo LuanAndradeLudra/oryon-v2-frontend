@@ -8,6 +8,7 @@ import { setTokens, clearTokens, getRefreshToken } from '@/services/auth-storage
 import { registerPushNotifications, unregisterPushNotifications, syncTokenWithBackend } from '@/services/push-registration'
 import { SKIP_AUTH_REFRESH, renovarSessao } from '@/services/api'
 import { resetBillingState } from '@/hooks/useBilling'
+import { resetUsoDoContrato } from '@/hooks/useUsoDoContrato'
 import { resetLinhasComIA } from '@/hooks/useLinhasComIA'
 import { filaDeEnvio } from '@/lib/filaDeEnvio'
 import { limparSessao } from '@/lib/limpezaDaSessao'
@@ -229,6 +230,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Zera o store module-scoped de billing (SCRUM-172) para não vazar
     // saldo/plano do tenant que saiu para a próxima sessão.
     resetBillingState()
+    // ORY-84: a tela do contrato fora dos créditos não segue aberta para a próxima
+    // sessão; zera também o store do uso (e descarta a resposta em voo da conta
+    // que saiu — ela travava a próxima conta em "carregando").
+    resetUsoDoContrato()
     resetLinhasComIA()
     // Fila de envio do chat (SCRUM-1161): nada da sessão que saiu é enviado.
     filaDeEnvio.limpar()

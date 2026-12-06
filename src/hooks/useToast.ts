@@ -6,6 +6,8 @@ export type ToastType = 'success' | 'error' | 'info' | 'warning'
 export interface ToastAction {
   label: string
   onClick: () => void
+  /** Continua visível (empilhado) quando chega um toast mais novo — ex.: "Desfazer" com o envio esperando. */
+  manterVisivel?: boolean
 }
 
 export interface Toast {

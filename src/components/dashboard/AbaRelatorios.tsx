@@ -18,7 +18,6 @@ import { isFeatureVisible } from '@/config/featureFlags'
 // Removido temporariamente — endpoint /api/analytics/marketing-funnel ainda nao
 // existe no backend; trazer de volta quando o endpoint for implementado.
 
-import { useRegisterTopBarSubtitle } from '@/contexts/TopBarActionsContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { ConnectedLineChip } from '@/components/layout/ConnectedLineChip'
 import { usePrimaryConnectedLine } from '@/hooks/usePrimaryConnectedLine'
@@ -104,18 +103,14 @@ export function AbaRelatorios({ aba, onAba, celular = false }: Props) {
     </div>
   )
 
-  // DASH-HEADER-01: subtítulo dinâmico "Terça, 15 set · atualizado há Ns".
-  useRegisterTopBarSubtitle(
+  // DASH-HEADER-01: subtítulo dinâmico "Terça, 15 set · atualizado há Ns" e o WhatsApp conectado.
+  const subtitulo = (
     <>
-      {r.atualizadoEm ? formatUpdatedSubtitle(r.atualizadoEm, now) : 'Carregando…'}
-      {primaryLine.connected && (
-        <span className="ml-3"><ConnectedLineChip>WhatsApp conectado</ConnectedLineChip></span>
-      )}
-    </>,
-    [r.atualizadoEm, now, primaryLine.connected],
+      <span>{r.atualizadoEm ? formatUpdatedSubtitle(r.atualizadoEm, now) : 'Carregando…'}</span>
+      {primaryLine.connected && <ConnectedLineChip>WhatsApp conectado</ConnectedLineChip>}
+    </>
   )
-
-  const cabecalho = <CabecalhoDoPainel aba={aba} onAba={onAba} direita={acoes} />
+  const cabecalho = <CabecalhoDoPainel aba={aba} onAba={onAba} subtitulo={subtitulo} direita={acoes} />
 
   if (r.carregando) {
     return (

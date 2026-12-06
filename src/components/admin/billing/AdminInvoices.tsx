@@ -21,6 +21,7 @@ import { getApiErrorMessage, cn } from '@/lib/utils'
 import { localIsoDate } from '@/lib/localDate'
 import { isOverdueBrt, paidAtForPayDate } from '@/lib/adminBillingForm'
 import { invoiceStatusText, isCreditNote, signedAmount } from '@/lib/invoiceDisplay'
+import { SeloNotaFiscal } from './SeloNotaFiscal'
 import {
   adminBillingApi, ADMIN_INVOICES_PAGE, formatBRL, INVOICE_KIND_LABEL, INVOICE_STATUS_LABEL, openPdf,
   type AdminInvoiceRow, type IndexRateRow, type InvoiceDetail,
@@ -287,6 +288,12 @@ export function AdminInvoices() {
                     <td className={cn('px-3 py-2.5 text-xs', creditNote ? 'text-surface-400' : STATUS_TONE[r.status] ?? 'text-surface-400')}>
                       {invoiceStatusText(r, INVOICE_STATUS_LABEL, !!overdue && r.status === 'pending')}
                       {r.status === 'disputed' && r.disputeReason && <p className="text-[11px] text-surface-500 max-w-[200px] truncate" title={r.disputeReason}>{r.disputeReason}</p>}
+                      {/* NFS-e (ORY-80): situação da nota da fatura, com o motivo no título. */}
+                      {r.serviceInvoice && (
+                        <span className="block mt-1" title={r.serviceInvoice.lastError ?? undefined}>
+                          <SeloNotaFiscal status={r.serviceInvoice.status} numero={r.serviceInvoice.number} />
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-2.5">
                       <div className="flex justify-end gap-1">

@@ -639,7 +639,7 @@ export function avisarQuandoPronta() {
 // Com `detalhe=1`, a landing aproxima a moldura do app em dois momentos que
 // quase não mudam a tela inteira, e o próprio app mostra a mudança:
 //  • situação e etiqueta: o painel do contato rola até a Timeline;
-//  • a recepção assume: o sino da barra do topo abre com a notificação.
+//  • a recepção assume: o painel do sino (na lateral) abre com a notificação.
 // O Hero e as páginas de produto não passam `detalhe` e seguem como antes.
 
 const DETALHE = new URLSearchParams(location.search).get('detalhe') === '1'
@@ -688,7 +688,7 @@ function aplicarDetalhe(estado: HeroState, cena: HeroCena) {
 const MAO_NA_PASSAGEM = new URLSearchParams(location.search).get('mao') === '1'
 let execucaoDaPassagem = 0
 
-/** A notificação de transferência no sino aberto (no alto da tela). */
+/** A notificação de transferência no painel do sino aberto (no alto, ao lado da lateral). */
 function avisoDeTransferencia(): HTMLElement | null {
   const textos = [...document.querySelectorAll<HTMLElement>('p, span, div')]
     .filter((e) => e.children.length <= 2 && (e.textContent ?? '').includes('pediu transferência'))
@@ -740,15 +740,16 @@ async function passagemComCursor(estado: HeroState, cena: HeroCena) {
     return
   }
   // O sino abre (450 ms depois da notificação); a mão aparece já dentro do
-  // plano do sino (à direita, embaixo dele) — não atravessa a tela vindo de
-  // fora — e vai curta até o aviso.
+  // painel (à direita do aviso, um pouco abaixo) — não atravessa a tela vindo
+  // de fora — e vai curta até ele.
   await esperarMs(600)
   const aviso = await achar(avisoDeTransferencia, 2500)
   if (!vivo() || !aviso) return
   const el = garantirCursor()
   if (el.style.opacity !== '1') {
     el.getAnimations().forEach((a) => a.cancel())
-    posCursor = { x: Math.round(innerWidth * 0.84), y: Math.round(innerHeight * 0.44) }
+    const r = aviso.getBoundingClientRect()
+    posCursor = { x: Math.round(Math.min(innerWidth - 24, r.right + 40)), y: Math.round(Math.min(innerHeight - 24, r.bottom + 90)) }
     el.style.transform = `translate(${posCursor.x}px, ${posCursor.y}px)`
   }
   await moverCursor(aviso)

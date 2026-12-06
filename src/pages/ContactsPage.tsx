@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Plus, Upload, Settings2, AlertTriangle, List, Table, SlidersHorizontal } from 'lucide-react'
 
 import { useAuth } from '@/contexts/AuthContext'
-import { useRegisterTopBarActions, useRegisterTopBarSubtitle } from '@/contexts/TopBarActionsContext'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { useTenantVocab } from '@/contexts/TenantVocabContext'
 import { isFeatureVisible } from '@/config/featureFlags'
 import { contactsSummaryText } from '@/lib/contactsSummary'
@@ -335,7 +335,7 @@ export function ContactsPage() {
     [contatosVisiveis, selectedContactId],
   )
 
-  // CONT-HDR-03/09 (spec/1c-contatos.GAPS.md): subtítulo dinâmico da TopBar
+  // CONT-HDR-03/09 (spec/1c-contatos.GAPS.md): subtítulo dinâmico do cabeçalho
   // substitui o badge de contagem solto entre os botões. Só "N contatos"
   // (dado real, já filtrado pela faceta comercial) — "N novos esta semana"
   // fica de fora: `ContactsStatsBar.newThisWeek` só conta a página carregada,
@@ -394,67 +394,6 @@ export function ContactsPage() {
   }, [countBaseKey])
 
   const summaryText = contactsSummaryText(contacts, total)
-  useRegisterTopBarSubtitle(<span title={summaryText}>{`${total.toLocaleString('pt-BR')} contatos`}</span>, [total, summaryText])
-
-  useRegisterTopBarActions(
-    <div className="flex items-center gap-2 flex-wrap">
-      {/* Abre o DRAWER de configuração do CRM, não a página de Configurações.
-
-          Cheguei a trocar por atalhos para /settings, argumentando que duas
-          superfícies com as mesmas telas fazem as regras de permissão
-          divergirem. O PO preferiu o drawer, e a razão dele vence a minha: sair
-          da tela para criar UM campo custa o contexto inteiro do trabalho em
-          curso — a lista, os filtros, a rolagem —, e configuração de CRM é algo
-          que se faz no meio de outra coisa, quase nunca como destino.
-
-          As telas de dentro são os MESMOS componentes de /settings
-          (`StagesManager`, `CustomFieldsManager`), então não há duas
-          implementações: há duas portas para a mesma sala. */}
-      {/* R2-1C-PIX-02 (medido ao vivo): era um botão à mão (30px, 12/500,
-          raio 8) — vira o primitivo Button neutral sm (28px, 12/600, raio 7). */}
-      {/* PO 01/10: no desktop "Configurar" desce para a barra da lista (junto de
-          Importar e Novo lead); a TopBar só o mostra no celular. */}
-      {isMobile && (
-        <Button
-          size="sm"
-          variant="neutral"
-          leftIcon={<Settings2 className="w-3.5 h-3.5" />}
-          onClick={() => setShowCRMConfig(true)}
-          data-testid="crm-config-link"
-        >
-          Configurar
-        </Button>
-      )}
-      {/* Direção A: no desktop, Importar e Novo lead moram na barra da lista
-          (à direita do seletor Lista|Tabela); aqui ficam só no mobile. */}
-      {isMobile && (
-        <>
-          <Button
-            size="sm"
-            variant="neutral"
-            leftIcon={<Upload className="w-3.5 h-3.5" />}
-            onClick={() => setShowImport(true)}
-          >
-            Importar
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            leftIcon={<Plus className="w-3.5 h-3.5" />}
-            onClick={() => setShowNewContact(true)}
-          >
-            Novo {vocab.contact}
-          </Button>
-        </>
-      )}
-    </div>,
-    // ATENÇÃO: o nó é registrado na topbar por um efeito com dependências, e o
-    // que ela renderiza é a árvore capturada na última registração. Qualquer
-    // ESTADO que este bloco leia precisa entrar nesta lista, senão o controle
-    // fica congelado no valor antigo e o clique não faz nada visível — foi o
-    // que aconteceu quando o botão virou menu (10/09).
-    [total, vocab.contact, isMobile],
-  )
 
   // Handlers da lista (ContactListRow é React.memo): identidade ESTÁVEL, pra que
   // abrir/trocar de contato re-renderize só as 2 linhas cujo `active` mudou. O
@@ -590,7 +529,9 @@ export function ContactsPage() {
   return (
     <>
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden bg-surface-950">
-        {isMobile && <MobilePageHeader title="Contatos" />}
+        {isMobile
+          ? <MobilePageHeader title="Contatos" />
+          : <PageHeader className="border-b-0 pb-3" title={vocab.contacts} subtitle={<span title={summaryText}>{`${total.toLocaleString('pt-BR')} contatos`}</span>} />}
 
 
         {/* Busca + filtros: 2 mais usados inline (Fonte, Etiquetas) e o resto

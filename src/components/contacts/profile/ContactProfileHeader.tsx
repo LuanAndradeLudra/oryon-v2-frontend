@@ -17,9 +17,12 @@ import { defaultSalesPipeline } from '@/lib/pipelineKinds'
 import { isAdminTier } from '@/lib/roleHelpers'
 import { relativeDate, cn } from '@/lib/utils'
 import { computeWhatsAppWindow, type WhatsAppWindowState } from '@/lib/whatsappWindow'
+import { janelaDaConversa, linhaDoPerfil } from '@/lib/janela'
+import { useRelogioDoMinuto } from '@/hooks/useRelogioDoMinuto'
+import { SeloDaJanela } from '@/components/conversations/SeloDaJanela'
 import { AddToPipelineMenu } from '@/components/deals/AddToPipelineMenu'
 import { useAddToPipeline } from '@/hooks/useAddToPipeline'
-import type { Contact } from '@/types'
+import type { Contact, JanelaDaConversa } from '@/types'
 
 interface ContactProfileHeaderProps {
   contact: Contact
@@ -29,6 +32,8 @@ interface ContactProfileHeaderProps {
   lastMessagePreview?: string | null
   /** Remetente da última mensagem — precisa da janela de 24h. */
   lastMessageSenderKind?: 'client' | 'operator' | 'ai' | 'campaign' | 'rule' | null
+  /** SCRUM-JANELA FJ4 — a janela de 24h pronta do servidor (conversa mais recente). */
+  janela?: JanelaDaConversa | null
   /** Nome do último atendente atribuído (de getStats). */
   assignedTo?: string | null
   onBack: () => void
@@ -67,7 +72,7 @@ const WINDOW_CHIP: Record<WhatsAppWindowState, string> = {
  * atividade, responsável) + ações primárias sobrevivem ao scroll.
  */
 export function ContactProfileHeader({
-  contact, lastActivityAt, lastMessagePreview, lastMessageSenderKind, assignedTo,
+  contact, lastActivityAt, lastMessagePreview, lastMessageSenderKind, janela, assignedTo,
   onBack, backLabel = 'Voltar para contatos', onOpenChat, onSendTemplate, onAddNote, onAddTask, onDelete, onStageChanged, compact = false,
 }: ContactProfileHeaderProps) {
   const addToPipeline = useAddToPipeline()
@@ -89,7 +94,11 @@ export function ContactProfileHeader({
 
   const tags = contact.tags ?? []
   const shownTags = tags.slice(0, MAX_TAGS)
-  const window24h = computeWhatsAppWindow({ lastMessageAt: lastActivityAt, lastMessageSenderKind })
+  // SCRUM-JANELA FJ4 — com a janela do servidor, o selo e a linha do PLANO §3.4;
+  // sem ela (backend antigo), o cálculo de antes pelo autor da última mensagem.
+  const agora = useRelogioDoMinuto()
+  const janelaNaTela = janelaDaConversa({ janela }, agora)
+  const window24h = janelaNaTela ? null : computeWhatsAppWindow({ lastMessageAt: lastActivityAt, lastMessageSenderKind })
 
   return (
     <div className={cn(compact ? 'px-3 pt-4 pb-3' : 'px-4 pt-5 pb-3.5')}>
@@ -193,6 +202,9 @@ export function ContactProfileHeader({
 
         {/* Ações */}
         <div className="flex items-center gap-1.5 flex-shrink-0">
+          {janelaNaTela && (
+            <SeloDaJanela janela={janelaNaTela} agora={agora} dica={linhaDoPerfil(janelaNaTela, agora)} className="hidden sm:inline-flex" />
+          )}
           {window24h && (
             <span
               title={window24h.detail}

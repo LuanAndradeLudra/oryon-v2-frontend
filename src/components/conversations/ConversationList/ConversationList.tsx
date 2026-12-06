@@ -1,4 +1,4 @@
-import { useRef, useEffect, useCallback, useState, useLayoutEffect, type MutableRefObject } from 'react'
+import { useRef, useEffect, useCallback, useState, useLayoutEffect, type MutableRefObject, type ReactNode } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Loader2, MessageSquareOff, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
@@ -55,9 +55,11 @@ interface ConversationListProps {
    *  backend fora do ar, a tela dizia que não havia conversas. */
   erro?: string | null
   onTentarDeNovo?: () => void
-  /** PO 01/10: "Nova conversa" saiu da TopBar e mora ao lado da busca (desktop;
-   *  no celular segue o botão flutuante). Sem a prop, o botão não aparece. */
+  /** PO 01/10: "Nova conversa" mora ao lado da busca (desktop; no celular segue o
+   *  botão flutuante). Sem a prop, o botão não aparece. */
   onNewConversation?: () => void
+  /** Computador: título e contagens da fila no topo da lista (CabecalhoDaFila). */
+  cabecalho?: ReactNode
 }
 
 export function ConversationList({
@@ -66,7 +68,7 @@ export function ConversationList({
   activeId, offFilterId = null, filters, allTags, allUsers,
   onSelectConversation, onFiltersChange, onLoadMore,
   scrollPositionRef, roundedBottomRight = false, aviso = null, erro = null, onTentarDeNovo,
-  onNewConversation,
+  onNewConversation, cabecalho,
 }: ConversationListProps) {
   const listRef = useRef<HTMLDivElement>(null)
   const prevIdsRef = useRef<Set<string>>(new Set())
@@ -172,6 +174,7 @@ export function ConversationList({
       'conv-surface flex flex-col h-full w-full sm:w-[360px] bg-surface-800 border-r border-surface-700 flex-shrink-0',
       roundedBottomRight && 'overflow-hidden rounded-br-lg',
     )}>
+      {cabecalho}
       {/* Search header */}
       <div className="px-3 pt-2.5 pb-0">
         <div className="flex items-center gap-2">

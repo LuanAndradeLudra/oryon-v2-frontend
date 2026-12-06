@@ -5,7 +5,7 @@ import {
   LifeBuoy, MessageCircleQuestion, CircleCheck, Lightbulb,
 } from 'lucide-react'
 
-/** Metadados de notificação compartilhados pelo popover do sino (TopBar) e
+/** Metadados de notificação compartilhados pelo painel de notificações (layout/notificacoes) e
  *  pela página /notifications — SCRUM-1097 (23/09). Só constantes/funções
  *  (fast-refresh exige componentes num arquivo à parte). */
 export const TYPE_ICON: Record<string, React.ComponentType<{ className?: string; strokeWidth?: number }>> = {

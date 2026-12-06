@@ -6,9 +6,12 @@ const RANK: Record<string, number> = { sending: 0, queued: 0, sent: 1, delivered
 /** Só avança, nunca regride — o backend já garante isto, mas o socket pode
  *  entregar fora de ordem e um GET recente pode ter estado mais novo. */
 export function shouldApplyStatus(current: MessageStatus, next: MessageStatus): boolean {
-  // `failed` é terminal, como no backend (MessageStatusService): depois de
-  // recarregar a tela o estado viria `failed` de qualquer forma.
-  if (current === 'failed') return false
+  // Igual ao backend (MessageStatusService): a entrega vence a falha. A Meta não
+  // garante a ordem dos webhooks — se o `failed` chega antes, o `delivered`/`read`
+  // seguinte ainda vale (senão a bolha ficava "falhou" até recarregar). Fora
+  // isso, `failed` não avança para `sent` nem se repete.
+  if (current === 'failed') return next === 'delivered' || next === 'read'
+  // `failed` não derruba o que já foi entregue ou lido.
   if (next === 'failed') return current !== 'delivered' && current !== 'read'
   return (RANK[next] ?? 0) > (RANK[current] ?? 0)
 }
@@ -25,10 +28,19 @@ export function applyStatusUpdate(m: Message, p: SocketMessageStatus): Message {
   const next: Message = { ...m, status: p.status }
   if (p.status === 'delivered' || p.status === 'read') next.deliveredAt = m.deliveredAt ?? p.deliveredAt ?? undefined
   if (p.status === 'read') next.readAt = m.readAt ?? p.readAt ?? undefined
+  // A entrega venceu a falha: o backend limpa `failedAt`/`errorCode` — a bolha deixa de mostrar o erro.
+  if (m.status === 'failed' && p.status !== 'failed') {
+    next.failedAt = undefined
+    next.errorCode = undefined
+    next.errorTitle = undefined
+    next.falha = null
+  }
   if (p.status === 'failed') {
     next.failedAt = p.failedAt ?? m.failedAt
     next.errorCode = p.errorCode ?? m.errorCode
     next.errorTitle = p.errorTitle ?? m.errorTitle
+    // SCRUM-JANELA FJ2 — a falha traduzida do catálogo, quando o backend manda.
+    next.falha = p.falha ?? m.falha
   }
   return next
 }

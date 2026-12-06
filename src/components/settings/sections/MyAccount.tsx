@@ -54,7 +54,7 @@ export function MyAccount() {
     setSavingProfile(true)
     try {
       await api.patch('/settings/account', form)
-      // O nome do topo (TopBar) e dos menus vem da sessão: atualiza já.
+      // O nome do menu da conta e dos outros menus vem da sessão: atualiza já.
       updateSessionUser({ firstName: form.firstName, lastName: form.lastName })
       setUser((u) => (u ? { ...u, firstName: form.firstName, lastName: form.lastName } : u))
       toast('Perfil atualizado com sucesso.', 'success')

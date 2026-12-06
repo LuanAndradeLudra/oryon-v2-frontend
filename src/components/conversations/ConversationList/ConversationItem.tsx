@@ -1,7 +1,7 @@
 import { memo, useCallback } from 'react'
 import {
   ExternalLink, Phone, Copy,
-  Bot, Megaphone, Users, AlertTriangle, Workflow,
+  Bot, Megaphone, Users, AlertTriangle, Workflow, Clock,
 } from 'lucide-react'
 import { cn, chatRelTime, getInitials, truncate } from '@/lib/utils'
 import { Avatar } from '@/components/ui/Avatar'
@@ -11,6 +11,7 @@ import { useContextMenu } from '@/hooks/useContextMenu'
 import { estadoDaIA, getAssignment, getAwaitingReply } from '@/lib/conversationSignals'
 import { useLinhasDaIA } from '@/hooks/useLinhasComIA'
 import { useRelogioDoMinuto } from '@/hooks/useRelogioDoMinuto'
+import { duracaoCurta, janelaDaConversa, textosDaJanela } from '@/lib/janela'
 import { renderHighlightedSnippet } from '@/lib/searchHighlight'
 import { GUARD_LIST_BADGE_TITLE } from '@/lib/guardReason'
 import type { ContextMenuEntry } from '@/components/ui/ContextMenu'
@@ -65,6 +66,7 @@ export const ConversationItem = memo(function ConversationItem({ conversation, i
   const linhasDaIA = useLinhasDaIA()
   // O relógio compartilhado faz a espera andar sozinha (a linha é memo).
   const agora = useRelogioDoMinuto()
+  const janela = janelaDaConversa(conversation, agora)
   const awaiting = getAwaitingReply(conversation, linhasDaIA.linhasComIA, agora)
   const estadoIA = estadoDaIA(conversation, linhasDaIA)
 
@@ -276,6 +278,15 @@ export const ConversationItem = memo(function ConversationItem({ conversation, i
               <span className="inline-flex items-center justify-center w-4 h-4 text-danger" title={GUARD_LIST_BADGE_TITLE}>
                 <AlertTriangle className="w-3.5 h-3.5" aria-hidden />
                 <span className="sr-only">Verificação pendente</span>
+              </span>
+            )}
+            {/* SCRUM-JANELA FJ4 (D5) — só "fecha em X": é o único estado da
+                janela que pede pressa (fechada seria quase toda conversa
+                antiga). Como a espera ao lado: a cor no ícone, texto neutro. */}
+            {janela?.estado === 'fechando' && (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap text-surface-400" title={textosDaJanela(janela, agora).dica} data-testid="lista-janela-fechando">
+                <Clock className="w-3 h-3 text-warning" aria-hidden />
+                fecha em {duracaoCurta(janela.restanteMs)}
               </span>
             )}
             {awaiting && (() => {

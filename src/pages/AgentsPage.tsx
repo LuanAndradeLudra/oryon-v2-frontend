@@ -11,6 +11,7 @@ import { ListaDeAgentes } from '@/components/agents/pagina/ListaDeAgentes'
 import { ehSecao, rotaDoAgente, secaoDaAbaAntiga, SECAO_PADRAO } from '@/components/agents/pagina/secoesDoAgente'
 import { Button } from '@/components/ui/Button'
 import { NavegarSePresente } from '@/components/navegacao/NavegarSePresente'
+import { PageHeader } from '@/components/ui/PageHeader'
 
 /**
  * Agentes IA (direção D, 27/09).
@@ -81,14 +82,21 @@ export function AgentsPage() {
   } else if (agentId && ehSecao(secao)) {
     conteudo = <PaginaDoAgente key={agentId} agentId={agentId} secao={secao} />
   } else {
-    // PO 01/10: a ação de criar sai da TopBar e mora no cabeçalho da lista
-    // (só desktop — no celular a lista já traz o "+" no próprio cabeçalho).
+    // Computador: cabeçalho da página com a ação de criar (no celular a lista já traz o "+" no
+    // próprio MobilePageHeader).
     conteudo = (
       <div className="flex min-w-0 flex-1 min-h-0 flex-col">
-        <div className="hidden md:flex items-center justify-end px-8 pt-5 -mb-2">
-          <Button size="sm" onClick={() => setCriando(true)} leftIcon={<Plus className="w-3.5 h-3.5" strokeWidth={2.2} />}>
-            Novo agente
-          </Button>
+        <div className="hidden md:block">
+          <PageHeader
+            className="border-b-0 px-8 pb-0"
+            title="Agentes IA"
+            subtitle="Construtor de IA"
+            actions={(
+              <Button size="sm" onClick={() => setCriando(true)} leftIcon={<Plus className="w-3.5 h-3.5" strokeWidth={2.2} />}>
+                Novo agente
+              </Button>
+            )}
+          />
         </div>
         <ListaDeAgentes
           onNovo={() => setCriando(true)}

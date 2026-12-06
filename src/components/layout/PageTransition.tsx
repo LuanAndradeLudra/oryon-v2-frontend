@@ -14,19 +14,16 @@ export function sectionKeyOf(pathname: string): string {
 }
 
 /**
- * Transição do CONTEÚDO da página — a sidebar e a TopBar (AppShell) ficam
- * montadas ao trocar de seção, só a página nova é renderizada.
+ * Transição do CONTEÚDO da página — a lateral (AppShell) fica montada ao
+ * trocar de seção, só a página nova é renderizada.
  *
  * Antes a chave por seção ficava num wrapper em volta de TODAS as rotas
- * (inclusive do AppShell): cada clique na sidebar desmontava a sidebar + TopBar
- * + página e fazia crossfade da tela inteira, e o Suspense de tela cheia
- * cobria o shell enquanto o chunk lazy carregava — daí "a tela recarrega e
- * fica sem conteúdo".
+ * (inclusive do AppShell): cada clique na lateral desmontava o shell + página
+ * e fazia crossfade da tela inteira, e o Suspense de tela cheia cobria o shell
+ * enquanto o chunk lazy carregava — daí "a tela recarrega e fica sem conteúdo".
  *
- * `mode="wait"` (a página antiga sai ANTES da nova montar) é obrigatório, não
- * estético: `useRegisterTopBarActions` limpa as ações da TopBar no cleanup sem
- * checar de quem são — com as duas páginas montadas ao mesmo tempo, o cleanup
- * da antiga apagaria as ações que a nova acabou de registrar.
+ * `mode="wait"`: a página antiga sai ANTES da nova montar — as duas juntas
+ * disputariam a mesma área (#main-content) durante a troca.
  *
  * Vive em arquivo próprio para o documento de demonstração da landing
  * (`src/demo/`) montar as páginas exatamente como o app monta.

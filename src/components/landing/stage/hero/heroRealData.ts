@@ -458,7 +458,7 @@ export const HERO_PRODUCTS: Product[] = PERFIL.produtos.map((p, i) => ({
 
 // ─── Notificações ─────────────────────────────────────────────────────────────
 
-/** O sino da TopBar acompanha a história: o que já aconteceu vira aviso. */
+/** O sino do produto acompanha a história: o que já aconteceu vira aviso. */
 export function heroNotifications(at: HeroState): AppNotification[] {
   const out: AppNotification[] = []
   if (reached(at, 'assumido')) out.push({

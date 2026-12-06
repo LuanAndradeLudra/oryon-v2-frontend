@@ -28,6 +28,18 @@ export type EstadoNaFila = 'na_fila' | 'enviando' | 'falhou' | 'retida'
 /** Motivo mostrado quando o envio não teve resposta do servidor. */
 export const SEM_CONFIRMACAO = 'sem confirmação do servidor; confira se chegou antes de tentar de novo'
 
+/**
+ * ORY-28 — `transport`: a Meta não respondeu e a mensagem PODE ter saído. "Tentar de
+ * novo" aqui faz o contato receber duplicado: a bolha só oferece "Descartar" (o
+ * atendente confere com o contato e, se não chegou, escreve de novo).
+ */
+export const CODIGO_SEM_CONFIRMACAO_DA_META = 'transport'
+
+/** A bolha que falhou na fila pode oferecer "Tentar de novo"? */
+export function podeTentarDeNovo(mensagem: Pick<Message, 'errorCode' | 'falha'>): boolean {
+  return mensagem.errorCode !== CODIGO_SEM_CONFIRMACAO_DA_META && mensagem.falha?.codigo !== CODIGO_SEM_CONFIRMACAO_DA_META
+}
+
 interface ItemDaFila {
   id: string
   conversationId: string
@@ -112,6 +124,9 @@ export function criarFilaDeEnvio(enviar: Enviar) {
             errorTitle: falha?.errorTitle ?? (resposta ? undefined : SEM_CONFIRMACAO),
             deliveryError: falha?.deliveryError,
             failedAt: falha?.failedAt,
+            // A falha em pt-BR do catálogo único: sem ela a bolha caía na linha crua
+            // ("Falha no envio: Meta API: …") em vez do texto com o que fazer.
+            falha: falha?.falha,
           })
           item.aoFalhar?.(err)
         }
@@ -180,7 +195,7 @@ export function criarFilaDeEnvio(enviar: Enviar) {
     tentarDeNovo(id: string) {
       const item = achar(id)
       if (!item || item.estado !== 'falhou') return
-      mudar(item, 'na_fila', { status: 'sending', errorCode: undefined, errorTitle: undefined, deliveryError: undefined, failedAt: undefined })
+      mudar(item, 'na_fila', { status: 'sending', errorCode: undefined, errorTitle: undefined, deliveryError: undefined, failedAt: undefined, falha: undefined })
       liberarRetidas(item.conversationId)
       void processar(item.conversationId)
     },

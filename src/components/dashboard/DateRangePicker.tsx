@@ -24,7 +24,7 @@ const COMPARACOES: ReadonlyArray<{ value: Comparacao; label: string }> = [
   { value: 'ano_anterior', label: 'Mesmo período do ano anterior' },
 ]
 
-// R2-DASH-03 (mock 1b): o período no slot da TopBar é UMA pílula de seleção
+// R2-DASH-03 (mock 1b): o período é UMA pílula de seleção
 // ("Hoje ⌄": h28, raio 7, borda --bd2, 12/600), não um grupo de botões.
 export function DateRangePicker({ value, onChange }: { value: Periodo; onChange: (v: Periodo) => void }) {
   const [open, setOpen] = useState(false)

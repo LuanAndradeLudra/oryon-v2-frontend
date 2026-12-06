@@ -7,7 +7,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion'
 
 import { useWorkspaceNumber } from '@/contexts/WorkspaceNumberContext'
-import { useRegisterTopBarActions } from '@/contexts/TopBarActionsContext'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { useCopilotContext } from '@/contexts/CopilotContext'
 import { AutomationBuilder } from '@/components/automations/AutomationBuilder'
 import { AutomationDetail, type AutomationBuilderSection } from '@/components/automations/AutomationDetail'
@@ -391,12 +391,9 @@ export function AutomationsPage() {
     setWizardOpen(true)
   }
 
-  useRegisterTopBarActions(
-    // Eixo 10 (achado ao vivo do usuário): a barra tinha 4 alturas (28/29,7/33)
-    // e 2 raios diferentes — todo controle feito à mão com py-1.5+rounded-[10px]
-    // em vez da altura fixa h-7+rounded-[6px] que o resto da casa usa (a pílula
-    // Buscar do TopBar, na mesma tela, é a régua: h28/raio7). Trocado pelos
-    // dois pelo primitivo Button (size="sm" já é exatamente h-7/rounded-[6px]).
+  // Ações do cabeçalho da página (computador). Eixo 10: o primitivo Button size="sm"
+  // (h-7/raio 6), a régua da casa, no lugar dos controles feitos à mão.
+  const acoesDaPagina = (
     <div className="flex items-center gap-2">
       <Button
         variant="neutral"
@@ -418,8 +415,7 @@ export function AutomationsPage() {
       >
         Nova automação
       </Button>
-    </div>,
-    [hasWhatsappLine],
+    </div>
   )
 
   // Derivados
@@ -596,7 +592,9 @@ export function AutomationsPage() {
   return (
     <>
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {isMobile && <MobilePageHeader title="Automações" />}
+        {isMobile
+          ? <MobilePageHeader title="Automações" />
+          : <PageHeader className="border-b-0 pb-3" title="Automações" subtitle="Fluxos automáticos" actions={acoesDaPagina} />}
 
         {/* Gate WhatsApp */}
         {!waLoading && !hasWhatsappLine && (

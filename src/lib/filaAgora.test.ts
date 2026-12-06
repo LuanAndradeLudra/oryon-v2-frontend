@@ -55,18 +55,31 @@ describe('fila do Dashboard = pendentes que esperam alguém (alinhada à aba Fil
     expect(faixaDoPrazo(15)).toBe('atrasada')
   })
 
-  it('marca a janela de 24h com a regra do produto (exata só quando o cliente falou por último)', () => {
+  it('backend antigo (sem `janela`): a regra anterior (exata só quando o cliente falou por último)', () => {
     const [fechando, fechada, passou] = [
       montarFila([conv({ id: 'x', lastMessageAt: min(23 * 60), status: 'pending' })], IA, NOW)[0],
       montarFila([conv({ id: 'y', lastMessageAt: min(25 * 60), status: 'pending' })], IA, NOW)[0],
       montarFila([conv({ id: 'z', lastMessageAt: min(23 * 60), linha: 'ia', status: 'pending', lastMessageSenderKind: 'ai' })], IA, NOW)[0],
     ]
     expect(janelaFechando(fechando)).toBe(true)
-    expect(fechando.janela?.label).toBe('Fecha em 1h')
     expect(janelaFechada(fechada)).toBe(true)
     // A IA falou por último: a entrada do cliente é mais antiga, sem contagem.
     expect(janelaFechando(passou)).toBe(false)
-    expect(passou.janela?.state).toBe('active')
+    expect(passou.janela).toBeNull()
+  })
+
+  it('SCRUM-JANELA: com a janela do servidor, vale ela — mesmo com o autor velho "client"', () => {
+    const janela = (estado: 'aberta' | 'fechada', extra: Record<string, unknown> = {}) => ({
+      estado, motivo: estado === 'fechada' ? 'passou_24h' : null, fechaEm: new Date(NOW + 30 * 60_000).toISOString(),
+      ultimaEntradaEm: null, templateAguardandoDesde: null, calculadaEm: new Date(NOW).toISOString(), ...extra,
+    }) as Conversation['janela']
+    // Petrópolis: autor "client" velho + hora do template, mas o servidor diz fechada e aguardando.
+    const [aguardando] = montarFila([conv({ id: 'p', lastMessageAt: min(1), status: 'pending', lastMessageSenderKind: 'client',
+      janela: janela('fechada', { templateAguardandoDesde: min(1) }) })], IA, NOW)
+    expect(aguardando.janela?.estado).toBe('aguardando')
+    expect(janelaFechada(aguardando)).toBe(true)
+    const [fechando] = montarFila([conv({ id: 'f', lastMessageAt: min(5), status: 'pending', lastMessageSenderKind: 'ai', janela: janela('aberta') })], IA, NOW)
+    expect(janelaFechando(fechando)).toBe(true)
   })
 
   it('formata a espera', () => {

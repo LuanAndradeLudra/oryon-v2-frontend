@@ -30,7 +30,8 @@ export function formatarMinutos(m: number): string {
 
 /** O número grande do cartão: o percentual; a mediana em tempo; a contagem; "—" sem base. */
 export function valorEmDestaque(i: IndicadorDaQualidade): string {
-  if (i.percentual !== null) return `${i.percentual}%`
+  // ORY-147: vírgula decimal (o cartão mostrava "65.5%" e, logo abaixo, "65,5%").
+  if (i.percentual !== null) return formatarPercentual(i.percentual)
   if (i.numerador === null) return '—'
   if (i.chave === 'primeira_resposta') return formatarMinutos(i.numerador)
   if (i.denominador === 0 && i.chave !== 'chamados_sobre_ia') return '—'
@@ -58,3 +59,21 @@ export function textoDaFonte(q: Pick<QualidadeDaEmpresa, 'fechado' | 'retrato'>)
     : ''
   return `Retrato do mês guardado em ${dataCurta(q.retrato.geradoEm)}: os números não mudam mais.${enviado}`
 }
+
+/** Percentual em pt-BR: "65,5%". */
+export function formatarPercentual(n: number): string {
+  return `${n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`
+}
+
+/**
+ * ORY-147 — o que está FORA DO ESPERADO na tabela da equipe (limites iniciais
+ * sugeridos na revisão de UX de 23/11; ajustáveis aqui):
+ * resolveu sozinha < 55%; passou para humano > 30%; sem resposta > 1%; 1ª resposta > 1 h.
+ */
+export const LIMITES_DA_QUALIDADE: Record<string, { descricao: string; fora: (i: IndicadorDaQualidade) => boolean }> = {
+  respondeu_sozinha: { descricao: 'abaixo de 55%', fora: (i) => i.percentual !== null && i.percentual < 55 },
+  encaminhou: { descricao: 'acima de 30%', fora: (i) => i.percentual !== null && i.percentual > 30 },
+  sem_resposta: { descricao: 'acima de 1%', fora: (i) => i.percentual !== null && i.percentual > 1 },
+  primeira_resposta: { descricao: 'acima de 1 h', fora: (i) => i.numerador !== null && i.numerador > 60 },
+}
+export const foraDoEsperado = (i: IndicadorDaQualidade): boolean => LIMITES_DA_QUALIDADE[i.chave]?.fora(i) ?? false

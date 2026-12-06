@@ -5,7 +5,6 @@ import { conversationsApi } from '@/services/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/hooks/useToast'
 import { useDashboardAgora } from '@/hooks/useDashboardAgora'
-import { useRegisterTopBarSubtitle } from '@/contexts/TopBarActionsContext'
 import type { AbaDoPainel } from '@/lib/abaDoPainel'
 import { getApiErrorMessage } from '@/lib/utils'
 import { janelaFechando, type ItemDaFila } from '@/lib/filaAgora'
@@ -59,19 +58,15 @@ export function AbaAgora({ aba, onAba, celular = false }: Props) {
     return () => clearInterval(id)
   }, [])
 
-  // O subtítulo da TopBar diz de quando é o dado (a tela atualiza sozinha).
-  useRegisterTopBarSubtitle(
-    d.atualizadoEm ? `Ao vivo · atualizado ${haQuanto(d.atualizadoEm, relogio)}` : 'Ao vivo',
-    [d.atualizadoEm, relogio],
-  )
-
   const cabecalho = (
     <CabecalhoDoPainel
       aba={aba}
       onAba={onAba}
+      // O subtítulo diz de quando é o dado (a tela atualiza sozinha).
+      subtitulo={d.atualizadoEm ? `Ao vivo · atualizado ${haQuanto(d.atualizadoEm, relogio)}` : 'Ao vivo'}
       direita={
         <>
-          {/* O "ao vivo" já está no topo da tela (SCRUM-1253): aqui só o atualizar. */}
+          {/* O "ao vivo" já está no subtítulo do cabeçalho (SCRUM-1253): aqui só o atualizar. */}
           <button
             type="button"
             onClick={d.recarregar}

@@ -182,6 +182,34 @@ export interface InvoiceLine {
   amountCents: number
 }
 
+export type ServiceInvoiceStatus = 'pending' | 'waiting_data' | 'processing' | 'authorized' | 'error' | 'canceling' | 'canceled'
+
+/** NFS-e como o console vê (épico ORY-69): tudo, com o motivo do erro. */
+export interface AdminServiceInvoice {
+  id: string
+  status: ServiceInvoiceStatus
+  provider: string
+  number: string | null
+  validationCode: string | null
+  pdfUrl: string | null
+  xmlUrl: string | null
+  valueCents: number | null
+  issuedAt: string | null
+  canceledAt: string | null
+  cancelRequestedAt: string | null
+  lastError: string | null
+  attempts: number
+  updatedAt: string
+}
+
+/** Linha da lista "Notas com erro / aguardando dados". */
+export interface AdminServiceInvoiceRow extends AdminServiceInvoice {
+  invoiceId: string
+  tenantId: string
+  companyName: string | null
+  invoiceNumber: string | null
+}
+
 export interface AdminInvoiceRow {
   id: string
   tenantId: string
@@ -203,6 +231,8 @@ export interface AdminInvoiceRow {
   issuedAt: string
   /** Nota de crédito: a fatura estornada. */
   referenceInvoiceId?: string | null
+  /** NFS-e da fatura (null sem nota). */
+  serviceInvoice?: AdminServiceInvoice | null
 }
 
 export interface LateCharges {
@@ -346,6 +376,18 @@ export const adminBillingApi = {
     if (filter.overdue) params.overdue = '1'
     if (filter.offset) params.offset = String(filter.offset)
     return (await api.get<AdminInvoiceRow[]>('/admin/billing/invoices', { params })).data
+  },
+  /** NFS-e para o console: padrão com erro e aguardando dados. */
+  async listServiceInvoices(filter: { status?: string; tenantId?: string; offset?: number } = {}): Promise<AdminServiceInvoiceRow[]> {
+    const params: Record<string, string> = {}
+    if (filter.status) params.status = filter.status
+    if (filter.tenantId) params.tenantId = filter.tenantId
+    if (filter.offset) params.offset = String(filter.offset)
+    return (await api.get<AdminServiceInvoiceRow[]>('/admin/billing/service-invoices', { params })).data
+  },
+  /** Volta a nota (com erro ou aguardando dados) para a fila de emissão. */
+  async reissueServiceInvoice(invoiceId: string): Promise<{ invoiceId: string; queued: boolean }> {
+    return (await api.post(`/admin/billing/service-invoices/${invoiceId}/reissue`)).data
   },
   /** `at` (AAAA-MM-DD): encargos calculados naquela data (baixa com data retroativa). */
   async invoiceDetail(id: string, at?: string): Promise<InvoiceDetail> {

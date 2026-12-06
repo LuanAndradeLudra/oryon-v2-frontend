@@ -4,6 +4,10 @@ import { Lock, Smile, Meh, Frown, HelpCircle, Sparkles, RefreshCw, AlertTriangle
 import { cn } from '@/lib/utils'
 import { contactsApi } from '@/services/api'
 import { AiSuggestionsModal } from '../AiSuggestionsModal'
+import { LinkComVolta } from '@/components/ui/LinkComVolta'
+import { useAuth } from '@/contexts/AuthContext'
+import { isAdminTier } from '@/lib/roleHelpers'
+import { usePerfilComIa, definirPerfilComIa } from '@/hooks/usePerfilComIa'
 import type { Contact, ContactSentiment } from '@/types'
 
 function formatDate(iso?: string) {
@@ -167,6 +171,23 @@ function Section({ label, icon, iconColor, children, delay = 0 }: { label: strin
   )
 }
 
+// Política de Privacidade (A2): o perfil com IA é opção da empresa, desligada
+// por padrão. Desligada, o card não oferece gerar nem atualizar e diz onde ligar.
+function AvisoDesligado({ admin }: { admin: boolean }) {
+  return (
+    <p className="text-xs text-surface-400">
+      Perfil com IA desligado nesta empresa.{' '}
+      {admin ? (
+        <LinkComVolta to="/settings/ai-contact-profile" className="font-semibold text-accent-dark hover:underline">
+          Ligar em Configurações
+        </LinkComVolta>
+      ) : (
+        'Um administrador pode ligar em Configurações.'
+      )}
+    </p>
+  )
+}
+
 // ── Main component ───────────────────────────────────────────────────────────
 
 interface AIContextCardProps {
@@ -176,6 +197,10 @@ interface AIContextCardProps {
 
 export function AIContextCard({ contact, onRefresh }: AIContextCardProps) {
   const hasData = contact.aiUpdatedAt != null
+  const { user } = useAuth()
+  const { ligado, tenantId } = usePerfilComIa()
+  // `null` = ainda lendo a opção: não oferece o botão para depois tirar.
+  const podeGerar = ligado === true
   const [generating, setGenerating] = useState(false)
   const [justFinished, setJustFinished] = useState(false)
   const [collapsed, setCollapsed] = useState(true)
@@ -202,8 +227,12 @@ export function AIContextCard({ contact, onRefresh }: AIContextCardProps) {
         setSuggestions(res.data.suggestions)
         setSuggestionsMeta(res.data.meta ?? null)
       }
-    } catch {
-      // silently fail — user can retry
+    } catch (err) {
+      // 403 = perfil com IA desligado na empresa (a opção mudou depois que a
+      // tela leu): passa a mostrar o aviso. Demais falhas: a pessoa tenta de novo.
+      if ((err as { response?: { status?: number } })?.response?.status === 403 && tenantId) {
+        definirPerfilComIa(tenantId, false)
+      }
     } finally {
       setGenerating(false)
     }
@@ -258,7 +287,7 @@ export function AIContextCard({ contact, onRefresh }: AIContextCardProps) {
           )}
         </div>
         <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-          {hasData && !generating && (
+          {hasData && !generating && podeGerar && (
             <button
               onClick={handleGenerate}
               disabled={generating}
@@ -286,12 +315,18 @@ export function AIContextCard({ contact, onRefresh }: AIContextCardProps) {
         ) : !hasData ? (
           // SCRUM-1253 (PO, 09/10): vazio em uma linha — o bloco de 180px dizia pouco.
           <motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="px-4 py-3 flex items-center gap-3">
-            <p className="flex-1 min-w-0 text-xs text-surface-400">A IA ainda não analisou este contato.</p>
-            <button onClick={handleGenerate}
-              className="botao-ia-contato flex-shrink-0 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] text-xs font-semibold cursor-pointer">
-              <Sparkles className="w-3.5 h-3.5" aria-hidden />
-              Analisar com IA
-            </button>
+            <div className="flex-1 min-w-0">
+              {ligado === false
+                ? <AvisoDesligado admin={isAdminTier(user?.role)} />
+                : <p className="text-xs text-surface-400">A IA ainda não analisou este contato.</p>}
+            </div>
+            {podeGerar && (
+              <button onClick={handleGenerate}
+                className="botao-ia-contato flex-shrink-0 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] text-xs font-semibold cursor-pointer">
+                <Sparkles className="w-3.5 h-3.5" aria-hidden />
+                Analisar com IA
+              </button>
+            )}
           </motion.div>
         ) : !collapsed ? (
           <motion.div
@@ -303,6 +338,9 @@ export function AIContextCard({ contact, onRefresh }: AIContextCardProps) {
             className="overflow-hidden"
           >
             <div className="px-4 py-4 flex flex-col gap-5">
+              {/* Perfil antigo com a opção desligada: continua visível, mas não é mais atualizado. */}
+              {ligado === false && <AvisoDesligado admin={isAdminTier(user?.role)} />}
+
               {/* Summary */}
               {contact.aiSummary && (
                 <Section label="Resumo analítico" icon={<Lightbulb className="w-3.5 h-3.5" />} iconColor="text-surface-500" delay={justFinished ? 0.1 : 0}>

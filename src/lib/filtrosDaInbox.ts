@@ -133,8 +133,8 @@ export function chaveDosFiltros(sp: URLSearchParams): string {
 
 /**
  * "Limpar filtros" — UM comportamento para a barra e para o estado vazio
- * (28/09: o do estado vazio zerava também a busca e o filtro de linha da
- * TopBar; o da barra mantinha). Ficam a busca, o contato e a linha: cada um
+ * (28/09: o do estado vazio zerava também a busca e o filtro de linha do
+ * topo; o da barra mantinha). Ficam a busca, o contato e a linha: cada um
  * tem controle próprio à vista.
  */
 export function semFiltros(f: ConversationFilters): ConversationFilters {
