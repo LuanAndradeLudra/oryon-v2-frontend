@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { ImageUp, Lightbulb, Trash2 } from 'lucide-react'
 import { SectionHeader } from '../SectionHeader'
 import { SettingsSection } from '../SettingsSection'
@@ -16,7 +17,7 @@ import { isAdminTier } from '@/lib/roleHelpers'
 import { cn, getApiErrorMessage } from '@/lib/utils'
 import {
   CORES_NEUTRAS, ESTILOS_DA_MARCA, FONTES_DA_MARCA, TOM_MAXIMO, TIPOS_DO_LOGO,
-  corValida, marcaDaEmpresaApi, mensagemDoErroDoLogo, problemaDoLogo,
+  combinarRodape, corValida, marcaDaEmpresaApi, mensagemDoErroDoLogo, problemaDoLogo,
   type CoresDaMarca, type EstiloDaMarca, type FonteDaMarca, type MarcaDaEmpresa, type MarcaParaSalvar, type RodapeDaMarca,
 } from '@/services/marcaDaEmpresa'
 import { PreviaDoRelatorio } from './PreviaDoRelatorio'
@@ -40,13 +41,33 @@ const NOME_DO_ESTILO: Record<EstiloDaMarca, { nome: string; descricao: string }>
   classico: { nome: 'Clássico', descricao: 'Centralizado, com filete duplo, jeito de papel timbrado.' },
 }
 
-const CAMPOS_DO_RODAPE: Array<{ campo: keyof RodapeDaMarca; rotulo: string; exemplo: string; tipo?: string }> = [
-  { campo: 'endereco', rotulo: 'Endereço', exemplo: 'Rua do Imperador, 288, Centro, Petrópolis' },
+/**
+ * `ondeMuda`: a tela em que o dado do Perfil da empresa se edita. O endereço fica nos dados fiscais
+ * do Perfil da empresa; site e Instagram, no Contexto da IA. O telefone da empresa não tem campo
+ * no app (muda pelo Copiloto ou pela API), então fica sem link. O e-mail não tem padrão: o da
+ * conta é do administrador, não um contato público.
+ */
+const CAMPOS_DO_RODAPE: Array<{
+  campo: keyof RodapeDaMarca
+  rotulo: string
+  exemplo: string
+  tipo?: string
+  ondeMuda?: { tela: string; href: string }
+}> = [
+  { campo: 'endereco', rotulo: 'Endereço', exemplo: 'Rua do Imperador, 288, Centro, Petrópolis', ondeMuda: { tela: 'Perfil da empresa', href: '/settings/company' } },
   { campo: 'telefone', rotulo: 'Telefone', exemplo: '(24) 2242-0000', tipo: 'tel' },
   { campo: 'email', rotulo: 'E-mail', exemplo: 'contato@suaclinica.com.br', tipo: 'email' },
-  { campo: 'site', rotulo: 'Site', exemplo: 'suaclinica.com.br' },
-  { campo: 'instagram', rotulo: 'Instagram', exemplo: '@suaclinica' },
+  { campo: 'site', rotulo: 'Site', exemplo: 'suaclinica.com.br', ondeMuda: { tela: 'Contexto da IA', href: '/settings/company-brain' } },
+  { campo: 'instagram', rotulo: 'Instagram', exemplo: '@suaclinica', ondeMuda: { tela: 'Contexto da IA', href: '/settings/company-brain' } },
 ]
+
+/** O ⓘ de cada campo do rodapé: de onde vem o dado quando o campo fica em branco. */
+function dicaDoRodape(campo: keyof RodapeDaMarca, exemplo: string, doPerfil: string | undefined): string {
+  const comoEscrito = `Sai no rodapé exatamente como escrito aqui. Exemplo: ${exemplo}.`
+  if (campo === 'email') return `${comoEscrito} Em branco, não sai nenhum e-mail: o e-mail da conta não vai para os documentos.`
+  if (!doPerfil) return `${comoEscrito} Em branco, o Copiloto usa o do Perfil da empresa, quando houver.`
+  return `Em branco, o Copiloto usa o do Perfil da empresa (${doPerfil}). Escreva aqui para usar outro só nos documentos. Para não sair no documento, apague o dado no Perfil da empresa.`
+}
 
 const emailValido = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
 
@@ -226,7 +247,7 @@ export function IdentidadeVisual() {
             <p className="font-medium">Como funciona</p>
             <ul className="list-disc space-y-0.5 pl-4">
               <li>O Copiloto usa isto em todo PDF, HTML ou apresentação que criar: logo no cabeçalho, títulos na fonte, gráficos nas cores.</li>
-              <li>Dados de contato só saem no documento se estiverem no rodapé daqui. Sem rodapé, o Copiloto não coloca nenhum e nunca inventa.</li>
+              <li>Dados de contato saem do rodapé daqui. O que ficar em branco vem do Perfil da empresa; sem nenhum dos dois, o Copiloto não coloca e nunca inventa.</li>
               <li>Sem cores próprias, os documentos saem no padrão neutro: tons de cinza, com verde-petróleo só no que merece destaque.</li>
             </ul>
           </div>
@@ -235,7 +256,7 @@ export function IdentidadeVisual() {
       </div>
 
       <SettingsSection title="Prévia" description="Uma página de relatório como o Copiloto montaria com o kit. Muda enquanto você edita; os números são de exemplo.">
-        <PreviaDoRelatorio cores={rascunho.cores} fonte={rascunho.fonte} estilo={rascunho.estilo} rodape={rascunho.rodape} logoUrl={logoUrl} />
+        <PreviaDoRelatorio cores={rascunho.cores} fonte={rascunho.fonte} estilo={rascunho.estilo} rodape={combinarRodape(rascunho.rodape, marca.rodapeDoPerfil)} logoUrl={logoUrl} />
         <p className="mt-2 text-xs text-surface-500">A letra da prévia é aproximada quando a fonte não está instalada no aparelho; no documento sai a fonte escolhida.</p>
       </SettingsSection>
 
@@ -377,28 +398,38 @@ export function IdentidadeVisual() {
         </Campo>
       </SettingsSection>
 
-      <SettingsSection title="Rodapé" description="Os dados de contato do pé da página. Todos opcionais: o que ficar em branco não aparece.">
+      <SettingsSection title="Rodapé" description="Os dados de contato do pé da página. Todos opcionais: o que ficar em branco usa o Perfil da empresa, e o que não estiver em nenhum dos dois não aparece.">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {CAMPOS_DO_RODAPE.map(({ campo, rotulo, exemplo, tipo }) => (
-            <Campo
-              key={campo}
-              id={`marca-rodape-${campo}`}
-              rotulo={rotulo}
-              dica={`Sai no rodapé exatamente como escrito aqui. Exemplo: ${exemplo}.`}
-              erro={campo === 'email' ? erroDoEmail : null}
-            >
-              <Input
+          {CAMPOS_DO_RODAPE.map(({ campo, rotulo, exemplo, tipo, ondeMuda }) => {
+            const doPerfil = marca.rodapeDoPerfil?.[campo]
+            const herdado = Boolean(doPerfil) && !rascunho.rodape?.[campo]?.trim()
+            return (
+              <Campo
+                key={campo}
                 id={`marca-rodape-${campo}`}
-                type={tipo ?? 'text'}
-                maxLength={200}
-                readOnly={!podeEditar}
-                placeholder={exemplo}
-                value={rascunho.rodape?.[campo] ?? ''}
-                error={campo === 'email' ? erroDoEmail ?? undefined : undefined}
-                onChange={(e) => mudarRodape(campo, e.target.value)}
-              />
-            </Campo>
-          ))}
+                rotulo={rotulo}
+                dica={dicaDoRodape(campo, exemplo, doPerfil)}
+                erro={campo === 'email' ? erroDoEmail : null}
+                ajuda={herdado ? (
+                  <>
+                    Do Perfil da empresa
+                    {podeEditar && ondeMuda && <> · muda em <Link to={ondeMuda.href} className="font-semibold text-accent-dark hover:underline">{ondeMuda.tela}</Link></>}
+                  </>
+                ) : undefined}
+              >
+                <Input
+                  id={`marca-rodape-${campo}`}
+                  type={tipo ?? 'text'}
+                  maxLength={200}
+                  readOnly={!podeEditar}
+                  placeholder={doPerfil ?? exemplo}
+                  value={rascunho.rodape?.[campo] ?? ''}
+                  error={campo === 'email' ? erroDoEmail ?? undefined : undefined}
+                  onChange={(e) => mudarRodape(campo, e.target.value)}
+                />
+              </Campo>
+            )
+          })}
         </div>
       </SettingsSection>
     </div>

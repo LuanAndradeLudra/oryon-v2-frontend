@@ -27,12 +27,30 @@ export interface MarcaDaEmpresa {
   fonte: FonteDaMarca
   estilo: EstiloDaMarca
   tom: string | null
+  /** Só o que está no kit. */
   rodape: RodapeDaMarca | null
+  /** O que o Perfil da empresa já dá (endereço, telefone, site, Instagram; e-mail não tem padrão). */
+  rodapeDoPerfil: RodapeDaMarca | null
   logo: { mime: string; tamanho: number } | null
   atualizadoEm: string | null
 }
 
-/** O que o PUT aceita (o logo vai pela rota própria). */
+const CAMPOS_DO_RODAPE: Array<keyof RodapeDaMarca> = ['endereco', 'telefone', 'email', 'site', 'instagram']
+
+/**
+ * O rodapé que o Copiloto usa (a mesma regra do backend): campo a campo, vale o do kit quando
+ * preenchido; senão, o do Perfil da empresa.
+ */
+export function combinarRodape(kit: RodapeDaMarca | null, perfil: RodapeDaMarca | null): RodapeDaMarca | null {
+  const rodape: RodapeDaMarca = {}
+  for (const campo of CAMPOS_DO_RODAPE) {
+    const valor = kit?.[campo]?.trim() || perfil?.[campo]
+    if (valor) rodape[campo] = valor
+  }
+  return Object.keys(rodape).length ? rodape : null
+}
+
+/** O que o PUT aceita (o logo vai pela rota própria; o rodapé do perfil se muda no próprio perfil). */
 export type MarcaParaSalvar = Pick<MarcaDaEmpresa, 'cores' | 'fonte' | 'estilo' | 'tom' | 'rodape'>
 
 /** Padrão neutro Oryon (o mesmo do `oryon_doc` sem kit): cinzas e verde-petróleo só no destaque. */
