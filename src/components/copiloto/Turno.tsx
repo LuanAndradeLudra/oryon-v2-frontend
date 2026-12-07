@@ -2,7 +2,7 @@
 //
 // O pedido (balão à direita, com Copiar e Editar ao passar o mouse), a atividade, os cartões de decisão
 // (quando a decisão está encaixada na caixa de pedido, aqui fica só a linha "Esperando a sua decisão
-// na caixa abaixo"), a resposta surgindo, o cartão do artefato, os arquivos (PDF, HTML e imagem abrem
+// na caixa abaixo"), a resposta, o cartão do artefato, os arquivos (PDF, HTML e imagem abrem
 // na folha ao lado; todos baixam), o aviso do fim e a linha da base dos números com as ações (copiar,
 // útil, não útil, ramificar).
 
@@ -13,7 +13,7 @@ import { Atividade } from './Atividade'
 import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
 import { CartaoPerguntas, type RespostaDoCartao } from './CartaoPerguntas'
 import { fontesDoTurno, separarResposta, type TurnoNaTela } from './estado'
-import { EscritaSuave } from './TextoRico'
+import { TextoRico } from './TextoRico'
 import { CartaoDeArtefato, MontandoArtefato } from './Artefatos'
 import { segmentosDaMensagem, textoLegivel, type Artefato } from './leitorDeArtefatos'
 import { tamanhoLegivel } from './anexosNaCaixa'
@@ -173,7 +173,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
 
         {resposta.map((m) => segmentosDaMensagem(m.texto, m.seq).map((sg, i) => {
           const chave = `${m.seq}-${i}`
-          if (sg.tipo === 'texto') return <EscritaSuave key={chave} texto={sg.texto} aoVivo={m.seq >= aoVivoDesde} />
+          if (sg.tipo === 'texto') return <TextoRico key={chave} texto={sg.texto} className={m.seq >= aoVivoDesde ? 'c5-texto-novo' : undefined} />
           if (sg.tipo === 'montando') return <MontandoArtefato key={chave} />
           const a = sg.artefato
           return <CartaoDeArtefato key={chave} a={a} versao={acoes.versaoDoArtefato(a)} aberto={artefatoAberto?.chave === a.chave && artefatoAberto.seq === a.seq} aoAbrir={() => acoes.abrirArtefato(a)} />

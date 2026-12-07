@@ -39,6 +39,7 @@
 .c5-pilula:disabled, .c5-mais:disabled { opacity:.5; cursor:default; }
 
 /* Conversa no app */
+.c5-texto-novo { animation:c5-aparece var(--dur-2) var(--saida) both; }
 .c5-turno-ativ { display:flex; flex-direction:column; gap:10px; }
 .c5-tecnico { font-size:12px; color:var(--tx3); }
 .c5-tecnico summary { cursor:pointer; width:fit-content; }

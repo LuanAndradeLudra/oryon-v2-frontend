@@ -476,11 +476,6 @@ h3.c5-h .c5-leg i { display:inline-block; width:8px; height:8px; border-radius:2
 .c5-edicao textarea { width:100%; border:0; outline:0; background:transparent; resize:none; font:15px/1.55 var(--fonte); color:var(--tx); overflow:hidden; }
 .c5-edicao .c5-pe { display:flex; align-items:center; justify-content:flex-end; gap:8px; } .c5-edicao small { margin-right:auto; font-size:12px; color:var(--tx3); }
 .c5-ramo { display:flex; flex-direction:column; gap:28px; }
-/* Texto surgindo (como no ChatGPT): blocos com fade, sem cursor */
-.c5-pedaco { animation:c5-surge 420ms ease-out both; }
-.c5-texto-esq { padding:4px 0; }
-@keyframes c5-surge { from { opacity:0; filter:blur(3px); } to { opacity:1; filter:none; } }
-@media (prefers-reduced-motion: reduce) { .c5-pedaco { animation:none; } }
 
 /* ─── Decisão encaixada na caixa de pedido (um bloco só) ─── */
 .c5-caixa { overflow:hidden; }

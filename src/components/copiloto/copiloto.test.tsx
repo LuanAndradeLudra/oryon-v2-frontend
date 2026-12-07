@@ -5,7 +5,6 @@ import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
 import { CartaoPerguntas } from './CartaoPerguntas'
 import { conversaParaRetomar } from './acesso'
 import { aplicarEventos, estadoVazio, fontesDoTurno, separarResposta, trabalhando, type AprovacaoNaTela, type PerguntaNaTela } from './estado'
-import { fecharMarcacao } from './markdown'
 import { TextoRico } from './TextoRico'
 
 /** ORY-198 (H6): a tela do Copiloto a partir da trilha gravada no gateway. */
@@ -78,11 +77,6 @@ describe('leitor de texto', () => {
     expect(screen.getByText('293').tagName).toBe('STRONG')
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
     expect(document.body.textContent).not.toContain('**')
-  })
-
-  it('o pedaço em escrita não mostra marcação pela metade', () => {
-    expect(fecharMarcacao('Foram **402')).toBe('Foram **402**')
-    expect(fecharMarcacao('| A | B |\n| 1 | 2')).toBe('| A | B |')
   })
 })
 

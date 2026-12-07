@@ -13,7 +13,7 @@ export interface ConversaNaTela {
   nivel: NivelDaConversa
   trabalhando: boolean
   erro: ErroDoCopiloto | null
-  /** Seq a partir do qual o que chega é "ao vivo" (escrita suave); o anterior aparece pronto. */
+  /** Seq a partir do qual o que chega é "ao vivo" (entra com uma transição curta); o anterior aparece pronto. */
   aoVivoDesde: number
   pedir: (texto: string) => Promise<void>
   parar: () => Promise<void>
@@ -44,7 +44,7 @@ export function useConversa(conversaId: string | null): ConversaNaTela {
     }).catch((e: unknown) => { if (ativo && e instanceof ErroDoCopiloto) setErro(e) })
     const parar = acompanharTrilha(conversaId, 0, (ev) => {
       if (!ativo) return
-      // O que foi gravado antes de abrir a tela aparece pronto; o que chega depois, escrito aos poucos.
+      // O que foi gravado antes de abrir a tela aparece pronto; o que chega depois, com a transição.
       if (new Date(ev.em).getTime() >= abertoEm.current - 1_500) setAoVivoDesde((d) => Math.min(d, ev.seq))
       setEstado((e) => aplicarEvento(e, ev))
     }, (c) => {
