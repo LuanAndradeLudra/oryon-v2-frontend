@@ -11,7 +11,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { homeApi } from '@/services/api'
 import { cn } from '@/lib/utils'
-import { copilotoApi, ErroDoCopiloto, type ModoDaConversa, type NivelDaConversa } from './api'
+import { copilotoApi, ErroDoCopiloto, type ExtrasDoPedido, type ModoDaConversa, type NivelDaConversa } from './api'
 import { CaixaDePedido, type ModosDoPedido, type PedidoNaFila } from './CaixaDePedido'
 import { TAREFAS_PRONTAS, type Mencao } from './comandos'
 import { lerPadroes } from './padroes'
@@ -98,6 +98,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const colado = useRef(true)
   const [temNovas, setTemNovas] = useState(false)
   const [fila, setFila] = useState<PedidoNaFila[]>([])
+  // O último envio falhou: a fila espera a pessoa (tentar sozinha repetiria a mesma recusa sem parar).
+  const [filaParada, setFilaParada] = useState(false)
   const [mencoes, setMencoes] = useState<Mencao[]>([])
   const [modos, setModos] = useState<ModosDoPedido>({ entrevista: false, profunda: false })
   const [anexos, setAnexos] = useState<AnexoNaCaixa[]>([])
@@ -183,7 +185,41 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
 
   const extras = (t: string) => ({ tela, mencoes: mencoes.filter((m) => t.includes(`@${m.nome}`)), ...modos, anexos: anexos.filter((a) => a.estado === 'pronto' && a.id).map((a) => a.id!) })
 
-  const enviar = async (pedido = texto) => {
+  // Os envios sem aceite. A resposta pode ter se perdido depois de o gateway começar: tentar de novo o
+  // MESMO pedido repete a chave; qualquer diferença é outro envio.
+  const semAceite = useRef(new Map<string, { chave: string; destino: string; texto: string; turnosAntes: number }>())
+  const pedirComChave = async (destino: string, t: string, extra: ExtrasDoPedido) => {
+    const envio = JSON.stringify([destino, t, extra])
+    const tentativa = semAceite.current.get(envio) ?? { chave: crypto.randomUUID(), destino, texto: t, turnosAntes: nTurnos }
+    semAceite.current.set(envio, tentativa)
+    await copilotoApi.pedir(destino, t, tentativa.chave, extra)
+    semAceite.current.delete(envio)
+  }
+  const esvaziarExtras = () => {
+    setMencoes([])
+    setModos({ entrevista: false, profunda: false })
+    setAnexos([])
+  }
+  // O aceite se perdeu, mas o pedido apareceu na trilha: ele chegou, e não sobra nada para tentar de novo.
+  useEffect(() => {
+    if (enviando) return
+    for (const [envio, s] of semAceite.current) {
+      if (s.destino !== conversaId || !c.estado.turnos.slice(s.turnosAntes).some((t) => t.pedido === s.texto)) continue
+      semAceite.current.delete(envio)
+      setTexto((atual) => (atual.trim() === s.texto ? '' : atual))
+      setFila((f) => f.filter((p) => p.texto !== s.texto))
+      setErro(null)
+      setFilaParada(false)
+      esvaziarExtras()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nTurnos, enviando])
+  // A versão aberta por uma edição cujo pedido não saiu (a nova tentativa usa a mesma).
+  const versaoSemPedido = useRef<{ edicao: string; id: string } | null>(null)
+
+  const irParaANova = (id: string) => { aoNascer?.(id); aoMudarConversa(id) }
+
+  const enviar = async (pedido = texto, daFila?: PedidoNaFila) => {
     const t = pedido.trim()
     if (!t) return
     // Com uma decisão encaixada, o texto é a resposta (pergunta) ou o "faça diferente" (aprovação).
@@ -212,26 +248,28 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     if (limpou) setTexto('')
     setEnviando(true)
     setErro(null)
+    setFilaParada(false)
     c.limparErro()
     try {
-      const destino = conversaId ?? idRecemCriado.current
-      if (!destino) {
-        const nova = await copilotoApi.novaConversa({ nivel: nivelInicial })
-        idRecemCriado.current = nova.id
-        if (modoInicial !== 'perguntar') await copilotoApi.ajustar(nova.id, { modo: modoInicial })
-        await copilotoApi.pedir(nova.id, t, extras(t))
-        aoNascer?.(nova.id)
-        aoMudarConversa(nova.id)
+      if (conversaId) {
+        await pedirComChave(conversaId, t, extras(t))
       } else {
-        await copilotoApi.pedir(destino, t, extras(t))
+        // Se uma tentativa anterior parou no meio, a conversa já existe: segue dela, do ajuste em diante.
+        idRecemCriado.current ??= (await copilotoApi.novaConversa({ nivel: nivelInicial })).id
+        const nova = idRecemCriado.current
+        if (modoInicial !== 'perguntar') await copilotoApi.ajustar(nova, { modo: modoInicial })
+        await pedirComChave(nova, t, extras(t))
+        irParaANova(nova)
       }
-      setMencoes([])
-      setModos({ entrevista: false, profunda: false })
-      setAnexos([])
+      esvaziarExtras()
       irParaOFim(true)
     } catch (e) {
-      // Não enviou: o texto volta para a caixa, para a pessoa não perder o que escreveu.
-      if (limpou) setTexto((atual) => atual || t)
+      // Não enviou: o texto volta para onde estava (a fila ou a caixa), para a pessoa não perder o que escreveu.
+      if (daFila) setFila((f) => [daFila, ...f])
+      else if (limpou) setTexto((atual) => atual || t)
+      setFilaParada(true)
+      // Uma tentativa anterior chegou sem a tela saber: mostra a conversa que já está trabalhando.
+      if (!conversaId && idRecemCriado.current && e instanceof ErroDoCopiloto && e.codigo === 'ja_trabalhando') irParaANova(idRecemCriado.current)
       setErro(e instanceof ErroDoCopiloto ? e : new ErroDoCopiloto('Não deu para enviar o pedido.', 0))
     } finally {
       enviandoAgora.current = false
@@ -240,12 +278,12 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   }
 
   useEffect(() => {
-    if (ocupado || !fila.length || c.estado.encerrada) return
+    if (ocupado || filaParada || !fila.length || c.estado.encerrada) return
     const [primeiro, ...resto] = fila
     setFila(resto)
-    void enviar(primeiro.texto)
+    void enviar(primeiro.texto, primeiro)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ocupado, fila.length])
+  }, [ocupado, filaParada, fila.length])
 
   const continuarEmNova = async () => {
     if (!conversaId) return
@@ -312,7 +350,14 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     abrirArquivo: (a) => { escolher(null); setArquivoAberto({ conversa: conversaId, arquivo: a }) },
     versaoDoArtefato: (a) => (artefatos.find((g) => g.chave === a.chave)?.versoes.findIndex((v) => v.seq === a.seq) ?? 0) + 1,
     editar: conversaId && !ocupado && aoRamificar ? async (seq, novo) => {
-      try { const nova = await copilotoApi.editarPedido(conversaId, seq, novo, extras(novo)); aoRamificar(nova.id) } catch (e) { if (e instanceof ErroDoCopiloto) setErro(e); else avisar('Não deu para editar agora', 'fechar', true) }
+      try {
+        const edicao = JSON.stringify([seq, novo])
+        if (versaoSemPedido.current?.edicao !== edicao) versaoSemPedido.current = { edicao, id: (await copilotoApi.novaVersao(conversaId, seq)).id }
+        const { id } = versaoSemPedido.current
+        await pedirComChave(id, novo, extras(novo))
+        versaoSemPedido.current = null
+        aoRamificar(id)
+      } catch (e) { if (e instanceof ErroDoCopiloto) setErro(e); else avisar('Não deu para editar agora', 'fechar', true) }
     } : undefined,
     ramificar: conversaId && aoRamificar ? async (seq) => {
       try { const nova = await copilotoApi.ramificar(conversaId, seq); avisar('Conversa ramificada daqui'); aoRamificar(nova.id) } catch { avisar('Não deu para ramificar agora', 'fechar', true) }
@@ -446,7 +491,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
               <span>{erroVisivel.message}</span>
               {erroVisivel.codigo === 'conversa_no_limite'
                 ? <button type="button" className="c5-bt-sec c5-acao" onClick={continuarEmNova}>Abrir conversa nova</button>
-                : erroVisivel.status === 402 ? <Link to="/settings/billing" className="c5-lnk c5-acao">Ver plano</Link> : null}
+                : erroVisivel.status === 402 ? <Link to="/settings/billing" className="c5-lnk c5-acao">Ver plano</Link>
+                  : filaParada && fila.length > 0 ? <button type="button" className="c5-bt-sec c5-acao" onClick={() => { setErro(null); setFilaParada(false) }}>Tentar de novo</button> : null}
             </div>
           </div>
         )}

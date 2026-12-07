@@ -100,6 +100,12 @@ export class ErroDoCopiloto extends Error {
   }
 }
 
+/** Recusas que a tela explica com as palavras dela (o que houve e o que a pessoa faz). */
+const TEXTO_DA_RECUSA: Record<string, string> = {
+  ja_trabalhando: 'Ainda estou trabalhando no pedido anterior desta conversa. Espere eu terminar e envie de novo.',
+  muitos_pedidos: 'Há pedidos demais em andamento, seus ou da sua equipe. Espere um deles terminar e envie de novo.',
+}
+
 async function chamar<T>(caminho: string, init: RequestInit = {}): Promise<T> {
   const token = await getAgentToken()
   let res: Response
@@ -112,7 +118,7 @@ async function chamar<T>(caminho: string, init: RequestInit = {}): Promise<T> {
     throw new ErroDoCopiloto('Não consegui falar com o Copiloto. Confira a conexão e tente de novo.', 0)
   }
   const corpo = (await res.json().catch(() => ({}))) as { error?: string; codigo?: string }
-  if (!res.ok) throw new ErroDoCopiloto(corpo.error ?? 'O Copiloto não respondeu como esperado.', res.status, corpo.codigo)
+  if (!res.ok) throw new ErroDoCopiloto(TEXTO_DA_RECUSA[corpo.codigo ?? ''] ?? corpo.error ?? 'O Copiloto não respondeu como esperado.', res.status, corpo.codigo)
   return corpo as T
 }
 
@@ -131,21 +137,18 @@ export const copilotoApi = {
   apagar: (id: string) => chamar<unknown>(`/copiloto/conversas/${id}`, { method: 'DELETE' }),
   ajustar: (id: string, campos: { modo?: ModoDaConversa; nivel?: NivelDaConversa }) =>
     chamar<{ modo: ModoDaConversa; nivel: NivelDaConversa }>(`/copiloto/conversas/${id}`, { method: 'PATCH', body: JSON.stringify(campos) }),
-  pedir: (id: string, texto: string, extra: ExtrasDoPedido = {}) => chamar<{ classe: string; agente: string }>(`/copiloto/conversas/${id}/pedidos`, json({
+  /** `chave`: uma por envio. Repetida na nova tentativa, o gateway devolve o mesmo aceite, sem segundo trabalho. */
+  pedir: (id: string, texto: string, chave: string, extra: ExtrasDoPedido = {}) => chamar<{ classe: string; agente: string }>(`/copiloto/conversas/${id}/pedidos`, json({
     texto,
+    chave,
     ...(extra.tela ? { tela: extra.tela } : {}),
     ...(extra.mencoes?.length ? { mencoes: extra.mencoes.map(({ tipo, id: mid, nome }) => ({ tipo, id: mid, nome })) } : {}),
     ...(extra.entrevista ? { entrevista: true } : {}),
     ...(extra.profunda ? { profunda: true } : {}),
     ...(extra.anexos?.length ? { anexos: extra.anexos } : {}),
   })),
-  /** Visual v5: editar um pedido abre uma versão nova da conversa (cópia até antes dele + o pedido novo). */
-  //  Em duas etapas: o gateway cria a versão (sem o pedido) e a tela manda o pedido novo nela.
-  editarPedido: async (id: string, seq: number, texto: string, extra: ExtrasDoPedido = {}) => {
-    const nova = await chamar<{ id: string }>(`/copiloto/conversas/${id}/versoes`, json({ ate: seq }))
-    await copilotoApi.pedir(nova.id, texto, extra)
-    return nova
-  },
+  /** Visual v5: editar um pedido abre uma versão nova da conversa (cópia até antes dele); a tela manda o pedido novo nela. */
+  novaVersao: (id: string, seq: number) => chamar<{ id: string }>(`/copiloto/conversas/${id}/versoes`, json({ ate: seq })),
   /** Visual v5: ramificar abre uma conversa nova com tudo até o turno (inclusive). */
   ramificar: (id: string, seq: number) => chamar<{ id: string }>(`/copiloto/conversas/${id}/ramos`, json({ ate: seq })),
   /** Visual v5: as versões de cada pedido editado (para a navegação ‹ 1/2 ›). */
