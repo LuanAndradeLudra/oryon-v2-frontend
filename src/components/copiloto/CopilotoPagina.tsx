@@ -212,6 +212,10 @@ export function CopilotoPagina() {
     setGaveta(false)
   }, [setParams])
 
+  // O texto que outra tela mandou também é escolha da pessoa: sem isto, ao limpá-lo a página voltava a
+  // esperar a lista e trocava a caixa, já com o texto, pelo esqueleto.
+  const usarPreparado = useCallback(() => { retomou.current = true; clearPreload() }, [clearPreload])
+
   useEffect(() => {
     if (retomou.current || !lista) return
     retomou.current = true
@@ -272,7 +276,7 @@ export function CopilotoPagina() {
               aoNascer={aoNascer}
               aoMudarConversa={(id) => { ir({ conversa: id }); recarregar() }}
               preparado={preloadedMessage}
-              aoUsarPreparado={clearPreload}
+              aoUsarPreparado={usarPreparado}
               aoTerminarTurno={recarregar}
               aoMudarFolha={setFolhaAoLado}
               titulo={lista?.find((c) => c.id === conversaId)?.titulo ?? null}

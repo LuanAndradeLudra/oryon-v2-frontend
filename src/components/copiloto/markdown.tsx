@@ -108,14 +108,3 @@ export function blocosDoTexto(fonte: string): ReactNode[] {
   }
   return out
 }
-
-/** O pedaço visível sem marcação pela metade: linha de tabela incompleta espera; ** e ` abertos fecham. */
-export function fecharMarcacao(s: string): string {
-  const linhas = s.split('\n')
-  const ult = linhas[linhas.length - 1]
-  if (/^\s*\|/.test(ult) && !/\|\s*$/.test(ult.trim().slice(1))) linhas.pop()
-  let r = linhas.join('\n')
-  if ((r.match(/\*\*/g) ?? []).length % 2) r += '**'
-  if ((r.replace(/```/g, '').match(/`/g) ?? []).length % 2) r += '`'
-  return r
-}
