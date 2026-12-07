@@ -340,7 +340,10 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       if (!conversaId) return
       try { await copilotoApi.responder(conversaId, perguntaId, r) } catch (e) { if (e instanceof ErroDoCopiloto) setErro(e) }
     },
-    avaliar: async (seq, nota) => { if (conversaId) await copilotoApi.avaliar(conversaId, seq, nota).catch(() => undefined) },
+    avaliar: async (seq, nota, detalhe) => {
+      if (!conversaId) throw new Error('Sem conversa para avaliar')
+      await copilotoApi.avaliar(conversaId, seq, nota, detalhe)
+    },
     repetir: (pedido) => void enviar(pedido),
     // Clicar no cartão só abre (fechar é pelo X ou Esc).
     abrirArtefato: (a) => escolher({ chave: a.chave, seq: a.seq }),

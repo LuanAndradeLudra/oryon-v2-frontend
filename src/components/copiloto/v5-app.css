@@ -49,6 +49,16 @@
 .c5-origem .c5-ic ~ span .c5-linha-o:first-child { color:var(--tx2); }
 .c5-ressalva { --sat:var(--warn); }
 .c5-ressalva .c5-ic { color:var(--warn); }
+/* O motivo do "Não útil", embaixo das ações da resposta. */
+.c5-motivo { display:flex; flex-direction:column; gap:12px; padding:14px 16px; border:1px solid var(--borda2); border-radius:var(--r-lg); background:var(--raise); }
+.c5-motivo fieldset { margin:0; padding:0; border:0; min-width:0; }
+.c5-motivo legend { padding:0; margin-bottom:10px; font-size:14px; font-weight:500; }
+.c5-motivo .c5-op { position:relative; display:inline-flex; align-items:center; cursor:pointer; }
+.c5-motivo .c5-op:has(:checked) { background:var(--acao-bg); color:var(--acao-tx); border-color:transparent; }
+.c5-motivo .c5-op:has(:focus-visible) { outline:2px solid var(--brand); outline-offset:2px; }
+.c5-motivo-mais { display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--tx2); }
+.c5-motivo textarea { width:100%; resize:vertical; padding:8px 12px; border-radius:var(--r-md); border:1px solid var(--borda2); background:var(--bg); outline:0; color:var(--tx); font:16px/1.5 var(--fonte); }
+.c5-motivo textarea:focus { border-color:var(--tx3); }
 .c5-turno-ativ { display:flex; flex-direction:column; gap:10px; }
 .c5-tecnico { font-size:12px; color:var(--tx3); }
 .c5-tecnico summary { cursor:pointer; width:fit-content; }

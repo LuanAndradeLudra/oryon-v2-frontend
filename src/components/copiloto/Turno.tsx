@@ -9,7 +9,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
+import type { DetalheDaAvaliacao, NotaDaResposta } from './api'
 import { Atividade } from './Atividade'
+import { BotoesDeAvaliacao, PerguntaDoMotivo } from './Avaliacao'
 import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
 import { CartaoPerguntas, type RespostaDoCartao } from './CartaoPerguntas'
 import { separarResposta, type TurnoNaTela } from './estado'
@@ -22,11 +24,13 @@ import { GLIFO_DO_ARQUIVO, NOME_DO_VISUALIZADOR, visualizadorDoArquivo, type Arq
 import { IconeC5 } from './IconesDoCopiloto'
 import { IconeLapis, IconeRamo, Marca } from './Marca'
 import { avisar } from './avisos'
+import { useAvaliacao } from './useAvaliacao'
 
 export interface AcoesDoTurno {
   decidir: (acaoId: string, aprovar: boolean, motivo?: string) => Promise<void>
   responder: (perguntaId: string, r: RespostaDoCartao) => Promise<void>
-  avaliar: (seq: number, nota: 'boa' | 'ruim') => Promise<void>
+  /** Rejeita quando não gravou (a tela só agradece depois de gravar). */
+  avaliar: (seq: number, nota: NotaDaResposta, detalhe?: DetalheDaAvaliacao) => Promise<void>
   /** Refaz o mesmo pedido (o "Tentar de novo" do erro). */
   repetir: (pedido: string) => void
   abrirArtefato: (a: Artefato) => void
@@ -138,7 +142,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   compacto?: boolean
   ultimo: boolean
   aoVivoDesde: number
-  avaliacoes: Record<number, 'boa' | 'ruim'>
+  avaliacoes: Record<number, NotaDaResposta>
   acoes: AcoesDoTurno
   /** A decisão aberta deste turno está encaixada na caixa de pedido. */
   encaixado?: boolean
@@ -151,7 +155,8 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   const emLote = abertas.filter((a) => !a.critica)
   const usarLote = emLote.length >= 3
   const ultimaResposta = resposta[resposta.length - 1]
-  const nota = ultimaResposta ? avaliacoes[ultimaResposta.seq] : undefined
+  const seqAvaliado = ultimaResposta?.seq ?? 0
+  const avaliacao = useAvaliacao(avaliacoes[seqAvaliado], (nota, detalhe) => acoes.avaliar(seqAvaliado, nota, detalhe))
   const copiar = () => {
     const texto = resposta.map((m) => textoLegivel(m.texto)).join('\n\n').trim()
     navigator.clipboard?.writeText(texto).then(() => avisar('Copiado'), () => {})
@@ -209,12 +214,12 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
             <OrigemDosNumeros t={t} />
             <span className="c5-acoes" role="group" aria-label="Ações da resposta">
               <button type="button" className="c5-icbt" onClick={copiar} aria-label="Copiar resposta" title="Copiar"><IconeC5 nome="copiar" tamanho={16} /></button>
-              <button type="button" className="c5-icbt c5-util" aria-pressed={nota === 'boa'} disabled={Boolean(nota)} onClick={() => { void acoes.avaliar(ultimaResposta.seq, 'boa'); avisar('Obrigado pelo retorno') }} aria-label="Resposta útil" title="Útil"><IconeC5 nome="util" tamanho={16} /></button>
-              <button type="button" className="c5-icbt c5-util" aria-pressed={nota === 'ruim'} disabled={Boolean(nota)} onClick={() => { void acoes.avaliar(ultimaResposta.seq, 'ruim'); avisar('Obrigado, vou usar isso para melhorar') }} aria-label="Resposta não foi útil" title="Não foi útil"><span style={{ display: 'inline-grid', transform: 'scaleY(-1)' }}><IconeC5 nome="util" tamanho={16} /></span></button>
+              <BotoesDeAvaliacao av={avaliacao} />
               {acoes.ramificar && <button type="button" className="c5-icbt" onClick={() => acoes.ramificar!(t.seq)} aria-label="Ramificar daqui" title="Ramificar a conversa daqui"><IconeRamo /></button>}
             </span>
           </div>
         )}
+        {avaliacao.perguntando && <PerguntaDoMotivo av={avaliacao} />}
       </div>
     </article>
   )

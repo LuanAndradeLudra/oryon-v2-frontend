@@ -18,6 +18,14 @@ export interface FaltaDeOrigem {
   trecho: string
 }
 
+/** A avaliação de uma resposta (contrato da onda 1, §8): vale a última nota. */
+export type NotaDaResposta = 'boa' | 'ruim'
+export type MotivoDaAvaliacao = 'numero_errado' | 'nao_respondeu' | 'dificil_de_entender' | 'outro'
+export interface DetalheDaAvaliacao {
+  motivo?: MotivoDaAvaliacao
+  comentario?: string
+}
+
 export interface OpcaoDaPergunta {
   texto: string
   detalhe: string
@@ -180,8 +188,8 @@ export const copilotoApi = {
     chamar<{ estado: string }>(`/copiloto/conversas/${id}/acoes/${acaoId}`, json({ aprovar, ...(motivo ? { motivo } : {}) })),
   responder: (id: string, perguntaId: string, corpo: { acao: string; respostas?: Array<{ escolhas: number[]; livre?: string }>; texto?: string }) =>
     chamar<{ resumo: string }>(`/copiloto/conversas/${id}/perguntas/${perguntaId}`, json(corpo)),
-  avaliar: (id: string, seq: number, nota: 'boa' | 'ruim', comentario?: string) =>
-    chamar<{ ok: true }>(`/copiloto/conversas/${id}/avaliacao`, json({ seq, nota, ...(comentario ? { comentario } : {}) })),
+  avaliar: (id: string, seq: number, nota: NotaDaResposta, detalhe: DetalheDaAvaliacao = {}) =>
+    chamar<{ ok: true }>(`/copiloto/conversas/${id}/avaliacao`, json({ seq, nota, ...detalhe })),
   franquia: () => chamar<EstadoDaFranquia>('/copiloto/franquia'),
   propostas: () => chamar<{ propostas: PropostaDeMemoria[] }>('/copiloto/propostas').then((r) => r.propostas),
   decidirProposta: (id: string, aprovar: boolean) => chamar<{ estado: string }>(`/copiloto/propostas/${id}`, json({ aprovar })),

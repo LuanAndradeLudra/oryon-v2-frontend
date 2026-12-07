@@ -268,26 +268,22 @@ describe('fase 6: polimento', () => {
     expect(screen.getAllByRole('columnheader').map((h) => h.className.includes('text-right'))).toEqual([false, true])
   })
 
-  it('ações da resposta em ícones: copiar, útil e não útil; avaliar agradece', async () => {
+  it('ações da resposta em ícones: copiar, útil e não útil; a nota da trilha fica marcada e pode mudar', async () => {
     seq = 0
     const e = aplicarEventos(estadoVazio(), [ev('turno', { pedido: 'Oi' }), ev('mensagem', { texto: 'Olá!' }), ev('fim_turno', { motivo: 'end_turn' })])
-    const avaliar = vi.fn<(seq: number, nota: 'boa' | 'ruim') => Promise<void>>(async () => {})
     const writeText = vi.fn(async () => {})
     Object.assign(navigator, { clipboard: { writeText } })
-    const acoes = { decidir: vi.fn(), responder: vi.fn(), avaliar, repetir: vi.fn(), abrirArtefato: vi.fn(), versaoDoArtefato: () => 1 }
+    const acoes = { decidir: vi.fn(), responder: vi.fn(), avaliar: vi.fn(), repetir: vi.fn(), abrirArtefato: vi.fn(), versaoDoArtefato: () => 1 }
     const { rerender } = render(<MemoryRouter><Turno t={e.turnos[0]} ultimo aoVivoDesde={999} avaliacoes={{}} acoes={acoes} /></MemoryRouter>)
     expect(document.body.textContent).not.toMatch(/👍|👎/)
     fireEvent.click(screen.getByRole('button', { name: 'Copiar resposta' }))
     expect(writeText).toHaveBeenCalledWith('Olá!')
     await vi.waitFor(() => expect(lerAvisos().some((a) => a.texto === 'Copiado')).toBe(true))
-    fireEvent.click(screen.getByRole('button', { name: 'Resposta útil' }))
-    expect(lerAvisos().some((a) => a.texto === 'Obrigado pelo retorno')).toBe(true)
-    expect(avaliar).toHaveBeenCalledWith(expect.any(Number), 'boa')
-    const seqDaResposta: number = avaliar.mock.calls[0][0]
+    const [{ seq: seqDaResposta }] = separarResposta(e.turnos[0]).resposta
     rerender(<MemoryRouter><Turno t={e.turnos[0]} ultimo aoVivoDesde={999} avaliacoes={{ [seqDaResposta]: 'boa' }} acoes={acoes} /></MemoryRouter>)
     const util = screen.getByRole('button', { name: 'Resposta útil' }) as HTMLButtonElement
     expect(util.getAttribute('aria-pressed')).toBe('true')
-    expect(util.disabled).toBe(true)
+    expect(util.disabled).toBe(false)
   })
 })
 

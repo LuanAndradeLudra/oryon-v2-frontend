@@ -4,7 +4,7 @@
 // relê a trilha do começo e chega exatamente ao mesmo lugar: plano, linhas da trilha, cartões abertos
 // e resposta. Sem IA e sem estado escondido no navegador.
 
-import type { EventoDaTrilha, FaltaDeOrigem, PerguntaDoCopiloto } from './api'
+import type { EventoDaTrilha, FaltaDeOrigem, NotaDaResposta, PerguntaDoCopiloto } from './api'
 import { textoLegivel } from './leitorDeArtefatos'
 
 export type ItemDaTrilha =
@@ -85,7 +85,7 @@ export interface EstadoDaConversa {
   turnos: TurnoNaTela[]
   contaminada: boolean
   encerrada: boolean
-  avaliacoes: Record<number, 'boa' | 'ruim'>
+  avaliacoes: Record<number, NotaDaResposta>
 }
 
 export const estadoVazio = (): EstadoDaConversa => ({ ultimoSeq: 0, turnos: [], contaminada: false, encerrada: false, avaliacoes: {} })
