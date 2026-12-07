@@ -60,6 +60,27 @@
 .c5-motivo textarea { width:100%; resize:vertical; padding:8px 12px; border-radius:var(--r-md); border:1px solid var(--borda2); background:var(--bg); outline:0; color:var(--tx); font:16px/1.5 var(--fonte); }
 .c5-motivo textarea:focus { border-color:var(--tx3); }
 .c5-turno-ativ { display:flex; flex-direction:column; gap:10px; }
+/* A prévia da ação: nada é cortado; a decisão rola dentro da caixa e os botões ficam à vista.
+   (O max-height em % de v5.css não vale: a caixa não tem altura definida.) */
+.c5-doca { max-height:min(60dvh, 540px); }
+.c5-doca .c5-com-previa .c5-acoes-d { position:sticky; bottom:0; margin:0 -16px -14px; padding:10px 16px 14px; background:var(--raise); border-top:1px solid var(--borda); }
+.c5-com-previa:focus { outline:none; }
+.c5-decisao .c5-nada-feito { margin:4px 0 0; font-size:13px; color:var(--tx3); }
+.c5-det dd { min-width:0; overflow-wrap:anywhere; }
+.c5-det dd small { display:block; font-size:12px; color:var(--tx3); }
+.c5-det-longo { display:block; } .c5-det-longo dd { margin-top:6px; text-align:left; white-space:pre-wrap; }
+.c5-antes { color:var(--tx3); }
+.c5-cor { display:inline-flex; align-items:center; gap:6px; } .c5-cor i { width:14px; height:14px; border-radius:4px; }
+.c5-texto-previa { padding:10px 12px; border:1px solid var(--borda); border-radius:var(--r-lg); background:var(--bg); }
+.c5-texto-previa small { font-size:12px; color:var(--tx3); }
+.c5-texto-previa p { margin:4px 0 0; font-size:14px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; }
+.c5-previas { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:16px; font-size:14px; overflow-wrap:anywhere; }
+.c5-previas > li { display:flex; flex-direction:column; gap:8px; } .c5-previas > li + li { padding-top:16px; border-top:1px solid var(--borda); }
+.c5-previas h5 { margin:0; font-size:14px; line-height:1.4; font-weight:600; } .c5-previas .c5-efeito { margin:0; font-size:13px; color:var(--tx2); }
+.c5-sem-previa { margin:0; display:flex; align-items:center; gap:12px; justify-content:space-between; font-size:13px; line-height:1.45; color:var(--tx2); } .c5-sem-previa .c5-bt-sec { flex-shrink:0; }
+.c5-item-lote { display:flex; flex-direction:column; gap:8px; } .c5-item-lote + .c5-item-lote { margin-top:10px; }
+.c5-escolha:disabled { cursor:default; }
+.c5-registro { margin-top:8px; display:flex; flex-direction:column; gap:8px; }
 .c5-tecnico { font-size:12px; color:var(--tx3); }
 .c5-tecnico summary { cursor:pointer; width:fit-content; }
 .c5-tecnico summary:hover { color:var(--tx2); }

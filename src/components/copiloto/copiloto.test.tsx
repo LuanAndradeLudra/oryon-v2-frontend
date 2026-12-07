@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { lerBlocoSse, type EventoDaTrilha } from './api'
-import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
+import { CartaoAprovacao } from './CartaoAprovacao'
 import { CartaoPerguntas } from './CartaoPerguntas'
 import { conversaParaRetomar } from './acesso'
 import { aplicarEventos, estadoVazio, fontesDoTurno, separarResposta, trabalhando, type AprovacaoNaTela, type PerguntaNaTela } from './estado'
+import type { EstadoDaPrevia } from './previas'
 import { TextoRico } from './TextoRico'
 
 /** ORY-198 (H6): a tela do Copiloto a partir da trilha gravada no gateway. */
@@ -85,46 +86,43 @@ const aprovacao = (extra: Partial<AprovacaoNaTela> = {}): AprovacaoNaTela => ({
   risco: 'medium', critica: false, contaminada: false, semOrigem: [], estado: 'aberta', ...extra,
 })
 
+const previa: EstadoDaPrevia = {
+  fase: 'pronta', hash: 'h1', atualizada: false,
+  previas: [{ ferramenta: 'salvar_rascunho_de_campanha', titulo: 'Salvar o rascunho Retorno de dezembro', efeito: 'Nada é enviado.', alvo: null, campos: [{ rotulo: 'Público', valor: 'Ativos' }], mudancas: [], texto: 'Volte até 20/12', itens: null, semVolta: false, expiraEm: null }],
+}
+
+// A prévia, o lote e os estados sem prévia estão em aprovacao.test.tsx.
 describe('cartão de aprovação', () => {
   it('mostra a ação e o risco em português, os campos legíveis (sem ids) e aprova', async () => {
     const aoDecidir = vi.fn(async () => undefined)
-    render(<CartaoAprovacao a={aprovacao()} aoDecidir={aoDecidir} />)
-    expect(screen.getByText('Salvar o rascunho de uma campanha')).toBeTruthy()
+    render(<CartaoAprovacao a={aprovacao()} previa={previa} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
+    expect(screen.getByText('Salvar o rascunho Retorno de dezembro')).toBeTruthy()
     expect(screen.getByText(/Precisa da sua aprovação · risco médio/)).toBeTruthy()
-    expect(screen.getByText('Retorno de dezembro')).toBeTruthy()
+    expect(screen.getByText('Ativos')).toBeTruthy()
     expect(screen.queryByText('Segmento id')).toBeNull()
     expect(screen.getByText(/nada foi feito ainda/i)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Aprovar' }))
-    expect(aoDecidir).toHaveBeenCalledWith(true)
+    expect(aoDecidir).toHaveBeenCalledWith({ aprovar: true, previa: 'h1' })
   })
 
   it('recusa (o motivo vai pela caixa de pedido); o alerta da conferência de origem aparece; a crítica pede "Confirmar"', () => {
     const aoDecidir = vi.fn(async () => undefined)
-    const { unmount } = render(<CartaoAprovacao a={aprovacao({ semOrigem: [{ tipo: 'data', bruto: '20/12', trecho: '' }] })} aoDecidir={aoDecidir} />)
+    const { unmount } = render(<CartaoAprovacao a={aprovacao({ semOrigem: [{ tipo: 'data', bruto: '20/12', trecho: '' }] })} previa={previa} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
     expect(screen.getByText(/Não achei de onde veio “20\/12”/)).toBeTruthy()
     expect(screen.getByText('Ou diga na caixa o que fazer de diferente.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Recusar' }))
-    expect(aoDecidir).toHaveBeenCalledWith(false)
+    expect(aoDecidir).toHaveBeenCalledWith({ aprovar: false })
     unmount()
-    render(<CartaoAprovacao a={aprovacao({ nome: 'confirmar_acao', critica: true, risco: 'critical' })} aoDecidir={aoDecidir} />)
+    render(<CartaoAprovacao a={aprovacao({ nome: 'confirmar_acao', critica: true, risco: 'critical' })} previa={previa} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
     expect(screen.getByText(/Ação crítica · precisa da sua confirmação/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Confirmar' })).toBeTruthy()
   })
 
   it('depois de decidida, não tem mais botões', () => {
-    render(<CartaoAprovacao a={aprovacao({ estado: 'expirada' })} aoDecidir={vi.fn()} />)
+    render(<CartaoAprovacao a={aprovacao({ estado: 'expirada' })} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
     expect(screen.queryByRole('button', { name: 'Aprovar' })).toBeNull()
     expect(screen.getByText('Expirou')).toBeTruthy()
     expect(screen.getByText(/o trabalho parou antes da decisão/)).toBeTruthy()
-  })
-
-  it('em lote: desmarcar uma aprova as outras e recusa ela', async () => {
-    const aoDecidir = vi.fn(async () => undefined)
-    render(<RevisaoEmLote abertas={[aprovacao({ acaoId: 'a1' }), aprovacao({ acaoId: 'a2', nome: 'salvar_etiqueta' }), aprovacao({ acaoId: 'a3', nome: 'etiquetar_contato' })]} aoDecidir={aoDecidir} />)
-    fireEvent.click(screen.getAllByRole('checkbox')[1])
-    fireEvent.click(screen.getByRole('button', { name: 'Aprovar 2 e recusar o resto' }))
-    await vi.waitFor(() => expect(aoDecidir).toHaveBeenCalledTimes(3))
-    expect(aoDecidir.mock.calls).toEqual([['a1', true], ['a2', false], ['a3', true]])
   })
 })
 
@@ -218,22 +216,20 @@ describe('esperandoVoce', () => {
   })
 })
 
-// Fase 4 da auditoria de UI: ação crítica com verbo + objeto + escala, rótulos humanos e recibos.
+// Fase 4 da auditoria de UI: rótulos humanos e recibos.
 import { camposLegiveis } from './estado'
 describe('cartões da fase 4', () => {
-  it('disparo: título e botões dizem o que acontece; rótulos com acento; id técnico como código', () => {
-    const aoDecidir = vi.fn(async () => undefined)
-    render(<CartaoAprovacao a={aprovacao({ nome: 'confirmar_acao', critica: true, risco: 'critical', entrada: { campanha: 'Retorno de dezembro', destinatarios: 24, horario: 'agora', modelo: 'retorno_checkup' } })} aoDecidir={aoDecidir} />)
-    expect(screen.getByText('Disparar Retorno de dezembro para 24 contatos')).toBeTruthy()
-    expect(screen.getByText('Destinatários')).toBeTruthy()
-    expect(screen.getByText('Horário')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Não disparar' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Disparar para 24' }))
-    expect(aoDecidir).toHaveBeenCalledWith(true)
-    expect(camposLegiveis({ modelo: 'retorno_checkup' })[0].codigo).toBe(true)
+  it('registro da ação: rótulos com acento, listas e textos inteiros, id técnico como código e sem ids longos', () => {
+    const longo = 'x'.repeat(900)
+    expect(camposLegiveis({ destinatarios: 24, nomes: ['VIP', 'Retorno'], mensagem: longo, modelo: 'retorno_checkup', id: '0f4c1a2b-1111-4222-8333-444455556666' })).toEqual([
+      { rotulo: 'Destinatários', valor: '24', codigo: false },
+      { rotulo: 'Nomes', valor: 'VIP, Retorno', codigo: false },
+      { rotulo: 'Mensagem', valor: longo, codigo: false },
+      { rotulo: 'Modelo de mensagem', valor: 'retorno_checkup', codigo: true },
+    ])
   })
   it('decidida vira recibo de uma linha que abre para ver o que foi', () => {
-    render(<CartaoAprovacao a={aprovacao({ estado: 'aprovada' })} aoDecidir={vi.fn()} />)
+    render(<CartaoAprovacao a={aprovacao({ estado: 'aprovada' })} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
     expect(screen.getByText('Aprovada')).toBeTruthy()
     const recibo = screen.getByRole('button', { expanded: false })
     fireEvent.click(recibo)

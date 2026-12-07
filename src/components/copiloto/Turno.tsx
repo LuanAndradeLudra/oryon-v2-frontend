@@ -9,13 +9,14 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
-import type { DetalheDaAvaliacao, NotaDaResposta } from './api'
+import type { DecisaoDaPessoa, DetalheDaAvaliacao, NotaDaResposta } from './api'
 import { Atividade } from './Atividade'
 import { BotoesDeAvaliacao, PerguntaDoMotivo } from './Avaliacao'
 import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
 import { CartaoPerguntas, type RespostaDoCartao } from './CartaoPerguntas'
 import { separarResposta, type TurnoNaTela } from './estado'
 import { OrigemDosNumeros } from './Origem'
+import type { EstadoDaPrevia } from './previas'
 import { TextoRico } from './TextoRico'
 import { CartaoDeArtefato, MontandoArtefato } from './Artefatos'
 import { segmentosDaMensagem, textoLegivel, type Artefato } from './leitorDeArtefatos'
@@ -27,7 +28,9 @@ import { avisar } from './avisos'
 import { useAvaliacao } from './useAvaliacao'
 
 export interface AcoesDoTurno {
-  decidir: (acaoId: string, aprovar: boolean, motivo?: string) => Promise<void>
+  decidir: (acaoId: string, d: DecisaoDaPessoa) => Promise<void>
+  /** Busca de novo a prévia de uma ação aberta. */
+  buscarPrevia?: (acaoId: string) => void
   responder: (perguntaId: string, r: RespostaDoCartao) => Promise<void>
   /** Rejeita quando não gravou (a tela só agradece depois de gravar). */
   avaliar: (seq: number, nota: NotaDaResposta, detalhe?: DetalheDaAvaliacao) => Promise<void>
@@ -133,7 +136,7 @@ function Pedido({ t, aoEditar, versoes }: { t: TurnoNaTela; aoEditar?: (texto: s
   )
 }
 
-export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, encaixado = false, versoes }: {
+export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, encaixado = false, versoes, previas = {} }: {
   t: TurnoNaTela
   versoes?: VersoesDoPedido
   artefatoAberto?: { chave: string; seq: number } | null
@@ -146,6 +149,8 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   acoes: AcoesDoTurno
   /** A decisão aberta deste turno está encaixada na caixa de pedido. */
   encaixado?: boolean
+  /** As prévias das ações, pelo id (a que foi vista fica para a linha decidida). */
+  previas?: Record<string, EstadoDaPrevia>
 }) {
   const { trilha, resposta } = separarResposta(t)
   const emAndamento = !t.fim
@@ -170,10 +175,10 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
         <Atividade plano={t.plano} trilha={trilha} emAndamento={emAndamento} suaVez={suaVez} inicioEm={t.inicioEm} fimEm={t.fimEm} motivoDoFim={t.fim?.motivo ?? null} aoVivo={ultimo} recusadas={t.aprovacoes.filter((a) => a.estado === 'recusada').length} />
 
         {t.perguntas.filter((p) => p.respondida || !encaixado).map((p) => <CartaoPerguntas key={p.id} p={p} aoResponder={(r) => acoes.responder(p.id, r)} />)}
-        {!encaixado && usarLote && <RevisaoEmLote abertas={emLote} aoDecidir={(id, aprovar) => acoes.decidir(id, aprovar)} />}
+        {!encaixado && usarLote && <RevisaoEmLote abertas={emLote} previas={previas} aoBuscarPrevia={(id) => acoes.buscarPrevia?.(id)} aoDecidir={acoes.decidir} />}
         {t.aprovacoes
           .filter((a) => a.estado !== 'aberta' || (!encaixado && !(usarLote && !a.critica)))
-          .map((a) => <CartaoAprovacao key={a.acaoId} a={a} aoDecidir={(aprovar, motivo) => acoes.decidir(a.acaoId, aprovar, motivo)} />)}
+          .map((a) => <CartaoAprovacao key={a.acaoId} a={a} previa={previas[a.acaoId]} aoBuscarPrevia={() => acoes.buscarPrevia?.(a.acaoId)} aoDecidir={(d) => acoes.decidir(a.acaoId, d)} />)}
         {mostrarAguarda && <LinhaAguarda />}
 
         {resposta.map((m) => segmentosDaMensagem(m.texto, m.seq).map((sg, i) => {

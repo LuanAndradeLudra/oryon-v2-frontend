@@ -1,16 +1,21 @@
 // ─── Cartão de decisão: aprovação (visual v5) ────────────────────────────────
 //
 // A mudança que o Copiloto quer fazer e que precisa da pessoa. Linha de cima com a marca âmbar e
-// "Precisa da sua aprovação" (crítica: "Ação crítica · precisa da sua confirmação"); o título é a ação
-// em frase; os detalhes num bloco (rótulo à esquerda, valor à direita); alertas quando li mensagens de
-// clientes ou um dado não tem origem. Ação principal + secundária. Decidida, vira uma linha.
+// "Precisa da sua aprovação" (crítica: "Ação crítica · precisa da sua confirmação"); depois, a prévia que
+// o servidor montou: título, efeito, alvo, campos, antes e depois e o texto inteiro, de todas as ações.
+// Sem a prévia completa não há botão de aprovar; aprovar manda o hash do que está à vista (previas.ts).
+// Alertas quando li mensagens de clientes ou um dado não tem origem. Decidida, vira uma linha.
 // Fica encaixada no topo da caixa de pedido enquanto espera (a Conversa decide onde mostrar).
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
-import { camposLegiveis, nomeDaAcao, RISCO_EM_PORTUGUES, tituloDaAprovacao, type AprovacaoNaTela } from './estado'
+import type { DecisaoDaPessoa } from './api'
+import { acoesRegistradas, camposLegiveis, RISCO_EM_PORTUGUES, tituloDaAprovacao, tituloDoRegistro, type AprovacaoNaTela } from './estado'
 import { IconeC5 } from './IconesDoCopiloto'
 import { Marca } from './Marca'
+import { DetalhesDaPrevia, ListaDePrevias, Valor } from './Previa'
+import { prazoDaPrevia, type EstadoDaPrevia } from './previas'
+import { hora } from './quando'
 
 const FIM: Record<AprovacaoNaTela['estado'], string> = {
   aberta: '',
@@ -18,105 +23,166 @@ const FIM: Record<AprovacaoNaTela['estado'], string> = {
   recusada: 'Recusada',
   expirada: 'Expirou',
 }
+const CARREGANDO: EstadoDaPrevia = { fase: 'carregando' }
+const PREPARAR_DE_NOVO = 'a prévia não vale mais. Prepare a mesma ação de novo e peça a aprovação.'
 
-function Detalhes({ a }: { a: AprovacaoNaTela }) {
-  const campos = camposLegiveis(a.entrada)
-  if (!campos.length) return null
-  return (
-    <dl className="c5-detalhes">
-      {campos.map((c) => (
-        <div key={c.rotulo} className="c5-det"><dt>{c.rotulo}</dt><dd>{/^#[0-9a-f]{6}$/i.test(c.valor) ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span aria-hidden="true" style={{ width: 14, height: 14, borderRadius: 4, background: c.valor, display: 'inline-block' }} />{c.valor}</span> : c.codigo ? <code>{c.valor}</code> : c.valor}</dd></div>
-      ))}
-    </dl>
-  )
+const SEM_PREVIA = {
+  erro: 'Não consegui buscar os detalhes desta ação. Sem eles, não dá para aprovar.',
+  vencida: 'O prazo desta ação venceu. Posso preparar de novo para você conferir e decidir.',
+  incompleta: 'Os detalhes desta ação não vieram completos, então não dá para aprovar. Ela pode ter vencido: posso preparar de novo.',
+}
+/** O que impede a aprovação (nulo: carregando ou pronta). */
+const impedimento = (p: EstadoDaPrevia) => (p.fase === 'erro' ? SEM_PREVIA.erro : p.fase === 'incompleta' ? (p.vencida ? SEM_PREVIA.vencida : SEM_PREVIA.incompleta) : null)
+
+const Alerta = ({ children }: { children: string }) => <div className="c5-alerta-d"><IconeC5 nome="espera" /><span>{children}</span></div>
+const AlertaDeClientes = () => <Alerta>Nesta conversa eu li mensagens de clientes. Confira se o pedido veio mesmo de você.</Alerta>
+function AlertaDeOrigem({ a }: { a: AprovacaoNaTela }) {
+  if (!a.semOrigem.length) return null
+  return <Alerta>{`Não achei de onde veio ${a.semOrigem.map((f) => `“${f.bruto}”`).join(', ')}: fui eu que escolhi. Confira antes de aprovar.`}</Alerta>
 }
 
-function Alertas({ a }: { a: AprovacaoNaTela }) {
-  return (
-    <>
-      {a.contaminada && <div className="c5-alerta-d"><IconeC5 nome="espera" /><span>Nesta conversa eu li mensagens de clientes. Confira se o pedido veio mesmo de você.</span></div>}
-      {a.semOrigem.length > 0 && (
-        <div className="c5-alerta-d"><IconeC5 nome="espera" /><span>Não achei de onde veio {a.semOrigem.map((f) => `“${f.bruto}”`).join(', ')}: fui eu que escolhi. Confira antes de aprovar.</span></div>
-      )}
-    </>
-  )
+const Esqueleto = () => <div className="c5-esqueleto" aria-hidden="true"><div className="c5-esq-l" style={{ width: '80%' }} /><div className="c5-esq-l" style={{ width: '55%' }} /></div>
+
+/** O que ficou registrado na conversa: a prévia não é gravada, só o que foi pedido. */
+function Registro({ a }: { a: AprovacaoNaTela }) {
+  const acoes = acoesRegistradas(a)
+  if (acoes.length) return <ol className="c5-previas">{acoes.map((x, i) => <li key={i}>{x}</li>)}</ol>
+  return <dl className="c5-detalhes">{camposLegiveis(a.entrada).map((c, i) => <div key={i} className="c5-det"><dt>{c.rotulo}</dt><dd>{c.codigo ? <code>{c.valor}</code> : <Valor valor={c.valor} />}</dd></div>)}</dl>
 }
 
-/** A linha que fica depois de decidida (abre os detalhes). */
-function Decidida({ a, titulo }: { a: AprovacaoNaTela; titulo: string }) {
+/** A linha que fica depois de decidida (abre os detalhes: a prévia que a pessoa viu ou, reaberta, o registro). */
+function Decidida({ a, previa }: { a: AprovacaoNaTela; previa: EstadoDaPrevia }) {
   const [aberta, setAberta] = useState(false)
+  const vistas = previa.fase === 'pronta' ? previa.previas : []
+  const titulo = vistas.length > 1 ? `${vistas.length} ações` : vistas[0]?.titulo ?? tituloDoRegistro(a)
+  const temDetalhes = vistas.length > 0 || acoesRegistradas(a).length > 0 || camposLegiveis(a.entrada).length > 0
   return (
     <section aria-label={`${a.critica ? 'Confirmação' : 'Aprovação'}: ${titulo}`}>
       <div className="c5-decisao c5-feita">
         {a.estado === 'aprovada' ? <IconeC5 nome="check" tamanho={16} className="c5-ok" /> : a.estado === 'expirada' ? <IconeC5 nome="espera" tamanho={16} className="c5-no" /> : <IconeC5 nome="fechar" tamanho={16} className="c5-no" />}
         <span className="c5-txt"><b>{FIM[a.estado]}</b> · {titulo}{a.estado === 'expirada' ? ' (o trabalho parou antes da decisão)' : ''}</span>
-        {camposLegiveis(a.entrada).length > 0 && <button type="button" className="c5-lnk" aria-expanded={aberta} onClick={() => setAberta((x) => !x)}>{aberta ? 'Ocultar' : 'Ver'}</button>}
+        {temDetalhes && <button type="button" className="c5-lnk" aria-expanded={aberta} onClick={() => setAberta((x) => !x)}>{aberta ? 'Ocultar' : 'Ver'}</button>}
       </div>
-      {aberta && <div style={{ marginTop: 8 }}><Detalhes a={a} /></div>}
+      {aberta && <div className="c5-registro">{vistas.length > 1 ? <ListaDePrevias previas={vistas} /> : vistas.length ? <DetalhesDaPrevia p={vistas[0]} /> : <Registro a={a} />}</div>}
     </section>
   )
 }
 
-export function CartaoAprovacao({ a, aoDecidir }: { a: AprovacaoNaTela; aoDecidir: (aprovar: boolean, motivo?: string) => Promise<void> }) {
-  const [enviando, setEnviando] = useState<'sim' | 'nao' | null>(null)
-  const { titulo, botao, recusar } = tituloDaAprovacao(a)
-  if (a.estado !== 'aberta') return <Decidida a={a} titulo={titulo} />
-  const decidir = async (aprovar: boolean) => {
-    setEnviando(aprovar ? 'sim' : 'nao')
-    try { await aoDecidir(aprovar) } finally { setEnviando(null) }
+export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDecidir }: {
+  a: AprovacaoNaTela
+  /** Sem ela (ainda não chegou), o cartão espera. */
+  previa?: EstadoDaPrevia
+  aoBuscarPrevia: () => void
+  aoDecidir: (d: DecisaoDaPessoa) => Promise<void>
+}) {
+  const [enviando, setEnviando] = useState<'principal' | 'recusar' | null>(null)
+  const cartao = useRef<HTMLElement>(null)
+  if (a.estado !== 'aberta') return <Decidida a={a} previa={previa} />
+
+  const decidir = async (botao: 'principal' | 'recusar', d: DecisaoDaPessoa) => {
+    setEnviando(botao)
+    try { await aoDecidir(d) } finally { setEnviando(null) }
   }
+  // O botão some ao carregar de novo: o foco fica no cartão, e não perdido na página.
+  const buscarDeNovo = () => { cartao.current?.focus(); aoBuscarPrevia() }
+  const previas = previa.fase === 'pronta' || previa.fase === 'incompleta' ? previa.previas : []
+  const varias = previas.length > 1
+  const padrao = tituloDaAprovacao(a)
+  const titulo = varias ? `${previas.length} ações para ${a.critica ? 'confirmar' : 'aprovar'}` : previas[0]?.titulo ?? padrao.titulo
+  const prazo = previa.fase === 'pronta' ? prazoDaPrevia(previas) : null
+  const problema = impedimento(previa)
   const risco = a.risco && a.risco !== 'low' ? ` · risco ${RISCO_EM_PORTUGUES[a.risco] ?? a.risco}` : ''
   return (
-    <section aria-label={`${a.critica ? 'Confirmação' : 'Aprovação'}: ${titulo}`} className={cn('c5-decisao', a.critica && 'c5-critica')}>
+    <section ref={cartao} tabIndex={-1} aria-label={`${a.critica ? 'Confirmação' : 'Aprovação'}: ${titulo}`} aria-busy={previa.fase === 'carregando'} className={cn('c5-decisao c5-com-previa', a.critica && 'c5-critica')}>
       <div>
         <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>{a.critica ? 'Ação crítica · precisa da sua confirmação' : 'Precisa da sua aprovação'}{risco}</span></div>
         <h4>{titulo}</h4>
-        <p className="c5-efeito">Nada foi feito ainda.</p>
+        {!varias && previas[0] && <p className="c5-efeito">{previas[0].efeito}</p>}
+        <p className="c5-nada-feito">Nada foi feito ainda.{prazo !== null && ` Vale até ${hora(prazo)}.`}</p>
       </div>
-      <Detalhes a={a} />
-      <Alertas a={a} />
+      <p role="status" className="sr-only">{previa.fase === 'carregando' ? 'Buscando os detalhes da ação' : previa.fase === 'pronta' ? 'Detalhes da ação prontos para conferir' : ''}</p>
+      {previa.fase === 'carregando' && <Esqueleto />}
+      {previa.fase === 'pronta' && previa.atualizada && <Alerta>{`Os detalhes foram atualizados agora. Confira de novo antes de ${a.critica ? 'confirmar' : 'aprovar'}.`}</Alerta>}
+      {varias ? <ListaDePrevias previas={previas} /> : previas[0] && <DetalhesDaPrevia p={previas[0]} />}
+      {problema && <p role="alert" className="c5-sem-previa">{problema}</p>}
+      {a.contaminada && <AlertaDeClientes />}
+      <AlertaDeOrigem a={a} />
       <details className="c5-tecnico">
         <summary>Ver os dados técnicos</summary>
         <pre>{JSON.stringify(a.entrada, null, 2)}</pre>
       </details>
       <div className="c5-acoes-d">
-        <button type="button" className={cn('c5-bt-pri', enviando === 'sim' && 'c5-carregando')} disabled={Boolean(enviando)} onClick={() => void decidir(true)}>{botao}</button>
-        <button type="button" className="c5-bt-sec" disabled={Boolean(enviando)} onClick={() => void decidir(false)}>{recusar}</button>
+        {previa.fase === 'pronta' && <button type="button" className={cn('c5-bt-pri', enviando === 'principal' && 'c5-carregando')} disabled={Boolean(enviando)} onClick={() => void decidir('principal', { aprovar: true, previa: previa.hash })}>{varias ? `${padrao.botao} as ${previas.length}` : padrao.botao}</button>}
+        {previa.fase === 'incompleta' && <button type="button" className={cn('c5-bt-pri', enviando === 'principal' && 'c5-carregando')} disabled={Boolean(enviando)} onClick={() => void decidir('principal', { aprovar: false, motivo: PREPARAR_DE_NOVO })}>Preparar de novo</button>}
+        {previa.fase === 'erro' && <button type="button" className="c5-bt-pri" disabled={Boolean(enviando)} onClick={buscarDeNovo}>Tentar de novo</button>}
+        <button type="button" className="c5-bt-sec" disabled={Boolean(enviando)} onClick={() => void decidir('recusar', { aprovar: false })}>Recusar</button>
         <span className="c5-rodape-d">Ou diga na caixa o que fazer de diferente.</span>
       </div>
     </section>
   )
 }
 
-/** Várias mudanças esperando ao mesmo tempo: marcar as que valem e decidir de uma vez. */
-export function RevisaoEmLote({ abertas, aoDecidir }: { abertas: AprovacaoNaTela[]; aoDecidir: (acaoId: string, aprovar: boolean) => Promise<void> }) {
-  const [marcadas, setMarcadas] = useState<Set<string>>(() => new Set(abertas.map((a) => a.acaoId)))
+/** Várias mudanças esperando ao mesmo tempo: conferir cada uma, desmarcar as que não valem e decidir de uma vez. */
+export function RevisaoEmLote({ abertas, previas, aoBuscarPrevia, aoDecidir, aoEnviar }: {
+  abertas: AprovacaoNaTela[]
+  previas: Record<string, EstadoDaPrevia>
+  aoBuscarPrevia: (acaoId: string) => void
+  aoDecidir: (acaoId: string, d: DecisaoDaPessoa) => Promise<void>
+  /** As decisões começaram (true) ou acabaram de sair (false). */
+  aoEnviar?: (enviando: boolean) => void
+}) {
+  const [desmarcadas, setDesmarcadas] = useState<ReadonlySet<string>>(new Set())
   const [enviando, setEnviando] = useState(false)
-  const alternar = (id: string) => setMarcadas((m) => { const n = new Set(m); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const alternar = (id: string) => setDesmarcadas((m) => { const n = new Set(m); if (!n.delete(id)) n.add(id); return n })
+  const itens = abertas.map((a) => {
+    const previa = previas[a.acaoId] ?? CARREGANDO
+    return { a, previa, hash: previa.fase === 'pronta' && !desmarcadas.has(a.acaoId) ? previa.hash : null }
+  })
+  const marcadas = itens.filter((x) => x.hash).length
+  const buscando = itens.some((x) => x.previa.fase === 'carregando')
   const enviar = async () => {
     setEnviando(true)
-    try { for (const a of abertas) await aoDecidir(a.acaoId, marcadas.has(a.acaoId)) } finally { setEnviando(false) }
+    aoEnviar?.(true)
+    // Cada uma vai com o hash que estava à vista no clique.
+    try { for (const { a, hash } of itens) await aoDecidir(a.acaoId, hash ? { aprovar: true, previa: hash } : { aprovar: false }) } finally { setEnviando(false); aoEnviar?.(false) }
   }
   return (
-    <section aria-label="Revisão em lote" className="c5-decisao">
+    <section aria-label="Revisão em lote" aria-busy={buscando} className="c5-decisao c5-com-previa">
       <div>
         <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>Precisa da sua aprovação</span></div>
         <h4>{abertas.length} mudanças esperam a sua aprovação</h4>
         <p className="c5-efeito">Nada foi feito ainda. Desmarque o que não deve acontecer.</p>
       </div>
+      {abertas.some((a) => a.contaminada) && <AlertaDeClientes />}
       <div className="c5-escolhas" role="group" aria-label="Mudanças">
-        {abertas.map((a, i) => (
-          <button key={a.acaoId} type="button" className="c5-escolha" role="checkbox" aria-checked={marcadas.has(a.acaoId)} onClick={() => alternar(a.acaoId)}>
-            <span className="c5-k">{marcadas.has(a.acaoId) ? <IconeC5 nome="check" tamanho={14} /> : i + 1}</span>
-            <span className="c5-txt">{nomeDaAcao(a.nome)}<small>{camposLegiveis(a.entrada).map((c) => `${c.rotulo}: ${c.valor}`).join(' · ')}{a.semOrigem.length ? ` · confira: ${a.semOrigem.map((f) => `“${f.bruto}”`).join(', ')} não veio de nenhum dado` : ''}</small></span>
-          </button>
-        ))}
+        {itens.map(({ a, previa, hash }, i) => {
+          const vistas = previa.fase === 'pronta' || previa.fase === 'incompleta' ? previa.previas : []
+          const titulo = vistas[0]?.titulo ?? tituloDaAprovacao(a).titulo
+          return (
+            <div key={a.acaoId} className="c5-item-lote">
+              <button type="button" className="c5-escolha" role="checkbox" aria-checked={hash !== null} disabled={enviando || previa.fase !== 'pronta'} onClick={() => alternar(a.acaoId)}>
+                <span className="c5-k">{hash ? <IconeC5 nome="check" tamanho={14} /> : i + 1}</span>
+                <span className="c5-txt">{titulo}{vistas[0] && <small>{vistas[0].efeito}</small>}</span>
+              </button>
+              {previa.fase === 'carregando' && <Esqueleto />}
+              {previa.fase === 'pronta' && previa.atualizada && <Alerta>Os detalhes foram atualizados agora. Confira de novo antes de aprovar.</Alerta>}
+              {vistas.map((p, k) => <DetalhesDaPrevia key={k} p={p} />)}
+              {(previa.fase === 'erro' || previa.fase === 'incompleta') && (
+                <div className="c5-sem-previa">
+                  <span>Não consegui os detalhes completos desta mudança. Sem eles, ela não pode ser aprovada.</span>
+                  <button type="button" className="c5-bt-sec" disabled={enviando} aria-label={`Tentar de novo: ${titulo}`} onClick={() => aoBuscarPrevia(a.acaoId)}>Tentar de novo</button>
+                </div>
+              )}
+              <AlertaDeOrigem a={a} />
+            </div>
+          )
+        })}
       </div>
       <div className="c5-acoes-d">
-        <button type="button" className={cn('c5-bt-pri', enviando && 'c5-carregando')} disabled={enviando} onClick={() => void enviar()}>
-          {marcadas.size === abertas.length ? 'Aprovar todas' : marcadas.size ? `Aprovar ${marcadas.size} e recusar o resto` : 'Recusar todas'}
+        <button type="button" className={cn('c5-bt-pri', enviando && 'c5-carregando')} disabled={enviando || buscando} onClick={() => void enviar()}>
+          {buscando || marcadas === abertas.length ? 'Aprovar todas' : marcadas ? `Aprovar ${marcadas} e recusar o resto` : 'Recusar todas'}
         </button>
-        <span className="c5-rodape-d">{marcadas.size} de {abertas.length} marcadas</span>
+        <span className="c5-rodape-d">{buscando ? 'Buscando os detalhes…' : `${marcadas} de ${abertas.length} marcadas`}</span>
       </div>
     </section>
   )

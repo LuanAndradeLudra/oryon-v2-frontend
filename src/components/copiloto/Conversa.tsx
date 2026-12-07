@@ -18,12 +18,13 @@ import { lerPadroes } from './padroes'
 import { ANEXOS_POR_PEDIDO, problemaDoArquivo, type AnexoNaCaixa } from './anexosNaCaixa'
 import { Cabecalho, type CabecalhoDaConversa } from './Cabecalho'
 import { IndicadorDaFranquia, PilulaDoModo, PilulaDoNivel } from './Controles'
-import { conversaEmMarkdown, esperandoVoce, separarResposta, turnoDaMensagem } from './estado'
+import { acoesAbertas, conversaEmMarkdown, esperandoVoce, separarResposta, turnoDaMensagem } from './estado'
 import { FolhaDoArquivo, FolhaDoArtefato } from './Artefatos'
 import { baixarBlob, cacheDeArquivos, type ArquivoDoCopiloto } from './arquivosGerados'
 import { artefatosDaConversa, NOME_DO_TIPO, type Artefato } from './leitorDeArtefatos'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { Turno, type AcoesDoTurno } from './Turno'
+import { usePrevias } from './previas'
 import { useConversa } from './useConversa'
 import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
 import { CartaoPerguntas } from './CartaoPerguntas'
@@ -170,8 +171,12 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
 
   // A decisão pendente do último turno vai para a caixa de pedido (um bloco só).
   const ultimoTurno = c.estado.turnos[c.estado.turnos.length - 1]
+  const { previas, buscar: buscarPrevia } = usePrevias(conversaId, acoesAbertas(c.estado))
+  // Enquanto as decisões de um lote saem, uma a uma, a revisão continua inteira na caixa.
+  const [loteSaindo, setLoteSaindo] = useState<string[] | null>(null)
   const pendente = useMemo(() => {
     if (!ultimoTurno || ultimoTurno.fim) return null
+    if (loteSaindo) return { tipo: 'lote' as const, abertas: ultimoTurno.aprovacoes.filter((a) => loteSaindo.includes(a.acaoId)) }
     const pergunta = ultimoTurno.perguntas.find((p) => !p.respondida)
     if (pergunta) return { tipo: 'pergunta' as const, pergunta }
     const abertas = ultimoTurno.aprovacoes.filter((a) => a.estado === 'aberta')
@@ -181,7 +186,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     if (criticas.length) return { tipo: 'aprovacao' as const, aprovacao: criticas[0], abertas }
     if (emLote.length >= 3) return { tipo: 'lote' as const, abertas: emLote }
     return { tipo: 'aprovacao' as const, aprovacao: abertas[0], abertas }
-  }, [ultimoTurno])
+  }, [ultimoTurno, loteSaindo])
 
   const extras = (t: string) => ({ tela, mencoes: mencoes.filter((m) => t.includes(`@${m.nome}`)), ...modos, anexos: anexos.filter((a) => a.estado === 'pronto' && a.id).map((a) => a.id!) })
 
@@ -222,6 +227,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const enviar = async (pedido = texto, daFila?: PedidoNaFila) => {
     const t = pedido.trim()
     if (!t) return
+    // As decisões do lote já estão saindo: o texto espera na caixa.
+    if (loteSaindo) return
     // Com uma decisão encaixada, o texto é a resposta (pergunta) ou o "faça diferente" (aprovação).
     if (pendente && conversaId) {
       if (pedido === texto) setTexto('')
@@ -229,7 +236,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
         const p = pendente.pergunta
         await acoes.responder(p.id, p.entendi.length ? { acao: 'corrigir', texto: t } : { acao: 'responder', respostas: p.perguntas.map((_, i) => (i === 0 ? { escolhas: [], livre: t } : { escolhas: [] })) })
       } else {
-        for (const a of pendente.abertas) await acoes.decidir(a.acaoId, false, t)
+        for (const a of pendente.abertas) await acoes.decidir(a.acaoId, { aprovar: false, motivo: t })
       }
       return
     }
@@ -332,10 +339,17 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   }, [algoNaFolha, novoAoVivo, folhaCheia])
 
   const acoes: AcoesDoTurno = {
-    decidir: async (acaoId, aprovar, motivo) => {
+    decidir: async (acaoId, d) => {
       if (!conversaId) return
-      try { await copilotoApi.decidir(conversaId, acaoId, aprovar, motivo) } catch (e) { if (e instanceof ErroDoCopiloto) setErro(e) }
+      try {
+        await copilotoApi.decidir(conversaId, acaoId, d)
+      } catch (e) {
+        // O que a pessoa viu não vale mais: traz a prévia de agora, e ela decide com outro clique.
+        if (e instanceof ErroDoCopiloto && e.codigo === 'previa_necessaria') await buscarPrevia(acaoId, true)
+        else setErro(e instanceof ErroDoCopiloto ? e : new ErroDoCopiloto('Não deu para registrar a decisão. Tente de novo.', 0))
+      }
     },
+    buscarPrevia: (acaoId) => void buscarPrevia(acaoId),
     responder: async (perguntaId, r) => {
       if (!conversaId) return
       try { await copilotoApi.responder(conversaId, perguntaId, r) } catch (e) { if (e instanceof ErroDoCopiloto) setErro(e) }
@@ -370,8 +384,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
 
   const doca = pendente && conversaId ? (
     pendente.tipo === 'pergunta' ? <CartaoPerguntas key={pendente.pergunta.id} p={pendente.pergunta} aoResponder={(r) => acoes.responder(pendente.pergunta.id, r)} />
-      : pendente.tipo === 'lote' ? <RevisaoEmLote abertas={pendente.abertas} aoDecidir={(id, aprovar) => acoes.decidir(id, aprovar)} />
-        : <CartaoAprovacao key={pendente.aprovacao.acaoId} a={pendente.aprovacao} aoDecidir={(aprovar, motivo) => acoes.decidir(pendente.aprovacao.acaoId, aprovar, motivo)} />
+      : pendente.tipo === 'lote' ? <RevisaoEmLote abertas={pendente.abertas} previas={previas} aoBuscarPrevia={(id) => void buscarPrevia(id)} aoDecidir={acoes.decidir} aoEnviar={(saindo) => { if (saindo) setErro(null); setLoteSaindo(saindo ? pendente.abertas.map((a) => a.acaoId) : null) }} />
+        : <CartaoAprovacao key={pendente.aprovacao.acaoId} a={pendente.aprovacao} previa={previas[pendente.aprovacao.acaoId]} aoBuscarPrevia={() => void buscarPrevia(pendente.aprovacao.acaoId)} aoDecidir={(d) => { setErro(null); return acoes.decidir(pendente.aprovacao.acaoId, d) }} />
   ) : null
 
   const caixa = (
@@ -476,7 +490,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
               const ultimo = i === c.estado.turnos.length - 1
               const v = conversaId ? versoes.find((x) => x.seq === t.seq) : undefined
               const navegacao = v ? { atual: v.atual, total: v.ids.length, aoIr: (i: number) => { if (v.ids[i]) aoMudarConversa(v.ids[i]) } } : undefined
-              return <Turno key={t.seq} t={t} ultimo={ultimo} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} artefatoAberto={mostrado} arquivoAberto={arquivoNaFolha?.id ?? null} encaixado={ultimo && Boolean(pendente)} versoes={navegacao} />
+              return <Turno key={t.seq} t={t} ultimo={ultimo} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} artefatoAberto={mostrado} arquivoAberto={arquivoNaFolha?.id ?? null} encaixado={ultimo && Boolean(pendente)} versoes={navegacao} previas={previas} />
             })}
             {conversaId && !c.conectado && c.estado.turnos.length === 0 && <EsqueletoDaConversa />}
             {conversaId && c.caiu && <div className="c5-faixa" role="status"><Marca estado="vivo" tamanho={16} /><span>Reconectando… o que eu já fiz continua salvo.</span></div>}

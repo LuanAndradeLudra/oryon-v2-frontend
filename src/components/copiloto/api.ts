@@ -18,6 +18,23 @@ export interface FaltaDeOrigem {
   trecho: string
 }
 
+/** O que uma ação vai fazer, nas palavras do servidor (contrato da onda 1, §4). */
+export interface PreviaDaAcao {
+  ferramenta: string
+  titulo: string
+  efeito: string
+  alvo: string | null
+  campos: Array<{ rotulo: string; valor: string }>
+  mudancas: Array<{ rotulo: string; antes: string | null; depois: string | null }>
+  texto: string | null
+  itens: { total: number; amostra: string[] } | null
+  semVolta: boolean
+  expiraEm: string | null
+}
+
+/** Aprovar exige o hash da prévia que a pessoa viu; recusar, não. */
+export type DecisaoDaPessoa = { aprovar: true; previa: string } | { aprovar: false; motivo?: string }
+
 /** A avaliação de uma resposta (contrato da onda 1, §8): vale a última nota. */
 export type NotaDaResposta = 'boa' | 'ruim'
 export type MotivoDaAvaliacao = 'numero_errado' | 'nao_respondeu' | 'dificil_de_entender' | 'outro'
@@ -184,8 +201,10 @@ export const copilotoApi = {
   /** Tira um anexo antes de enviar (sai também da Anthropic). */
   tirarAnexo: (id: string) => chamar<unknown>(`/copiloto/anexos/${id}`, { method: 'DELETE' }),
   parar: (id: string) => chamar<{ ok: true }>(`/copiloto/conversas/${id}/parar`, json({})),
-  decidir: (id: string, acaoId: string, aprovar: boolean, motivo?: string) =>
-    chamar<{ estado: string }>(`/copiloto/conversas/${id}/acoes/${acaoId}`, json({ aprovar, ...(motivo ? { motivo } : {}) })),
+  /** O corpo cru: quem decide se a prévia serve para aprovar é `lerPreviaParaAprovar` (previas.ts). */
+  previa: (id: string, acaoId: string) => chamar<unknown>(`/copiloto/conversas/${id}/acoes/${acaoId}/previa`),
+  decidir: (id: string, acaoId: string, decisao: DecisaoDaPessoa) =>
+    chamar<{ estado: string }>(`/copiloto/conversas/${id}/acoes/${acaoId}`, json(decisao)),
   responder: (id: string, perguntaId: string, corpo: { acao: string; respostas?: Array<{ escolhas: number[]; livre?: string }>; texto?: string }) =>
     chamar<{ resumo: string }>(`/copiloto/conversas/${id}/perguntas/${perguntaId}`, json(corpo)),
   avaliar: (id: string, seq: number, nota: NotaDaResposta, detalhe: DetalheDaAvaliacao = {}) =>
