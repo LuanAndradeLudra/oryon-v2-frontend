@@ -18,7 +18,7 @@ import { lerPadroes } from './padroes'
 import { ANEXOS_POR_PEDIDO, problemaDoArquivo, type AnexoNaCaixa } from './anexosNaCaixa'
 import { Cabecalho, type CabecalhoDaConversa } from './Cabecalho'
 import { IndicadorDaFranquia, PilulaDoModo, PilulaDoNivel } from './Controles'
-import { conversaEmMarkdown, esperandoVoce, separarResposta } from './estado'
+import { conversaEmMarkdown, esperandoVoce, separarResposta, turnoDaMensagem } from './estado'
 import { FolhaDoArquivo, FolhaDoArtefato } from './Artefatos'
 import { baixarBlob, cacheDeArquivos, type ArquivoDoCopiloto } from './arquivosGerados'
 import { artefatosDaConversa, NOME_DO_TIPO, type Artefato } from './leitorDeArtefatos'
@@ -309,6 +309,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const [arquivoAberto, setArquivoAberto] = useState<{ conversa: string | null; arquivo: ArquivoDoCopiloto } | null>(null)
   const escolher = (alvo: { chave: string; seq: number } | null) => { setEscolha({ alvo, ate: novoAoVivo?.seq ?? -1 }); setArquivoAberto(null) }
   const grupoAberto = mostrado ? artefatos.find((g) => g.chave === mostrado.chave) ?? null : null
+  const indiceAberto = grupoAberto ? Math.max(0, grupoAberto.versoes.findIndex((v) => v.seq === mostrado?.seq)) : 0
   const arquivoNaFolha = !grupoAberto && arquivoAberto?.conversa === conversaId ? arquivoAberto.arquivo : null
   // Um download por arquivo nesta conversa: abrir e baixar usam o mesmo blob.
   const arquivos = useMemo(() => cacheDeArquivos((id) => (conversaId ? copilotoApi.baixarArquivo(conversaId, id) : Promise.reject(new Error('Sem conversa')))), [conversaId])
@@ -502,7 +503,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
         <FolhaDoArtefato
           key={grupoAberto.chave}
           versoes={grupoAberto.versoes}
-          indice={Math.max(0, grupoAberto.versoes.findIndex((v) => v.seq === mostrado?.seq))}
+          indice={indiceAberto}
+          turno={turnoDaMensagem(c.estado, grupoAberto.versoes[indiceAberto].seq)}
           aoTrocarVersao={(i) => escolher({ chave: grupoAberto.chave, seq: grupoAberto.versoes[i].seq })}
           aoFechar={() => escolher(null)}
           flutuante={flutuante}

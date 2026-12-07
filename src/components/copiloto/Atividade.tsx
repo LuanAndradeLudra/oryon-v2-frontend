@@ -62,7 +62,7 @@ export function Atividade({ plano, trilha, emAndamento, suaVez, inicioEm, fimEm,
   const tempo = Number.isFinite(inicio) ? duracao((fimEm ? new Date(fimEm).getTime() : agora) - inicio) : ''
   const mostrar = aberto ?? (emAndamento || motivoDoFim === 'erro')
   const avisos = trilha.filter((x): x is Extract<ItemDaTrilha, { tipo: 'aviso' }> => x.tipo === 'aviso')
-  const revisou = trilha.some((x) => x.tipo === 'revisao')
+  const revisao = trilha.find((x) => x.tipo === 'revisao')
   const ultimaLinha = [...trilha].reverse().find((x): x is Extract<ItemDaTrilha, { tipo: 'etapa' | 'passo' }> => x.tipo === 'etapa' || x.tipo === 'passo')
   const atual = plano.find((e) => e.estado === 'fazendo')?.texto ?? ultimaLinha?.texto ?? 'Pensando'
   const n = etapas.length
@@ -72,7 +72,7 @@ export function Atividade({ plano, trilha, emAndamento, suaVez, inicioEm, fimEm,
   const titulo = emAndamento
     ? null
     : motivoDoFim === 'erro' ? <><b>Não consegui terminar</b>{n ? ` · ${nEtapas}` : ''}</>
-      : motivoDoFim === 'interrupted' ? <><b>Parado</b> · depois de {nEtapas}</>
+      : motivoDoFim === 'interrupted' || motivoDoFim === 'parado' ? <><b>Parado</b> · depois de {nEtapas}</>
         : falhas ? <><b>Concluído com {falhas} {falhas === 1 ? 'falha' : 'falhas'}</b> · {nEtapas}</>
           : recusadas ? <><b>Concluído</b> · você recusou {recusadas === 1 ? '1 mudança' : `${recusadas} mudanças`}</>
             : <><b>Concluído</b> · {nEtapas}</>
@@ -116,7 +116,7 @@ export function Atividade({ plano, trilha, emAndamento, suaVez, inicioEm, fimEm,
         </div>
       )}
       {avisos.map((a) => <div key={a.seq} className="c5-trilha-aviso c5-entra"><IconeC5 nome="espera" /><span>{a.texto}</span></div>)}
-      {revisou && !emAndamento && <div className="c5-revisao"><IconeC5 nome="conferido" />Conferi os números de novo antes de responder.</div>}
+      {revisao && !emAndamento && <div className="c5-revisao">{revisao.porOrigem ? 'Refiz a resposta: a primeira tinha valor sem origem nos dados lidos.' : 'Refiz a resposta depois de uma conferência automática.'}</div>}
     </div>
   )
 }

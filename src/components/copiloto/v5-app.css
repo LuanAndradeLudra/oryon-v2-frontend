@@ -40,6 +40,15 @@
 
 /* Conversa no app */
 .c5-texto-novo { animation:c5-aparece var(--dur-2) var(--saida) both; }
+/* De onde vieram os números: na resposta (ao lado das ações, que descem quando falta largura) e na folha. */
+.c5-base { flex-wrap:wrap; }
+.c5-base .c5-origem { flex:1 1 240px; }
+.c5-origem { display:flex; gap:6px; min-width:0; font-size:13px; line-height:1.45; color:var(--tx3); overflow-wrap:anywhere; }
+.c5-origem .c5-ic { margin-top:2px; }
+.c5-linha-o { display:block; }
+.c5-origem .c5-ic ~ span .c5-linha-o:first-child { color:var(--tx2); }
+.c5-ressalva { --sat:var(--warn); }
+.c5-ressalva .c5-ic { color:var(--warn); }
 .c5-turno-ativ { display:flex; flex-direction:column; gap:10px; }
 .c5-tecnico { font-size:12px; color:var(--tx3); }
 .c5-tecnico summary { cursor:pointer; width:fit-content; }

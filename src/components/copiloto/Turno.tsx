@@ -3,7 +3,7 @@
 // O pedido (balão à direita, com Copiar e Editar ao passar o mouse), a atividade, os cartões de decisão
 // (quando a decisão está encaixada na caixa de pedido, aqui fica só a linha "Esperando a sua decisão
 // na caixa abaixo"), a resposta, o cartão do artefato, os arquivos (PDF, HTML e imagem abrem
-// na folha ao lado; todos baixam), o aviso do fim e a linha da base dos números com as ações (copiar,
+// na folha ao lado; todos baixam), o aviso do fim e a linha da origem dos números com as ações (copiar,
 // útil, não útil, ramificar).
 
 import { useState } from 'react'
@@ -12,7 +12,8 @@ import { cn } from '@/lib/utils'
 import { Atividade } from './Atividade'
 import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
 import { CartaoPerguntas, type RespostaDoCartao } from './CartaoPerguntas'
-import { fontesDoTurno, separarResposta, type TurnoNaTela } from './estado'
+import { separarResposta, type TurnoNaTela } from './estado'
+import { OrigemDosNumeros } from './Origem'
 import { TextoRico } from './TextoRico'
 import { CartaoDeArtefato, MontandoArtefato } from './Artefatos'
 import { segmentosDaMensagem, textoLegivel, type Artefato } from './leitorDeArtefatos'
@@ -143,7 +144,6 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   encaixado?: boolean
 }) {
   const { trilha, resposta } = separarResposta(t)
-  const fontes = fontesDoTurno(t)
   const emAndamento = !t.fim
   const abertas = t.aprovacoes.filter((a) => a.estado === 'aberta')
   const perguntaAberta = t.perguntas.some((p) => !p.respondida)
@@ -206,7 +206,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
 
         {!emAndamento && ultimaResposta && (
           <div className={cn('c5-base', !ultimo && 'c5-base-oculta')}>
-            {fontes.length > 0 && <><IconeC5 nome="conferido" /><span>Consultei {fontes.join(', ')}</span></>}
+            <OrigemDosNumeros t={t} />
             <span className="c5-acoes" role="group" aria-label="Ações da resposta">
               <button type="button" className="c5-icbt" onClick={copiar} aria-label="Copiar resposta" title="Copiar"><IconeC5 nome="copiar" tamanho={16} /></button>
               <button type="button" className="c5-icbt c5-util" aria-pressed={nota === 'boa'} disabled={Boolean(nota)} onClick={() => { void acoes.avaliar(ultimaResposta.seq, 'boa'); avisar('Obrigado pelo retorno') }} aria-label="Resposta útil" title="Útil"><IconeC5 nome="util" tamanho={16} /></button>
