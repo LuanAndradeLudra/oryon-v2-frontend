@@ -183,6 +183,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const { previas, buscar: buscarPrevia } = usePrevias(conversaId, acoesAbertas(c.estado))
   // Enquanto as decisões de um lote saem, uma a uma, a revisão continua inteira na caixa.
   const [loteSaindo, setLoteSaindo] = useState<string[] | null>(null)
+  // Marcada ou não, por ação do lote: dura quando uma crítica toma a vez e o lote volta.
+  const [escolhasDoLote, setEscolhasDoLote] = useState<Record<string, boolean>>({})
   const pendente = useMemo(() => {
     if (!ultimoTurno || ultimoTurno.fim) return null
     if (loteSaindo) return { tipo: 'lote' as const, abertas: ultimoTurno.aprovacoes.filter((a) => loteSaindo.includes(a.acaoId)) }
@@ -419,7 +421,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
 
   const doca = pendente && conversaId ? (
     pendente.tipo === 'pergunta' ? <CartaoPerguntas key={pendente.pergunta.id} p={pendente.pergunta} aoResponder={(r) => acoes.responder(pendente.pergunta.id, r)} />
-      : pendente.tipo === 'lote' ? <RevisaoEmLote abertas={pendente.abertas} previas={previas} aoBuscarPrevia={(id) => void buscarPrevia(id)} aoDecidir={acoes.decidir} aoEnviar={(saindo) => { if (saindo) setErro(null); setLoteSaindo(saindo ? pendente.abertas.map((a) => a.acaoId) : null) }} />
+      : pendente.tipo === 'lote' ? <RevisaoEmLote abertas={pendente.abertas} previas={previas} escolhas={escolhasDoLote} aoEscolher={(m) => setEscolhasDoLote((e) => ({ ...e, ...m }))} aoBuscarPrevia={(id) => void buscarPrevia(id)} aoDecidir={acoes.decidir} aoEnviar={(saindo) => { if (saindo) setErro(null); setLoteSaindo(saindo ? pendente.abertas.map((a) => a.acaoId) : null) }} />
         : <CartaoAprovacao key={pendente.aprovacao.acaoId} a={pendente.aprovacao} previa={previas[pendente.aprovacao.acaoId]} aoBuscarPrevia={() => void buscarPrevia(pendente.aprovacao.acaoId)} aoDecidir={(d) => { setErro(null); return acoes.decidir(pendente.aprovacao.acaoId, d) }} />
   ) : null
 

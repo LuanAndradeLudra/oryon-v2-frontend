@@ -83,6 +83,7 @@
 .c5-sem-previa { margin:0; display:flex; align-items:center; gap:12px; justify-content:space-between; font-size:13px; line-height:1.45; color:var(--tx2); } .c5-sem-previa .c5-bt-sec { flex-shrink:0; }
 .c5-item-lote { display:flex; flex-direction:column; gap:8px; } .c5-item-lote + .c5-item-lote { margin-top:10px; }
 .c5-escolha:disabled { cursor:default; }
+.c5-escolha .c5-cuidado { color:var(--warn); }
 .c5-registro { margin-top:8px; display:flex; flex-direction:column; gap:8px; }
 .c5-tecnico { font-size:12px; color:var(--tx3); }
 .c5-tecnico summary { cursor:pointer; width:fit-content; }

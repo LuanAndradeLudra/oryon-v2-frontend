@@ -150,22 +150,49 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
   )
 }
 
-/** Várias mudanças esperando ao mesmo tempo: conferir cada uma, desmarcar as que não valem e decidir de uma vez. */
-export function RevisaoEmLote({ abertas, previas, aoBuscarPrevia, aoDecidir, aoEnviar }: {
+const CUIDADO_DA_CLASSE: Record<string, string> = {
+  acesso: 'muda quem vê ou faz o quê na conta',
+  paciente: 'muda o que a IA diz ou o que chega a pacientes',
+}
+/**
+ * Por que a mudança entra desmarcada no lote (nulo: entra marcada). Risco alto e as classes `acesso` e
+ * `paciente` a pessoa decide uma a uma; sem o risco ou a classe no evento, na dúvida, também.
+ */
+function cuidadoNoLote(a: AprovacaoNaTela): string | null {
+  const alto = a.risco !== 'low' && a.risco !== 'medium'
+  if (!alto && a.classe === 'comum') return null
+  const risco = `Risco ${alto ? RISCO_EM_PORTUGUES[a.risco] ?? 'alto' : RISCO_EM_PORTUGUES[a.risco]}`
+  return `${risco}: ${CUIDADO_DA_CLASSE[a.classe] ?? 'confira antes de marcar'}`
+}
+
+/**
+ * Várias mudanças esperando ao mesmo tempo: conferir cada uma, desmarcar as que não valem e decidir de uma vez.
+ * As escolhas ficam fora (`escolhas`, por ação) para durar quando uma crítica toma a vez e o lote volta.
+ */
+export function RevisaoEmLote({ abertas, previas, escolhas, aoEscolher, aoBuscarPrevia, aoDecidir, aoEnviar }: {
   abertas: AprovacaoNaTela[]
   previas: Record<string, EstadoDaPrevia>
+  /** Marcada ou não, por ação; a que falta entra pelo padrão e é gravada logo. */
+  escolhas: Readonly<Record<string, boolean>>
+  aoEscolher: (mudancas: Record<string, boolean>) => void
   aoBuscarPrevia: (acaoId: string) => void
   aoDecidir: (acaoId: string, d: DecisaoDaPessoa) => Promise<void>
   /** As decisões começaram (true) ou acabaram de sair (false). */
   aoEnviar?: (enviando: boolean) => void
 }) {
-  const [desmarcadas, setDesmarcadas] = useState<ReadonlySet<string>>(new Set())
   const [enviando, setEnviando] = useState(false)
   const secao = useRef<HTMLElement>(null)
-  const alternar = (id: string) => setDesmarcadas((m) => { const n = new Set(m); if (!n.delete(id)) n.add(id); return n })
+  // Na primeira vez, o que não pede cuidado entra marcado; o que chega depois, desmarcado.
+  const primeira = abertas.every((a) => !(a.acaoId in escolhas))
+  const padrao = (a: AprovacaoNaTela) => primeira && !cuidadoNoLote(a)
+  useEffect(() => {
+    const faltam = abertas.filter((a) => !(a.acaoId in escolhas))
+    if (faltam.length) aoEscolher(Object.fromEntries(faltam.map((a) => [a.acaoId, padrao(a)])))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abertas, escolhas])
   const itens = abertas.map((a) => {
     const previa = previas[a.acaoId] ?? CARREGANDO
-    return { a, previa, hash: previa.fase === 'pronta' && !desmarcadas.has(a.acaoId) ? previa.hash : null }
+    return { a, previa, hash: previa.fase === 'pronta' && (escolhas[a.acaoId] ?? padrao(a)) ? previa.hash : null }
   })
   const marcadas = itens.filter((x) => x.hash).length
   const buscando = itens.some((x) => x.previa.fase === 'carregando')
@@ -188,11 +215,12 @@ export function RevisaoEmLote({ abertas, previas, aoBuscarPrevia, aoDecidir, aoE
         {itens.map(({ a, previa, hash }, i) => {
           const vistas = previa.fase === 'pronta' || previa.fase === 'incompleta' ? previa.previas : []
           const titulo = vistas[0]?.titulo ?? tituloDaAprovacao(a).titulo
+          const cuidado = cuidadoNoLote(a)
           return (
             <div key={a.acaoId} className="c5-item-lote">
-              <button type="button" className="c5-escolha" role="checkbox" aria-checked={hash !== null} disabled={enviando || previa.fase !== 'pronta'} onClick={() => alternar(a.acaoId)}>
+              <button type="button" className="c5-escolha" role="checkbox" aria-checked={hash !== null} disabled={enviando || previa.fase !== 'pronta'} onClick={() => aoEscolher({ [a.acaoId]: hash === null })}>
                 <span className="c5-k">{hash ? <IconeC5 nome="check" tamanho={14} /> : i + 1}</span>
-                <span className="c5-txt">{titulo}{vistas[0] && <small>{vistas[0].efeito}</small>}</span>
+                <span className="c5-txt">{titulo}{vistas[0] && <small>{vistas[0].efeito}</small>}{cuidado && <small className="c5-cuidado">{cuidado}</small>}</span>
               </button>
               {previa.fase === 'carregando' && <Esqueleto />}
               {previa.fase === 'pronta' && previa.atualizada && <Alerta>Os detalhes foram atualizados agora. Confira de novo antes de aprovar.</Alerta>}
@@ -210,7 +238,7 @@ export function RevisaoEmLote({ abertas, previas, aoBuscarPrevia, aoDecidir, aoE
       </div>
       <div className="c5-acoes-d">
         <button type="button" className={cn('c5-bt-pri', enviando && 'c5-carregando')} disabled={enviando || buscando || !armado} onClick={() => void enviar()}>
-          {buscando || marcadas === abertas.length ? 'Aprovar todas' : marcadas ? `Aprovar ${marcadas} e recusar o resto` : 'Recusar todas'}
+          {buscando ? 'Aprovar' : !marcadas ? 'Recusar todas' : marcadas === abertas.length ? `Aprovar as ${marcadas}` : `Aprovar ${marcadas} e recusar ${abertas.length - marcadas}`}
         </button>
         <span className="c5-rodape-d">{buscando ? 'Buscando os detalhes…' : `${marcadas} de ${abertas.length} marcadas`}</span>
       </div>

@@ -21,6 +21,8 @@ export interface AprovacaoNaTela {
   nome: string
   entrada: Record<string, unknown>
   risco: string
+  /** `comum`, `acesso` ou `paciente` (contrato da onda 1, §5); vazio quando o gateway não mandou. */
+  classe: string
   critica: boolean
   contaminada: boolean
   semOrigem: FaltaDeOrigem[]
@@ -175,7 +177,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       break
     case 'aprovacao':
       t.aprovacoes = [...t.aprovacoes, {
-        acaoId: s(ev.acaoId), seq: ev.seq, nome: s(ev.nome), entrada: semCodigoInterno(ev.entrada ?? {}) as Record<string, unknown>, risco: s(ev.risco),
+        acaoId: s(ev.acaoId), seq: ev.seq, nome: s(ev.nome), entrada: semCodigoInterno(ev.entrada ?? {}) as Record<string, unknown>, risco: s(ev.risco), classe: s(ev.classe),
         critica: Boolean(ev.critica), contaminada: Boolean(ev.contaminada), semOrigem: (ev.semOrigem as FaltaDeOrigem[] | undefined) ?? [], estado: 'aberta',
       }]
       break

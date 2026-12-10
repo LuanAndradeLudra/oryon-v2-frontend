@@ -83,7 +83,7 @@ describe('leitor de texto', () => {
 
 const aprovacao = (extra: Partial<AprovacaoNaTela> = {}): AprovacaoNaTela => ({
   acaoId: 'a1', seq: 1, nome: 'salvar_rascunho_de_campanha', entrada: { nome: 'Retorno de dezembro', mensagem: 'Volte até 20/12', segmento_id: '0f4c1a2b-1111-4222-8333-444455556666' },
-  risco: 'medium', critica: false, contaminada: false, semOrigem: [], estado: 'aberta', ...extra,
+  risco: 'medium', classe: 'comum', critica: false, contaminada: false, semOrigem: [], estado: 'aberta', ...extra,
 })
 
 const previa: EstadoDaPrevia = {

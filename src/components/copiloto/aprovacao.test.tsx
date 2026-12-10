@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { useState } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import type { PreviaDaAcao } from './api'
 import { CartaoAprovacao, ESPERA_PARA_APROVAR_MS, RevisaoEmLote } from './CartaoAprovacao'
@@ -25,7 +26,7 @@ const previa = (extra: Partial<PreviaDaAcao> = {}): PreviaDaAcao => ({
 })
 const pronta = (previas: PreviaDaAcao[], extra: Partial<Extract<EstadoDaPrevia, { fase: 'pronta' }>> = {}): EstadoDaPrevia => ({ fase: 'pronta', previas, hash: 'h1', atualizada: false, ...extra })
 const critica = (extra: Partial<AprovacaoNaTela> = {}): AprovacaoNaTela => ({
-  acaoId: 'a1', seq: 2, nome: 'confirmar_acao', entrada: { acao: 'Enviar mensagem para Ana F.' }, risco: 'critical', critica: true, contaminada: false, semOrigem: [], estado: 'aberta', ...extra,
+  acaoId: 'a1', seq: 2, nome: 'confirmar_acao', entrada: { acao: 'Enviar mensagem para Ana F.' }, risco: 'critical', classe: 'paciente', critica: true, contaminada: false, semOrigem: [], estado: 'aberta', ...extra,
 })
 const botao = (nome: string | RegExp) => screen.queryByRole('button', { name: nome })
 /** O botão de aprovar só vale um instante depois de a prévia aparecer (com relógio falso). */
@@ -162,25 +163,71 @@ describe('o cartão de aprovação', () => {
   })
 })
 
+/** O lote com as escolhas guardadas fora dele, como a Conversa faz. */
+function LoteComEscolhas(props: Omit<Parameters<typeof RevisaoEmLote>[0], 'escolhas' | 'aoEscolher'>) {
+  const [escolhas, setEscolhas] = useState<Record<string, boolean>>({})
+  return <RevisaoEmLote {...props} escolhas={escolhas} aoEscolher={(m) => setEscolhas((e) => ({ ...e, ...m }))} />
+}
+
 describe('a revisão em lote', () => {
-  const tres = ['a1', 'a2', 'a3'].map((acaoId, i) => critica({ acaoId, seq: i + 2, critica: false, risco: 'medium', nome: 'mover_negocio', entrada: { negocio_id: '0f4c1a2b-1111-4222-8333-444455556666' } }))
+  const tres = ['a1', 'a2', 'a3'].map((acaoId, i) => critica({ acaoId, seq: i + 2, critica: false, risco: 'medium', classe: 'comum', nome: 'mover_negocio', entrada: { negocio_id: '0f4c1a2b-1111-4222-8333-444455556666' } }))
   const de = (n: number) => pronta([previa({ titulo: `Mover o negócio ${n}`, alvo: `Negócio ${n}`, mudancas: [{ rotulo: 'Etapa', antes: 'Novo', depois: `Etapa ${n}` }] })], { hash: `h${n}` })
+  const marcadas = () => screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-checked') === 'true')
+
+  it('risco alto, classe acesso ou paciente e item sem classe entram desmarcados, dizendo o risco; o botão diz quantas', () => {
+    vi.useFakeTimers()
+    const abertas = [
+      critica({ acaoId: 'b1', critica: false, risco: 'low', classe: 'comum', nome: 'etiquetar_contato' }),
+      critica({ acaoId: 'b2', critica: false, risco: 'high', classe: 'paciente', nome: 'salvar_base_de_conhecimento' }),
+      critica({ acaoId: 'b3', critica: false, risco: 'high', classe: 'acesso', nome: 'mudar_quem_ve_o_funil' }),
+      critica({ acaoId: 'b4', critica: false, risco: 'medium', classe: '', nome: 'mover_negocio' }),
+    ]
+    render(<LoteComEscolhas abertas={abertas} previas={{ b1: de(1), b2: de(2), b3: de(3), b4: de(4) }} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
+    armar()
+    expect(marcadas()).toEqual([true, false, false, false])
+    const caixas = screen.getAllByRole('checkbox')
+    expect(caixas[1].textContent).toContain('Risco alto')
+    expect(caixas[1].textContent).toContain('pacientes')
+    expect(caixas[2].textContent).toContain('quem vê')
+    expect(caixas[3].textContent).toContain('Risco médio')
+    expect(caixas[0].textContent).not.toContain('Risco')
+    expect(botao('Aprovar 1 e recusar 3')).toBeTruthy()
+    fireEvent.click(caixas[1])
+    expect(botao('Aprovar 2 e recusar 2')).toBeTruthy()
+  })
+
+  it('o que a pessoa desmarcou continua desmarcado quando o lote volta, e item novo entra desmarcado', () => {
+    vi.useFakeTimers()
+    const escolhas: Record<string, boolean> = {}
+    const lote = (abertas: AprovacaoNaTela[]) => <RevisaoEmLote abertas={abertas} previas={{ a1: de(1), a2: de(2), a3: de(3), a4: de(4) }} escolhas={escolhas} aoEscolher={(m) => Object.assign(escolhas, m)} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />
+    const { rerender, unmount } = render(lote(tres))
+    armar()
+    fireEvent.click(screen.getAllByRole('checkbox')[1])
+    rerender(lote(tres))
+    expect(marcadas()).toEqual([true, false, true])
+    // Uma crítica toma a doca; decidida, o lote volta (outro componente) com uma mudança nova.
+    unmount()
+    render(lote([...tres, critica({ acaoId: 'a4', critica: false, risco: 'low', classe: 'comum', nome: 'mover_negocio' })]))
+    armar()
+    expect(marcadas()).toEqual([true, false, true, false])
+    expect(botao('Aprovar 2 e recusar 2')).toBeTruthy()
+  })
 
   it('cada mudança mostra a sua prévia e vai com o seu hash; a desmarcada é recusada', async () => {
     const aoDecidir = vi.fn(async () => {})
     vi.useFakeTimers()
-    render(<RevisaoEmLote abertas={tres} previas={{ a1: de(1), a2: de(2), a3: de(3) }} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
+    render(<LoteComEscolhas abertas={tres} previas={{ a1: de(1), a2: de(2), a3: de(3) }} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
     armar()
     vi.useRealTimers()
     for (const n of [1, 2, 3]) expect(document.body.textContent).toContain(`Etapa ${n}`)
     fireEvent.click(screen.getByRole('checkbox', { name: /Mover o negócio 2/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Aprovar 2 e recusar o resto' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Aprovar 2 e recusar 1' }))
     await waitFor(() => expect(aoDecidir).toHaveBeenCalledTimes(3))
     expect(aoDecidir.mock.calls).toEqual([['a1', { aprovar: true, previa: 'h1' }], ['a2', { aprovar: false }], ['a3', { aprovar: true, previa: 'h3' }]])
   })
 
   it('enquanto uma prévia carrega, não dá para decidir o lote', () => {
-    render(<RevisaoEmLote abertas={tres} previas={{ a1: de(1), a2: de(2) }} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
+    render(<LoteComEscolhas abertas={tres} previas={{ a1: de(1), a2: de(2) }} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
     expect((screen.getByRole('button', { name: /Aprovar/ }) as HTMLButtonElement).disabled).toBe(true)
   })
 
@@ -188,7 +235,7 @@ describe('a revisão em lote', () => {
     const aoBuscarPrevia = vi.fn()
     const aoDecidir = vi.fn(async () => {})
     vi.useFakeTimers()
-    render(<RevisaoEmLote abertas={tres} previas={{ a1: de(1), a2: { fase: 'erro' }, a3: de(3) }} aoBuscarPrevia={aoBuscarPrevia} aoDecidir={aoDecidir} />)
+    render(<LoteComEscolhas abertas={tres} previas={{ a1: de(1), a2: { fase: 'erro' }, a3: de(3) }} aoBuscarPrevia={aoBuscarPrevia} aoDecidir={aoDecidir} />)
     armar()
     vi.useRealTimers()
     const sem = screen.getAllByRole('checkbox')[1] as HTMLButtonElement
@@ -196,7 +243,7 @@ describe('a revisão em lote', () => {
     expect(sem.getAttribute('aria-checked')).toBe('false')
     fireEvent.click(screen.getByRole('button', { name: /Tentar de novo/ }))
     expect(aoBuscarPrevia).toHaveBeenCalledWith('a2')
-    fireEvent.click(screen.getByRole('button', { name: 'Aprovar 2 e recusar o resto' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Aprovar 2 e recusar 1' }))
     await waitFor(() => expect(aoDecidir).toHaveBeenCalledTimes(3))
     expect(aoDecidir.mock.calls[1]).toEqual(['a2', { aprovar: false }])
   })
@@ -290,9 +337,9 @@ describe('na conversa', () => {
 
   it('lote: a falha de uma decisão continua à vista depois que as outras saem', async () => {
     const g = abrir([boa('h1')], [{ status: 502, corpo: { error: 'Não deu para registrar a primeira.' } }])
-    const direta = (id: string) => aprovacao(id, { critica: false, nome: 'mover_negocio', risco: 'medium', entrada: {} })
+    const direta = (id: string) => aprovacao(id, { critica: false, nome: 'mover_negocio', risco: 'medium', classe: 'comum', entrada: {} })
     await g.emitir(pedido, direta('a1'), direta('a2'), direta('a3'))
-    const aprovar = await armado('Aprovar todas')
+    const aprovar = await armado('Aprovar as 3')
     fireEvent.click(aprovar)
     await waitFor(() => expect(g.de('POST', '/acoes/a3')).toHaveLength(1))
     await g.emitir(['decidido', { acaoId: 'a2', aprovada: true }], ['decidido', { acaoId: 'a3', aprovada: true }])
@@ -303,9 +350,9 @@ describe('na conversa', () => {
   it('lote: a revisão fica na tela até a última decisão, sem virar o cartão da próxima no meio', async () => {
     let soltar = () => {}
     const g = abrir([boa('h1')])
-    const direta = (id: string) => aprovacao(id, { critica: false, nome: 'mover_negocio', risco: 'medium', entrada: {} })
+    const direta = (id: string) => aprovacao(id, { critica: false, nome: 'mover_negocio', risco: 'medium', classe: 'comum', entrada: {} })
     await g.emitir(pedido, direta('a1'), direta('a2'), direta('a3'))
-    const aprovar = await armado('Aprovar todas')
+    const aprovar = await armado('Aprovar as 3')
     // Segura a segunda decisão no ar e entrega o "decidido" da primeira.
     const fetchReal = globalThis.fetch
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
