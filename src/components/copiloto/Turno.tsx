@@ -159,6 +159,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   const suaVez = emAndamento && (perguntaAberta || abertas.length > 0)
   const emLote = abertas.filter((a) => !a.critica)
   const usarLote = emLote.length >= 3
+  const [escolhasDoLote, setEscolhasDoLote] = useState<Record<string, boolean>>({})
   const ultimaResposta = resposta[resposta.length - 1]
   const seqAvaliado = ultimaResposta?.seq ?? 0
   const avaliacao = useAvaliacao(avaliacoes[seqAvaliado], (nota, detalhe) => acoes.avaliar(seqAvaliado, nota, detalhe))
@@ -175,7 +176,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
         <Atividade plano={t.plano} trilha={trilha} emAndamento={emAndamento} suaVez={suaVez} inicioEm={t.inicioEm} fimEm={t.fimEm} motivoDoFim={t.fim?.motivo ?? null} aoVivo={ultimo} recusadas={t.aprovacoes.filter((a) => a.estado === 'recusada').length} />
 
         {t.perguntas.filter((p) => p.respondida || !encaixado).map((p) => <CartaoPerguntas key={p.id} p={p} aoResponder={(r) => acoes.responder(p.id, r)} />)}
-        {!encaixado && usarLote && <RevisaoEmLote abertas={emLote} previas={previas} aoBuscarPrevia={(id) => acoes.buscarPrevia?.(id)} aoDecidir={acoes.decidir} />}
+        {!encaixado && usarLote && <RevisaoEmLote abertas={emLote} previas={previas} escolhas={escolhasDoLote} aoEscolher={(m) => setEscolhasDoLote((e) => ({ ...e, ...m }))} aoBuscarPrevia={(id) => acoes.buscarPrevia?.(id)} aoDecidir={acoes.decidir} />}
         {t.aprovacoes
           .filter((a) => a.estado !== 'aberta' || (!encaixado && !(usarLote && !a.critica)))
           .map((a) => <CartaoAprovacao key={a.acaoId} a={a} previa={previas[a.acaoId]} aoBuscarPrevia={() => acoes.buscarPrevia?.(a.acaoId)} aoDecidir={(d) => acoes.decidir(a.acaoId, d)} />)}

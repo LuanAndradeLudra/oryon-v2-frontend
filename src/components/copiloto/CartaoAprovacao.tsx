@@ -53,7 +53,7 @@ export const ESPERA_PARA_APROVAR_MS = 800
  * vista, põe o foco no cartão quando ele estava na decisão (ou perdido na página) e só libera o botão
  * depois da espera.
  */
-function useBotaoArmado(chave: string | null, cartao: RefObject<HTMLElement>): boolean {
+function useBotaoArmado(chave: string | null, cartao: RefObject<HTMLElement | null>): boolean {
   const [armado, setArmado] = useState<string | null>(null)
   useEffect(() => {
     if (chave === null) return
