@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -9,7 +10,8 @@ import { describe, expect, it } from 'vitest'
  * numa classe do Copiloto (`.c5`, `.c5-…`), com o tema claro na frente quando for o caso.
  */
 
-// Caminho montado à mão: `new URL('./x.css', import.meta.url)` o Vite troca pela URL do asset.
+// Lido do disco: no vitest o CSS vem vazio (css: false, até com ?raw) e `new URL('./x.css', import.meta.url)` o Vite
+// troca pela URL do asset.
 const AQUI = dirname(fileURLToPath(import.meta.url))
 const ESCOPO = /^(\[data-theme="light"\]\s+)?\.c5(-[\w-]+)?(?![\w-])/
 
@@ -37,8 +39,7 @@ function seletores(css: string): string[] {
 describe('o CSS do Copiloto fica dentro do Copiloto', () => {
   for (const arquivo of ['v5.css', 'v5-app.css']) {
     it(`${arquivo}: nenhum seletor sem a classe do Copiloto na frente`, () => {
-      const css = readFileSync(join(AQUI, arquivo), 'utf8')
-      const todos = seletores(css)
+      const todos = seletores(readFileSync(join(AQUI, arquivo), 'utf8'))
       expect(todos.length).toBeGreaterThan(50)
       expect(todos.filter((s) => !ESCOPO.test(s))).toEqual([])
     })
