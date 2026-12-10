@@ -87,7 +87,7 @@ function Decidida({ a, previa }: { a: AprovacaoNaTela; previa: EstadoDaPrevia })
     <section aria-label={`${a.critica ? 'Confirmação' : 'Aprovação'}: ${titulo}`}>
       <div className="c5-decisao c5-feita">
         {a.estado === 'aprovada' ? <IconeC5 nome="check" tamanho={16} className="c5-ok" /> : a.estado === 'expirada' ? <IconeC5 nome="espera" tamanho={16} className="c5-no" /> : <IconeC5 nome="fechar" tamanho={16} className="c5-no" />}
-        <span className="c5-txt"><b>{FIM[a.estado]}</b> · {titulo}{a.estado === 'expirada' ? ' (o trabalho parou antes da decisão)' : ''}</span>
+        <span className="c5-txt"><b>{FIM[a.estado]}</b> · <bdi>{titulo}</bdi>{a.estado === 'expirada' ? ' (o trabalho parou antes da decisão)' : ''}</span>
         {temDetalhes && <button type="button" className="c5-lnk" aria-expanded={aberta} onClick={() => setAberta((x) => !x)}>{aberta ? 'Ocultar' : 'Ver'}</button>}
       </div>
       {aberta && <div className="c5-registro">{vistas.length > 1 ? <ListaDePrevias previas={vistas} /> : vistas.length ? <DetalhesDaPrevia p={vistas[0]} /> : <Registro a={a} />}</div>}
@@ -124,7 +124,7 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
     <section ref={cartao} tabIndex={-1} aria-label={`${a.critica ? 'Confirmação' : 'Aprovação'}: ${titulo}`} aria-busy={previa.fase === 'carregando'} className={cn('c5-decisao c5-com-previa', a.critica && 'c5-critica')}>
       <div>
         <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>{a.critica ? 'Ação crítica · precisa da sua confirmação' : 'Precisa da sua aprovação'}{risco}</span></div>
-        <h4>{titulo}</h4>
+        <h4><bdi>{titulo}</bdi></h4>
         {!varias && previas[0] && <p className="c5-efeito">{previas[0].efeito}</p>}
         <p className="c5-nada-feito">Nada foi feito ainda.{prazo !== null && ` Vale até ${hora(prazo)}.`}</p>
       </div>
@@ -220,7 +220,7 @@ export function RevisaoEmLote({ abertas, previas, escolhas, aoEscolher, aoBuscar
             <div key={a.acaoId} className="c5-item-lote">
               <button type="button" className="c5-escolha" role="checkbox" aria-checked={hash !== null} disabled={enviando || previa.fase !== 'pronta'} onClick={() => aoEscolher({ [a.acaoId]: hash === null })}>
                 <span className="c5-k">{hash ? <IconeC5 nome="check" tamanho={14} /> : i + 1}</span>
-                <span className="c5-txt">{titulo}{vistas[0] && <small>{vistas[0].efeito}</small>}{cuidado && <small className="c5-cuidado">{cuidado}</small>}</span>
+                <span className="c5-txt"><bdi>{titulo}</bdi>{vistas[0] && <small>{vistas[0].efeito}</small>}{cuidado && <small className="c5-cuidado">{cuidado}</small>}</span>
               </button>
               {previa.fase === 'carregando' && <Esqueleto />}
               {previa.fase === 'pronta' && previa.atualizada && <Alerta>Os detalhes foram atualizados agora. Confira de novo antes de aprovar.</Alerta>}

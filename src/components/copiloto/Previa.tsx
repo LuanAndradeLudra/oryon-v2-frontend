@@ -1,14 +1,16 @@
 // ─── A prévia da ação, inteira (contrato da onda 1, §4) ──────────────────────
 //
 // O que o servidor diz que vai acontecer: alvo, campos, antes e depois, quem entra e o texto completo.
-// Nada é cortado: o cartão rola, e os botões ficam à vista (v5-app.css).
+// Nada é cortado: o cartão rola, e os botões ficam à vista (v5-app.css). Todo texto que vem do servidor
+// vai num <bdi>: um caractere de direção (ou um nome em hebraico) não inverte "antes → depois" nem a lista.
 
+import { Fragment } from 'react'
 import type { PreviaDaAcao } from './api'
 import { IconeC5 } from './IconesDoCopiloto'
 
 /** Um valor; a cor (#RRGGBB) ganha a amostra ao lado. */
 export function Valor({ valor }: { valor: string }) {
-  if (!/^#[0-9a-f]{6}$/i.test(valor)) return <>{valor}</>
+  if (!/^#[0-9a-f]{6}$/i.test(valor)) return <bdi>{valor}</bdi>
   return <span className="c5-cor"><i aria-hidden="true" style={{ background: valor }} />{valor}</span>
 }
 
@@ -26,15 +28,16 @@ function Mudanca({ m }: { m: PreviaDaAcao['mudancas'][number] }) {
   if (emBloco(m.rotulo, m.antes, m.depois)) {
     return (
       <div className="c5-det c5-det-longo">
-        <dt>{m.rotulo}</dt>
-        <dd><small>Antes</small><span className="c5-antes">{antes}</span></dd>
-        <dd><small>Depois</small><span>{depois}</span></dd>
+        <dt><bdi>{m.rotulo}</bdi></dt>
+        {/* Cada valor na sua moldura, com o rótulo fora: uma linha "Depois" dentro do texto não imita o rótulo. */}
+        <dd><small>Antes</small><bdi className="c5-moldura c5-antes">{antes}</bdi></dd>
+        <dd><small>Depois</small><bdi className="c5-moldura">{depois}</bdi></dd>
       </div>
     )
   }
   return (
     <div className="c5-det">
-      <dt>{m.rotulo}</dt>
+      <dt><bdi>{m.rotulo}</bdi></dt>
       <dd>
         <span className="sr-only">antes: </span><span className={m.antes === null ? 'c5-antes' : 'c5-de'}><Valor valor={antes} /></span>
         <span className="c5-seta" aria-hidden="true">→</span>
@@ -49,7 +52,7 @@ function Itens({ itens }: { itens: NonNullable<PreviaDaAcao['itens']> }) {
   return (
     <div className="c5-det">
       <dt>Quantos</dt>
-      <dd>{itens.total} ao todo{itens.amostra.length > 0 && <small>{itens.amostra.join(', ')}{fora > 0 && ` e mais ${fora}`}</small>}</dd>
+      <dd>{itens.total} ao todo{itens.amostra.length > 0 && <small>{itens.amostra.map((nome, i) => <Fragment key={i}>{i > 0 && ', '}<bdi>{nome}</bdi></Fragment>)}{fora > 0 && ` e mais ${fora}`}</small>}</dd>
     </div>
   )
 }
@@ -60,9 +63,9 @@ export function DetalhesDaPrevia({ p }: { p: PreviaDaAcao }) {
     <>
       {temLinhas && (
         <dl className="c5-detalhes">
-          {p.alvo && <div className="c5-det"><dt>Em quem ou em quê</dt><dd>{p.alvo}</dd></div>}
+          {p.alvo && <div className="c5-det"><dt>Em quem ou em quê</dt><dd><bdi>{p.alvo}</bdi></dd></div>}
           {p.itens && <Itens itens={p.itens} />}
-          {p.campos.map((c, i) => <div key={i} className={emBloco(c.rotulo, c.valor) ? 'c5-det c5-det-longo' : 'c5-det'}><dt>{c.rotulo}</dt><dd><Valor valor={c.valor} /></dd></div>)}
+          {p.campos.map((c, i) => <div key={i} className={emBloco(c.rotulo, c.valor) ? 'c5-det c5-det-longo' : 'c5-det'}><dt><bdi>{c.rotulo}</bdi></dt><dd><Valor valor={c.valor} /></dd></div>)}
           {p.mudancas.map((m, i) => <Mudanca key={i} m={m} />)}
         </dl>
       )}
@@ -78,7 +81,7 @@ export function ListaDePrevias({ previas }: { previas: PreviaDaAcao[] }) {
     <ol className="c5-previas" aria-label="Ações">
       {previas.map((p, i) => (
         <li key={i}>
-          <h5>{i + 1}. {p.titulo}</h5>
+          <h5>{i + 1}. <bdi>{p.titulo}</bdi></h5>
           <p className="c5-efeito">{p.efeito}</p>
           <DetalhesDaPrevia p={p} />
         </li>

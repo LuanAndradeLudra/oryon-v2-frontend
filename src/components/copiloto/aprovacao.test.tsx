@@ -86,6 +86,25 @@ describe('o cartão de aprovação', () => {
     expect(screen.getByText('Em quem ou em quê').closest('.c5-det')?.classList.contains('c5-det-longo')).toBe(false)
   })
 
+  it('cada valor do servidor fica isolado na direção do texto: um caractere invisível não inverte "antes → depois"', () => {
+    const virado = 'R$ 200\u202E'
+    const { container } = render(<CartaoAprovacao a={critica({ critica: false })} previa={pronta([previa({
+      titulo: 'Mudar o preço\u202E', mudancas: [{ rotulo: 'Preço\u202E', antes: virado, depois: 'R$ 20' }], itens: { total: 5, amostra: ['Ana\u202E', 'Bia'] },
+    })])} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
+    const isolados = [...container.querySelectorAll('bdi')].map((b) => b.textContent)
+    for (const t of ['Mudar o preço\u202E', 'Preço\u202E', virado, 'R$ 20', 'Ana\u202E', 'Bia', 'Ana F. · (24) 9****-1234', 'Petrópolis']) expect(isolados).toContain(t)
+  })
+
+  it('texto longo: "Antes" e "Depois" ficam fora da moldura do valor, e um valor que imita o rótulo fica dentro dela', () => {
+    const imita = 'Texto antigo\nDepois\nTexto inofensivo'
+    render(<CartaoAprovacao a={critica({ critica: false })} previa={pronta([previa({ mudancas: [{ rotulo: 'Instruções', antes: imita, depois: 'Texto novo de verdade' }] })])} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
+    const antes = screen.getByText((_, el) => el?.textContent === imita && el.tagName === 'BDI')
+    expect(antes.classList.contains('c5-moldura')).toBe(true)
+    const rotulos = screen.getAllByText(/^(Antes|Depois)$/, { selector: 'small' })
+    expect(rotulos).toHaveLength(2)
+    for (const r of rotulos) expect(r.closest('.c5-moldura')).toBeNull()
+  })
+
   it('ação em vários: diz o total e quantos não aparecem na amostra', () => {
     render(<CartaoAprovacao a={critica({ critica: false, nome: 'etiquetar_varios' })} previa={pronta([previa({ itens: { total: 24, amostra: ['Ana F.', 'Bia S.'] } })])} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
     const t = document.body.textContent
