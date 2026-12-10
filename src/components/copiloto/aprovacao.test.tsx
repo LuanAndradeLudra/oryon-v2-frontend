@@ -76,6 +76,15 @@ describe('o cartão de aprovação', () => {
     expect(botao('Confirmar as 50')).toBeTruthy()
   })
 
+  it('rótulo longo (o nome do campo vem do modelo) vai em cima do valor, para o valor não sair do cartão', () => {
+    const longo = 'Instrução importante para todos os atendimentos da clínica a partir de hoje '.repeat(3)
+    render(<CartaoAprovacao a={critica({ critica: false })} previa={pronta([previa({ campos: [{ rotulo: longo, valor: 'Só Pix' }], mudancas: [{ rotulo: longo, antes: 'R$ 200', depois: 'R$ 20' }] })])} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
+    const linhas = screen.getAllByText(longo.trim(), { normalizer: (t) => t.trim() }).map((dt) => dt.closest('.c5-det'))
+    expect(linhas).toHaveLength(2)
+    for (const l of linhas) expect(l?.classList.contains('c5-det-longo')).toBe(true)
+    expect(screen.getByText('Em quem ou em quê').closest('.c5-det')?.classList.contains('c5-det-longo')).toBe(false)
+  })
+
   it('ação em vários: diz o total e quantos não aparecem na amostra', () => {
     render(<CartaoAprovacao a={critica({ critica: false, nome: 'etiquetar_varios' })} previa={pronta([previa({ itens: { total: 24, amostra: ['Ana F.', 'Bia S.'] } })])} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
     const t = document.body.textContent

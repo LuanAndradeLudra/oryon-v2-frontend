@@ -69,6 +69,9 @@
 .c5-det dd { min-width:0; overflow-wrap:anywhere; }
 .c5-det dd small { display:block; font-size:12px; color:var(--tx3); }
 .c5-det-longo { display:block; } .c5-det-longo dd { margin-top:6px; text-align:left; white-space:pre-wrap; }
+/* O rótulo nunca empurra o valor para fora do cartão: ele encolhe e quebra, e nada fica cortado. */
+.c5-detalhes { overflow:visible; overflow-wrap:anywhere; }
+.c5-det dt { flex-shrink:1; min-width:0; max-width:45%; overflow-wrap:anywhere; } .c5-det-longo dt { max-width:none; }
 .c5-antes { color:var(--tx3); }
 .c5-cor { display:inline-flex; align-items:center; gap:6px; } .c5-cor i { width:14px; height:14px; border-radius:4px; }
 .c5-texto-previa { padding:10px 12px; border:1px solid var(--borda); border-radius:var(--r-lg); background:var(--bg); }

@@ -13,11 +13,17 @@ export function Valor({ valor }: { valor: string }) {
 }
 
 const ehLongo = (v: string | null) => v !== null && (v.length > 60 || v.includes('\n'))
+/**
+ * Rótulo comprido vai em cima do valor. O nome do campo pode vir do modelo: lado a lado, ele empurrava o
+ * valor curto (um preço, uma chave Pix) para fora do cartão, e a pessoa aprovava sem vê-lo.
+ */
+const ROTULO_CURTO = 40
+const emBloco = (rotulo: string, ...valores: Array<string | null>) => rotulo.length > ROTULO_CURTO || valores.some(ehLongo)
 
 function Mudanca({ m }: { m: PreviaDaAcao['mudancas'][number] }) {
   const antes = m.antes ?? 'vazio'
   const depois = m.depois ?? 'vazio'
-  if (ehLongo(m.antes) || ehLongo(m.depois)) {
+  if (emBloco(m.rotulo, m.antes, m.depois)) {
     return (
       <div className="c5-det c5-det-longo">
         <dt>{m.rotulo}</dt>
@@ -56,7 +62,7 @@ export function DetalhesDaPrevia({ p }: { p: PreviaDaAcao }) {
         <dl className="c5-detalhes">
           {p.alvo && <div className="c5-det"><dt>Em quem ou em quê</dt><dd>{p.alvo}</dd></div>}
           {p.itens && <Itens itens={p.itens} />}
-          {p.campos.map((c, i) => <div key={i} className={ehLongo(c.valor) ? 'c5-det c5-det-longo' : 'c5-det'}><dt>{c.rotulo}</dt><dd><Valor valor={c.valor} /></dd></div>)}
+          {p.campos.map((c, i) => <div key={i} className={emBloco(c.rotulo, c.valor) ? 'c5-det c5-det-longo' : 'c5-det'}><dt>{c.rotulo}</dt><dd><Valor valor={c.valor} /></dd></div>)}
           {p.mudancas.map((m, i) => <Mudanca key={i} m={m} />)}
         </dl>
       )}
