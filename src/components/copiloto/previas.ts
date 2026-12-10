@@ -17,13 +17,16 @@ export type EstadoDaPrevia =
 
 const ehTexto = (v: unknown): v is string => typeof v === 'string'
 const ehTextoOuNulo = (v: unknown) => v === null || ehTexto(v)
+const temTexto = (v: unknown) => ehTexto(v) && v.trim() !== ''
 const todos = (v: unknown, vale: (x: Record<string, unknown>) => boolean) => Array.isArray(v) && v.every((x) => x !== null && typeof x === 'object' && vale(x))
 
+/** As mesmas regras do `previaConferida` do gateway (a tela não aceita menos do que ele exige). */
 function ehPrevia(v: unknown): v is PreviaDaAcao {
   if (v === null || typeof v !== 'object') return false
   const p = v as Record<string, unknown>
   const itens = p.itens as PreviaDaAcao['itens'] | undefined
-  return ehTexto(p.titulo) && ehTexto(p.efeito) && ehTextoOuNulo(p.alvo) && ehTextoOuNulo(p.texto) && ehTextoOuNulo(p.expiraEm)
+  return ehTexto(p.ferramenta) && temTexto(p.titulo) && temTexto(p.efeito) && typeof p.semVolta === 'boolean'
+    && ehTextoOuNulo(p.alvo) && ehTextoOuNulo(p.texto) && ehTextoOuNulo(p.expiraEm)
     && todos(p.campos, (c) => ehTexto(c.rotulo) && ehTexto(c.valor))
     && todos(p.mudancas, (m) => ehTexto(m.rotulo) && ehTextoOuNulo(m.antes) && ehTextoOuNulo(m.depois))
     && (itens === null || (typeof itens?.total === 'number' && Array.isArray(itens.amostra) && itens.amostra.every(ehTexto)))
@@ -57,12 +60,13 @@ export function usePrevias(conversaId: string | null, abertas: string[]) {
   const ultimaBusca = useRef<Record<string, number>>({})
   const hashVisto = useRef<Record<string, string>>({})
 
-  const buscar = useCallback(async (acaoId: string, conferirDeNovo = false) => {
+  /** `emSilencio`: relê sem tirar da tela o que a pessoa está vendo (só muda se a prévia mudou). */
+  const buscar = useCallback(async (acaoId: string, conferirDeNovo = false, emSilencio = false) => {
     if (!conversaId) return
     const vez = (ultimaBusca.current[acaoId] ?? 0) + 1
     ultimaBusca.current[acaoId] = vez
     const guardar = (p: EstadoDaPrevia) => setPrevias((l) => ({ ...l, [acaoId]: p }))
-    guardar({ fase: 'carregando' })
+    if (!emSilencio) guardar({ fase: 'carregando' })
     const p = await copilotoApi.previa(conversaId, acaoId).then(lerPreviaParaAprovar, (): EstadoDaPrevia => ({ fase: 'erro' }))
     if (ultimaBusca.current[acaoId] !== vez) return // outra busca começou depois: vale a dela
     if (p.fase === 'pronta') {
@@ -90,6 +94,18 @@ export function usePrevias(conversaId: string | null, abertas: string[]) {
     })
     return () => esperas.forEach((t) => window.clearTimeout(t))
   }, [chave, previas, buscar])
+
+  // A aba voltou a ficar visível: o "antes", os nomes e a contagem podem ter mudado enquanto o cartão
+  // esperava (a prévia sem prazo nunca seria relida). Uma de cada vez, como o backend prefere.
+  useEffect(() => {
+    const reler = async () => {
+      if (document.visibilityState !== 'visible') return
+      for (const id of chave.split(' ').filter(Boolean)) await buscar(id, false, true)
+    }
+    const aoMudar = () => void reler()
+    document.addEventListener('visibilitychange', aoMudar)
+    return () => document.removeEventListener('visibilitychange', aoMudar)
+  }, [chave, buscar])
 
   return { previas, buscar }
 }

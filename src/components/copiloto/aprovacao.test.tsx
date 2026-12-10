@@ -272,7 +272,12 @@ describe('a resposta do gateway', () => {
   it('só vale como completa com `completa: true`, hash e ao menos uma prévia bem formada', () => {
     const boa = { previas: [previa()], completa: true, hash: 'h1' }
     expect(lerPreviaParaAprovar(boa)).toEqual({ fase: 'pronta', previas: [previa()], hash: 'h1', atualizada: false })
-    for (const ruim of [null, {}, { ...boa, completa: 'true' }, { ...boa, completa: false }, { ...boa, hash: '' }, { ...boa, previas: [] }, { ...boa, previas: [previa(), { titulo: 'só título' }] }, { ...boa, previas: [{ ...previa(), campos: 'x' }] }]) {
+    const sem = (campo: keyof PreviaDaAcao) => { const p: Partial<PreviaDaAcao> = previa(); delete p[campo]; return { ...boa, previas: [p] } }
+    for (const ruim of [
+      null, {}, { ...boa, completa: 'true' }, { ...boa, completa: false }, { ...boa, hash: '' }, { ...boa, previas: [] }, { ...boa, previas: [previa(), { titulo: 'só título' }] }, { ...boa, previas: [{ ...previa(), campos: 'x' }] },
+      // As mesmas regras do gateway: sem `semVolta` o aviso "Não dá para desfazer" sumiria.
+      sem('semVolta'), sem('ferramenta'), { ...boa, previas: [previa({ titulo: '  ' })] }, { ...boa, previas: [previa({ efeito: '' })] },
+    ]) {
       expect(lerPreviaParaAprovar(ruim).fase).toBe('incompleta')
     }
   })
@@ -337,6 +342,17 @@ describe('na conversa', () => {
     fireEvent.click(confirmar)
     expect(g.de('POST', '/acoes/a2')).toHaveLength(0)
     await waitFor(() => expect(confirmar.disabled).toBe(false), { timeout: 2_000 })
+  })
+
+  it('a aba volta a ficar visível: relê a prévia e avisa se ela mudou', async () => {
+    const g = abrir([boa('h1'), boa('h2', { texto: 'Contagem de agora' })])
+    await g.emitir(pedido, aprovacao())
+    await armado('Confirmar')
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(await screen.findByText('Contagem de agora')).toBeTruthy()
+    expect(screen.getByText(/Confira de novo antes de confirmar/)).toBeTruthy()
+    expect(g.de('GET', '/acoes/a1/previa')).toHaveLength(2)
   })
 
   it('falhou ao buscar: "Tentar de novo" traz a prévia e o botão', async () => {
