@@ -160,6 +160,8 @@ export const copilotoApi = {
     chamar<unknown>(`/copiloto/conversas/${id}`, { method: 'PATCH', body: JSON.stringify(campos) }),
   /** Fase 8: apaga a conversa aqui e na Anthropic (não dá para desfazer). */
   apagar: (id: string) => chamar<unknown>(`/copiloto/conversas/${id}`, { method: 'DELETE' }),
+  /** O que cada modo faz sozinho e o que espera a pessoa (o corpo cru: quem lê é `useModos`, em opcoes.ts). */
+  modos: () => chamar<unknown>('/copiloto/modos'),
   ajustar: (id: string, campos: { modo?: ModoDaConversa; nivel?: NivelDaConversa }) =>
     chamar<{ modo: ModoDaConversa; nivel: NivelDaConversa }>(`/copiloto/conversas/${id}`, { method: 'PATCH', body: JSON.stringify(campos) }),
   /** `chave`: uma por envio. Repetida na nova tentativa, o gateway devolve o mesmo aceite, sem segundo trabalho. */

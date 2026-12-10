@@ -9,7 +9,7 @@ import { copilotoApi, type EstadoDaFranquia, type ModoDaConversa, type NivelDaCo
 import { MenuC5 } from './Camada'
 import { IconeC5 } from './IconesDoCopiloto'
 import { AnelFranquia, Autonomia } from './Marca'
-import { MODOS, NIVEIS, NOTA_DA_ACAO_CRITICA } from './opcoes'
+import { MODOS, NIVEIS, NOTA_DA_ACAO_CRITICA, useModos } from './opcoes'
 import { mesPorExtenso } from './estado'
 
 function Chevron() { return <IconeC5 nome="chev" className="c5-chev" /> }
@@ -22,6 +22,7 @@ export function PilulaDoModo({ modo, aoAjustar, desligado }: {
 }) {
   const [aberto, setAberto] = useState(false)
   const ref = useRef<HTMLButtonElement>(null)
+  const modos = useModos(aberto)
   const atual = MODOS.find((m) => m.valor === modo) ?? MODOS[1]
   return (
     <>
@@ -30,7 +31,7 @@ export function PilulaDoModo({ modo, aoAjustar, desligado }: {
       </button>
       <MenuC5 aberto={aberto} aoFechar={() => setAberto(false)} ancora={ref} rotulo="Autonomia">
         <div className="c5-menu-rot">Autonomia nas mudanças</div>
-        {MODOS.map((o) => (
+        {modos.map((o) => (
           <button key={o.valor} type="button" className="c5-opcao" role="menuitemradio" aria-checked={o.valor === modo} onClick={() => { aoAjustar({ modo: o.valor }); setAberto(false); ref.current?.focus() }} title={o.dica}>
             <span className="c5-ico"><Autonomia n={o.quartos} tamanho={20} /></span>
             <span className="c5-txt"><span className="c5-nm">{o.nome}{o.padrao && <span className="c5-selo">Padrão</span>}</span><span className="c5-ds">{o.resultado}</span></span>

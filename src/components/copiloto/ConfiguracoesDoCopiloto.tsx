@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import { copilotoApi, ErroDoCopiloto, type EstadoDaFranquia, type PerfilDoCopiloto } from './api'
 import { TAREFAS_PRONTAS } from './comandos'
 import { NOME_DO_COPILOTO } from './nome'
-import { MODOS, NIVEIS } from './opcoes'
+import { NIVEIS, useModos } from './opcoes'
 import { gravarPadroes, lerPadroes, type PadroesDaConversa } from './padroes'
 import { OQueSabe } from './Pendencias'
 import { ModalC5 } from './Camada'
@@ -41,6 +41,7 @@ function Seg<T extends string>({ rotulo, valor, opcoes, aoEscolher }: { rotulo: 
 
 function Geral() {
   const [p, setP] = useState<PadroesDaConversa>(lerPadroes)
+  const modos = useModos()
   const mudar = (novo: PadroesDaConversa) => { setP(novo); gravarPadroes(novo) }
   const atalhos: Array<[string, string]> = [['Nova conversa', 'Ctrl K'], ['Buscar', 'Ctrl /'], ['Tarefas prontas', '/ no início'], ['Dados da conta', '@'], ['Fechar painel ou menu', 'Esc'], ['Quebrar a linha', 'Shift + Enter']]
   return (
@@ -48,7 +49,7 @@ function Geral() {
       <h3>Geral</h3>
       <p className="c5-apoio">Como toda conversa nova começa. Dá para mudar em cada conversa, na caixa de pedido.</p>
       <div className="c5-campo"><span className="c5-rot"><b>Raciocínio</b><small>{NIVEIS.find((n) => n.valor === p.nivel)?.resultado}</small></span><Seg rotulo="Raciocínio padrão" valor={p.nivel} opcoes={NIVEIS} aoEscolher={(nivel) => mudar({ ...p, nivel })} /></div>
-      <div className="c5-campo"><span className="c5-rot"><b>Autonomia</b><small>{MODOS.find((m) => m.valor === p.modo)?.resultado}</small></span><Seg rotulo="Autonomia padrão" valor={p.modo} opcoes={MODOS.map((m) => ({ ...m, nome: m.nome === 'Baixo risco sozinho' ? 'Baixo risco' : m.nome }))} aoEscolher={(modo) => mudar({ ...p, modo })} /></div>
+      <div className="c5-campo"><span className="c5-rot"><b>Autonomia</b><small>{modos.find((m) => m.valor === p.modo)?.resultado}</small></span><Seg rotulo="Autonomia padrão" valor={p.modo} opcoes={modos.map((m) => ({ ...m, nome: m.nome === 'Baixo risco sozinho' ? 'Baixo risco' : m.nome }))} aoEscolher={(modo) => mudar({ ...p, modo })} /></div>
       <div className="c5-campo c5-coluna-c"><span className="c5-rot"><b>Atalhos</b></span><dl className="c5-atalhos">{atalhos.map(([k, v]) => <div key={k} style={{ display: 'contents' }}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></div>
     </>
   )
