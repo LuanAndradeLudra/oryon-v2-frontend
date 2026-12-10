@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { PreviaDaAcao } from './api'
-import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
+import { CartaoAprovacao, ESPERA_PARA_APROVAR_MS, RevisaoEmLote } from './CartaoAprovacao'
 import { Conversa } from './Conversa'
 import { aplicarEventos, estadoVazio, type AprovacaoNaTela } from './estado'
 import { gatewayFalso, type Resposta } from './gatewayFalso'
@@ -28,6 +28,14 @@ const critica = (extra: Partial<AprovacaoNaTela> = {}): AprovacaoNaTela => ({
   acaoId: 'a1', seq: 2, nome: 'confirmar_acao', entrada: { acao: 'Enviar mensagem para Ana F.' }, risco: 'critical', critica: true, contaminada: false, semOrigem: [], estado: 'aberta', ...extra,
 })
 const botao = (nome: string | RegExp) => screen.queryByRole('button', { name: nome })
+/** O botão de aprovar só vale um instante depois de a prévia aparecer (com relógio falso). */
+const armar = () => act(() => { vi.advanceTimersByTime(ESPERA_PARA_APROVAR_MS) })
+/** Na conversa, com relógio de verdade: espera o botão ficar habilitado. */
+const armado = async (nome: string) => {
+  const b = await screen.findByRole('button', { name: nome }) as HTMLButtonElement
+  await waitFor(() => expect(b.disabled).toBe(false), { timeout: 2_000 })
+  return b
+}
 
 describe('o código interno de confirmação', () => {
   it('não entra no estado da tela, nem em conversa antiga que ainda o traz na trilha', () => {
@@ -43,6 +51,7 @@ describe('o código interno de confirmação', () => {
 describe('o cartão de aprovação', () => {
   it('mostra título, efeito, alvo, campos, antes e depois, o texto inteiro e que não tem volta; confirma com o hash', () => {
     const mensagem = `${'Olá, Ana. '.repeat(120)}Fim da mensagem.`
+    vi.useFakeTimers()
     const aoDecidir = vi.fn(async () => {})
     render(<CartaoAprovacao a={critica()} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} previa={pronta([previa({
       texto: mensagem, semVolta: true, expiraEm: '2026-12-06T17:30:00Z',
@@ -52,6 +61,7 @@ describe('o cartão de aprovação', () => {
     expect(within(cartao).getByRole('heading', { name: 'Enviar mensagem para Ana F.' })).toBeTruthy()
     for (const t of ['A mensagem sai agora pelo WhatsApp.', 'Ana F. · (24) 9****-1234', 'Petrópolis', 'Contato', 'Retorno', 'vazio', 'Carla', 'Não dá para desfazer depois.', 'Nada foi feito ainda', 'Vale até 14h30']) expect(cartao.textContent).toContain(t)
     expect(screen.getByText(/Fim da mensagem\./).textContent).toBe(mensagem)
+    armar()
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
     expect(aoDecidir).toHaveBeenCalledWith({ aprovar: true, previa: 'h1' })
   })
@@ -97,6 +107,26 @@ describe('o cartão de aprovação', () => {
     expect(document.activeElement).toBe(screen.getByRole('region'))
   })
 
+  it('o botão de aprovar só vale um instante depois de a prévia aparecer; prévia nova desliga de novo', () => {
+    vi.useFakeTimers()
+    const aoDecidir = vi.fn(async () => {})
+    const { rerender } = render(<CartaoAprovacao a={critica()} previa={pronta([previa()])} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
+    const confirmar = () => screen.getByRole('button', { name: 'Confirmar' }) as HTMLButtonElement
+    expect(confirmar().disabled).toBe(true)
+    fireEvent.click(confirmar())
+    expect(aoDecidir).not.toHaveBeenCalled()
+    armar()
+    expect(confirmar().disabled).toBe(false)
+    // previa_necessaria: a prévia de agora chega com outro hash, no mesmo lugar do botão.
+    rerender(<CartaoAprovacao a={critica()} previa={pronta([previa({ texto: 'Texto novo' })], { hash: 'h2', atualizada: true })} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
+    expect(confirmar().disabled).toBe(true)
+    fireEvent.click(confirmar())
+    expect(aoDecidir).not.toHaveBeenCalled()
+    armar()
+    fireEvent.click(confirmar())
+    expect(aoDecidir).toHaveBeenCalledWith({ aprovar: true, previa: 'h2' })
+  })
+
   it('vencida: pede para preparar de novo, que volta ao Copiloto como recusa com o motivo', () => {
     const aoDecidir = vi.fn<(d: { aprovar: boolean; motivo?: string }) => Promise<void>>(async () => {})
     render(<CartaoAprovacao a={critica()} previa={{ fase: 'incompleta', previas: [previa()], vencida: true }} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
@@ -129,7 +159,10 @@ describe('a revisão em lote', () => {
 
   it('cada mudança mostra a sua prévia e vai com o seu hash; a desmarcada é recusada', async () => {
     const aoDecidir = vi.fn(async () => {})
+    vi.useFakeTimers()
     render(<RevisaoEmLote abertas={tres} previas={{ a1: de(1), a2: de(2), a3: de(3) }} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
+    armar()
+    vi.useRealTimers()
     for (const n of [1, 2, 3]) expect(document.body.textContent).toContain(`Etapa ${n}`)
     fireEvent.click(screen.getByRole('checkbox', { name: /Mover o negócio 2/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Aprovar 2 e recusar o resto' }))
@@ -145,7 +178,10 @@ describe('a revisão em lote', () => {
   it('a que ficou sem prévia completa não pode ser marcada; dá para buscar só ela de novo', async () => {
     const aoBuscarPrevia = vi.fn()
     const aoDecidir = vi.fn(async () => {})
+    vi.useFakeTimers()
     render(<RevisaoEmLote abertas={tres} previas={{ a1: de(1), a2: { fase: 'erro' }, a3: de(3) }} aoBuscarPrevia={aoBuscarPrevia} aoDecidir={aoDecidir} />)
+    armar()
+    vi.useRealTimers()
     const sem = screen.getAllByRole('checkbox')[1] as HTMLButtonElement
     expect(sem.disabled).toBe(true)
     expect(sem.getAttribute('aria-checked')).toBe('false')
@@ -185,7 +221,7 @@ describe('na conversa', () => {
   it('busca a prévia ao abrir o cartão, aprova com o hash e a linha decidida guarda o que foi visto', async () => {
     const g = abrir([boa('h1', { texto: 'Olá, Ana.' })])
     await g.emitir(pedido, aprovacao())
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar' }))
+    fireEvent.click(await armado('Confirmar'))
     await waitFor(() => expect(g.de('POST', '/conversas/c1/acoes/a1')).toHaveLength(1))
     expect(g.de('POST', '/conversas/c1/acoes/a1')[0].corpo).toEqual({ aprovar: true, previa: 'h1' })
     expect(g.de('GET', '/conversas/c1/acoes/a1/previa')).toHaveLength(1)
@@ -198,13 +234,34 @@ describe('na conversa', () => {
   it('previa_necessaria: busca a prévia de novo, avisa que mudou e só aprova com outro clique, no hash novo', async () => {
     const g = abrir([boa('h1'), boa('h2', { texto: 'Texto novo' })], [{ status: 409, corpo: { error: 'x', codigo: 'previa_necessaria' } }])
     await g.emitir(pedido, aprovacao())
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar' }))
+    fireEvent.click(await armado('Confirmar'))
     expect(await screen.findByText(/Confira de novo antes de confirmar/)).toBeTruthy()
     expect(screen.getByText('Texto novo')).toBeTruthy()
     expect(g.de('POST', '/acoes/a1')).toHaveLength(1)
+    // O segundo clique no mesmo lugar, logo depois, não aprova a prévia nova sem ela ser vista.
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+    expect(g.de('POST', '/acoes/a1')).toHaveLength(1)
+    fireEvent.click(await armado('Confirmar'))
     await waitFor(() => expect(g.de('POST', '/acoes/a1')).toHaveLength(2))
     expect(g.de('POST', '/acoes/a1')[1].corpo).toEqual({ aprovar: true, previa: 'h2' })
+  })
+
+  it('decidida a primeira, a segunda ação aparece do topo, com o foco nela e o botão ainda desligado', async () => {
+    const g = abrir([boa('h1', { titulo: 'Enviar mensagem para Ana F.' }), boa('h2', { titulo: 'Enviar mensagem para Bia S.' })])
+    await g.emitir(pedido, aprovacao('a1'), aprovacao('a2'))
+    fireEvent.click(await armado('Confirmar'))
+    await waitFor(() => expect(g.de('POST', '/acoes/a1')).toHaveLength(1))
+    const doca = document.querySelector('.c5-doca') as HTMLElement
+    doca.scrollTop = 786
+    await g.emitir(['decidido', { acaoId: 'a1', aprovada: true }])
+    const segunda = await screen.findByRole('region', { name: 'Confirmação: Enviar mensagem para Bia S.' })
+    const confirmar = within(segunda).getByRole('button', { name: 'Confirmar' }) as HTMLButtonElement
+    expect(confirmar.disabled).toBe(true)
+    expect(doca.scrollTop).toBe(0)
+    expect(document.activeElement).toBe(segunda)
+    fireEvent.click(confirmar)
+    expect(g.de('POST', '/acoes/a2')).toHaveLength(0)
+    await waitFor(() => expect(confirmar.disabled).toBe(false), { timeout: 2_000 })
   })
 
   it('falhou ao buscar: "Tentar de novo" traz a prévia e o botão', async () => {
@@ -226,8 +283,7 @@ describe('na conversa', () => {
     const g = abrir([boa('h1')], [{ status: 502, corpo: { error: 'Não deu para registrar a primeira.' } }])
     const direta = (id: string) => aprovacao(id, { critica: false, nome: 'mover_negocio', risco: 'medium', entrada: {} })
     await g.emitir(pedido, direta('a1'), direta('a2'), direta('a3'))
-    const aprovar = await screen.findByRole('button', { name: 'Aprovar todas' })
-    await waitFor(() => expect((aprovar as HTMLButtonElement).disabled).toBe(false))
+    const aprovar = await armado('Aprovar todas')
     fireEvent.click(aprovar)
     await waitFor(() => expect(g.de('POST', '/acoes/a3')).toHaveLength(1))
     await g.emitir(['decidido', { acaoId: 'a2', aprovada: true }], ['decidido', { acaoId: 'a3', aprovada: true }])
@@ -240,8 +296,7 @@ describe('na conversa', () => {
     const g = abrir([boa('h1')])
     const direta = (id: string) => aprovacao(id, { critica: false, nome: 'mover_negocio', risco: 'medium', entrada: {} })
     await g.emitir(pedido, direta('a1'), direta('a2'), direta('a3'))
-    const aprovar = await screen.findByRole('button', { name: 'Aprovar todas' })
-    await waitFor(() => expect((aprovar as HTMLButtonElement).disabled).toBe(false))
+    const aprovar = await armado('Aprovar todas')
     // Segura a segunda decisão no ar e entrega o "decidido" da primeira.
     const fetchReal = globalThis.fetch
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {

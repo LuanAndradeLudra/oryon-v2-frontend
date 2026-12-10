@@ -7,7 +7,7 @@
 // Alertas quando li mensagens de clientes ou um dado não tem origem. Decidida, vira uma linha.
 // Fica encaixada no topo da caixa de pedido enquanto espera (a Conversa decide onde mostrar).
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { cn } from '@/lib/utils'
 import type { DecisaoDaPessoa } from './api'
 import { acoesRegistradas, camposLegiveis, RISCO_EM_PORTUGUES, tituloDaAprovacao, tituloDoRegistro, type AprovacaoNaTela } from './estado'
@@ -39,6 +39,33 @@ const AlertaDeClientes = () => <Alerta>Nesta conversa eu li mensagens de cliente
 function AlertaDeOrigem({ a }: { a: AprovacaoNaTela }) {
   if (!a.semOrigem.length) return null
   return <Alerta>{`Não achei de onde veio ${a.semOrigem.map((f) => `“${f.bruto}”`).join(', ')}: fui eu que escolhi. Confira antes de aprovar.`}</Alerta>
+}
+
+/**
+ * Depois de uma decisão ou de uma prévia nova, o botão de aprovar espera este tempo para valer. A ação
+ * seguinte aparece no mesmo lugar da anterior: um segundo clique logo em seguida aprovaria o que a pessoa
+ * ainda não viu.
+ */
+export const ESPERA_PARA_APROVAR_MS = 800
+
+/**
+ * Arma o botão de aprovar a cada prévia nova (`chave`): leva a caixa da decisão ao topo, com o título à
+ * vista, põe o foco no cartão quando ele estava na decisão (ou perdido na página) e só libera o botão
+ * depois da espera.
+ */
+function useBotaoArmado(chave: string | null, cartao: RefObject<HTMLElement>): boolean {
+  const [armado, setArmado] = useState<string | null>(null)
+  useEffect(() => {
+    if (chave === null) return
+    const el = cartao.current
+    const doca = el?.closest('.c5-doca')
+    if (doca) doca.scrollTop = 0
+    const foco = document.activeElement
+    if (el && (!foco || foco === document.body || doca?.contains(foco))) el.focus({ preventScroll: true })
+    const espera = window.setTimeout(() => setArmado(chave), ESPERA_PARA_APROVAR_MS)
+    return () => window.clearTimeout(espera)
+  }, [chave, cartao])
+  return chave !== null && armado === chave
 }
 
 const Esqueleto = () => <div className="c5-esqueleto" aria-hidden="true"><div className="c5-esq-l" style={{ width: '80%' }} /><div className="c5-esq-l" style={{ width: '55%' }} /></div>
@@ -77,6 +104,7 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
 }) {
   const [enviando, setEnviando] = useState<'principal' | 'recusar' | null>(null)
   const cartao = useRef<HTMLElement>(null)
+  const armado = useBotaoArmado(previa.fase === 'pronta' ? `${a.acaoId} ${previa.hash}` : null, cartao)
   if (a.estado !== 'aberta') return <Decidida a={a} previa={previa} />
 
   const decidir = async (botao: 'principal' | 'recusar', d: DecisaoDaPessoa) => {
@@ -112,7 +140,7 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
         <pre>{JSON.stringify(a.entrada, null, 2)}</pre>
       </details>
       <div className="c5-acoes-d">
-        {previa.fase === 'pronta' && <button type="button" className={cn('c5-bt-pri', enviando === 'principal' && 'c5-carregando')} disabled={Boolean(enviando)} onClick={() => void decidir('principal', { aprovar: true, previa: previa.hash })}>{varias ? `${padrao.botao} as ${previas.length}` : padrao.botao}</button>}
+        {previa.fase === 'pronta' && <button type="button" className={cn('c5-bt-pri', enviando === 'principal' && 'c5-carregando')} disabled={Boolean(enviando) || !armado} onClick={() => void decidir('principal', { aprovar: true, previa: previa.hash })}>{varias ? `${padrao.botao} as ${previas.length}` : padrao.botao}</button>}
         {previa.fase === 'incompleta' && <button type="button" className={cn('c5-bt-pri', enviando === 'principal' && 'c5-carregando')} disabled={Boolean(enviando)} onClick={() => void decidir('principal', { aprovar: false, motivo: PREPARAR_DE_NOVO })}>Preparar de novo</button>}
         {previa.fase === 'erro' && <button type="button" className="c5-bt-pri" disabled={Boolean(enviando)} onClick={buscarDeNovo}>Tentar de novo</button>}
         <button type="button" className="c5-bt-sec" disabled={Boolean(enviando)} onClick={() => void decidir('recusar', { aprovar: false })}>Recusar</button>
@@ -133,6 +161,7 @@ export function RevisaoEmLote({ abertas, previas, aoBuscarPrevia, aoDecidir, aoE
 }) {
   const [desmarcadas, setDesmarcadas] = useState<ReadonlySet<string>>(new Set())
   const [enviando, setEnviando] = useState(false)
+  const secao = useRef<HTMLElement>(null)
   const alternar = (id: string) => setDesmarcadas((m) => { const n = new Set(m); if (!n.delete(id)) n.add(id); return n })
   const itens = abertas.map((a) => {
     const previa = previas[a.acaoId] ?? CARREGANDO
@@ -140,6 +169,7 @@ export function RevisaoEmLote({ abertas, previas, aoBuscarPrevia, aoDecidir, aoE
   })
   const marcadas = itens.filter((x) => x.hash).length
   const buscando = itens.some((x) => x.previa.fase === 'carregando')
+  const armado = useBotaoArmado(buscando ? null : itens.map(({ a, previa }) => `${a.acaoId} ${previa.fase === 'pronta' ? previa.hash : '-'}`).join(' '), secao)
   const enviar = async () => {
     setEnviando(true)
     aoEnviar?.(true)
@@ -147,7 +177,7 @@ export function RevisaoEmLote({ abertas, previas, aoBuscarPrevia, aoDecidir, aoE
     try { for (const { a, hash } of itens) await aoDecidir(a.acaoId, hash ? { aprovar: true, previa: hash } : { aprovar: false }) } finally { setEnviando(false); aoEnviar?.(false) }
   }
   return (
-    <section aria-label="Revisão em lote" aria-busy={buscando} className="c5-decisao c5-com-previa">
+    <section ref={secao} tabIndex={-1} aria-label="Revisão em lote" aria-busy={buscando} className="c5-decisao c5-com-previa">
       <div>
         <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>Precisa da sua aprovação</span></div>
         <h4>{abertas.length} mudanças esperam a sua aprovação</h4>
@@ -179,7 +209,7 @@ export function RevisaoEmLote({ abertas, previas, aoBuscarPrevia, aoDecidir, aoE
         })}
       </div>
       <div className="c5-acoes-d">
-        <button type="button" className={cn('c5-bt-pri', enviando && 'c5-carregando')} disabled={enviando || buscando} onClick={() => void enviar()}>
+        <button type="button" className={cn('c5-bt-pri', enviando && 'c5-carregando')} disabled={enviando || buscando || !armado} onClick={() => void enviar()}>
           {buscando || marcadas === abertas.length ? 'Aprovar todas' : marcadas ? `Aprovar ${marcadas} e recusar o resto` : 'Recusar todas'}
         </button>
         <span className="c5-rodape-d">{buscando ? 'Buscando os detalhes…' : `${marcadas} de ${abertas.length} marcadas`}</span>

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { lerBlocoSse, type EventoDaTrilha } from './api'
-import { CartaoAprovacao } from './CartaoAprovacao'
+import { CartaoAprovacao, ESPERA_PARA_APROVAR_MS } from './CartaoAprovacao'
 import { CartaoPerguntas } from './CartaoPerguntas'
 import { conversaParaRetomar } from './acesso'
 import { aplicarEventos, estadoVazio, fontesDoTurno, separarResposta, trabalhando, type AprovacaoNaTela, type PerguntaNaTela } from './estado'
@@ -94,8 +94,11 @@ const previa: EstadoDaPrevia = {
 // A prévia, o lote e os estados sem prévia estão em aprovacao.test.tsx.
 describe('cartão de aprovação', () => {
   it('mostra a ação e o risco em português, os campos legíveis (sem ids) e aprova', async () => {
+    vi.useFakeTimers()
     const aoDecidir = vi.fn(async () => undefined)
     render(<CartaoAprovacao a={aprovacao()} previa={previa} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
+    act(() => { vi.advanceTimersByTime(ESPERA_PARA_APROVAR_MS) })
+    vi.useRealTimers()
     expect(screen.getByText('Salvar o rascunho Retorno de dezembro')).toBeTruthy()
     expect(screen.getByText(/Precisa da sua aprovação · risco médio/)).toBeTruthy()
     expect(screen.getByText('Ativos')).toBeTruthy()
