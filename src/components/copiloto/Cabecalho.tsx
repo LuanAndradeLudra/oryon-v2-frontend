@@ -82,7 +82,7 @@ export function Cabecalho({ cab, conversaId, titulo, aoExportar, artefatos = [],
           }}
         />
       ) : (
-        <button ref={refTitulo} type="button" className="c5-titulo" aria-haspopup="menu" aria-expanded={aberto} onClick={() => { if (!aberto) cab.aoAbrirRecentes?.(); setAberto((a) => !a) }}>
+        <button ref={refTitulo} type="button" className="c5-titulo" title={titulo ?? undefined} aria-haspopup="menu" aria-expanded={aberto} onClick={() => { if (!aberto) cab.aoAbrirRecentes?.(); setAberto((a) => !a) }}>
           {fixada && <IconeC5 nome="fixar" tamanho={14} />}
           <span className="c5-t">{titulo ?? 'Nova conversa'}</span>
           <IconeC5 nome="chev" tamanho={14} />
@@ -94,7 +94,7 @@ export function Cabecalho({ cab, conversaId, titulo, aoExportar, artefatos = [],
             <div className="c5-menu-rot">Recentes</div>
             {recentes.map((c) => (
               <button key={c.id} type="button" className="c5-opcao c5-uma" role="menuitemradio" aria-checked={c.id === conversaId} onClick={() => { fechar(); if (c.id !== conversaId) cab.aoEscolher(c.id) }}>
-                <span className="c5-txt"><span className="c5-nm" style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.titulo ?? 'Conversa sem pedido'}</span></span>
+                <span className="c5-txt"><span className="c5-nm" title={c.titulo ?? undefined} style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.titulo ?? 'Conversa sem pedido'}</span></span>
                 <IconeC5 nome="check" className="c5-ok" />
               </button>
             ))}
@@ -129,7 +129,7 @@ export function Cabecalho({ cab, conversaId, titulo, aoExportar, artefatos = [],
               {artefatos.map((a) => (
                 <button key={a.chave} type="button" className="c5-opcao" role="menuitemradio" aria-checked={a.chave === artefatoAberto} onClick={() => { setListaAberta(false); aoAbrirArtefato(a.chave) }}>
                   <span className="c5-ico"><IconeC5 nome={a.tipoBruto ? GLIFO_DO_TIPO[a.tipoBruto] : 'relatorio'} tamanho={20} /></span>
-                  <span className="c5-txt"><span className="c5-nm">{a.titulo}</span><span className="c5-ds">{a.tipo}{a.versoes > 1 ? ` · ${a.versoes} versões` : ''}</span></span>
+                  <span className="c5-txt"><span className="c5-nm" title={a.titulo}>{a.titulo}</span><span className="c5-ds">{a.tipo}{a.versoes > 1 ? ` · ${a.versoes} versões` : ''}</span></span>
                   <IconeC5 nome="check" className="c5-ok" />
                 </button>
               ))}

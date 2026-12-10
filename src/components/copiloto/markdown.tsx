@@ -28,9 +28,21 @@ const ITEM = /^\s*([-*]|\d+\.)\s+/
 // Célula numérica (para alinhar à direita): 1.234 · 12,5% · R$ 1.200,00 · -3 · +8 pp · 4 h · 2x.
 const NUMERO = /^[+\-−]?\s*(R\$\s*|US\$\s*)?[\d.,]+\s*(%|pp|p\.p\.|x|h|min|s|d|dias?)?$/i
 
+/** O caminho interno onde o arquivo foi gerado: o gestor só precisa do nome (o cartão do arquivo abre e baixa). */
+const CAMINHO_DE_SAIDA = /\/mnt\/session\/outputs\/[^\s`'"<>)\]*]+/g
+
+/** Troca `/mnt/session/outputs/pasta/relatorio.pdf` por `relatorio.pdf`, sem levar a pontuação final da frase. */
+export function semCaminhoTecnico(texto: string): string {
+  return texto.replace(CAMINHO_DE_SAIDA, (caminho) => {
+    const pontuacao = caminho.match(/[.,;:!?]+$/)?.[0] ?? ''
+    const limpo = caminho.slice(0, caminho.length - pontuacao.length)
+    return (limpo.split('/').pop() || limpo) + pontuacao
+  })
+}
+
 /** Markdown → blocos React. */
 export function blocosDoTexto(fonte: string): ReactNode[] {
-  const linhas = String(fonte ?? '').replace(/\r\n/g, '\n').split('\n')
+  const linhas = semCaminhoTecnico(String(fonte ?? '')).replace(/\r\n/g, '\n').split('\n')
   const out: ReactNode[] = []
   let i = 0
   let k = 0

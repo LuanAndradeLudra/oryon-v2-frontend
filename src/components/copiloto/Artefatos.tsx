@@ -27,7 +27,7 @@ export function CartaoDeArtefato({ a, versao, aberto, aoAbrir }: { a: Artefato; 
     <button type="button" onClick={aoAbrir} aria-pressed={aberto} className={cn('c5-cartao-art', aberto && 'c5-aberto')}>
       <span className="c5-glifo"><IconeC5 nome={GLIFO_DO_TIPO[a.tipo]} tamanho={20} /></span>
       <span className="c5-txt">
-        <span className="c5-tt">{a.titulo}</span>
+        <span className="c5-tt" title={a.titulo}>{a.titulo}</span>
         <span className="c5-k">{NOME_DO_TIPO[a.tipo]}{versao > 1 ? ` · versão ${versao}` : ''}{a.tipo === 'campanha' ? ' · rascunho' : ''}</span>
       </span>
     </button>
