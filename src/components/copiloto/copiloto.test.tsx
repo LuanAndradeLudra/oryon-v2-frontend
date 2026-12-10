@@ -591,6 +591,15 @@ describe('fase 12: arquivos gerados e Configurações', () => {
     await vi.waitFor(() => expect(lerAvisos().some((a) => a.texto === 'Preferências salvas')).toBe(true))
     ler.mockRestore(); salvar.mockRestore()
   })
+
+  it('Memória: não promete gravar o que a pessoa diz na conversa (a memória dela é só leitura)', async () => {
+    const ler = vi.spyOn(copilotoApi, 'memoria').mockResolvedValue({ conta: [], pessoa: [] })
+    render(<MemoryRouter><ConfiguracoesDoCopiloto aberta aoFechar={vi.fn()} inicial="memoria" /></MemoryRouter>)
+    const apoio = await screen.findByText(/O que eu consulto antes de agir/)
+    expect(apoio.textContent).toContain('só em Personalização')
+    expect(apoio.textContent).not.toMatch(/dizendo na conversa/)
+    ler.mockRestore()
+  })
 })
 
 describe('visual v5: versões do pedido', () => {
