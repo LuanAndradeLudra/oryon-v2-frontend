@@ -4,14 +4,26 @@
 // vez é da pessoa; vermelha quando algo falhou. É o único elemento animado da tela. Junto ficam a escada
 // de autonomia (quartos de órbita), o anel da franquia (o satélite anda até o consumo) e a minilinha.
 
+import { useId } from 'react'
+
 export type EstadoDaMarca = 'parado' | 'vivo' | 'espera' | 'erro' | 'lento'
 
-export function Marca({ estado = 'parado', tamanho = 18 }: { estado?: EstadoDaMarca; tamanho?: number }) {
+export function Marca({ estado = 'parado', tamanho = 18, degrade = false }: { estado?: EstadoDaMarca; tamanho?: number; degrade?: boolean }) {
+  const idDoDegrade = `c5-marca-${useId().replace(/:/g, '')}`
   const erro = estado === 'erro'
   const sat = estado === 'espera' ? 'var(--warn)' : erro ? 'var(--danger)' : 'var(--brand)'
-  const cor = erro ? 'var(--danger)' : 'currentColor'
+  // Com `degrade` (só a marca do topo da barra) o anel e o centro levam o gradiente teal; em erro, sempre o vermelho.
+  const cor = erro ? 'var(--danger)' : degrade ? `url(#${idDoDegrade})` : 'currentColor'
   return (
     <svg className={`c5-marca c5-m-${estado}`} viewBox="0 0 24 24" width={tamanho} height={tamanho} aria-hidden="true" style={{ flexShrink: 0, color: erro ? 'var(--danger)' : 'var(--tx)' }}>
+      {degrade && !erro && (
+        <defs>
+          <linearGradient id={idDoDegrade} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" style={{ stopColor: 'var(--brand)' }} />
+            <stop offset="1" style={{ stopColor: 'var(--c5-marca-fim)' }} />
+          </linearGradient>
+        </defs>
+      )}
       <g className="c5-gira">
         <path d="M19.52 9.26A8 8 0 1 1 14.74 4.48" fill="none" stroke={cor} strokeWidth="1.7" strokeLinecap="round" />
         <circle cx="17.66" cy="6.34" r="2.1" style={{ fill: sat }} />

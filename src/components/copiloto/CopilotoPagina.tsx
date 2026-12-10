@@ -145,14 +145,14 @@ function BarraDeConversas({ lista, conversaId, aba, nEsperando, aoEscolher, aoNo
   return (
     <aside className="c5-barra" aria-label="Conversas do Copiloto">
       <div className="c5-barra-topo">
-        <Marca estado={trabalhando ? 'vivo' : 'parado'} tamanho={22} />
+        <Marca estado={trabalhando ? 'vivo' : 'parado'} tamanho={22} degrade />
         <b>{NOME_DO_COPILOTO}</b>
         <button type="button" className="c5-icbt" onClick={aoRecolher} title="Recolher a barra" aria-label="Recolher a barra"><IconeC5 nome="painel" tamanho={16} /></button>
       </div>
-      <button type="button" className="c5-item" onClick={aoNova}><IconeC5 nome="nova" />Nova conversa<kbd>{ehMac() ? '⌘K' : 'Ctrl K'}</kbd></button>
-      <button type="button" className="c5-item" onClick={aoBuscar}><IconeC5 nome="buscar" />Buscar<kbd>{ehMac() ? '⌘/' : 'Ctrl /'}</kbd></button>
+      <button type="button" className="c5-item" onClick={aoNova}><IconeC5 nome="nova" /><span className="c5-t">Nova conversa</span><kbd>{ehMac() ? '⌘K' : 'Ctrl K'}</kbd></button>
+      <button type="button" className="c5-item" onClick={aoBuscar}><IconeC5 nome="buscar" /><span className="c5-t">Buscar</span><kbd>{ehMac() ? '⌘/' : 'Ctrl /'}</kbd></button>
       <button type="button" className={cn('c5-item c5-espera')} onClick={aoEsperando} aria-current={aba === 'pendencias' ? 'page' : undefined} style={aba === 'pendencias' ? { background: 'var(--hover)', color: 'var(--tx)' } : undefined}>
-        <IconeC5 nome="espera" />Esperando você{nEsperando > 0 && <span className="c5-cont c5-num">{nEsperando}</span>}
+        <IconeC5 nome="espera" /><span className="c5-t">Esperando você</span>{nEsperando > 0 && <span className="c5-cont c5-num">{nEsperando}</span>}
       </button>
       <nav className="c5-lista" aria-label="Conversas">
         {erro && <p className="c5-vazio-lista" role="alert" style={{ color: 'var(--warn)' }}>{erro}</p>}

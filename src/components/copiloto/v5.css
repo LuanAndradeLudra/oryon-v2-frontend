@@ -24,7 +24,7 @@
   --bg:#FFFFFF; --side:#F7F8F8; --raise:#FFFFFF; --hover:#F1F3F3;
   --menu:#FFFFFF; --menu-borda:#D3D9D9; --menu-hover:#F1F3F3;
   --borda:#E5E8E8; --borda2:#D5DADA;
-  --tx:#121616; --tx2:#4B5555; --tx3:#7B8585;
+  --tx:#121616; --tx2:#4B5555; --tx3:#667070;
   --brand:#0F766E; --warn:#B45309; --danger:#DC2626; --ok:#15803D;
   --acao-bg:#121616; --acao-tx:#FFFFFF;
   --sombra: 0 1px 2px rgba(16,24,24,.06), 0 12px 32px -10px rgba(16,24,24,.18);
@@ -40,7 +40,7 @@
 .c5-ic-14 { width:14px; height:14px; } .c5-ic-16 { width:16px; height:16px; } .c5-ic-20 { width:20px; height:20px; }
 
 /* ─── Estrutura ─── */
-.c5-app { display:grid; grid-template-columns:260px minmax(0,1fr) auto; grid-template-rows:minmax(0,1fr); height:100%; }
+.c5-app { display:grid; grid-template-columns:var(--c5-larg-barra,168px) minmax(0,1fr) auto; grid-template-rows:minmax(0,1fr); height:100%; }
 .c5-app > * { min-height:0; }
 .c5-app.c5-barra-recolhida { grid-template-columns:minmax(0,1fr) auto; }
 .c5-app.c5-barra-recolhida .c5-barra { display:none; }
@@ -490,7 +490,7 @@
 /* ─── Quebras pelo tamanho do palco ─── */
 @container c5 (max-width:1439px) { .c5-app.c5-com-folha { grid-template-columns:minmax(0,1fr) auto; } .c5-app.c5-com-folha .c5-barra { display:none; } }
 @container c5 (max-width:1023px) {
-  .c5-app, .c5-app.c5-com-folha, .c5-app.c5-barra-recolhida { grid-template-columns:260px minmax(0,1fr); }
+  .c5-app, .c5-app.c5-com-folha, .c5-app.c5-barra-recolhida { grid-template-columns:var(--c5-larg-barra,168px) minmax(0,1fr); }
   .c5-app.c5-com-folha .c5-barra { display:flex; }
   .c5-app.c5-barra-recolhida { grid-template-columns:minmax(0,1fr); }
   .c5-folha { position:absolute; top:0; right:0; bottom:0; width:min(560px, 100%); z-index:40; box-shadow:var(--sombra); }
