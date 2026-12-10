@@ -34,6 +34,13 @@ import { avisar } from './avisos'
 import './v5.css'
 import './v5-app.css'
 
+/**
+ * Depois do aceite (ou de um "ainda trabalhando" num pedido da fila), a fila espera o turno aparecer na
+ * trilha: o aceite e a trilha chegam por conexões diferentes. Se a trilha demorar, ela tenta de novo depois
+ * deste tempo, e o gateway diz se ainda está ocupado (sem parar a fila nem mostrar erro).
+ */
+const ESPERA_DA_FILA_MS = 2_000
+
 const saudacao = (h: number) => (h >= 5 && h < 12 ? 'Bom dia' : h >= 12 && h < 18 ? 'Boa tarde' : 'Boa noite')
 
 /** "Agora na conta": três números vivos no estado vazio (o clique vira um pedido pronto). */
@@ -101,6 +108,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const [fila, setFila] = useState<PedidoNaFila[]>([])
   // O último envio falhou: a fila espera a pessoa (tentar sozinha repetiria a mesma recusa sem parar).
   const [filaParada, setFilaParada] = useState(false)
+  // `texto` nulo: só o tempo libera (o pedido foi recusado, e o turno dele nunca vai aparecer).
+  const [filaEsperando, setFilaEsperando] = useState<{ texto: string | null; turnosAntes: number } | null>(null)
   const [mencoes, setMencoes] = useState<Mencao[]>([])
   const [modos, setModos] = useState<ModosDoPedido>({ entrevista: false, profunda: false })
   const [anexos, setAnexos] = useState<AnexoNaCaixa[]>([])
@@ -162,7 +171,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   }, [c.trabalhando, aoTerminarTurno])
 
   const erroVisivel = erro ?? c.erro
-  const ocupado = enviando || c.trabalhando
+  const ocupado = enviando || c.trabalhando || filaEsperando !== null
   const enviandoAgora = useRef(false)
   // A conversa que este envio acabou de criar, até a página trocar o `conversaId` (a fila usa ela).
   const idRecemCriado = useRef<string | null>(null)
@@ -192,10 +201,11 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
 
   // Os envios sem aceite. A resposta pode ter se perdido depois de o gateway começar: tentar de novo o
   // MESMO pedido repete a chave; qualquer diferença é outro envio.
-  const semAceite = useRef(new Map<string, { chave: string; destino: string; texto: string; turnosAntes: number }>())
-  const pedirComChave = async (destino: string, t: string, extra: ExtrasDoPedido) => {
+  // `filaId`: o item da fila que saiu neste envio (só ele volta à fila e só ele sai dela).
+  const semAceite = useRef(new Map<string, { chave: string; destino: string; texto: string; turnosAntes: number; filaId?: number }>())
+  const pedirComChave = async (destino: string, t: string, extra: ExtrasDoPedido, filaId?: number) => {
     const envio = JSON.stringify([destino, t, extra])
-    const tentativa = semAceite.current.get(envio) ?? { chave: crypto.randomUUID(), destino, texto: t, turnosAntes: nTurnos }
+    const tentativa = { ...(semAceite.current.get(envio) ?? { chave: crypto.randomUUID(), destino, texto: t, turnosAntes: nTurnos }), filaId }
     semAceite.current.set(envio, tentativa)
     await copilotoApi.pedir(destino, t, tentativa.chave, extra)
     semAceite.current.delete(envio)
@@ -211,11 +221,14 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     for (const [envio, s] of semAceite.current) {
       if (s.destino !== conversaId || !c.estado.turnos.slice(s.turnosAntes).some((t) => t.pedido === s.texto)) continue
       semAceite.current.delete(envio)
-      setTexto((atual) => (atual.trim() === s.texto ? '' : atual))
-      setFila((f) => f.filter((p) => p.texto !== s.texto))
+      // Anexos, menções e modos são do texto que está na caixa: só saem junto com ele.
+      if (texto.trim() === s.texto) {
+        setTexto('')
+        esvaziarExtras()
+      }
+      if (s.filaId !== undefined) setFila((f) => f.filter((p) => p.id !== s.filaId))
       setErro(null)
       setFilaParada(false)
-      esvaziarExtras()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nTurnos, enviando])
@@ -251,6 +264,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     // ficava na caixa até a criação terminar, o segundo Enter ia para a fila e a fila criava outra conversa.
     enviandoAgora.current = true
     textoEmEnvio.current = t
+    const turnosAntes = conversaId ? nTurnos : 0
     const limpou = pedido === texto
     if (limpou) setTexto('')
     setEnviando(true)
@@ -259,20 +273,29 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     c.limparErro()
     try {
       if (conversaId) {
-        await pedirComChave(conversaId, t, extras(t))
+        await pedirComChave(conversaId, t, extras(t), daFila?.id)
       } else {
-        // Se uma tentativa anterior parou no meio, a conversa já existe: segue dela, do ajuste em diante.
+        // Se uma tentativa anterior parou no meio, a conversa já existe: segue dela. A pessoa pode ter mudado
+        // o modo ou o nível depois da falha, e a conversa guardou o da tentativa: ajusta de novo os dois.
+        const anterior = idRecemCriado.current
         idRecemCriado.current ??= (await copilotoApi.novaConversa({ nivel: nivelInicial })).id
         const nova = idRecemCriado.current
-        if (modoInicial !== 'perguntar') await copilotoApi.ajustar(nova, { modo: modoInicial })
-        await pedirComChave(nova, t, extras(t))
+        if (anterior) await copilotoApi.ajustar(nova, { modo: modoInicial, nivel: nivelInicial })
+        else if (modoInicial !== 'perguntar') await copilotoApi.ajustar(nova, { modo: modoInicial })
+        await pedirComChave(nova, t, extras(t), daFila?.id)
         irParaANova(nova)
       }
+      setFilaEsperando({ texto: t, turnosAntes })
       esvaziarExtras()
       irParaOFim(true)
     } catch (e) {
       // Não enviou: o texto volta para onde estava (a fila ou a caixa), para a pessoa não perder o que escreveu.
       if (daFila) setFila((f) => [daFila, ...f])
+      // O gateway ainda trabalha num pedido que a trilha não mostrou: a fila só espera, sem erro.
+      if (daFila && e instanceof ErroDoCopiloto && e.codigo === 'ja_trabalhando') {
+        setFilaEsperando({ texto: null, turnosAntes })
+        return
+      }
       else if (limpou) setTexto((atual) => atual || t)
       setFilaParada(true)
       // Uma tentativa anterior chegou sem a tela saber: mostra a conversa que já está trabalhando.
@@ -283,6 +306,18 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       setEnviando(false)
     }
   }
+
+  // O turno do envio aceito chegou pela trilha (dali em diante vale `c.trabalhando`) ou o tempo passou.
+  useEffect(() => {
+    if (!filaEsperando) return
+    const { texto: esperado, turnosAntes } = filaEsperando
+    if (esperado !== null && c.estado.turnos.slice(turnosAntes).some((t) => t.pedido === esperado)) {
+      setFilaEsperando(null)
+      return
+    }
+    const espera = window.setTimeout(() => setFilaEsperando(null), ESPERA_DA_FILA_MS)
+    return () => window.clearTimeout(espera)
+  }, [filaEsperando, c.estado.turnos])
 
   useEffect(() => {
     if (ocupado || filaParada || !fila.length || c.estado.encerrada) return
@@ -426,6 +461,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   )
 
   const tituloNaTela = titulo ?? c.estado.turnos[0]?.pedido ?? null
+  // O "Tentar de novo" da fila depende só dela: decidir uma ação apaga o erro, e a fila continuaria parada.
+  const filaPresa = filaParada && fila.length > 0
   const exportar = () => {
     const md = conversaEmMarkdown(c.estado, tituloNaTela)
     const url = URL.createObjectURL(new Blob([md], { type: 'text/markdown;charset=utf-8' }))
@@ -502,15 +539,15 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
             <span style={{ display: 'inline-grid' }}><IconeC5 nome="chev" tamanho={14} /></span> Novas mensagens
           </button>
         )}
-        {erroVisivel && (
+        {(erroVisivel || filaPresa) && (
           <div className="c5-erro-caixa">
             <div className="c5-faixa c5-erro-f">
               <IconeC5 nome="fechar" tamanho={16} />
-              <span>{erroVisivel.message}</span>
-              {erroVisivel.codigo === 'conversa_no_limite'
+              <span>{erroVisivel?.message ?? 'O próximo pedido da fila está esperando você.'}</span>
+              {erroVisivel?.codigo === 'conversa_no_limite'
                 ? <button type="button" className="c5-bt-sec c5-acao" onClick={continuarEmNova}>Abrir conversa nova</button>
-                : erroVisivel.status === 402 ? <Link to="/settings/billing" className="c5-lnk c5-acao">Ver plano</Link>
-                  : filaParada && fila.length > 0 ? <button type="button" className="c5-bt-sec c5-acao" onClick={() => { setErro(null); setFilaParada(false) }}>Tentar de novo</button> : null}
+                : erroVisivel?.status === 402 ? <Link to="/settings/billing" className="c5-lnk c5-acao">Ver plano</Link>
+                  : filaPresa ? <button type="button" className="c5-bt-sec c5-acao" onClick={() => { setErro(null); setFilaParada(false) }}>Tentar de novo</button> : null}
             </div>
           </div>
         )}

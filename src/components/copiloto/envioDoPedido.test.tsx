@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { Conversa } from './Conversa'
@@ -42,6 +42,7 @@ describe('a chave do envio', () => {
     await waitFor(() => expect(caixa().value).toBe('Como foi novembro?'))
     fireEvent.keyDown(caixa(), { key: 'Enter' })
     await waitFor(() => expect(g.de('POST', '/pedidos')).toHaveLength(2))
+    await g.emitir(['turno', { pedido: 'Como foi novembro?' }], ['mensagem', { texto: 'Bem.' }], ['fim_turno', { motivo: 'end_turn' }])
     await waitFor(() => expect(screen.getByRole('button', { name: 'Enviar' })).toBeTruthy())
     pedir('Como foi novembro?')
     await waitFor(() => expect(g.de('POST', '/pedidos')).toHaveLength(3))
@@ -155,5 +156,126 @@ describe('quando o gateway recusa o envio', () => {
     expect(pedidos[2].corpo.texto).toBe('Segundo')
     expect(pedidos[2].corpo.chave).toBe(pedidos[1].corpo.chave)
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Tirar da fila: Segundo' })).toBeNull())
+  })
+})
+
+/** Um gateway que, como o de verdade, recusa um segundo trabalho enquanto o primeiro não acaba. */
+function gatewayDeUmTrabalhoPorVez() {
+  const estado = { trabalhando: false, segurar: null as Promise<void> | null }
+  const g = gatewayFalso(async (c) => {
+    if (c.metodo === 'POST' && c.caminho.endsWith('/pedidos')) {
+      if (estado.segurar) await estado.segurar
+      if (estado.trabalhando) return { status: 409, corpo: { error: 'x', codigo: 'ja_trabalhando' } }
+      estado.trabalhando = true
+      return { status: 202 }
+    }
+    if (c.metodo === 'POST' && c.caminho === '/conversas') return { status: 201, corpo: { id: 'nova-1', nivel: 'auto' } }
+    if (c.metodo === 'GET' && c.caminho.endsWith('/versoes')) return { corpo: { versoes: [] } }
+    return { corpo: { modo: 'perguntar', nivel: 'auto' } }
+  })
+  const terminar = async () => {
+    estado.trabalhando = false
+    await g.emitir(['mensagem', { texto: 'Pronto.' }], ['fim_turno', { motivo: 'end_turn' }])
+  }
+  return { g, estado, terminar }
+}
+
+describe('a fila de pedidos', () => {
+  it('conversa nova: o segundo pedido espera o turno do primeiro aparecer, sem bater no gateway ocupado', async () => {
+    let soltar = () => {}
+    const { g, estado, terminar } = gatewayDeUmTrabalhoPorVez()
+    estado.segurar = new Promise<void>((r) => { soltar = r })
+    render(<Pagina inicial={null} />)
+    pedir('Primeiro')
+    pedir('Segundo')
+    expect(await screen.findByRole('button', { name: 'Tirar da fila: Segundo' })).toBeTruthy()
+    await act(async () => { estado.segurar = null; soltar() })
+    await g.emitir(['turno', { pedido: 'Primeiro' }])
+    expect(g.de('POST', '/pedidos')).toHaveLength(1)
+    await terminar()
+    await waitFor(() => expect(g.de('POST', '/pedidos')).toHaveLength(2))
+    expect(g.de('POST', '/pedidos')[1].corpo.texto).toBe('Segundo')
+    expect(screen.queryByText(/Ainda estou trabalhando/)).toBeNull()
+  })
+
+  it('"ainda trabalhando" num pedido da fila não para a fila: ele espera e sai sozinho, sem erro', async () => {
+    const g = comPedidos([{ status: 202 }, { status: 409, corpo: { error: 'x', codigo: 'ja_trabalhando' } }])
+    render(<Pagina inicial="c1" />)
+    pedir('Primeiro')
+    await g.emitir(['turno', { pedido: 'Primeiro' }])
+    pedir('Segundo')
+    await g.emitir(['mensagem', { texto: 'Pronto.' }], ['fim_turno', { motivo: 'end_turn' }])
+    await waitFor(() => expect(g.de('POST', '/pedidos')).toHaveLength(2))
+    expect(screen.queryByText(/Ainda estou trabalhando/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Tirar da fila: Segundo' })).toBeTruthy()
+    await waitFor(() => expect(g.de('POST', '/pedidos')).toHaveLength(3), { timeout: 5_000 })
+    expect(g.de('POST', '/pedidos')[2].corpo.texto).toBe('Segundo')
+  })
+
+  it('a fila parada continua com "Tentar de novo" depois que o erro some', async () => {
+    const g = comPedidos([{ status: 202 }, { status: 429, corpo: { error: 'x', codigo: 'muitos_pedidos' } }])
+    render(<Pagina inicial="c1" />)
+    pedir('Primeiro')
+    await g.emitir(['turno', { pedido: 'Primeiro' }])
+    pedir('Segundo')
+    await g.emitir(['mensagem', { texto: 'Pronto.' }], ['fim_turno', { motivo: 'end_turn' }])
+    expect(await screen.findByText(/pedidos demais em andamento/)).toBeTruthy()
+    // Um pedido de outra aba abre um turno que pede aprovação; decidir limpa o erro.
+    await g.emitir(['turno', { pedido: 'De outra aba' }], ['aprovacao', { acaoId: 'a1', nome: 'salvar_etiqueta', entrada: {}, risco: 'low', critica: false }])
+    fireEvent.click(await screen.findByRole('button', { name: 'Recusar' }))
+    await waitFor(() => expect(screen.queryByText(/pedidos demais em andamento/)).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    await g.emitir(['fim_turno', { motivo: 'end_turn' }])
+    await waitFor(() => expect(g.de('POST', '/pedidos')).toHaveLength(3))
+    expect(g.de('POST', '/pedidos')[2].corpo.texto).toBe('Segundo')
+  })
+
+  it('o aceite de um pedido se perdeu e a pessoa já escreveu outro: o turno que chega não apaga os extras do novo', async () => {
+    const g = comPedidos(['rede'])
+    render(<Pagina inicial="c1" />)
+    pedir('Primeiro')
+    await waitFor(() => expect(caixa().value).toBe('Primeiro'))
+    fireEvent.change(caixa(), { target: { value: 'Segundo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Mais opções do pedido' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Análise aprofundada/ }))
+    expect(screen.getByRole('button', { name: 'Desligar Análise aprofundada' })).toBeTruthy()
+    await g.emitir(['turno', { pedido: 'Primeiro' }], ['mensagem', { texto: 'Ok.' }], ['fim_turno', { motivo: 'end_turn' }])
+    await waitFor(() => expect(screen.queryByText(/Não consegui falar com o Copiloto/)).toBeNull())
+    expect(caixa().value).toBe('Segundo')
+    expect(screen.getByRole('button', { name: 'Desligar Análise aprofundada' })).toBeTruthy()
+  })
+
+  it('o aceite de um pedido da fila se perdeu: sai da fila só ele, não os de texto igual', async () => {
+    const g = comPedidos([{ status: 202 }, 'rede'])
+    render(<Pagina inicial="c1" />)
+    pedir('Primeiro')
+    await g.emitir(['turno', { pedido: 'Primeiro' }])
+    pedir('Repetido')
+    pedir('Repetido')
+    expect(await screen.findAllByRole('button', { name: 'Tirar da fila: Repetido' })).toHaveLength(2)
+    await g.emitir(['mensagem', { texto: 'Pronto.' }], ['fim_turno', { motivo: 'end_turn' }])
+    await screen.findByText(/Não consegui falar com o Copiloto/)
+    await g.emitir(['turno', { pedido: 'Repetido' }])
+    await waitFor(() => expect(screen.queryByText(/Não consegui falar com o Copiloto/)).toBeNull())
+    expect(screen.getAllByRole('button', { name: 'Tirar da fila: Repetido' })).toHaveLength(1)
+  })
+})
+
+describe('a autonomia da conversa nova', () => {
+  it('falhou em Automático e a pessoa voltou para Perguntar: a nova tentativa leva o modo escolhido ao gateway', async () => {
+    const g = comPedidos(['rede'])
+    render(<Pagina inicial={null} />)
+    const escolher = (nome: RegExp) => {
+      fireEvent.click(screen.getByRole('button', { name: /^Autonomia:/ }))
+      fireEvent.click(screen.getByRole('menuitemradio', { name: nome }))
+    }
+    escolher(/^Automático/)
+    pedir('Oi')
+    await waitFor(() => expect(caixa().value).toBe('Oi'))
+    expect(g.de('PATCH', '/conversas/nova-1').map((c) => c.corpo.modo)).toEqual(['auto'])
+    escolher(/^Perguntar/)
+    fireEvent.keyDown(caixa(), { key: 'Enter' })
+    await waitFor(() => expect(g.de('POST', '/pedidos')).toHaveLength(2))
+    expect(g.de('PATCH', '/conversas/nova-1').at(-1)?.corpo).toEqual({ modo: 'perguntar', nivel: 'auto' })
   })
 })
