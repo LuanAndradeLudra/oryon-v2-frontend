@@ -131,6 +131,7 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
       <p role="status" className="sr-only">{previa.fase === 'carregando' ? 'Buscando os detalhes da ação' : previa.fase === 'pronta' ? 'Detalhes da ação prontos para conferir' : ''}</p>
       {previa.fase === 'carregando' && <Esqueleto />}
       {previa.fase === 'pronta' && previa.atualizada && <Alerta>{`Os detalhes foram atualizados agora. Confira de novo antes de ${a.critica ? 'confirmar' : 'aprovar'}.`}</Alerta>}
+      {previa.fase === 'pronta' && previa.conferida && !previa.atualizada && <Alerta>{`Os detalhes foram conferidos de novo. Confira e ${a.critica ? 'confirme' : 'aprove'}.`}</Alerta>}
       {varias ? <ListaDePrevias previas={previas} /> : previas[0] && <DetalhesDaPrevia p={previas[0]} />}
       {problema && <p role="alert" className="c5-sem-previa">{problema}</p>}
       {a.contaminada && <AlertaDeClientes />}
@@ -224,6 +225,7 @@ export function RevisaoEmLote({ abertas, previas, escolhas, aoEscolher, aoBuscar
               </button>
               {previa.fase === 'carregando' && <Esqueleto />}
               {previa.fase === 'pronta' && previa.atualizada && <Alerta>Os detalhes foram atualizados agora. Confira de novo antes de aprovar.</Alerta>}
+              {previa.fase === 'pronta' && previa.conferida && !previa.atualizada && <Alerta>Os detalhes foram conferidos de novo. Confira e aprove.</Alerta>}
               {vistas.map((p, k) => <DetalhesDaPrevia key={k} p={p} />)}
               {(previa.fase === 'erro' || previa.fase === 'incompleta') && (
                 <div className="c5-sem-previa">

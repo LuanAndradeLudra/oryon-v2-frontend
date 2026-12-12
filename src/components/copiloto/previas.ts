@@ -12,8 +12,11 @@ export type EstadoDaPrevia =
   | { fase: 'erro' }
   /** Veio sem tudo o que a pessoa precisa ver (ou o prazo passou): não dá para aprovar. */
   | { fase: 'incompleta'; previas: PreviaDaAcao[]; vencida: boolean }
-  /** `atualizada`: não é a mesma que a pessoa já tinha visto; ela confere de novo. */
-  | { fase: 'pronta'; previas: PreviaDaAcao[]; hash: string; atualizada: boolean }
+  /**
+   * `atualizada`: não é a mesma que a pessoa já tinha visto; ela confere de novo.
+   * `conferida`: é a mesma, mas o gateway pediu a conferência de novo (a aprovação voltou `previa_necessaria`).
+   */
+  | { fase: 'pronta'; previas: PreviaDaAcao[]; hash: string; atualizada: boolean; conferida?: boolean }
 
 const ehTexto = (v: unknown): v is string => typeof v === 'string'
 const ehTextoOuNulo = (v: unknown) => v === null || ehTexto(v)
@@ -52,6 +55,11 @@ const BUSCAS_JUNTAS = 3
 /** O relógio do servidor decide; a folga evita perguntar um instante antes de vencer. */
 const FOLGA_DO_PRAZO_MS = 1_000
 const MAIOR_ESPERA_MS = 2 ** 31 - 1
+/**
+ * Com o cartão aberto, relê a prévia em silêncio a cada tanto: o gateway renova a conferência (vale 10 minutos) e
+ * o cartão não vence sob os olhos da pessoa. Mesmo hash: nada muda na tela.
+ */
+export const RELEITURA_COM_CARTAO_ABERTO_MS = 5 * 60_000
 
 /** As prévias das ações abertas da conversa, pelo id da ação. */
 export function usePrevias(conversaId: string | null, abertas: string[]) {
@@ -71,10 +79,19 @@ export function usePrevias(conversaId: string | null, abertas: string[]) {
     if (ultimaBusca.current[acaoId] !== vez) return // outra busca começou depois: vale a dela
     if (p.fase === 'pronta') {
       const antes = hashVisto.current[acaoId]
-      p.atualizada = conferirDeNovo || (antes !== undefined && antes !== p.hash)
+      const mudou = antes !== undefined && antes !== p.hash
+      p.atualizada = mudou || (conferirDeNovo && antes === undefined)
+      if (conferirDeNovo && !mudou && antes !== undefined) p.conferida = true
       hashVisto.current[acaoId] = p.hash
     }
-    guardar(p)
+    if (!emSilencio) return guardar(p)
+    // Em silêncio, o que a pessoa vê só muda se a prévia mudou: igual, fica como está (avisos incluídos); a
+    // falha de uma releitura não tira o botão de uma prévia que já estava boa.
+    setPrevias((l) => {
+      const atual = l[acaoId]
+      if (atual?.fase === 'pronta' && (p.fase === 'erro' || (p.fase === 'pronta' && p.hash === atual.hash))) return l
+      return { ...l, [acaoId]: p }
+    })
   }, [conversaId])
 
   const chave = abertas.join(' ')
@@ -94,6 +111,14 @@ export function usePrevias(conversaId: string | null, abertas: string[]) {
     })
     return () => esperas.forEach((t) => window.clearTimeout(t))
   }, [chave, previas, buscar])
+
+  // Cartão aberto por muito tempo, sem trocar de aba: relê aos poucos, uma de cada vez, em silêncio.
+  useEffect(() => {
+    const ids = chave.split(' ').filter(Boolean)
+    if (!ids.length) return
+    const relogio = window.setInterval(() => { void (async () => { for (const id of ids) await buscar(id, false, true) })() }, RELEITURA_COM_CARTAO_ABERTO_MS)
+    return () => window.clearInterval(relogio)
+  }, [chave, buscar])
 
   // A aba voltou a ficar visível: o "antes", os nomes e a contagem podem ter mudado enquanto o cartão
   // esperava (a prévia sem prazo nunca seria relida). Uma de cada vez, como o backend prefere.

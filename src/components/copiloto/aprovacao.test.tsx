@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { MemoryRouter } from 'react-router-dom'
-import type { PreviaDaAcao } from './api'
+import { copilotoApi, type PreviaDaAcao } from './api'
 import { CartaoAprovacao, ESPERA_PARA_APROVAR_MS, RevisaoEmLote } from './CartaoAprovacao'
 import { Conversa } from './Conversa'
 import { aplicarEventos, estadoVazio, type AprovacaoNaTela } from './estado'
 import { gatewayFalso, type Resposta } from './gatewayFalso'
-import { lerPreviaParaAprovar, type EstadoDaPrevia } from './previas'
+import { lerPreviaParaAprovar, RELEITURA_COM_CARTAO_ABERTO_MS, usePrevias, type EstadoDaPrevia } from './previas'
 
 /**
  * FER-1 e FEC-2, contrato da onda 1, §4: o cartão mostra a prévia que o servidor montou, inteira. Sem
@@ -326,6 +326,28 @@ describe('na conversa', () => {
     expect(g.de('POST', '/acoes/a1')[1].corpo).toEqual({ aprovar: true, previa: 'h2' })
   })
 
+  it('previa_necessaria com a mesma prévia (o prazo do gateway passou): relê, avisa que foi conferida de novo e não mostra erro', async () => {
+    const g = abrir([boa('h1')], [{ status: 409, corpo: { error: 'Confira a prévia.', codigo: 'previa_necessaria' } }])
+    await g.emitir(pedido, aprovacao())
+    fireEvent.click(await armado('Confirmar'))
+    expect(await screen.findByText('Os detalhes foram conferidos de novo. Confira e confirme.')).toBeTruthy()
+    expect(screen.queryByText(/atualizados agora/)).toBeNull()
+    expect(screen.queryByText('Confira a prévia.')).toBeNull()
+    expect(g.de('GET', '/acoes/a1/previa')).toHaveLength(2)
+    fireEvent.click(await armado('Confirmar'))
+    await waitFor(() => expect(g.de('POST', '/acoes/a1')).toHaveLength(2))
+    expect(g.de('POST', '/acoes/a1')[1].corpo).toEqual({ aprovar: true, previa: 'h1' })
+  })
+
+  it('muitos_pedidos ao aprovar: diz que a decisão continua esperando, sem mandar "enviar" de novo', async () => {
+    const g = abrir([boa('h1')], [{ status: 429, corpo: { error: 'x', codigo: 'muitos_pedidos' } }])
+    await g.emitir(pedido, aprovacao())
+    fireEvent.click(await armado('Confirmar'))
+    const aviso = await screen.findByText(/pedidos demais em andamento/)
+    expect(aviso.textContent).toContain('A sua decisão continua esperando: aprove de novo em instantes.')
+    expect(aviso.textContent).not.toMatch(/envie/i)
+  })
+
   it('decidida a primeira, a segunda ação aparece do topo, com o foco nela e o botão ainda desligado', async () => {
     const g = abrir([boa('h1', { titulo: 'Enviar mensagem para Ana F.' }), boa('h2', { titulo: 'Enviar mensagem para Bia S.' })])
     await g.emitir(pedido, aprovacao('a1'), aprovacao('a2'))
@@ -401,5 +423,41 @@ describe('na conversa', () => {
     expect(botao('Aprovar')).toBeNull()
     await act(async () => { soltar() })
     await waitFor(() => expect(g.de('POST', '/acoes/a3')).toHaveLength(1))
+  })
+})
+
+describe('releitura em silêncio com o cartão aberto', () => {
+  const corpo = (hash: string, texto: string | null = null) => ({ previas: [previa({ texto })], completa: true, hash })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('a cada 5 minutos relê a prévia sem tirar a que está à vista; mesmo hash, nada muda; hash novo, avisa', async () => {
+    vi.useFakeTimers()
+    const ler = vi.spyOn(copilotoApi, 'previa').mockResolvedValue(corpo('h1'))
+    const { result } = renderHook(() => usePrevias('c1', ['a1', 'a2']))
+    await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+    expect(ler).toHaveBeenCalledTimes(2)
+    const antes = result.current.previas.a1
+    expect(antes).toMatchObject({ fase: 'pronta', hash: 'h1', atualizada: false })
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(RELEITURA_COM_CARTAO_ABERTO_MS) })
+    expect(ler).toHaveBeenCalledTimes(4)
+    expect(result.current.previas.a1).toBe(antes)
+
+    // Uma releitura que falha não tira o botão de uma prévia boa.
+    ler.mockRejectedValue(new Error('rede'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(RELEITURA_COM_CARTAO_ABERTO_MS) })
+    expect(result.current.previas.a1).toBe(antes)
+
+    ler.mockResolvedValue(corpo('h2', 'Texto novo'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(RELEITURA_COM_CARTAO_ABERTO_MS) })
+    expect(result.current.previas.a1).toMatchObject({ fase: 'pronta', hash: 'h2', atualizada: true })
+  })
+
+  it('sem cartão aberto, não relê', async () => {
+    vi.useFakeTimers()
+    const ler = vi.spyOn(copilotoApi, 'previa').mockResolvedValue(corpo('h1'))
+    renderHook(() => usePrevias('c1', []))
+    await act(async () => { await vi.advanceTimersByTimeAsync(RELEITURA_COM_CARTAO_ABERTO_MS * 3) })
+    expect(ler).not.toHaveBeenCalled()
   })
 })

@@ -131,7 +131,17 @@ const TEXTO_DA_RECUSA: Record<string, string> = {
   muitos_pedidos: 'Há pedidos demais em andamento, seus ou da sua equipe. Espere um deles terminar e envie de novo.',
 }
 
-async function chamar<T>(caminho: string, init: RequestInit = {}): Promise<T> {
+/** Na decisão, não há o que enviar de novo: o cartão continua esperando, e a pessoa decide outra vez. */
+const TEXTO_DA_APROVACAO: Record<string, string> = {
+  ...TEXTO_DA_RECUSA,
+  muitos_pedidos: 'Há pedidos demais em andamento, seus ou da sua equipe. A sua decisão continua esperando: aprove de novo em instantes.',
+}
+const TEXTO_DA_RESPOSTA: Record<string, string> = {
+  ...TEXTO_DA_RECUSA,
+  muitos_pedidos: 'Há pedidos demais em andamento, seus ou da sua equipe. A sua pergunta continua esperando: responda de novo em instantes.',
+}
+
+async function chamar<T>(caminho: string, init: RequestInit = {}, textos: Record<string, string> = TEXTO_DA_RECUSA): Promise<T> {
   const token = await getAgentToken()
   let res: Response
   try {
@@ -143,7 +153,7 @@ async function chamar<T>(caminho: string, init: RequestInit = {}): Promise<T> {
     throw new ErroDoCopiloto('Não consegui falar com o Copiloto. Confira a conexão e tente de novo.', 0)
   }
   const corpo = (await res.json().catch(() => ({}))) as { error?: string; codigo?: string }
-  if (!res.ok) throw new ErroDoCopiloto(TEXTO_DA_RECUSA[corpo.codigo ?? ''] ?? corpo.error ?? 'O Copiloto não respondeu como esperado.', res.status, corpo.codigo)
+  if (!res.ok) throw new ErroDoCopiloto(textos[corpo.codigo ?? ''] ?? corpo.error ?? 'O Copiloto não respondeu como esperado.', res.status, corpo.codigo)
   return corpo as T
 }
 
@@ -206,9 +216,9 @@ export const copilotoApi = {
   /** O corpo cru: quem decide se a prévia serve para aprovar é `lerPreviaParaAprovar` (previas.ts). */
   previa: (id: string, acaoId: string) => chamar<unknown>(`/copiloto/conversas/${id}/acoes/${acaoId}/previa`),
   decidir: (id: string, acaoId: string, decisao: DecisaoDaPessoa) =>
-    chamar<{ estado: string }>(`/copiloto/conversas/${id}/acoes/${acaoId}`, json(decisao)),
+    chamar<{ estado: string }>(`/copiloto/conversas/${id}/acoes/${acaoId}`, json(decisao), TEXTO_DA_APROVACAO),
   responder: (id: string, perguntaId: string, corpo: { acao: string; respostas?: Array<{ escolhas: number[]; livre?: string }>; texto?: string }) =>
-    chamar<{ resumo: string }>(`/copiloto/conversas/${id}/perguntas/${perguntaId}`, json(corpo)),
+    chamar<{ resumo: string }>(`/copiloto/conversas/${id}/perguntas/${perguntaId}`, json(corpo), TEXTO_DA_RESPOSTA),
   avaliar: (id: string, seq: number, nota: NotaDaResposta, detalhe: DetalheDaAvaliacao = {}) =>
     chamar<{ ok: true }>(`/copiloto/conversas/${id}/avaliacao`, json({ seq, nota, ...detalhe })),
   franquia: () => chamar<EstadoDaFranquia>('/copiloto/franquia'),
