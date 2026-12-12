@@ -143,7 +143,9 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
   switch (ev.tipo) {
     case 'mensagem':
       if (s(ev.texto).trim()) {
-        t.itens = [...t.itens, { tipo: 'mensagem', seq: ev.seq, texto: s(ev.texto) }]
+        // Onda 2, §8: a reescrita da conferência substitui a resposta anterior, e a anterior sai da tela.
+        const substituida = typeof ev.substitui === 'number' ? ev.substitui : null
+        t.itens = [...t.itens.filter((x) => x.tipo !== 'mensagem' || x.seq !== substituida), { tipo: 'mensagem', seq: ev.seq, texto: s(ev.texto) }]
         t.conferencia = null // texto novo ainda não foi conferido
       }
       break
@@ -253,6 +255,15 @@ export const trabalhando = (e: EstadoDaConversa): boolean => {
   const t = e.turnos[e.turnos.length - 1]
   return Boolean(t && !t.fim && !e.encerrada)
 }
+
+/** Por que o pedido foi no nível Rápido (o gateway manda o código em `turno.rebaixado`; onda 2, §8). */
+const MOTIVO_DO_RAPIDO: Record<string, string> = {
+  pessoa_dia: 'você chegou ao limite de hoje',
+  franquia: 'a franquia do mês acabou',
+  plataforma: 'a sua equipe usou muito o Copiloto na última hora',
+}
+export const textoDoRebaixamento = (codigo: string) =>
+  MOTIVO_DO_RAPIDO[codigo] ? `Respondi no nível Rápido: ${MOTIVO_DO_RAPIDO[codigo]}.` : 'Respondi no nível Rápido.'
 
 export const RISCO_EM_PORTUGUES: Record<string, string> = { low: 'baixo', medium: 'médio', high: 'alto', critical: 'crítico' }
 
