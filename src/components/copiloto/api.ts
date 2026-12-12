@@ -153,19 +153,68 @@ export interface PropostaDeMemoria {
   criadaEm: string
 }
 
-export interface ArquivoDeMemoria {
-  caminho: string
+/** A memória em itens (contrato da onda 2, §4.2). */
+export type EscopoDaMemoria = 'empresa' | 'pessoa'
+export type TipoDeMemoria = 'regra' | 'decisao' | 'termo' | 'recusa' | 'preferencia' | 'correcao' | 'trabalho'
+export interface ItemDeMemoria {
+  id: string
+  escopo: EscopoDaMemoria
+  tipo: TipoDeMemoria
+  titulo: string
   conteudo: string
+  /** Substituída e recusada não vêm na lista. */
+  estado: 'proposta' | 'ativa' | 'arquivada'
+  versao: number
+  origem: 'tela' | 'conversa' | 'importada'
+  conversaId: string | null
+  /** A conversa de onde veio leu mensagens de clientes. */
+  leuDeFora: boolean
+  autor: { id: string; voce: boolean }
+  /** "AAAA-MM-DD". */
+  validaAte: string | null
+  atualizadaEm: string
+}
+export interface MemoriaDoCopiloto {
+  empresa: ItemDeMemoria[]
+  pessoa: ItemDeMemoria[]
+  podeEditarEmpresa: boolean
+  /** Quanto do espaço do começo da conversa nova a memória ocupa. */
+  uso: { tokens: number; teto: number }
+  /** Ids dos itens ativos que não couberam. */
+  foraDoBloco: string[]
+  instrucoesCortadas: boolean
+  /** false: a leitura das instruções da Base de conhecimento falhou. */
+  instrucoesLidas: boolean
+}
+export interface VersaoDoItemDeMemoria {
+  versao: number
+  titulo: string
+  conteudo: string
+  estado: string
+  por: { id: string; voce: boolean }
+  em: string
+}
+export interface NovoItemDeMemoria {
+  escopo: EscopoDaMemoria
+  tipo: TipoDeMemoria
+  titulo: string
+  conteudo: string
+  validaAte?: string
+  /** O item ativo do mesmo assunto, que este troca. */
+  substitui?: string
 }
 
 /** Erro do gateway, com o status e o código (a tela decide o que oferecer). */
 export class ErroDoCopiloto extends Error {
   readonly status: number
   readonly codigo?: string
-  constructor(message: string, status: number, codigo?: string) {
+  /** Em `ja_existe` (memória): o item ativo do mesmo assunto. */
+  readonly id?: string
+  constructor(message: string, status: number, codigo?: string, id?: string) {
     super(message)
     this.status = status
     this.codigo = codigo
+    this.id = id
   }
 }
 
@@ -199,8 +248,8 @@ async function chamar<T>(caminho: string, init: RequestInit = {}, textos: Record
   } catch {
     throw new ErroDoCopiloto('Não consegui falar com o Copiloto. Confira a conexão e tente de novo.', 0)
   }
-  const corpo = (await res.json().catch(() => ({}))) as { error?: string; codigo?: string }
-  if (!res.ok) throw new ErroDoCopiloto(textos[corpo.codigo ?? ''] ?? corpo.error ?? 'O Copiloto não respondeu como esperado.', res.status, corpo.codigo)
+  const corpo = (await res.json().catch(() => ({}))) as { error?: string; codigo?: string; id?: unknown }
+  if (!res.ok) throw new ErroDoCopiloto(textos[corpo.codigo ?? ''] ?? corpo.error ?? 'O Copiloto não respondeu como esperado.', res.status, corpo.codigo, typeof corpo.id === 'string' ? corpo.id : undefined)
   return corpo as T
 }
 
@@ -278,7 +327,15 @@ export const copilotoApi = {
   franquia: () => chamar<EstadoDaFranquia>('/copiloto/franquia'),
   propostas: () => chamar<{ propostas: PropostaDeMemoria[] }>('/copiloto/propostas').then((r) => r.propostas),
   decidirProposta: (id: string, aprovar: boolean) => chamar<{ estado: string }>(`/copiloto/propostas/${id}`, json({ aprovar })),
-  memoria: () => chamar<{ conta: ArquivoDeMemoria[]; pessoa: ArquivoDeMemoria[] }>('/copiloto/memoria'),
+  memoria: () => chamar<MemoriaDoCopiloto>('/copiloto/memoria'),
+  criarNaMemoria: (novo: NovoItemDeMemoria) => chamar<ItemDeMemoria>('/copiloto/memoria', json(novo)),
+  /** `versao`: a que a pessoa viu; se o item mudou desde então, o gateway recusa com `mudou`. */
+  corrigirNaMemoria: (id: string, campos: { titulo: string; conteudo: string; validaAte: string | null; versao: number }) =>
+    chamar<ItemDeMemoria>(`/copiloto/memoria/${id}`, { method: 'PATCH', body: JSON.stringify(campos) }),
+  arquivarNaMemoria: (id: string) => chamar<ItemDeMemoria>(`/copiloto/memoria/${id}/arquivar`, json({})),
+  /** Apaga de vez, com as versões. */
+  apagarDaMemoria: (id: string) => chamar<unknown>(`/copiloto/memoria/${id}`, { method: 'DELETE' }),
+  versoesNaMemoria: (id: string) => chamar<{ versoes: VersaoDoItemDeMemoria[] }>(`/copiloto/memoria/${id}/versoes`).then((r) => r.versoes),
 }
 
 /** Separa um bloco SSE ("id: 3\nevent: x\ndata: {...}") no evento da trilha. */

@@ -196,3 +196,35 @@
 /* "Mostrar mais" no fim da lista de conversas (onda 2, §5): discreto, no tom das linhas. */
 .c5-mais-lista { display:block; width:100%; height:32px; padding:0 16px; border-radius:var(--r-md); text-align:left; font-size:13px; color:var(--tx2); }
 .c5-mais-lista:hover:not(:disabled) { background:var(--hover); color:var(--tx); }
+
+/* Memória em itens (onda 2, §4.2): itens com selos de texto, ações em links e o formulário no lugar do item.
+   Dentro das Configurações o fundo é o do menu: o texto menor fica em --tx2 para passar de 4,5:1. */
+.c5-mem-lista { display:flex; flex-direction:column; gap:8px; }
+.c5-mem-item { display:flex; flex-direction:column; gap:6px; padding:12px 14px; border:1px solid var(--menu-borda); border-radius:var(--r-lg); }
+.c5-mem-selos { display:flex; flex-wrap:wrap; gap:4px 10px; font-size:12px; color:var(--tx2); }
+.c5-mem-selos .c5-mem-fora { color:var(--warn); font-weight:500; }
+.c5-mem-titulo { font-size:14px; font-weight:500; color:var(--tx); overflow-wrap:anywhere; }
+.c5-mem-conteudo { margin:0; font-size:13px; line-height:1.5; color:var(--tx2); white-space:pre-line; overflow-wrap:anywhere; }
+.c5-mem-nota { margin:0; font-size:13px; color:var(--tx2); }
+.c5-mem-acoes { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-left:-8px; }
+.c5-mem-acoes .c5-lnk { height:28px; }
+.c5-mem-acoes .c5-lnk.c5-perigo { color:var(--danger); }
+.c5-mem-form { display:flex; flex-direction:column; gap:6px; padding:14px; border:1px solid var(--menu-borda); border-radius:var(--r-lg); }
+.c5-mem-form .c5-mem-acoes { margin:4px 0 0; gap:8px; }
+.c5-mem-conta { margin-left:auto; font-size:12px; color:var(--tx2); }
+.c5-mem-linha { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:4px; }
+.c5-mem-linha select { width:auto; min-width:200px; }
+.c5-mem-rot { font-size:13px; font-weight:500; color:var(--tx2); }
+.c5-mem-form .c5-campo-livre { color:var(--tx); }
+.c5-mem-form .c5-mem-texto { height:auto; min-height:84px; padding:8px 12px; line-height:1.5; resize:vertical; }
+.c5-mem-form .c5-mem-data { width:auto; max-width:200px; }
+.c5-mem-erro { margin:0; font-size:13px; color:var(--danger); }
+.c5-mem-versoes { margin:4px 0 0; padding:0 0 0 12px; list-style:none; display:flex; flex-direction:column; gap:10px; border-left:2px solid var(--menu-borda); }
+.c5-mem-versoes li { display:flex; flex-direction:column; gap:2px; font-size:13px; }
+.c5-mem-versoes small { font-size:12px; color:var(--tx2); }
+.c5-mem-versoes b { font-weight:500; }
+.c5-mem-versoes p { margin:0; color:var(--tx2); white-space:pre-line; overflow-wrap:anywhere; }
+@media (max-width:767px) {
+  .c5-mem-linha { flex-direction:column; align-items:stretch; }
+  .c5-mem-linha select { width:100%; }
+}
