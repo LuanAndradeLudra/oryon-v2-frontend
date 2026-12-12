@@ -58,6 +58,10 @@ function Itens({ itens }: { itens: NonNullable<PreviaDaAcao['itens']> }) {
 }
 
 const AUTOMACOES_A_VISTA = 3
+const FALA_COM_O_PACIENTE = 'fala com o paciente ou chama um sistema de fora'
+/** A prévia diz que alguma automação fala com o paciente, chama fora ou não pôde ser conferida. */
+export const automacoesPedemCuidado = (a: AutomacoesDaEscrita | null | undefined) => Boolean(a && (!a.conferidas || a.disparadas.some((d) => d.fala)))
+
 /**
  * Onda 2, §3: as automações da empresa que a mudança aciona, uma por linha, com os efeitos. A que fala com o
  * paciente (ou chama um sistema de fora) vem primeiro; acima de três, "e mais N".
@@ -71,9 +75,13 @@ export function AutomacoesDaAcao({ automacoes }: { automacoes: AutomacoesDaEscri
   return (
     <ul className="c5-dispara" aria-label="Automações que isto dispara">
       {ordem.slice(0, AUTOMACOES_A_VISTA).map((d, i) => (
-        <li key={`${d.id}-${i}`}><span>Isto dispara: <bdi>{d.nome}</bdi></span>{d.efeitos.length > 0 && <small>{d.efeitos.join(' · ')}</small>}</li>
+        <li key={`${d.id}-${i}`}>
+          <span>Isto dispara: <bdi>{d.nome}</bdi></span>
+          {d.efeitos.length > 0 && <small>{d.efeitos.join(' · ')}</small>}
+          {d.fala && <small>{FALA_COM_O_PACIENTE}</small>}
+        </li>
       ))}
-      {fora > 0 && <li className="c5-dispara-mais">e mais {fora}</li>}
+      {fora > 0 && <li className="c5-dispara-mais">e mais {fora}{ordem.slice(AUTOMACOES_A_VISTA).some((d) => d.fala) && ' (fala com o paciente)'}</li>}
     </ul>
   )
 }

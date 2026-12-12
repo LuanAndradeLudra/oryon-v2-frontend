@@ -34,7 +34,7 @@ describe('"Isto dispara" no cartão de aprovação', () => {
     cartao(aprovacao(), pronta([previa({ automacoes })]))
     const lista = screen.getByRole('list', { name: 'Automações que isto dispara' })
     expect(lista).toBeTruthy()
-    expect(linhas()).toEqual(['Isto dispara: Boas-vindasManda o modelo Boas-vindas', 'Isto dispara: Etiquetar leadPõe a etiqueta Lead', 'Isto dispara: Avisar a recepção', 'e mais 1'])
+    expect(linhas()).toEqual(['Isto dispara: Boas-vindasManda o modelo Boas-vindasfala com o paciente ou chama um sistema de fora', 'Isto dispara: Etiquetar leadPõe a etiqueta Lead', 'Isto dispara: Avisar a recepção', 'e mais 1'])
   })
 
   it('sem conferir: diz que não deu para conferir e por isso pede a aprovação', () => {
@@ -46,7 +46,30 @@ describe('"Isto dispara" no cartão de aprovação', () => {
     const doEvento: AutomacoesDaEscrita = { conferidas: true, disparadas: [automacao('Boas-vindas', true, ['Manda o modelo Boas-vindas'])] }
     cartao(aprovacao({ motivo: 'automacao', automacoes: doEvento }), pronta([previa()]))
     expect(screen.getByText('Pedimos você porque isto dispara uma automação que fala com o paciente.')).toBeTruthy()
-    expect(linhas()).toEqual(['Isto dispara: Boas-vindasManda o modelo Boas-vindas'])
+    expect(linhas()).toEqual(['Isto dispara: Boas-vindasManda o modelo Boas-vindasfala com o paciente ou chama um sistema de fora'])
+  })
+
+  it('sem `motivo` (Perguntar sempre): a automação que fala, mesmo em cascata ou desconhecida, diz que fala com o paciente', () => {
+    const automacoes: AutomacoesDaEscrita = {
+      conferidas: true,
+      disparadas: [
+        { id: 'p', nome: 'Mover no funil', fala: true, efeitos: ['Muda a etapa'], emCascata: false },
+        { id: 'x', nome: 'Faz uma ação que a Oryon não sabe descrever', fala: true, efeitos: [], emCascata: true },
+        automacao('Etiquetar lead', false, ['Põe a etiqueta Lead']),
+      ],
+    }
+    cartao(aprovacao({ motivo: null }), pronta([previa({ automacoes })]))
+    const texto = linhas()
+    expect(texto[0]).toContain('Mover no funil')
+    expect(texto[0]).toContain('fala com o paciente')
+    expect(texto[1]).toContain('fala com o paciente')
+    expect(texto[2]).not.toContain('fala com o paciente')
+  })
+
+  it('o "e mais N" avisa quando alguma das cortadas fala', () => {
+    const automacoes: AutomacoesDaEscrita = { conferidas: true, disparadas: ['a', 'b', 'c', 'd'].map((n) => automacao(n, true)) }
+    cartao(aprovacao(), pronta([previa({ automacoes })]))
+    expect(linhas()[3]).toBe('e mais 1 (fala com o paciente)')
   })
 
   it('a prévia manda: se ela diz que nada dispara, o que o evento dizia não aparece', () => {
@@ -90,8 +113,36 @@ describe('no lote', () => {
   it('a mudança pedida pela automação entra desmarcada, com o porquê', () => {
     const abertas = [aprovacao(), aprovacao({ acaoId: 'a2', motivo: 'automacao' }), aprovacao({ acaoId: 'a3', motivo: 'automacao_nao_conferida' })]
     const aoEscolher = vi.fn()
-    render(<RevisaoEmLote abertas={abertas} previas={{}} escolhas={{}} aoEscolher={aoEscolher} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn(async () => {})} />)
+    const prontas = { a1: pronta([previa()]), a2: pronta([previa()]), a3: pronta([previa()]) }
+    render(<RevisaoEmLote abertas={abertas} previas={prontas} escolhas={{}} aoEscolher={aoEscolher} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn(async () => {})} />)
     expect(aoEscolher).toHaveBeenCalledWith({ a1: true, a2: false, a3: false })
     expect(screen.getAllByText(/Dispara uma automação/)).toHaveLength(2)
+  })
+
+  it('Perguntar sempre: prévia pronta que fala (ou não conferida) entra desmarcada; a que não dispara, marcada', () => {
+    const abertas = [aprovacao(), aprovacao({ acaoId: 'a2' }), aprovacao({ acaoId: 'a3' })]
+    const aoEscolher = vi.fn()
+    const previas = {
+      a1: pronta([previa()]),
+      a2: pronta([previa({ automacoes: { conferidas: true, disparadas: [automacao('Boas-vindas', true, ['Manda o modelo Boas-vindas'])] } })]),
+      a3: pronta([previa({ automacoes: { conferidas: false, disparadas: [] } })]),
+    }
+    render(<RevisaoEmLote abertas={abertas} previas={previas} escolhas={{}} aoEscolher={aoEscolher} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn(async () => {})} />)
+    expect(aoEscolher).toHaveBeenCalledWith({ a1: true, a2: false, a3: false })
+  })
+
+  it('a escolha padrão só é gravada quando a prévia chega', () => {
+    const abertas = [aprovacao(), aprovacao({ acaoId: 'a2' })]
+    const aoEscolher = vi.fn()
+    render(<RevisaoEmLote abertas={abertas} previas={{ a1: pronta([previa()]) }} escolhas={{}} aoEscolher={aoEscolher} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn(async () => {})} />)
+    expect(aoEscolher).toHaveBeenCalledTimes(1)
+    expect(aoEscolher).toHaveBeenCalledWith({ a1: true })
+  })
+
+  it('a que chega depois, com as outras já escolhidas, entra desmarcada', () => {
+    const abertas = [aprovacao(), aprovacao({ acaoId: 'a2' })]
+    const aoEscolher = vi.fn()
+    render(<RevisaoEmLote abertas={abertas} previas={{ a1: pronta([previa()]), a2: pronta([previa()]) }} escolhas={{ a1: true }} aoEscolher={aoEscolher} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn(async () => {})} />)
+    expect(aoEscolher).toHaveBeenCalledWith({ a2: false })
   })
 })
