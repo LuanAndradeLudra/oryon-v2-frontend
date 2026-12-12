@@ -158,3 +158,10 @@ describe('Memória nas Configurações', () => {
     expect(doItem('Retorno sem custo').getByText(/Versão 2 · você · 10\/12/)).toBeTruthy()
   })
 })
+
+describe('Dados e privacidade', () => {
+  it('diz o prazo do fim de vida: quem sai da empresa, ou a empresa que encerra, tem os dados do Copiloto apagados em 30 dias', () => {
+    render(<MemoryRouter><ConfiguracoesDoCopiloto aberta aoFechar={vi.fn()} inicial="dados" /></MemoryRouter>)
+    expect(screen.getByText(/apagamos 30 dias depois da saída/).textContent).toMatch(/memória pessoal e as conversas/)
+  })
+})
