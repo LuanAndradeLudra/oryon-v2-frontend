@@ -1,0 +1,44 @@
+// Só para os testes: um gateway de mentira atrás do `fetch`, com a trilha (SSE) na mão do teste.
+// Assim os testes da conversa conferem o que sai pela rede, não só o que cada função recebeu.
+
+import { act } from '@testing-library/react'
+import { vi } from 'vitest'
+
+export interface Chamada {
+  metodo: string
+  caminho: string
+  corpo: Record<string, unknown>
+}
+/** 'rede': a chamada chega ao gateway, mas a resposta se perde. Sem retorno: 200 com corpo vazio. */
+export type Resposta = { status?: number; corpo?: unknown } | 'rede' | undefined
+
+export function gatewayFalso(responder: (c: Chamada) => Resposta | Promise<Resposta>) {
+  const chamadas: Chamada[] = []
+  const codificar = new TextEncoder()
+  let trilha: ReadableStreamDefaultController<Uint8Array> | null = null
+  let seq = 0
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
+    const caminho = new URL(url).pathname.replace('/copiloto', '')
+    if (caminho.endsWith('/eventos')) return new Response(new ReadableStream<Uint8Array>({ start: (c) => { trilha = c } }))
+    const c: Chamada = { metodo: init.method ?? 'GET', caminho, corpo: typeof init.body === 'string' ? JSON.parse(init.body) : {} }
+    chamadas.push(c)
+    const r = await responder(c)
+    if (r === 'rede') throw new TypeError('Failed to fetch')
+    return new Response(JSON.stringify(r?.corpo ?? {}), { status: r?.status ?? 200 })
+  }))
+  return {
+    chamadas,
+    de: (metodo: string, fim: string) => chamadas.filter((c) => c.metodo === metodo && c.caminho.endsWith(fim)),
+    /** Grava eventos na trilha da conversa aberta, como o gateway faz. */
+    emitir: async (...eventos: Array<[tipo: string, dados?: Record<string, unknown>]>) => {
+      await vi.waitFor(() => { if (!trilha) throw new Error('a tela ainda não abriu a trilha') })
+      await act(async () => {
+        for (const [tipo, dados] of eventos) {
+          seq += 1
+          trilha!.enqueue(codificar.encode(`id: ${seq}\nevent: ${tipo}\ndata: ${JSON.stringify({ seq, em: new Date().toISOString(), ...dados })}\n\n`))
+        }
+        await new Promise((r) => setTimeout(r, 0))
+      })
+    },
+  }
+}

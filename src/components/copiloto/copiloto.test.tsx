@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { lerBlocoSse, type EventoDaTrilha } from './api'
-import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
+import { CartaoAprovacao, ESPERA_PARA_APROVAR_MS } from './CartaoAprovacao'
 import { CartaoPerguntas } from './CartaoPerguntas'
 import { conversaParaRetomar } from './acesso'
 import { aplicarEventos, estadoVazio, fontesDoTurno, separarResposta, trabalhando, type AprovacaoNaTela, type PerguntaNaTela } from './estado'
+import type { EstadoDaPrevia } from './previas'
 import { TextoRico } from './TextoRico'
 
 /** ORY-198 (H6): a tela do Copiloto a partir da trilha gravada no gateway. */
@@ -82,49 +83,49 @@ describe('leitor de texto', () => {
 
 const aprovacao = (extra: Partial<AprovacaoNaTela> = {}): AprovacaoNaTela => ({
   acaoId: 'a1', seq: 1, nome: 'salvar_rascunho_de_campanha', entrada: { nome: 'Retorno de dezembro', mensagem: 'Volte até 20/12', segmento_id: '0f4c1a2b-1111-4222-8333-444455556666' },
-  risco: 'medium', critica: false, contaminada: false, semOrigem: [], estado: 'aberta', ...extra,
+  risco: 'medium', classe: 'comum', critica: false, contaminada: false, semOrigem: [], estado: 'aberta', ...extra,
 })
 
+const previa: EstadoDaPrevia = {
+  fase: 'pronta', hash: 'h1', atualizada: false,
+  previas: [{ ferramenta: 'salvar_rascunho_de_campanha', titulo: 'Salvar o rascunho Retorno de dezembro', efeito: 'Nada é enviado.', alvo: null, campos: [{ rotulo: 'Público', valor: 'Ativos' }], mudancas: [], texto: 'Volte até 20/12', itens: null, semVolta: false, expiraEm: null }],
+}
+
+// A prévia, o lote e os estados sem prévia estão em aprovacao.test.tsx.
 describe('cartão de aprovação', () => {
   it('mostra a ação e o risco em português, os campos legíveis (sem ids) e aprova', async () => {
+    vi.useFakeTimers()
     const aoDecidir = vi.fn(async () => undefined)
-    render(<CartaoAprovacao a={aprovacao()} aoDecidir={aoDecidir} />)
-    expect(screen.getByText('Salvar o rascunho de uma campanha')).toBeTruthy()
+    render(<CartaoAprovacao a={aprovacao()} previa={previa} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
+    act(() => { vi.advanceTimersByTime(ESPERA_PARA_APROVAR_MS) })
+    vi.useRealTimers()
+    expect(screen.getByText('Salvar o rascunho Retorno de dezembro')).toBeTruthy()
     expect(screen.getByText(/Precisa da sua aprovação · risco médio/)).toBeTruthy()
-    expect(screen.getByText('Retorno de dezembro')).toBeTruthy()
+    expect(screen.getByText('Ativos')).toBeTruthy()
     expect(screen.queryByText('Segmento id')).toBeNull()
     expect(screen.getByText(/nada foi feito ainda/i)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Aprovar' }))
-    expect(aoDecidir).toHaveBeenCalledWith(true)
+    expect(aoDecidir).toHaveBeenCalledWith({ aprovar: true, previa: 'h1' })
   })
 
   it('recusa (o motivo vai pela caixa de pedido); o alerta da conferência de origem aparece; a crítica pede "Confirmar"', () => {
     const aoDecidir = vi.fn(async () => undefined)
-    const { unmount } = render(<CartaoAprovacao a={aprovacao({ semOrigem: [{ tipo: 'data', bruto: '20/12', trecho: '' }] })} aoDecidir={aoDecidir} />)
+    const { unmount } = render(<CartaoAprovacao a={aprovacao({ semOrigem: [{ tipo: 'data', bruto: '20/12', trecho: '' }] })} previa={previa} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
     expect(screen.getByText(/Não achei de onde veio “20\/12”/)).toBeTruthy()
     expect(screen.getByText('Ou diga na caixa o que fazer de diferente.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Recusar' }))
-    expect(aoDecidir).toHaveBeenCalledWith(false)
+    expect(aoDecidir).toHaveBeenCalledWith({ aprovar: false })
     unmount()
-    render(<CartaoAprovacao a={aprovacao({ nome: 'confirmar_acao', critica: true, risco: 'critical' })} aoDecidir={aoDecidir} />)
+    render(<CartaoAprovacao a={aprovacao({ nome: 'confirmar_acao', critica: true, risco: 'critical' })} previa={previa} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
     expect(screen.getByText(/Ação crítica · precisa da sua confirmação/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Confirmar' })).toBeTruthy()
   })
 
   it('depois de decidida, não tem mais botões', () => {
-    render(<CartaoAprovacao a={aprovacao({ estado: 'expirada' })} aoDecidir={vi.fn()} />)
+    render(<CartaoAprovacao a={aprovacao({ estado: 'expirada' })} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
     expect(screen.queryByRole('button', { name: 'Aprovar' })).toBeNull()
     expect(screen.getByText('Expirou')).toBeTruthy()
     expect(screen.getByText(/o trabalho parou antes da decisão/)).toBeTruthy()
-  })
-
-  it('em lote: desmarcar uma aprova as outras e recusa ela', async () => {
-    const aoDecidir = vi.fn(async () => undefined)
-    render(<RevisaoEmLote abertas={[aprovacao({ acaoId: 'a1' }), aprovacao({ acaoId: 'a2', nome: 'salvar_etiqueta' }), aprovacao({ acaoId: 'a3', nome: 'etiquetar_contato' })]} aoDecidir={aoDecidir} />)
-    fireEvent.click(screen.getAllByRole('checkbox')[1])
-    fireEvent.click(screen.getByRole('button', { name: 'Aprovar 2 e recusar o resto' }))
-    await vi.waitFor(() => expect(aoDecidir).toHaveBeenCalledTimes(3))
-    expect(aoDecidir.mock.calls).toEqual([['a1', true], ['a2', false], ['a3', true]])
   })
 })
 
@@ -218,22 +219,20 @@ describe('esperandoVoce', () => {
   })
 })
 
-// Fase 4 da auditoria de UI: ação crítica com verbo + objeto + escala, rótulos humanos e recibos.
+// Fase 4 da auditoria de UI: rótulos humanos e recibos.
 import { camposLegiveis } from './estado'
 describe('cartões da fase 4', () => {
-  it('disparo: título e botões dizem o que acontece; rótulos com acento; id técnico como código', () => {
-    const aoDecidir = vi.fn(async () => undefined)
-    render(<CartaoAprovacao a={aprovacao({ nome: 'confirmar_acao', critica: true, risco: 'critical', entrada: { campanha: 'Retorno de dezembro', destinatarios: 24, horario: 'agora', modelo: 'retorno_checkup' } })} aoDecidir={aoDecidir} />)
-    expect(screen.getByText('Disparar Retorno de dezembro para 24 contatos')).toBeTruthy()
-    expect(screen.getByText('Destinatários')).toBeTruthy()
-    expect(screen.getByText('Horário')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Não disparar' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Disparar para 24' }))
-    expect(aoDecidir).toHaveBeenCalledWith(true)
-    expect(camposLegiveis({ modelo: 'retorno_checkup' })[0].codigo).toBe(true)
+  it('registro da ação: rótulos com acento, listas e textos inteiros, id técnico como código e sem ids longos', () => {
+    const longo = 'x'.repeat(900)
+    expect(camposLegiveis({ destinatarios: 24, nomes: ['VIP', 'Retorno'], mensagem: longo, modelo: 'retorno_checkup', id: '0f4c1a2b-1111-4222-8333-444455556666' })).toEqual([
+      { rotulo: 'Destinatários', valor: '24', codigo: false },
+      { rotulo: 'Nomes', valor: 'VIP, Retorno', codigo: false },
+      { rotulo: 'Mensagem', valor: longo, codigo: false },
+      { rotulo: 'Modelo de mensagem', valor: 'retorno_checkup', codigo: true },
+    ])
   })
   it('decidida vira recibo de uma linha que abre para ver o que foi', () => {
-    render(<CartaoAprovacao a={aprovacao({ estado: 'aprovada' })} aoDecidir={vi.fn()} />)
+    render(<CartaoAprovacao a={aprovacao({ estado: 'aprovada' })} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
     expect(screen.getByText('Aprovada')).toBeTruthy()
     const recibo = screen.getByRole('button', { expanded: false })
     fireEvent.click(recibo)
@@ -268,26 +267,22 @@ describe('fase 6: polimento', () => {
     expect(screen.getAllByRole('columnheader').map((h) => h.className.includes('text-right'))).toEqual([false, true])
   })
 
-  it('ações da resposta em ícones: copiar, útil e não útil; avaliar agradece', async () => {
+  it('ações da resposta em ícones: copiar, útil e não útil; a nota da trilha fica marcada e pode mudar', async () => {
     seq = 0
     const e = aplicarEventos(estadoVazio(), [ev('turno', { pedido: 'Oi' }), ev('mensagem', { texto: 'Olá!' }), ev('fim_turno', { motivo: 'end_turn' })])
-    const avaliar = vi.fn<(seq: number, nota: 'boa' | 'ruim') => Promise<void>>(async () => {})
     const writeText = vi.fn(async () => {})
     Object.assign(navigator, { clipboard: { writeText } })
-    const acoes = { decidir: vi.fn(), responder: vi.fn(), avaliar, repetir: vi.fn(), abrirArtefato: vi.fn(), versaoDoArtefato: () => 1 }
+    const acoes = { decidir: vi.fn(), responder: vi.fn(), avaliar: vi.fn(), repetir: vi.fn(), abrirArtefato: vi.fn(), versaoDoArtefato: () => 1 }
     const { rerender } = render(<MemoryRouter><Turno t={e.turnos[0]} ultimo aoVivoDesde={999} avaliacoes={{}} acoes={acoes} /></MemoryRouter>)
     expect(document.body.textContent).not.toMatch(/👍|👎/)
     fireEvent.click(screen.getByRole('button', { name: 'Copiar resposta' }))
     expect(writeText).toHaveBeenCalledWith('Olá!')
     await vi.waitFor(() => expect(lerAvisos().some((a) => a.texto === 'Copiado')).toBe(true))
-    fireEvent.click(screen.getByRole('button', { name: 'Resposta útil' }))
-    expect(lerAvisos().some((a) => a.texto === 'Obrigado pelo retorno')).toBe(true)
-    expect(avaliar).toHaveBeenCalledWith(expect.any(Number), 'boa')
-    const seqDaResposta: number = avaliar.mock.calls[0][0]
+    const [{ seq: seqDaResposta }] = separarResposta(e.turnos[0]).resposta
     rerender(<MemoryRouter><Turno t={e.turnos[0]} ultimo aoVivoDesde={999} avaliacoes={{ [seqDaResposta]: 'boa' }} acoes={acoes} /></MemoryRouter>)
     const util = screen.getByRole('button', { name: 'Resposta útil' }) as HTMLButtonElement
     expect(util.getAttribute('aria-pressed')).toBe('true')
-    expect(util.disabled).toBe(true)
+    expect(util.disabled).toBe(false)
   })
 })
 
@@ -595,6 +590,15 @@ describe('fase 12: arquivos gerados e Configurações', () => {
     await waitFor(() => expect(salvar).toHaveBeenCalledWith({ tamanho: 'curtas', formato: 'tabela', sobre: 'Cuido de Petrópolis.' }))
     await vi.waitFor(() => expect(lerAvisos().some((a) => a.texto === 'Preferências salvas')).toBe(true))
     ler.mockRestore(); salvar.mockRestore()
+  })
+
+  it('Memória: não promete gravar o que a pessoa diz na conversa (a memória dela é só leitura)', async () => {
+    const ler = vi.spyOn(copilotoApi, 'memoria').mockResolvedValue({ conta: [], pessoa: [] })
+    render(<MemoryRouter><ConfiguracoesDoCopiloto aberta aoFechar={vi.fn()} inicial="memoria" /></MemoryRouter>)
+    const apoio = await screen.findByText(/O que eu consulto antes de agir/)
+    expect(apoio.textContent).toContain('só em Personalização')
+    expect(apoio.textContent).not.toMatch(/dizendo na conversa/)
+    ler.mockRestore()
   })
 })
 

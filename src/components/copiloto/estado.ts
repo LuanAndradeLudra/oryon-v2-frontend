@@ -4,7 +4,7 @@
 // relê a trilha do começo e chega exatamente ao mesmo lugar: plano, linhas da trilha, cartões abertos
 // e resposta. Sem IA e sem estado escondido no navegador.
 
-import type { EventoDaTrilha, FaltaDeOrigem, PerguntaDoCopiloto } from './api'
+import type { EventoDaTrilha, FaltaDeOrigem, NotaDaResposta, PerguntaDoCopiloto } from './api'
 import { textoLegivel } from './leitorDeArtefatos'
 
 export type ItemDaTrilha =
@@ -12,7 +12,7 @@ export type ItemDaTrilha =
   | { tipo: 'etapa'; seq: number; id: string; texto: string; icone: string; menor: boolean; fonte: string | null; erro: boolean }
   | { tipo: 'passo'; seq: number; texto: string }
   | { tipo: 'aviso'; seq: number; texto: string }
-  | { tipo: 'revisao'; seq: number }
+  | { tipo: 'revisao'; seq: number; porOrigem: boolean }
 
 export type EstadoDaAprovacao = 'aberta' | 'aprovada' | 'recusada' | 'expirada'
 export interface AprovacaoNaTela {
@@ -21,6 +21,8 @@ export interface AprovacaoNaTela {
   nome: string
   entrada: Record<string, unknown>
   risco: string
+  /** `comum`, `acesso` ou `paciente` (contrato da onda 1, §5); vazio quando o gateway não mandou. */
+  classe: string
   critica: boolean
   contaminada: boolean
   semOrigem: FaltaDeOrigem[]
@@ -45,6 +47,19 @@ export interface EtapaDoPlano {
   estado: 'pendente' | 'fazendo' | 'feito' | 'nao_feito'
 }
 
+export interface FonteDaConferencia {
+  rotulo: string
+  periodo: string | null
+  lidoEm: string
+}
+/** O que a conferência do gateway concluiu sobre os números da resposta (contrato da onda 1, §7). */
+export interface Conferencia {
+  estado: 'conferida' | 'com_ressalva' | 'nao_se_aplica'
+  conferidos: number
+  semFonte: string[]
+  fontes: FonteDaConferencia[]
+}
+
 export interface TurnoNaTela {
   seq: number
   pedido: string
@@ -55,6 +70,8 @@ export interface TurnoNaTela {
   aprovacoes: AprovacaoNaTela[]
   perguntas: PerguntaNaTela[]
   propostas: Array<{ id: string; texto: string }>
+  /** Vale para a resposta que está na tela; nula em conversa antiga ou antes de conferir. */
+  conferencia: Conferencia | null
   fim: { motivo: string; aviso: string | null } | null
   /** Quando o pedido entrou e quando o turno acabou (o recibo "Concluído em N etapas · 6 s"). */
   inicioEm: string
@@ -70,12 +87,33 @@ export interface EstadoDaConversa {
   turnos: TurnoNaTela[]
   contaminada: boolean
   encerrada: boolean
-  avaliacoes: Record<number, 'boa' | 'ruim'>
+  avaliacoes: Record<number, NotaDaResposta>
 }
 
 export const estadoVazio = (): EstadoDaConversa => ({ ultimoSeq: 0, turnos: [], contaminada: false, encerrada: false, avaliacoes: {} })
 
 const s = (v: unknown) => (typeof v === 'string' ? v : '')
+
+/**
+ * Sem o código interno que confirma uma ação crítica (`token`, "ocf.…"): ele não diz nada à pessoa e não
+ * pode aparecer, nem nos dados técnicos. Conversa antiga ainda o traz na trilha, por isso sai na entrada.
+ */
+function semCodigoInterno(v: unknown): unknown {
+  if (typeof v === 'string') return v.replace(/\bocf\.[\w.-]+/g, '…')
+  if (Array.isArray(v)) return v.map(semCodigoInterno)
+  if (v === null || typeof v !== 'object') return v
+  return Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'token').map(([k, x]) => [k, semCodigoInterno(x)]))
+}
+
+function lerConferencia(ev: EventoDaTrilha): Conferencia {
+  const fontes = Array.isArray(ev.fontes) ? (ev.fontes as Array<Partial<FonteDaConferencia> | null>) : []
+  return {
+    estado: ev.estado === 'conferida' || ev.estado === 'com_ressalva' ? ev.estado : 'nao_se_aplica',
+    conferidos: Number(ev.conferidos) || 0,
+    semFonte: Array.isArray(ev.semFonte) ? ev.semFonte.map(s).filter(Boolean) : [],
+    fontes: fontes.map((f) => ({ rotulo: s(f?.rotulo), periodo: s(f?.periodo) || null, lidoEm: s(f?.lidoEm) })).filter((f) => f.rotulo),
+  }
+}
 
 /** Aplica um evento (puro: devolve um estado novo). Evento repetido ou fora de ordem é ignorado. */
 export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): EstadoDaConversa {
@@ -86,7 +124,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       seq: ev.seq, pedido: s(ev.pedido), agente: s(ev.agente), rebaixado: (ev.rebaixado as string | null) ?? null,
       arquivos: [],
       anexos: Array.isArray(ev.anexos) ? (ev.anexos as Array<{ id?: unknown; nome?: unknown; tamanho?: unknown }>).map((a) => ({ id: String(a.id ?? ''), nome: String(a.nome ?? 'arquivo'), tamanho: Number(a.tamanho ?? 0) })) : [],
-      plano: [], itens: [], aprovacoes: [], perguntas: [], propostas: [], fim: null,
+      plano: [], itens: [], aprovacoes: [], perguntas: [], propostas: [], conferencia: null, fim: null,
       inicioEm: s(ev.em), fimEm: null,
     })
     return novo
@@ -101,7 +139,10 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
   novo.turnos[i] = t
   switch (ev.tipo) {
     case 'mensagem':
-      if (s(ev.texto).trim()) t.itens = [...t.itens, { tipo: 'mensagem', seq: ev.seq, texto: s(ev.texto) }]
+      if (s(ev.texto).trim()) {
+        t.itens = [...t.itens, { tipo: 'mensagem', seq: ev.seq, texto: s(ev.texto) }]
+        t.conferencia = null // texto novo ainda não foi conferido
+      }
       break
     case 'ferramenta':
       t.itens = [...t.itens, {
@@ -121,18 +162,22 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
     case 'origem':
       if (ev.momento === 'escrita') {
         const faltam = (ev.faltam as FaltaDeOrigem[] | undefined) ?? []
-        t.itens = [...t.itens, { tipo: 'passo', seq: ev.seq, texto: `Conferi o conteúdo: ${faltam.map((f) => `"${f.bruto}"`).join(', ')} não vinha de nenhum dado; refiz antes de pedir a você` }]
+        t.itens = [...t.itens, { tipo: 'passo', seq: ev.seq, texto: `Segurei uma mudança: ${faltam.map((f) => `“${f.bruto}”`).join(', ')} não vinha de nenhum dado lido` }]
       }
       break
     case 'revisao':
-      t.itens = [...t.itens, { tipo: 'revisao', seq: ev.seq }]
+      t.itens = [...t.itens, { tipo: 'revisao', seq: ev.seq, porOrigem: ev.motivo === 'origem' }]
+      t.conferencia = null
+      break
+    case 'conferencia':
+      t.conferencia = lerConferencia(ev)
       break
     case 'plano':
       t.plano = ((ev.etapas as EtapaDoPlano[] | undefined) ?? []).map((e) => ({ texto: s(e.texto), estado: e.estado }))
       break
     case 'aprovacao':
       t.aprovacoes = [...t.aprovacoes, {
-        acaoId: s(ev.acaoId), seq: ev.seq, nome: s(ev.nome), entrada: (ev.entrada as Record<string, unknown>) ?? {}, risco: s(ev.risco),
+        acaoId: s(ev.acaoId), seq: ev.seq, nome: s(ev.nome), entrada: semCodigoInterno(ev.entrada ?? {}) as Record<string, unknown>, risco: s(ev.risco), classe: s(ev.classe),
         critica: Boolean(ev.critica), contaminada: Boolean(ev.contaminada), semOrigem: (ev.semOrigem as FaltaDeOrigem[] | undefined) ?? [], estado: 'aberta',
       }]
       break
@@ -174,12 +219,12 @@ export const aplicarEventos = (estado: EstadoDaConversa, evs: EventoDaTrilha[]) 
 /**
  * A resposta do turno e a trilha antes dela. As mensagens antes de uma ferramenta são andamento
  * ("Vou olhar as campanhas") e ficam na trilha; a resposta é o que veio depois da última ferramenta.
- * Depois de uma revisão (conferência de origem), a resposta antiga sai da tela.
+ * Depois de uma revisão (conferência de origem), a resposta antiga sai da tela e a trilha diz que foi refeita.
  */
 export function separarResposta(t: TurnoNaTela): { trilha: ItemDaTrilha[]; resposta: Array<{ seq: number; texto: string }> } {
   let corte = 0
   t.itens.forEach((x, i) => { if (x.tipo === 'revisao') corte = i + 1 })
-  const antesDaRevisao = t.itens.slice(0, corte).filter((x) => x.tipo !== 'mensagem' && x.tipo !== 'revisao')
+  const antesDaRevisao = t.itens.slice(0, corte).filter((x) => x.tipo !== 'mensagem')
   const itens = t.itens.slice(corte)
   let ultimaEtapa = -1
   itens.forEach((x, i) => { if (x.tipo === 'etapa') ultimaEtapa = i })
@@ -191,6 +236,14 @@ export function separarResposta(t: TurnoNaTela): { trilha: ItemDaTrilha[]; respo
 /** "De onde vieram os dados": as consultas do turno, sem repetir. */
 export const fontesDoTurno = (t: TurnoNaTela): string[] =>
   [...new Set(t.itens.flatMap((x) => (x.tipo === 'etapa' && x.fonte && !x.erro ? [x.fonte] : [])))]
+
+/** O turno que trouxe uma mensagem (a versão de um artefato guarda o seq dela). */
+export const turnoDaMensagem = (e: EstadoDaConversa, seq: number): TurnoNaTela | null =>
+  e.turnos.find((t) => t.itens.some((x) => x.tipo === 'mensagem' && x.seq === seq)) ?? null
+
+/** As ações que esperam a decisão da pessoa (turno fechado já não espera nada). */
+export const acoesAbertas = (e: EstadoDaConversa): string[] =>
+  e.turnos.flatMap((t) => (t.fim ? [] : t.aprovacoes.filter((a) => a.estado === 'aberta').map((a) => a.acaoId)))
 
 export const trabalhando = (e: EstadoDaConversa): boolean => {
   const t = e.turnos[e.turnos.length - 1]
@@ -227,31 +280,41 @@ export const rotuloDoCampo = (k: string) => {
   const f = k.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()
   return f.charAt(0).toUpperCase() + f.slice(1)
 }
+const ehId = (v: string) => /^[0-9a-f-]{20,}$/i.test(v)
+/** O valor em texto, inteiro; vazio para id e objeto, que não dizem nada à pessoa. */
+function valorLegivel(v: unknown): string {
+  if (typeof v === 'boolean') return v ? 'sim' : 'não'
+  if (Array.isArray(v)) return v.map(valorLegivel).filter(Boolean).join(', ')
+  return (typeof v === 'string' || typeof v === 'number') && !ehId(String(v)) ? String(v) : ''
+}
 /**
- * Os campos simples da entrada, legíveis (ids longos e objetos ficam nos detalhes). `codigo`: o valor
- * é um identificador técnico (ex.: o nome de um modelo da Meta, "retorno_checkup") e aparece como tal.
+ * Os campos da entrada, para o registro de uma ação decidida. `codigo`: o valor é um identificador
+ * técnico (ex.: o nome de um modelo da Meta, "retorno_checkup") e aparece como tal.
  */
 export const camposLegiveis = (entrada: Record<string, unknown>) =>
   Object.entries(entrada)
-    .filter(([, v]) => ['string', 'number', 'boolean'].includes(typeof v) && !/^[0-9a-f-]{20,}$/i.test(String(v)))
-    .slice(0, 5)
-    .map(([k, v]) => ({
-      rotulo: rotuloDoCampo(k),
-      valor: typeof v === 'boolean' ? (v ? 'sim' : 'não') : String(v).slice(0, 240),
-      codigo: typeof v === 'string' && /^[a-z0-9]+(_[a-z0-9]+)+$/.test(v),
-    }))
+    .map(([k, v]) => ({ rotulo: rotuloDoCampo(k), valor: valorLegivel(v), codigo: typeof v === 'string' && /^[a-z0-9]+(_[a-z0-9]+)+$/.test(v) }))
+    .filter((c) => c.valor)
 
-/**
- * O título do cartão: verbo + objeto + escala ("Disparar Retorno de dezembro para 24 contatos").
- * Sem dados para isso, o nome da ação em português.
- */
-export function tituloDaAprovacao(a: Pick<AprovacaoNaTela, 'nome' | 'entrada' | 'critica'>): { titulo: string; botao: string; recusar: string } {
+/** As ações de um `confirmar_acao` como ficaram na conversa: a principal e as outras do lote, todas. */
+export function acoesRegistradas(a: Pick<AprovacaoNaTela, 'nome' | 'entrada'>): string[] {
+  if (a.nome !== 'confirmar_acao') return []
+  const outras = Array.isArray(a.entrada.outras) ? (a.entrada.outras as Array<{ acao?: unknown } | null>) : []
+  return [a.entrada.acao, ...outras.map((o) => o?.acao)].map(s).filter(Boolean)
+}
+
+const MAIOR_TITULO = 90
+/** O título da linha decidida quando a prévia já não está à mão (conversa reaberta). */
+export function tituloDoRegistro(a: Pick<AprovacaoNaTela, 'nome' | 'entrada' | 'critica'>): string {
+  const [primeira, ...outras] = acoesRegistradas(a)
+  if (outras.length) return `${outras.length + 1} ações`
+  if (!primeira) return tituloDaAprovacao(a).titulo
+  return primeira.length > MAIOR_TITULO ? `${primeira.slice(0, MAIOR_TITULO).trimEnd()}…` : primeira
+}
+
+/** O título do cartão enquanto a prévia do servidor não chega: o nome da ação em português. */
+export function tituloDaAprovacao(a: Pick<AprovacaoNaTela, 'nome' | 'entrada' | 'critica'>): { titulo: string; botao: string } {
   const e = a.entrada
-  const campanha = typeof e.campanha === 'string' ? e.campanha : null
-  const n = typeof e.destinatarios === 'number' || typeof e.destinatarios === 'string' ? Number(e.destinatarios) : NaN
-  if (a.critica && campanha && Number.isFinite(n)) {
-    return { titulo: `Disparar ${campanha} para ${n} ${n === 1 ? 'contato' : 'contatos'}`, botao: `Disparar para ${n}`, recusar: 'Não disparar' }
-  }
   // Título com o objeto quando a entrada traz o nome (04/12: "Criar ou mudar uma etiqueta" não dizia qual).
   const nome = typeof e.nome === 'string' && e.nome.trim() ? e.nome.trim().slice(0, 60) : null
   const comNome: Record<string, (x: string) => string> = {
@@ -263,7 +326,7 @@ export function tituloDaAprovacao(a: Pick<AprovacaoNaTela, 'nome' | 'entrada' | 
     criar_funil: (x) => `Criar o funil ${x}`,
   }
   const titulo = nome && comNome[a.nome] ? comNome[a.nome](nome) : nomeDaAcao(a.nome)
-  return { titulo, botao: a.critica ? 'Confirmar' : 'Aprovar', recusar: 'Recusar' }
+  return { titulo, botao: a.critica ? 'Confirmar' : 'Aprovar' }
 }
 
 /** "2026-12" → "dezembro de 2026" (a franquia vinha com o mês cru, 04/12). */

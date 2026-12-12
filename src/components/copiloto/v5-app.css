@@ -40,7 +40,52 @@
 
 /* Conversa no app */
 .c5-texto-novo { animation:c5-aparece var(--dur-2) var(--saida) both; }
+/* De onde vieram os números: na resposta (ao lado das ações, que descem quando falta largura) e na folha. */
+.c5-base { flex-wrap:wrap; }
+.c5-base .c5-origem { flex:1 1 240px; }
+.c5-origem { display:flex; gap:6px; min-width:0; font-size:13px; line-height:1.45; color:var(--tx3); overflow-wrap:anywhere; }
+.c5-origem .c5-ic { margin-top:2px; }
+.c5-linha-o { display:block; }
+.c5-origem .c5-ic ~ span .c5-linha-o:first-child { color:var(--tx2); }
+.c5-ressalva { --sat:var(--warn); }
+.c5-ressalva .c5-ic { color:var(--warn); }
+/* O motivo do "Não útil", embaixo das ações da resposta. */
+.c5-motivo { display:flex; flex-direction:column; gap:12px; padding:14px 16px; border:1px solid var(--borda2); border-radius:var(--r-lg); background:var(--raise); }
+.c5-motivo fieldset { margin:0; padding:0; border:0; min-width:0; }
+.c5-motivo legend { padding:0; margin-bottom:10px; font-size:14px; font-weight:500; }
+.c5-motivo .c5-op { position:relative; display:inline-flex; align-items:center; cursor:pointer; }
+.c5-motivo .c5-op:has(:checked) { background:var(--acao-bg); color:var(--acao-tx); border-color:transparent; }
+.c5-motivo .c5-op:has(:focus-visible) { outline:2px solid var(--brand); outline-offset:2px; }
+.c5-motivo-mais { display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--tx2); }
+.c5-motivo textarea { width:100%; resize:vertical; padding:8px 12px; border-radius:var(--r-md); border:1px solid var(--borda2); background:var(--bg); outline:0; color:var(--tx); font:16px/1.5 var(--fonte); }
+.c5-motivo textarea:focus { border-color:var(--tx3); }
 .c5-turno-ativ { display:flex; flex-direction:column; gap:10px; }
+/* A prévia da ação: nada é cortado; a decisão rola dentro da caixa e os botões ficam à vista.
+   (O max-height em % de v5.css não vale: a caixa não tem altura definida.) */
+.c5-doca { max-height:min(60dvh, 540px); }
+.c5-doca .c5-com-previa .c5-acoes-d { position:sticky; bottom:0; margin:0 -16px -14px; padding:10px 16px 14px; background:var(--raise); border-top:1px solid var(--borda); }
+.c5-com-previa:focus { outline:none; }
+.c5-decisao .c5-nada-feito { margin:4px 0 0; font-size:13px; color:var(--tx3); }
+.c5-det dd { min-width:0; overflow-wrap:anywhere; }
+.c5-det dd small { display:block; font-size:12px; color:var(--tx3); }
+.c5-det-longo { display:block; } .c5-det-longo dd { margin-top:6px; text-align:left; white-space:pre-wrap; }
+/* O rótulo nunca empurra o valor para fora do cartão: ele encolhe e quebra, e nada fica cortado. */
+.c5-detalhes { overflow:visible; overflow-wrap:anywhere; }
+.c5-det dt { flex-shrink:1; min-width:0; max-width:45%; overflow-wrap:anywhere; } .c5-det-longo dt { max-width:none; }
+.c5-antes { color:var(--tx3); }
+.c5-moldura { display:block; margin-top:4px; padding:6px 10px; border:1px solid var(--borda); border-radius:var(--r-md); }
+.c5-cor { display:inline-flex; align-items:center; gap:6px; } .c5-cor i { width:14px; height:14px; border-radius:4px; }
+.c5-texto-previa { padding:10px 12px; border:1px solid var(--borda); border-radius:var(--r-lg); background:var(--bg); }
+.c5-texto-previa small { font-size:12px; color:var(--tx3); }
+.c5-texto-previa p { margin:4px 0 0; font-size:14px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; }
+.c5-previas { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:16px; font-size:14px; overflow-wrap:anywhere; }
+.c5-previas > li { display:flex; flex-direction:column; gap:8px; } .c5-previas > li + li { padding-top:16px; border-top:1px solid var(--borda); }
+.c5-previas h5 { margin:0; font-size:14px; line-height:1.4; font-weight:600; } .c5-previas .c5-efeito { margin:0; font-size:13px; color:var(--tx2); }
+.c5-sem-previa { margin:0; display:flex; align-items:center; gap:12px; justify-content:space-between; font-size:13px; line-height:1.45; color:var(--tx2); } .c5-sem-previa .c5-bt-sec { flex-shrink:0; }
+.c5-item-lote { display:flex; flex-direction:column; gap:8px; } .c5-item-lote + .c5-item-lote { margin-top:10px; }
+.c5-escolha:disabled { cursor:default; }
+.c5-escolha .c5-cuidado { color:var(--warn); }
+.c5-registro { margin-top:8px; display:flex; flex-direction:column; gap:8px; }
 .c5-tecnico { font-size:12px; color:var(--tx3); }
 .c5-tecnico summary { cursor:pointer; width:fit-content; }
 .c5-tecnico summary:hover { color:var(--tx2); }
@@ -110,4 +155,33 @@
 @media (pointer: coarse) {
   .c5 .c5-icbt { min-width: 44px; min-height: 44px; }
   .c5 .c5-atividade > button { min-height: 40px; }
+}
+
+/* Cor da marca (gradiente só na ação principal e na marca; teal suave na conversa aberta). Os tokens do app
+   (--primario-img, --sel) entram com o valor de reserva, para a tela funcionar também em quem ainda não os tem. */
+.c5 { --c5-sel: var(--sel, rgba(45,212,191,.10)); --c5-primario-img: var(--primario-img, linear-gradient(135deg,#0F766E 0%,#134E4A 100%)); --c5-primario-img-hover: var(--primario-img-hover, linear-gradient(135deg,#115E59 0%,#0B3B38 100%)); --c5-marca-fim:#0F766E; }
+[data-theme="light"] .c5 { --c5-sel: var(--sel, rgba(15,118,110,.08)); --c5-primario-img: var(--primario-img, linear-gradient(135deg,#14857A 0%,#0F766E 100%)); --c5-primario-img-hover: var(--primario-img-hover, linear-gradient(135deg,#0F766E 0%,#115E59 100%)); --c5-marca-fim:#134E4A; }
+/* O fundo fica sólido por baixo do gradiente, e o texto branco: o gradiente é escuro nos dois temas. */
+.c5-enviar.c5-pronto { background-color:var(--color-btn-primary-bg, #0F766E); background-image:var(--c5-primario-img); color:#fff; }
+.c5-enviar.c5-pronto:hover { background-image:var(--c5-primario-img-hover); }
+.c5-linha-conv.c5-atual { background:var(--c5-sel); }
+
+/* Barra do Copiloto com a largura e a letra da lateral do app (168 px, 13 px): a troca entre os dois não dá salto. */
+.c5 { --c5-larg-barra:168px; }
+.c5-barra-topo { gap:8px; padding:0 8px 0 12px; }
+.c5-barra-topo b { font-size:13px; }
+.c5-item { gap:8px; padding:0 8px; font-size:13px; }
+.c5-item .c5-t { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.c5-barra .c5-item kbd { display:none; }
+.c5-conv, .c5-linha-conv input { font-size:13px; }
+.c5-conv { padding:0 8px; }
+.c5-grupo { padding-left:16px; padding-right:12px; }
+
+/* Os pequenos de 11 px sem tom lavado: o estado "não feito" não perde contraste por transparência. */
+.c5-etapas li.c5-nao-feito { opacity:1; }
+
+/* Celular: Raciocínio e Autonomia nas Configurações cabem numa linha (a escolha divide a largura, com o nome curto). */
+@media (max-width:767px) {
+  .c5-camada .c5-seg-cfg { display:flex; width:100%; }
+  .c5-camada .c5-seg-cfg button { flex:1 1 0; min-width:0; height:36px; padding:0 4px; font-size:12px; overflow:hidden; text-overflow:ellipsis; }
 }

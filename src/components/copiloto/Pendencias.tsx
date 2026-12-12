@@ -97,7 +97,7 @@ export function OQueSabe() {
   return (
     <>
       <h3>Memória</h3>
-      <p className="c5-apoio">O que eu consulto antes de agir. A memória da conta só muda pelo "Esperando você"; as suas preferências, em Personalização ou dizendo na conversa.</p>
+      <p className="c5-apoio">O que eu consulto antes de agir. A memória da conta só muda pelo "Esperando você"; as suas preferências, só em Personalização. O que você me diz numa conversa vale só para ela.</p>
       {erro && <div className="c5-faixa c5-erro-f"><IconeC5 nome="fechar" tamanho={16} /><span>{erro}</span></div>}
       {!m && !erro && <div className="c5-esqueleto"><div className="c5-esq-l" style={{ width: '80%' }} /><div className="c5-esq-l" style={{ width: '60%' }} /></div>}
       {m && (

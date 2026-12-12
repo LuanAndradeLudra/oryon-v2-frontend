@@ -18,6 +18,31 @@ export interface FaltaDeOrigem {
   trecho: string
 }
 
+/** O que uma ação vai fazer, nas palavras do servidor (contrato da onda 1, §4). */
+export interface PreviaDaAcao {
+  ferramenta: string
+  titulo: string
+  efeito: string
+  alvo: string | null
+  campos: Array<{ rotulo: string; valor: string }>
+  mudancas: Array<{ rotulo: string; antes: string | null; depois: string | null }>
+  texto: string | null
+  itens: { total: number; amostra: string[] } | null
+  semVolta: boolean
+  expiraEm: string | null
+}
+
+/** Aprovar exige o hash da prévia que a pessoa viu; recusar, não. */
+export type DecisaoDaPessoa = { aprovar: true; previa: string } | { aprovar: false; motivo?: string }
+
+/** A avaliação de uma resposta (contrato da onda 1, §8): vale a última nota. */
+export type NotaDaResposta = 'boa' | 'ruim'
+export type MotivoDaAvaliacao = 'numero_errado' | 'nao_respondeu' | 'dificil_de_entender' | 'outro'
+export interface DetalheDaAvaliacao {
+  motivo?: MotivoDaAvaliacao
+  comentario?: string
+}
+
 export interface OpcaoDaPergunta {
   texto: string
   detalhe: string
@@ -100,6 +125,12 @@ export class ErroDoCopiloto extends Error {
   }
 }
 
+/** Recusas que a tela explica com as palavras dela (o que houve e o que a pessoa faz). */
+const TEXTO_DA_RECUSA: Record<string, string> = {
+  ja_trabalhando: 'Ainda estou trabalhando no pedido anterior desta conversa. Espere eu terminar e envie de novo.',
+  muitos_pedidos: 'Há pedidos demais em andamento, seus ou da sua equipe. Espere um deles terminar e envie de novo.',
+}
+
 async function chamar<T>(caminho: string, init: RequestInit = {}): Promise<T> {
   const token = await getAgentToken()
   let res: Response
@@ -112,7 +143,7 @@ async function chamar<T>(caminho: string, init: RequestInit = {}): Promise<T> {
     throw new ErroDoCopiloto('Não consegui falar com o Copiloto. Confira a conexão e tente de novo.', 0)
   }
   const corpo = (await res.json().catch(() => ({}))) as { error?: string; codigo?: string }
-  if (!res.ok) throw new ErroDoCopiloto(corpo.error ?? 'O Copiloto não respondeu como esperado.', res.status, corpo.codigo)
+  if (!res.ok) throw new ErroDoCopiloto(TEXTO_DA_RECUSA[corpo.codigo ?? ''] ?? corpo.error ?? 'O Copiloto não respondeu como esperado.', res.status, corpo.codigo)
   return corpo as T
 }
 
@@ -129,23 +160,22 @@ export const copilotoApi = {
     chamar<unknown>(`/copiloto/conversas/${id}`, { method: 'PATCH', body: JSON.stringify(campos) }),
   /** Fase 8: apaga a conversa aqui e na Anthropic (não dá para desfazer). */
   apagar: (id: string) => chamar<unknown>(`/copiloto/conversas/${id}`, { method: 'DELETE' }),
+  /** O que cada modo faz sozinho e o que espera a pessoa (o corpo cru: quem lê é `useModos`, em opcoes.ts). */
+  modos: () => chamar<unknown>('/copiloto/modos'),
   ajustar: (id: string, campos: { modo?: ModoDaConversa; nivel?: NivelDaConversa }) =>
     chamar<{ modo: ModoDaConversa; nivel: NivelDaConversa }>(`/copiloto/conversas/${id}`, { method: 'PATCH', body: JSON.stringify(campos) }),
-  pedir: (id: string, texto: string, extra: ExtrasDoPedido = {}) => chamar<{ classe: string; agente: string }>(`/copiloto/conversas/${id}/pedidos`, json({
+  /** `chave`: uma por envio. Repetida na nova tentativa, o gateway devolve o mesmo aceite, sem segundo trabalho. */
+  pedir: (id: string, texto: string, chave: string, extra: ExtrasDoPedido = {}) => chamar<{ classe: string; agente: string }>(`/copiloto/conversas/${id}/pedidos`, json({
     texto,
+    chave,
     ...(extra.tela ? { tela: extra.tela } : {}),
     ...(extra.mencoes?.length ? { mencoes: extra.mencoes.map(({ tipo, id: mid, nome }) => ({ tipo, id: mid, nome })) } : {}),
     ...(extra.entrevista ? { entrevista: true } : {}),
     ...(extra.profunda ? { profunda: true } : {}),
     ...(extra.anexos?.length ? { anexos: extra.anexos } : {}),
   })),
-  /** Visual v5: editar um pedido abre uma versão nova da conversa (cópia até antes dele + o pedido novo). */
-  //  Em duas etapas: o gateway cria a versão (sem o pedido) e a tela manda o pedido novo nela.
-  editarPedido: async (id: string, seq: number, texto: string, extra: ExtrasDoPedido = {}) => {
-    const nova = await chamar<{ id: string }>(`/copiloto/conversas/${id}/versoes`, json({ ate: seq }))
-    await copilotoApi.pedir(nova.id, texto, extra)
-    return nova
-  },
+  /** Visual v5: editar um pedido abre uma versão nova da conversa (cópia até antes dele); a tela manda o pedido novo nela. */
+  novaVersao: (id: string, seq: number) => chamar<{ id: string }>(`/copiloto/conversas/${id}/versoes`, json({ ate: seq })),
   /** Visual v5: ramificar abre uma conversa nova com tudo até o turno (inclusive). */
   ramificar: (id: string, seq: number) => chamar<{ id: string }>(`/copiloto/conversas/${id}/ramos`, json({ ate: seq })),
   /** Visual v5: as versões de cada pedido editado (para a navegação ‹ 1/2 ›). */
@@ -173,12 +203,14 @@ export const copilotoApi = {
   /** Tira um anexo antes de enviar (sai também da Anthropic). */
   tirarAnexo: (id: string) => chamar<unknown>(`/copiloto/anexos/${id}`, { method: 'DELETE' }),
   parar: (id: string) => chamar<{ ok: true }>(`/copiloto/conversas/${id}/parar`, json({})),
-  decidir: (id: string, acaoId: string, aprovar: boolean, motivo?: string) =>
-    chamar<{ estado: string }>(`/copiloto/conversas/${id}/acoes/${acaoId}`, json({ aprovar, ...(motivo ? { motivo } : {}) })),
+  /** O corpo cru: quem decide se a prévia serve para aprovar é `lerPreviaParaAprovar` (previas.ts). */
+  previa: (id: string, acaoId: string) => chamar<unknown>(`/copiloto/conversas/${id}/acoes/${acaoId}/previa`),
+  decidir: (id: string, acaoId: string, decisao: DecisaoDaPessoa) =>
+    chamar<{ estado: string }>(`/copiloto/conversas/${id}/acoes/${acaoId}`, json(decisao)),
   responder: (id: string, perguntaId: string, corpo: { acao: string; respostas?: Array<{ escolhas: number[]; livre?: string }>; texto?: string }) =>
     chamar<{ resumo: string }>(`/copiloto/conversas/${id}/perguntas/${perguntaId}`, json(corpo)),
-  avaliar: (id: string, seq: number, nota: 'boa' | 'ruim', comentario?: string) =>
-    chamar<{ ok: true }>(`/copiloto/conversas/${id}/avaliacao`, json({ seq, nota, ...(comentario ? { comentario } : {}) })),
+  avaliar: (id: string, seq: number, nota: NotaDaResposta, detalhe: DetalheDaAvaliacao = {}) =>
+    chamar<{ ok: true }>(`/copiloto/conversas/${id}/avaliacao`, json({ seq, nota, ...detalhe })),
   franquia: () => chamar<EstadoDaFranquia>('/copiloto/franquia'),
   propostas: () => chamar<{ propostas: PropostaDeMemoria[] }>('/copiloto/propostas').then((r) => r.propostas),
   decidirProposta: (id: string, aprovar: boolean) => chamar<{ estado: string }>(`/copiloto/propostas/${id}`, json({ aprovar })),

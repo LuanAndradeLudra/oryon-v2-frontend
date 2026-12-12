@@ -10,6 +10,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { csvDaTabela, NOME_DA_TELA, NOME_DO_TIPO, tabelasDoMarkdown, type Artefato, type Indicador } from './leitorDeArtefatos'
+import type { TurnoNaTela } from './estado'
+import { OrigemDosNumeros } from './Origem'
 import { TextoRico } from './TextoRico'
 import { IconeC5 } from './IconesDoCopiloto'
 import { Marca } from './Marca'
@@ -25,7 +27,7 @@ export function CartaoDeArtefato({ a, versao, aberto, aoAbrir }: { a: Artefato; 
     <button type="button" onClick={aoAbrir} aria-pressed={aberto} className={cn('c5-cartao-art', aberto && 'c5-aberto')}>
       <span className="c5-glifo"><IconeC5 nome={GLIFO_DO_TIPO[a.tipo]} tamanho={20} /></span>
       <span className="c5-txt">
-        <span className="c5-tt">{a.titulo}</span>
+        <span className="c5-tt" title={a.titulo}>{a.titulo}</span>
         <span className="c5-k">{NOME_DO_TIPO[a.tipo]}{versao > 1 ? ` · versão ${versao}` : ''}{a.tipo === 'campanha' ? ' · rascunho' : ''}</span>
       </span>
     </button>
@@ -150,9 +152,11 @@ function MolduraDaFolha({ rotulo, glifo, titulo, subtitulo, meio, acoes, topoExt
   )
 }
 
-export function FolhaDoArtefato({ versoes, indice, aoTrocarVersao, aoFechar, flutuante, cheia, aoLarguraTotal }: {
+export function FolhaDoArtefato({ versoes, indice, turno = null, aoTrocarVersao, aoFechar, flutuante, cheia, aoLarguraTotal }: {
   versoes: Artefato[]
   indice: number
+  /** O turno que trouxe a versão aberta: de onde vieram os números dela. */
+  turno?: TurnoNaTela | null
   aoTrocarVersao: (i: number) => void
   aoFechar: () => void
   /** No painel e em telas estreitas: a folha cobre a conversa. */
@@ -234,7 +238,7 @@ export function FolhaDoArtefato({ versoes, indice, aoTrocarVersao, aoFechar, flu
               <>
                 <Indicadores itens={a.indicadores} />
                 <TextoRico texto={a.corpo} />
-                <div className="c5-base"><IconeC5 nome="conferido" /><span>Números lidos agora das métricas da conta.</span></div>
+                {turno && <OrigemDosNumeros t={turno} />}
               </>
             )}
           </div>

@@ -3,16 +3,20 @@
 // O pedido (balão à direita, com Copiar e Editar ao passar o mouse), a atividade, os cartões de decisão
 // (quando a decisão está encaixada na caixa de pedido, aqui fica só a linha "Esperando a sua decisão
 // na caixa abaixo"), a resposta, o cartão do artefato, os arquivos (PDF, HTML e imagem abrem
-// na folha ao lado; todos baixam), o aviso do fim e a linha da base dos números com as ações (copiar,
+// na folha ao lado; todos baixam), o aviso do fim e a linha da origem dos números com as ações (copiar,
 // útil, não útil, ramificar).
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
+import type { DecisaoDaPessoa, DetalheDaAvaliacao, NotaDaResposta } from './api'
 import { Atividade } from './Atividade'
+import { BotoesDeAvaliacao, PerguntaDoMotivo } from './Avaliacao'
 import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
 import { CartaoPerguntas, type RespostaDoCartao } from './CartaoPerguntas'
-import { fontesDoTurno, separarResposta, type TurnoNaTela } from './estado'
+import { separarResposta, type TurnoNaTela } from './estado'
+import { OrigemDosNumeros } from './Origem'
+import type { EstadoDaPrevia } from './previas'
 import { TextoRico } from './TextoRico'
 import { CartaoDeArtefato, MontandoArtefato } from './Artefatos'
 import { segmentosDaMensagem, textoLegivel, type Artefato } from './leitorDeArtefatos'
@@ -21,11 +25,15 @@ import { GLIFO_DO_ARQUIVO, NOME_DO_VISUALIZADOR, visualizadorDoArquivo, type Arq
 import { IconeC5 } from './IconesDoCopiloto'
 import { IconeLapis, IconeRamo, Marca } from './Marca'
 import { avisar } from './avisos'
+import { useAvaliacao } from './useAvaliacao'
 
 export interface AcoesDoTurno {
-  decidir: (acaoId: string, aprovar: boolean, motivo?: string) => Promise<void>
+  decidir: (acaoId: string, d: DecisaoDaPessoa) => Promise<void>
+  /** Busca de novo a prévia de uma ação aberta. */
+  buscarPrevia?: (acaoId: string) => void
   responder: (perguntaId: string, r: RespostaDoCartao) => Promise<void>
-  avaliar: (seq: number, nota: 'boa' | 'ruim') => Promise<void>
+  /** Rejeita quando não gravou (a tela só agradece depois de gravar). */
+  avaliar: (seq: number, nota: NotaDaResposta, detalhe?: DetalheDaAvaliacao) => Promise<void>
   /** Refaz o mesmo pedido (o "Tentar de novo" do erro). */
   repetir: (pedido: string) => void
   abrirArtefato: (a: Artefato) => void
@@ -128,7 +136,7 @@ function Pedido({ t, aoEditar, versoes }: { t: TurnoNaTela; aoEditar?: (texto: s
   )
 }
 
-export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, encaixado = false, versoes }: {
+export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, encaixado = false, versoes, previas = {} }: {
   t: TurnoNaTela
   versoes?: VersoesDoPedido
   artefatoAberto?: { chave: string; seq: number } | null
@@ -137,21 +145,24 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   compacto?: boolean
   ultimo: boolean
   aoVivoDesde: number
-  avaliacoes: Record<number, 'boa' | 'ruim'>
+  avaliacoes: Record<number, NotaDaResposta>
   acoes: AcoesDoTurno
   /** A decisão aberta deste turno está encaixada na caixa de pedido. */
   encaixado?: boolean
+  /** As prévias das ações, pelo id (a que foi vista fica para a linha decidida). */
+  previas?: Record<string, EstadoDaPrevia>
 }) {
   const { trilha, resposta } = separarResposta(t)
-  const fontes = fontesDoTurno(t)
   const emAndamento = !t.fim
   const abertas = t.aprovacoes.filter((a) => a.estado === 'aberta')
   const perguntaAberta = t.perguntas.some((p) => !p.respondida)
   const suaVez = emAndamento && (perguntaAberta || abertas.length > 0)
   const emLote = abertas.filter((a) => !a.critica)
   const usarLote = emLote.length >= 3
+  const [escolhasDoLote, setEscolhasDoLote] = useState<Record<string, boolean>>({})
   const ultimaResposta = resposta[resposta.length - 1]
-  const nota = ultimaResposta ? avaliacoes[ultimaResposta.seq] : undefined
+  const seqAvaliado = ultimaResposta?.seq ?? 0
+  const avaliacao = useAvaliacao(avaliacoes[seqAvaliado], (nota, detalhe) => acoes.avaliar(seqAvaliado, nota, detalhe))
   const copiar = () => {
     const texto = resposta.map((m) => textoLegivel(m.texto)).join('\n\n').trim()
     navigator.clipboard?.writeText(texto).then(() => avisar('Copiado'), () => {})
@@ -165,10 +176,10 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
         <Atividade plano={t.plano} trilha={trilha} emAndamento={emAndamento} suaVez={suaVez} inicioEm={t.inicioEm} fimEm={t.fimEm} motivoDoFim={t.fim?.motivo ?? null} aoVivo={ultimo} recusadas={t.aprovacoes.filter((a) => a.estado === 'recusada').length} />
 
         {t.perguntas.filter((p) => p.respondida || !encaixado).map((p) => <CartaoPerguntas key={p.id} p={p} aoResponder={(r) => acoes.responder(p.id, r)} />)}
-        {!encaixado && usarLote && <RevisaoEmLote abertas={emLote} aoDecidir={(id, aprovar) => acoes.decidir(id, aprovar)} />}
+        {!encaixado && usarLote && <RevisaoEmLote abertas={emLote} previas={previas} escolhas={escolhasDoLote} aoEscolher={(m) => setEscolhasDoLote((e) => ({ ...e, ...m }))} aoBuscarPrevia={(id) => acoes.buscarPrevia?.(id)} aoDecidir={acoes.decidir} />}
         {t.aprovacoes
           .filter((a) => a.estado !== 'aberta' || (!encaixado && !(usarLote && !a.critica)))
-          .map((a) => <CartaoAprovacao key={a.acaoId} a={a} aoDecidir={(aprovar, motivo) => acoes.decidir(a.acaoId, aprovar, motivo)} />)}
+          .map((a) => <CartaoAprovacao key={a.acaoId} a={a} previa={previas[a.acaoId]} aoBuscarPrevia={() => acoes.buscarPrevia?.(a.acaoId)} aoDecidir={(d) => acoes.decidir(a.acaoId, d)} />)}
         {mostrarAguarda && <LinhaAguarda />}
 
         {resposta.map((m) => segmentosDaMensagem(m.texto, m.seq).map((sg, i) => {
@@ -206,15 +217,15 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
 
         {!emAndamento && ultimaResposta && (
           <div className={cn('c5-base', !ultimo && 'c5-base-oculta')}>
-            {fontes.length > 0 && <><IconeC5 nome="conferido" /><span>Consultei {fontes.join(', ')}</span></>}
+            <OrigemDosNumeros t={t} />
             <span className="c5-acoes" role="group" aria-label="Ações da resposta">
               <button type="button" className="c5-icbt" onClick={copiar} aria-label="Copiar resposta" title="Copiar"><IconeC5 nome="copiar" tamanho={16} /></button>
-              <button type="button" className="c5-icbt c5-util" aria-pressed={nota === 'boa'} disabled={Boolean(nota)} onClick={() => { void acoes.avaliar(ultimaResposta.seq, 'boa'); avisar('Obrigado pelo retorno') }} aria-label="Resposta útil" title="Útil"><IconeC5 nome="util" tamanho={16} /></button>
-              <button type="button" className="c5-icbt c5-util" aria-pressed={nota === 'ruim'} disabled={Boolean(nota)} onClick={() => { void acoes.avaliar(ultimaResposta.seq, 'ruim'); avisar('Obrigado, vou usar isso para melhorar') }} aria-label="Resposta não foi útil" title="Não foi útil"><span style={{ display: 'inline-grid', transform: 'scaleY(-1)' }}><IconeC5 nome="util" tamanho={16} /></span></button>
+              <BotoesDeAvaliacao av={avaliacao} />
               {acoes.ramificar && <button type="button" className="c5-icbt" onClick={() => acoes.ramificar!(t.seq)} aria-label="Ramificar daqui" title="Ramificar a conversa daqui"><IconeRamo /></button>}
             </span>
           </div>
         )}
+        {avaliacao.perguntando && <PerguntaDoMotivo av={avaliacao} />}
       </div>
     </article>
   )

@@ -227,7 +227,7 @@ export function CaixaDePedido({
           <ul className="c5-fila" aria-label="Pedidos na fila">
             {fila.map((p) => (
               <li key={p.id} className="c5-fila-it c5-entra">
-                <small>Na fila</small><span className="c5-t">{p.texto}</span>
+                <small>Na fila</small><span className="c5-t" title={p.texto}>{p.texto}</span>
                 <button type="button" className="c5-icbt" style={{ width: 24, height: 24 }} aria-label={`Tirar da fila: ${p.texto}`} onClick={() => aoTirarDaFila(p.id)}><IconeC5 nome="fechar" tamanho={14} /></button>
               </li>
             ))}

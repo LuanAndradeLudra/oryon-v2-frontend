@@ -15,7 +15,6 @@ export interface ConversaNaTela {
   erro: ErroDoCopiloto | null
   /** Seq a partir do qual o que chega é "ao vivo" (entra com uma transição curta); o anterior aparece pronto. */
   aoVivoDesde: number
-  pedir: (texto: string) => Promise<void>
   parar: () => Promise<void>
   ajustar: (campos: { modo?: ModoDaConversa; nivel?: NivelDaConversa }) => Promise<void>
   limparErro: () => void
@@ -59,16 +58,6 @@ export function useConversa(conversaId: string | null): ConversaNaTela {
     }
   }, [conversaId])
 
-  const pedir = useCallback(async (texto: string) => {
-    if (!conversaId) return
-    setErro(null)
-    try {
-      await copilotoApi.pedir(conversaId, texto)
-    } catch (e) {
-      setErro(e instanceof ErroDoCopiloto ? e : new ErroDoCopiloto('Não deu para enviar o pedido.', 0))
-    }
-  }, [conversaId])
-
   const parar = useCallback(async () => {
     if (conversaId) await copilotoApi.parar(conversaId).catch(() => undefined)
   }, [conversaId])
@@ -84,5 +73,5 @@ export function useConversa(conversaId: string | null): ConversaNaTela {
     }
   }, [conversaId])
 
-  return { estado, conectado, caiu, modo, nivel, trabalhando: trabalhando(estado), erro, aoVivoDesde, pedir, parar, ajustar, limparErro: () => setErro(null) }
+  return { estado, conectado, caiu, modo, nivel, trabalhando: trabalhando(estado), erro, aoVivoDesde, parar, ajustar, limparErro: () => setErro(null) }
 }
