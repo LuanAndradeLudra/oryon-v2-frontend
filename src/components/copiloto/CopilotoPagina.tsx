@@ -45,8 +45,8 @@ interface ListaDaBarra {
 }
 
 /**
- * A lista da barra, por páginas (onda 2, §5). Recarregar troca só a primeira página: as de "Mostrar mais" ficam,
- * menos as que subiram para a primeira (e a que foi apagada sai das duas).
+ * A lista da barra, por páginas (onda 2, §5). Recarregar troca a primeira página: as de "Mostrar mais" ficam, menos as que subiram para a primeira,
+ * e as que a primeira empurrou para fora passam a elas (a que foi apagada sai das duas).
  */
 function useConversasRecentes() {
   const [l, setL] = useState<ListaDaBarra>({ primeira: null, depois: [], proximo: null })
@@ -56,7 +56,9 @@ function useConversasRecentes() {
       .then((p) => setL((e) => {
         if (!e.depois.length) return { primeira: p.conversas, depois: [], proximo: p.proximo }
         const ids = new Set(p.conversas.map((c) => c.id))
-        return { primeira: p.conversas, depois: e.depois.filter((c) => !ids.has(c.id)), proximo: e.proximo }
+        // A que saiu da primeira página (entrou uma nova) passa para o começo de "depois": o cursor guardado não a devolveria.
+        const empurradas = (e.primeira ?? []).filter((c) => !ids.has(c.id))
+        return { primeira: p.conversas, depois: [...empurradas, ...e.depois].filter((c, i, todas) => !ids.has(c.id) && todas.findIndex((x) => x.id === c.id) === i), proximo: e.proximo }
       }))
       .catch(() => setL((e) => ({ ...e, primeira: e.primeira ?? [] })))
   }, [])

@@ -53,6 +53,36 @@ describe('a lista de conversas por páginas', () => {
     expect(screen.queryByRole('button', { name: 'Mostrar mais' })).toBeNull()
   })
 
+  it('"Mostrar mais" com uma conversa repetida entre as páginas não a mostra duas vezes', async () => {
+    gatewayDaPagina({
+      '': { conversas: [conversa('c1', 'Fila de hoje')], proximo: 'p2' },
+      p2: { conversas: [conversa('c1', 'Fila de hoje'), conversa('c2', 'Campanha de outubro')], proximo: null },
+    })
+    abrirPagina()
+    await screen.findByText('Fila de hoje')
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar mais' }))
+    await barra().findByText('Campanha de outubro')
+    expect(barra().getAllByText('Fila de hoje')).toHaveLength(1)
+  })
+
+  it('recarregar depois de "Mostrar mais" não esconde a conversa que saiu da primeira página', async () => {
+    const paginas = {
+      '': { conversas: [conversa('c1', 'Fila de hoje'), conversa('c2', 'Segunda da fila')], proximo: 'p2' },
+      p2: { conversas: [conversa('c3', 'Campanha de outubro')], proximo: null },
+    }
+    gatewayDaPagina(paginas)
+    abrirPagina()
+    await screen.findByText('Fila de hoje')
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar mais' }))
+    await barra().findByText('Campanha de outubro')
+    // Nasce uma conversa: a primeira página agora é [c0, c1] e a c2 cai fora dela.
+    paginas[''] = { conversas: [conversa('c0', 'Conversa nova'), conversa('c1', 'Fila de hoje')], proximo: 'p2' }
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    await barra().findByText('Conversa nova')
+    expect(barra().getByText('Segunda da fila')).toBeTruthy()
+    expect(barra().getAllByText('Fila de hoje')).toHaveLength(1)
+  })
+
   it('"Esperando você" conta e mostra todas as que esperam, mesmo fora da primeira página', async () => {
     gatewayDaPagina({ '': { conversas: [conversa('c1', 'Fila de hoje')], proximo: 'p2' } }, [conversa('c9', 'Aprovar a campanha', { esperando: true }), conversa('c8', 'Etiquetar leads', { esperando: true })])
     abrirPagina()
@@ -111,6 +141,19 @@ describe('a busca', () => {
     await act(async () => { digitar('n'); digitar('no'); digitar('nov') })
     expect(await screen.findByText(/Nada encontrado/)).toBeTruthy()
     expect(g.de('GET', '/conversas').map((c) => c.consulta.busca)).toEqual(['nov'])
+  })
+
+  it('a resposta velha, que chega depois da nova, não aparece', async () => {
+    const velha = Promise.withResolvers<Resposta>()
+    gatewayFalso((c) => (c.consulta.busca === 'nov' ? velha.promise : { corpo: { conversas: [conversa('c2', 'Resumo de novembro')], proximo: null } }))
+    abrirBusca([])
+    digitar('nov')
+    await act(async () => { await new Promise((r) => setTimeout(r, 300)) })
+    digitar('novembro')
+    expect(await screen.findByText('Resumo de novembro')).toBeTruthy()
+    await act(async () => { velha.resolve({ corpo: { conversas: [conversa('c9', 'Resposta velha')], proximo: null } }); await new Promise((r) => setTimeout(r, 0)) })
+    expect(screen.queryByText('Resposta velha')).toBeNull()
+    expect(screen.getByText('Resumo de novembro')).toBeTruthy()
   })
 
   it('falha na busca: diz que não deu', async () => {
