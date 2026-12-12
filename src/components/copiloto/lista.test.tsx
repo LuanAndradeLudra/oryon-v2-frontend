@@ -144,14 +144,15 @@ describe('a busca', () => {
   })
 
   it('a resposta velha, que chega depois da nova, não aparece', async () => {
-    const velha = Promise.withResolvers<Resposta>()
-    gatewayFalso((c) => (c.consulta.busca === 'nov' ? velha.promise : { corpo: { conversas: [conversa('c2', 'Resumo de novembro')], proximo: null } }))
+    let soltar: (r: Resposta) => void = () => {}
+    const velha = new Promise<Resposta>((resolver) => { soltar = resolver })
+    gatewayFalso((c) => (c.consulta.busca === 'nov' ? velha : { corpo: { conversas: [conversa('c2', 'Resumo de novembro')], proximo: null } }))
     abrirBusca([])
     digitar('nov')
     await act(async () => { await new Promise((r) => setTimeout(r, 300)) })
     digitar('novembro')
     expect(await screen.findByText('Resumo de novembro')).toBeTruthy()
-    await act(async () => { velha.resolve({ corpo: { conversas: [conversa('c9', 'Resposta velha')], proximo: null } }); await new Promise((r) => setTimeout(r, 0)) })
+    await act(async () => { soltar({ corpo: { conversas: [conversa('c9', 'Resposta velha')], proximo: null } }); await new Promise((r) => setTimeout(r, 0)) })
     expect(screen.queryByText('Resposta velha')).toBeNull()
     expect(screen.getByText('Resumo de novembro')).toBeTruthy()
   })
