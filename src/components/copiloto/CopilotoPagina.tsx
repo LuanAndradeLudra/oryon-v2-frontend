@@ -220,7 +220,7 @@ export function CopilotoPagina() {
   const gestao = isAdminTier(user?.role)
   const pode = usePodeVerCopiloto()
   const { chave, aoNascer } = useChaveDaConversa(conversaId)
-  const { itens: propostas } = usePropostasDeMemoria(gestao, lista)
+  const { itens: propostas } = usePropostasDeMemoria(gestao, primeira)
   const nEsperando = esperando.length + (propostas?.length ?? 0)
   const [folhaAoLado, setFolhaAoLado] = useState(false)
   const [config, setConfig] = useState<{ aberta: boolean; secao: SecaoDasConfiguracoes }>({ aberta: false, secao: 'geral' })
