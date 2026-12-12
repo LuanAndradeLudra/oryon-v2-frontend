@@ -187,11 +187,11 @@
 }
 
 /* "Isto dispara" (onda 2, §3): as automações da empresa que a mudança aciona, uma por linha, com os efeitos. */
-.c5-dispara { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--tx2); }
+.c5-dispara { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--tx2); overflow-wrap:anywhere; }
 .c5-dispara li { display:flex; flex-direction:column; gap:2px; padding-left:10px; border-left:2px solid var(--borda2); }
 .c5-dispara li bdi { color:var(--tx); font-weight:500; }
 .c5-dispara small { font-size:12px; color:var(--tx2); }
-.c5-dispara .c5-dispara-mais { border-left-color:transparent; color:var(--tx3); }
+.c5-dispara .c5-dispara-mais { border-left-color:transparent; color:var(--tx2); }
 
 /* "Mostrar mais" no fim da lista de conversas (onda 2, §5): discreto, no tom das linhas. */
 .c5-mais-lista { display:block; width:100%; height:32px; padding:0 16px; border-radius:var(--r-md); text-align:left; font-size:13px; color:var(--tx2); }
@@ -222,7 +222,7 @@
 .c5-mem-versoes { margin:4px 0 0; padding:0 0 0 12px; list-style:none; display:flex; flex-direction:column; gap:10px; border-left:2px solid var(--menu-borda); }
 .c5-mem-versoes li { display:flex; flex-direction:column; gap:2px; font-size:13px; }
 .c5-mem-versoes small { font-size:12px; color:var(--tx2); }
-.c5-mem-versoes b { font-weight:500; }
+.c5-mem-versoes b { font-weight:500; overflow-wrap:anywhere; }
 .c5-mem-versoes p { margin:0; color:var(--tx2); white-space:pre-line; overflow-wrap:anywhere; }
 @media (max-width:767px) {
   .c5-mem-linha { flex-direction:column; align-items:stretch; }

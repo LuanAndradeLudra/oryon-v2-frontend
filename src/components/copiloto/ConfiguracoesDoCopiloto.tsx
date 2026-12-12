@@ -109,7 +109,7 @@ function Uso() {
         <>
           <div className="c5-uso-grande"><AnelFranquia pct={pct} tamanho={56} /><div><b className="c5-num">{pct}%</b><div style={{ fontSize: 13, color: 'var(--tx3)' }}>da franquia usada</div></div></div>
           <div className="c5-campo"><span className="c5-rot"><b>No ritmo atual</b><small>Projeção para o fim do mês</small></span><span>{f.projecao}</span></div>
-          <div className="c5-campo"><span className="c5-rot"><b>Se acabar</b><small>Até renovar, respondo no nível Rápido, com respostas mais enxutas. Se o uso passar de 125% da franquia, os pedidos param até renovar.</small></span><span style={{ color: 'var(--tx3)', fontSize: 13 }}>{f.esgotada ? 'acabou' : 'automático'}</span></div>
+          <div className="c5-campo"><span className="c5-rot"><b>Se acabar</b><small>Até renovar, respondo no nível Rápido, com respostas mais enxutas. Se o uso passar bem do limite, os pedidos param até renovar.</small></span><span style={{ color: 'var(--tx3)', fontSize: 13 }}>{f.esgotada ? 'acabou' : 'automático'}</span></div>
         </>
       )}
     </>
