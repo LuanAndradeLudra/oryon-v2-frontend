@@ -4,7 +4,7 @@
 // relê a trilha do começo e chega exatamente ao mesmo lugar: plano, linhas da trilha, cartões abertos
 // e resposta. Sem IA e sem estado escondido no navegador.
 
-import type { EventoDaTrilha, FaltaDeOrigem, NotaDaResposta, PerguntaDoCopiloto } from './api'
+import { lerAutomacoes, lerMotivoDaAprovacao, type AutomacoesDaEscrita, type EventoDaTrilha, type FaltaDeOrigem, type MotivoDaAprovacao, type NotaDaResposta, type PerguntaDoCopiloto } from './api'
 import { textoLegivel } from './leitorDeArtefatos'
 
 export type ItemDaTrilha =
@@ -27,6 +27,9 @@ export interface AprovacaoNaTela {
   contaminada: boolean
   semOrigem: FaltaDeOrigem[]
   estado: EstadoDaAprovacao
+  /** Onda 2, §3: o que o gateway consultou (nulo: não consultou). A prévia, mais nova, tem a vez no cartão. */
+  automacoes: AutomacoesDaEscrita | null
+  motivo: MotivoDaAprovacao
 }
 
 export interface PerguntaNaTela {
@@ -179,6 +182,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       t.aprovacoes = [...t.aprovacoes, {
         acaoId: s(ev.acaoId), seq: ev.seq, nome: s(ev.nome), entrada: semCodigoInterno(ev.entrada ?? {}) as Record<string, unknown>, risco: s(ev.risco), classe: s(ev.classe),
         critica: Boolean(ev.critica), contaminada: Boolean(ev.contaminada), semOrigem: (ev.semOrigem as FaltaDeOrigem[] | undefined) ?? [], estado: 'aberta',
+        automacoes: lerAutomacoes(ev.automacoes), motivo: lerMotivoDaAprovacao(ev.motivo),
       }]
       break
     case 'decidido':

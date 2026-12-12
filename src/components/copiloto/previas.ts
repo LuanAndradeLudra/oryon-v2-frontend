@@ -5,7 +5,7 @@
 // gravada em lugar nenhum: fica aqui, enquanto a conversa está aberta, para a linha de depois da decisão.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { copilotoApi, type PreviaDaAcao } from './api'
+import { copilotoApi, lerAutomacoes, type PreviaDaAcao } from './api'
 
 export type EstadoDaPrevia =
   | { fase: 'carregando' }
@@ -33,6 +33,8 @@ function ehPrevia(v: unknown): v is PreviaDaAcao {
     && todos(p.campos, (c) => ehTexto(c.rotulo) && ehTexto(c.valor))
     && todos(p.mudancas, (m) => ehTexto(m.rotulo) && ehTextoOuNulo(m.antes) && ehTextoOuNulo(m.depois))
     && (itens === null || (typeof itens?.total === 'number' && Array.isArray(itens.amostra) && itens.amostra.every(ehTexto)))
+    // Automações tortas tiram o botão de aprovar, como no gateway: a pessoa aprovaria sem saber o que dispara.
+    && (p.automacoes === undefined || p.automacoes === null || lerAutomacoes(p.automacoes) !== null)
 }
 
 /** O primeiro prazo a vencer (o lote inteiro depende dele). */

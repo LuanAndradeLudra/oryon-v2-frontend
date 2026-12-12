@@ -26,7 +26,7 @@ const previa = (extra: Partial<PreviaDaAcao> = {}): PreviaDaAcao => ({
 })
 const pronta = (previas: PreviaDaAcao[], extra: Partial<Extract<EstadoDaPrevia, { fase: 'pronta' }>> = {}): EstadoDaPrevia => ({ fase: 'pronta', previas, hash: 'h1', atualizada: false, ...extra })
 const critica = (extra: Partial<AprovacaoNaTela> = {}): AprovacaoNaTela => ({
-  acaoId: 'a1', seq: 2, nome: 'confirmar_acao', entrada: { acao: 'Enviar mensagem para Ana F.' }, risco: 'critical', classe: 'paciente', critica: true, contaminada: false, semOrigem: [], estado: 'aberta', ...extra,
+  acaoId: 'a1', seq: 2, nome: 'confirmar_acao', entrada: { acao: 'Enviar mensagem para Ana F.' }, risco: 'critical', classe: 'paciente', critica: true, contaminada: false, semOrigem: [], estado: 'aberta', automacoes: null, motivo: null, ...extra,
 })
 const botao = (nome: string | RegExp) => screen.queryByRole('button', { name: nome })
 /** O botão de aprovar só vale um instante depois de a prévia aparecer (com relógio falso). */

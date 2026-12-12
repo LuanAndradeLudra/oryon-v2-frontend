@@ -185,3 +185,10 @@
   .c5-camada .c5-seg-cfg { display:flex; width:100%; }
   .c5-camada .c5-seg-cfg button { flex:1 1 0; min-width:0; height:36px; padding:0 4px; font-size:12px; overflow:hidden; text-overflow:ellipsis; }
 }
+
+/* "Isto dispara" (onda 2, §3): as automações da empresa que a mudança aciona, uma por linha, com os efeitos. */
+.c5-dispara { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--tx2); }
+.c5-dispara li { display:flex; flex-direction:column; gap:2px; padding-left:10px; border-left:2px solid var(--borda2); }
+.c5-dispara li bdi { color:var(--tx); font-weight:500; }
+.c5-dispara small { font-size:12px; color:var(--tx2); }
+.c5-dispara .c5-dispara-mais { border-left-color:transparent; color:var(--tx3); }

@@ -13,7 +13,7 @@ import type { DecisaoDaPessoa } from './api'
 import { acoesRegistradas, camposLegiveis, RISCO_EM_PORTUGUES, tituloDaAprovacao, tituloDoRegistro, type AprovacaoNaTela } from './estado'
 import { IconeC5 } from './IconesDoCopiloto'
 import { Marca } from './Marca'
-import { DetalhesDaPrevia, ListaDePrevias, Valor } from './Previa'
+import { AutomacoesDaAcao, DetalhesDaPrevia, ListaDePrevias, Valor } from './Previa'
 import { prazoDaPrevia, type EstadoDaPrevia } from './previas'
 import { hora } from './quando'
 
@@ -120,6 +120,8 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
   const prazo = previa.fase === 'pronta' ? prazoDaPrevia(previas) : null
   const problema = impedimento(previa)
   const risco = a.risco && a.risco !== 'low' ? ` · risco ${RISCO_EM_PORTUGUES[a.risco] ?? a.risco}` : ''
+  // A prévia é mais nova que o evento: só sem ela (conversa antiga, ou ainda carregando) valem as do evento.
+  const automacoesDoEvento = previas.some((p) => p.automacoes !== undefined) ? null : a.automacoes
   return (
     <section ref={cartao} tabIndex={-1} aria-label={`${a.critica ? 'Confirmação' : 'Aprovação'}: ${titulo}`} aria-busy={previa.fase === 'carregando'} className={cn('c5-decisao c5-com-previa', a.critica && 'c5-critica')}>
       <div>
@@ -133,6 +135,8 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
       {previa.fase === 'pronta' && previa.atualizada && <Alerta>{`Os detalhes foram atualizados agora. Confira de novo antes de ${a.critica ? 'confirmar' : 'aprovar'}.`}</Alerta>}
       {previa.fase === 'pronta' && previa.conferida && !previa.atualizada && <Alerta>{`Os detalhes foram conferidos de novo. Confira e ${a.critica ? 'confirme' : 'aprove'}.`}</Alerta>}
       {varias ? <ListaDePrevias previas={previas} /> : previas[0] && <DetalhesDaPrevia p={previas[0]} />}
+      <AutomacoesDaAcao automacoes={automacoesDoEvento} />
+      {a.motivo === 'automacao' && <Alerta>Pedimos você porque isto dispara uma automação que fala com o paciente.</Alerta>}
       {problema && <p role="alert" className="c5-sem-previa">{problema}</p>}
       {a.contaminada && <AlertaDeClientes />}
       <AlertaDeOrigem a={a} />
@@ -156,10 +160,14 @@ const CUIDADO_DA_CLASSE: Record<string, string> = {
   paciente: 'muda o que a IA diz ou o que chega a pacientes',
 }
 /**
- * Por que a mudança entra desmarcada no lote (nulo: entra marcada). Risco alto e as classes `acesso` e
- * `paciente` a pessoa decide uma a uma; sem o risco ou a classe no evento, na dúvida, também.
+ * Por que a mudança entra desmarcada no lote (nulo: entra marcada). Risco alto, as classes `acesso` e
+ * `paciente` e a escrita pedida pela automação a pessoa decide uma a uma; sem o risco ou a classe no evento, na
+ * dúvida, também.
  */
 function cuidadoNoLote(a: AprovacaoNaTela): string | null {
+  // Onda 2, §3: a automação é o que trouxe a pessoa; marcada de saída, ela aprovaria sem olhar.
+  if (a.motivo === 'automacao') return 'Dispara uma automação que fala com o paciente: confira antes de marcar'
+  if (a.motivo === 'automacao_nao_conferida') return 'Dispara uma automação que não deu para conferir: confira antes de marcar'
   const alto = a.risco !== 'low' && a.risco !== 'medium'
   if (!alto && a.classe === 'comum') return null
   const risco = `Risco ${alto ? RISCO_EM_PORTUGUES[a.risco] ?? 'alto' : RISCO_EM_PORTUGUES[a.risco]}`

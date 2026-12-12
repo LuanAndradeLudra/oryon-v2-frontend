@@ -18,6 +18,39 @@ export interface FaltaDeOrigem {
   trecho: string
 }
 
+/** As automações da empresa que uma escrita dispara (contrato da onda 2, §3.1). */
+export interface AutomacoesDaEscrita {
+  /** false: não deu para ler as automações; o gateway trata como se disparasse e falasse. */
+  conferidas: boolean
+  disparadas: Array<{
+    id: string
+    /** Como a empresa chamou a automação. */
+    nome: string
+    /** Manda mensagem ao paciente ou chama um sistema de fora. */
+    fala: boolean
+    /** Em português: "Manda o modelo Boas-vindas", "Muda a etapa". */
+    efeitos: string[]
+    emCascata: boolean
+  }>
+}
+/** Por que o gateway pediu a pessoa numa escrita que, no Automático, rodaria sozinha (onda 2, §3.2). */
+export type MotivoDaAprovacao = 'automacao' | 'automacao_nao_conferida' | null
+
+const ehTextoDe = (v: unknown): v is string => typeof v === 'string'
+/** As automações como o contrato diz; qualquer coisa fora dele vira nulo. */
+export function lerAutomacoes(v: unknown): AutomacoesDaEscrita | null {
+  if (v === null || typeof v !== 'object') return null
+  const { conferidas, disparadas } = v as Record<string, unknown>
+  if (typeof conferidas !== 'boolean' || !Array.isArray(disparadas)) return null
+  const valem = disparadas.every((d: unknown) => {
+    const x = (d ?? {}) as Record<string, unknown>
+    return ehTextoDe(x.id) && ehTextoDe(x.nome) && x.nome.trim() !== '' && typeof x.fala === 'boolean' && typeof x.emCascata === 'boolean'
+      && Array.isArray(x.efeitos) && x.efeitos.every(ehTextoDe)
+  })
+  return valem ? { conferidas, disparadas: disparadas as AutomacoesDaEscrita['disparadas'] } : null
+}
+export const lerMotivoDaAprovacao = (v: unknown): MotivoDaAprovacao => (v === 'automacao' || v === 'automacao_nao_conferida' ? v : null)
+
 /** O que uma ação vai fazer, nas palavras do servidor (contrato da onda 1, §4). */
 export interface PreviaDaAcao {
   ferramenta: string
@@ -30,6 +63,8 @@ export interface PreviaDaAcao {
   itens: { total: number; amostra: string[] } | null
   semVolta: boolean
   expiraEm: string | null
+  /** Onda 2, §3: null quando a escrita não pode disparar automação; ausente no gateway antigo. */
+  automacoes?: AutomacoesDaEscrita | null
 }
 
 /** Aprovar exige o hash da prévia que a pessoa viu; recusar, não. */
