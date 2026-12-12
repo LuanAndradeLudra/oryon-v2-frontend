@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { CopilotProvider } from '@/contexts/CopilotContext'
 import { copilotoApi, type ResumoDaConversa } from './api'
 import { Busca } from './Busca'
+import { Conversa } from './Conversa'
 import { CopilotoPagina } from './CopilotoPagina'
 import { gatewayFalso, type Chamada, type Resposta } from './gatewayFalso'
 
@@ -73,6 +74,20 @@ describe('a lista de conversas por páginas', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Opções da conversa Fila de hoje' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Apagar' }))
     expect(await screen.findByText(/sai da sua lista com as 3 versões/)).toBeTruthy()
+  })
+})
+
+describe('apagar pelo título da conversa aberta', () => {
+  it('uma versão antiga, fora da lista: usa as versões que a conversa já carregou e a contagem chega ao diálogo', async () => {
+    gatewayFalso((c) => (c.caminho.endsWith('/versoes') ? { corpo: { versoes: [{ seq: 1, ids: ['c1', 'c1b', 'c1c'], atual: 0 }] } } : { corpo: { modo: 'perguntar', nivel: 'auto' } }))
+    const pedirApagar = vi.fn()
+    const acoes = { renomear: vi.fn(async () => {}), fixar: vi.fn(async () => {}), pedirApagar }
+    render(<MemoryRouter><Conversa conversaId="c1" aoMudarConversa={vi.fn()} titulo="Fila de hoje" cabecalho={{ recentes: [], aoEscolher: vi.fn(), aoNova: vi.fn(), acoes }} /></MemoryRouter>)
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/conversas/c1/versoes'), expect.anything()))
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+    fireEvent.click(screen.getByRole('button', { name: /Fila de hoje/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Apagar conversa' }))
+    expect(pedirApagar).toHaveBeenCalledWith('c1', 'Fila de hoje', 3)
   })
 })
 
