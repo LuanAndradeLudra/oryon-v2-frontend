@@ -41,8 +41,10 @@ interface Rascunho {
 }
 
 /** Novo item (sem `item`) ou correção de um que existe. O erro de quem salva aparece aqui. */
-function Formulario({ item, podeEditarEmpresa, aoSalvar, aoCancelar }: {
+function Formulario({ item, mudou, podeEditarEmpresa, aoSalvar, aoCancelar }: {
   item: ItemDeMemoria | null
+  /** Alguém mudou o item enquanto a pessoa editava: o que está salvo agora aparece acima do rascunho. */
+  mudou?: boolean
   podeEditarEmpresa: boolean
   aoSalvar: (r: Rascunho, substitui?: string) => Promise<void>
   aoCancelar: () => void
@@ -65,6 +67,7 @@ function Formulario({ item, podeEditarEmpresa, aoSalvar, aoCancelar }: {
   const substituir = !item && erro?.codigo === 'ja_existe' && erro.id ? erro.id : null
   return (
     <form className="c5-mem-form" aria-label={item ? `Corrigir ${item.titulo}` : 'Novo item da memória'} onSubmit={(e) => { e.preventDefault(); void salvar() }}>
+      {item && mudou && <p className="c5-mem-nota" role="status">Mudou enquanto você editava: confira o que está salvo agora. <bdi>{item.conteudo}</bdi></p>}
       {!item && podeEditarEmpresa && (
         <div className="c5-mem-linha"><span className="c5-mem-rot">Vale para</span><Seg rotulo="Vale para" valor={r.escopo} opcoes={ESCOPOS} aoEscolher={(escopo) => setR({ ...r, escopo, tipo: TIPOS[escopo][0].valor })} /></div>
       )}
@@ -155,6 +158,7 @@ export function Memoria() {
   const [m, setM] = useState<MemoriaDoCopiloto | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [editando, setEditando] = useState<string | null>(null)
+  const [mudouEnquantoEditava, setMudouEnquantoEditava] = useState(false)
   const [apagando, setApagando] = useState<ItemDeMemoria | null>(null)
   const reler = useCallback(() => copilotoApi.memoria()
     .then((x) => setM(x))
@@ -173,9 +177,13 @@ export function Memoria() {
       await copilotoApi.corrigirNaMemoria(item.id, { titulo: r.titulo, conteudo: r.conteudo, validaAte: r.validaAte || null, versao: item.versao })
       avisar('Item corrigido')
     } catch (e) {
-      // Alguém mudou o item depois que a pessoa abriu: ela vê a versão atual antes de corrigir de novo.
+      // Alguém mudou o item depois que a pessoa abriu: o formulário fica com o rascunho, ela vê a versão
+      // atual e a próxima tentativa leva a versão nova.
       if (!(e instanceof ErroDoCopiloto && e.codigo === 'mudou')) throw e
       setErro(e.message)
+      setMudouEnquantoEditava(true)
+      await reler()
+      return
     }
     setEditando(null)
     await reler()
@@ -204,8 +212,8 @@ export function Memoria() {
         : (
           <div className="c5-mem-lista">
             {itens.map((i) => (editando === i.id
-              ? <Formulario key={i.id} item={i} podeEditarEmpresa={podeMudar} aoSalvar={(r) => corrigir(i, r)} aoCancelar={() => setEditando(null)} />
-              : <ItemDaMemoria key={i.id} i={i} foraDoBloco={fora.has(i.id)} podeMudar={podeMudar} aoCorrigir={() => setEditando(i.id)} aoArquivar={() => void mudar(() => copilotoApi.arquivarNaMemoria(i.id), 'Arquivado: deixo de ler a partir da próxima conversa nova')} aoApagar={() => setApagando(i)} />))}
+              ? <Formulario key={i.id} item={i} mudou={mudouEnquantoEditava} podeEditarEmpresa={podeMudar} aoSalvar={(r) => corrigir(i, r)} aoCancelar={() => setEditando(null)} />
+              : <ItemDaMemoria key={i.id} i={i} foraDoBloco={fora.has(i.id)} podeMudar={podeMudar} aoCorrigir={() => { setMudouEnquantoEditava(false); setEditando(i.id) }} aoArquivar={() => void mudar(() => copilotoApi.arquivarNaMemoria(i.id), 'Arquivado: deixo de ler a partir da próxima conversa nova')} aoApagar={() => setApagando(i)} />))}
           </div>
         )}
     </section>

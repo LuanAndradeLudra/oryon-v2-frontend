@@ -117,6 +117,27 @@ describe('Memória nas Configurações', () => {
     await waitFor(() => expect(g.de('GET', '/memoria')).toHaveLength(2))
   })
 
+  it('corrigir com `mudou` não perde o que a pessoa escreveu: o formulário fica, mostra o que está salvo e a próxima tentativa leva a versão nova', async () => {
+    let tentativas = 0
+    const g = gateway(memoria(), (c, e) => {
+      if (c.metodo !== 'PATCH') return undefined
+      if (++tentativas > 1) return { corpo: item('p1', { escopo: 'pessoa', tipo: 'preferencia', titulo: 'Unidades', versao: 3 }) }
+      e.m = { ...e.m, pessoa: [item('p1', { escopo: 'pessoa', tipo: 'preferencia', titulo: 'Unidades', conteudo: 'Só Itaipava.', versao: 2 })] }
+      return { status: 409, corpo: { error: 'Este item mudou desde que você abriu.', codigo: 'mudou' } }
+    })
+    abrir()
+    await screen.findByRole('article', { name: 'Unidades' })
+    fireEvent.click(doItem('Unidades').getByRole('button', { name: 'Corrigir' }))
+    fireEvent.change(screen.getByLabelText('O que vale'), { target: { value: 'Cuido de Petrópolis e Itaipava.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(await screen.findByText(/Mudou enquanto você editava/)).toBeTruthy()
+    expect(await screen.findByText('Só Itaipava.')).toBeTruthy()
+    expect((screen.getByLabelText('O que vale') as HTMLTextAreaElement).value).toBe('Cuido de Petrópolis e Itaipava.')
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(g.de('PATCH', '/memoria/p1')).toHaveLength(2))
+    expect(g.de('PATCH', '/memoria/p1')[1].corpo).toMatchObject({ conteudo: 'Cuido de Petrópolis e Itaipava.', versao: 2 })
+  })
+
   it('arquivar tira do começo das conversas e marca o item', async () => {
     const g = gateway(memoria(), (c, e) => {
       if (c.caminho !== '/memoria/p1/arquivar') return undefined
