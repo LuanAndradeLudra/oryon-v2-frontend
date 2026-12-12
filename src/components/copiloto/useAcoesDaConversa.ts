@@ -9,11 +9,18 @@ import { copilotoApi, ErroDoCopiloto } from './api'
 export interface AcoesDaConversa {
   renomear: (id: string, titulo: string) => Promise<void>
   fixar: (id: string, fixada: boolean) => Promise<void>
-  pedirApagar: (id: string, titulo: string | null) => void
+  /** `versoes`: quantas versões a família tem; apagar leva todas (onda 2, §5). */
+  pedirApagar: (id: string, titulo: string | null, versoes?: number) => void
+}
+
+export interface AlvoDeApagar {
+  id: string
+  titulo: string | null
+  versoes: number
 }
 
 export interface DialogoDeApagar {
-  alvo: { id: string; titulo: string | null } | null
+  alvo: AlvoDeApagar | null
   ocupado: boolean
   erro: string | null
   confirmar: () => void
@@ -21,7 +28,7 @@ export interface DialogoDeApagar {
 }
 
 export function useAcoesDaConversa(aoMudar: () => void, aoApagada: (id: string) => void): { acoes: AcoesDaConversa; dialogo: DialogoDeApagar; erro: string | null } {
-  const [alvo, setAlvo] = useState<{ id: string; titulo: string | null } | null>(null)
+  const [alvo, setAlvo] = useState<AlvoDeApagar | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [erroDoDialogo, setErroDoDialogo] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -54,7 +61,7 @@ export function useAcoesDaConversa(aoMudar: () => void, aoApagada: (id: string) 
     acoes: {
       renomear: (id, titulo) => marcar(id, { titulo: titulo.trim() || null }),
       fixar: (id, fixada) => marcar(id, { fixada }),
-      pedirApagar: (id, titulo) => { setErroDoDialogo(null); setAlvo({ id, titulo }) },
+      pedirApagar: (id, titulo, versoes = 1) => { setErroDoDialogo(null); setAlvo({ id, titulo, versoes }) },
     },
     dialogo: { alvo, ocupado, erro: erroDoDialogo, confirmar, cancelar: () => { if (!ocupado) setAlvo(null) } },
     erro,

@@ -487,7 +487,7 @@ describe('fase 8: renomear, fixar e apagar', () => {
     expect(acoes.fixar).toHaveBeenCalledWith('a', true)
     fireEvent.click(screen.getByRole('button', { name: /Atendimento de novembro/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Apagar conversa' }))
-    expect(acoes.pedirApagar).toHaveBeenCalledWith('a', 'Atendimento de novembro')
+    expect(acoes.pedirApagar).toHaveBeenCalledWith('a', 'Atendimento de novembro', undefined)
   })
 
   it('apagar pede confirmação; confirmado, chama o gateway e avisa quem usa', async () => {

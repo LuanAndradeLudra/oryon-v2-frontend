@@ -114,7 +114,7 @@ export function Cabecalho({ cab, conversaId, titulo, aoExportar, artefatos = [],
         {conversaId && cab.acoes && (
           <>
             <div className="c5-sep" />
-            <Item icone="fechar" nome="Apagar conversa" perigo onClick={() => { fechar(); cab.acoes!.pedirApagar(conversaId, titulo) }} />
+            <Item icone="fechar" nome="Apagar conversa" perigo onClick={() => { fechar(); cab.acoes!.pedirApagar(conversaId, titulo, cab.recentes?.find((c) => c.id === conversaId)?.versoes) }} />
           </>
         )}
       </MenuC5>

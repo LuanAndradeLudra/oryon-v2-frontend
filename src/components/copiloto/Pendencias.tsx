@@ -16,10 +16,10 @@ import { avisar } from './avisos'
 const ONDE: Record<string, string> = { 'regras-da-casa.md': 'Regras da casa', 'decisoes.md': 'Decisões da equipe', 'glossario.md': 'Glossário' }
 const quando = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
 
-export function EsperandoVoce({ conversas, gestao, aoAbrir }: { conversas: ResumoDaConversa[] | null; gestao: boolean; aoAbrir: (id: string) => void }) {
+/** `esperando`: as conversas que esperam a pessoa, todas (onda 2, §5). */
+export function EsperandoVoce({ esperando, gestao, aoAbrir }: { esperando: ResumoDaConversa[]; gestao: boolean; aoAbrir: (id: string) => void }) {
   const { itens, setItens, erro, setErro, carregar } = usePropostasDeMemoria(gestao)
   const [decidindo, setDecidindo] = useState<string | null>(null)
-  const esperando = (conversas ?? []).filter((c) => c.esperando)
   const decidir = async (id: string, aprovar: boolean) => {
     setDecidindo(id)
     setErro(null)

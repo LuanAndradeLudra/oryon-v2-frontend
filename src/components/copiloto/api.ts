@@ -125,7 +125,16 @@ export interface ResumoDaConversa {
   atualizadaEm: string
   /** Fase 8: fixada no topo da barra. */
   fixada?: boolean
+  /** Onda 2, §5: a linha é a família de versões; quantas ela tem (apagar leva todas). */
+  versoes?: number
 }
+
+/** Uma página da lista (onda 2, §5): `proximo` é o cursor da seguinte; nulo, acabou. */
+export interface PaginaDeConversas {
+  conversas: ResumoDaConversa[]
+  proximo: string | null
+}
+const CONVERSAS_POR_PAGINA = 30
 
 export interface EstadoDaFranquia {
   mes: string
@@ -198,7 +207,14 @@ async function chamar<T>(caminho: string, init: RequestInit = {}, textos: Record
 const json = (corpo: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(corpo) })
 
 export const copilotoApi = {
-  conversas: () => chamar<{ conversas: ResumoDaConversa[] }>('/copiloto/conversas').then((r) => r.conversas),
+  /** Uma linha por família de versões; a busca olha o título e os pedidos da pessoa. */
+  conversas: ({ cursor, busca }: { cursor?: string | null; busca?: string } = {}) => {
+    const q = new URLSearchParams({ limite: String(CONVERSAS_POR_PAGINA), ...(cursor ? { cursor } : {}), ...(busca ? { busca } : {}) })
+    return chamar<{ conversas: ResumoDaConversa[]; proximo?: string | null }>(`/copiloto/conversas?${q}`)
+      .then((r): PaginaDeConversas => ({ conversas: r.conversas, proximo: r.proximo ?? null }))
+  },
+  /** Todas as que esperam a pessoa, sem o corte da página. */
+  esperando: () => chamar<{ conversas: ResumoDaConversa[] }>('/copiloto/conversas/esperando').then((r) => r.conversas),
   novaConversa: (p: { nivel?: NivelDaConversa; continuarDe?: string } = {}) =>
     chamar<{ id: string; nivel: NivelDaConversa; continuou?: boolean }>('/copiloto/conversas', json(p)),
   estado: (id: string) =>
