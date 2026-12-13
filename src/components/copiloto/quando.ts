@@ -23,9 +23,9 @@ const SEMANA = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo',
 const DIA_MS = 86_400_000
 
 /** O dia (contado desde 1970) e as partes da data, no calendário de Brasília. */
-function noCalendario(ms: number) {
-  const p = Object.fromEntries(SEMANA.formatToParts(new Date(ms)).map((x) => [x.type, x.value]))
-  return { ...p, dia: Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day)) / DIA_MS }
+function noCalendario(ms: number): { p: Record<string, string>; dia: number } {
+  const p: Record<string, string> = Object.fromEntries(SEMANA.formatToParts(new Date(ms)).map((x) => [x.type, x.value]))
+  return { p, dia: Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day)) / DIA_MS }
 }
 
 /**
@@ -36,8 +36,8 @@ export function prazoDaEspera(venceEm: string, agora = Date.now()): string | nul
   const fim = Date.parse(venceEm)
   if (!Number.isFinite(fim)) return null
   if (fim <= agora) return 'o prazo venceu'
-  const f = noCalendario(fim)
-  const dias = f.dia - noCalendario(agora).dia
+  const { p: f, dia } = noCalendario(fim)
+  const dias = dia - noCalendario(agora).dia
   const as = `às ${Number(f.hour)}h${f.minute === '00' ? '' : f.minute}`
   const quando = dias === 0 ? 'hoje' : dias === 1 ? 'amanhã' : dias < 7 ? f.weekday.replace('-feira', '') : `${f.day}/${f.month}`
   return `vale até ${quando} ${as}`
