@@ -228,3 +228,12 @@
   .c5-mem-linha { flex-direction:column; align-items:stretch; }
   .c5-mem-linha select { width:100%; }
 }
+
+/* Onda 3, §9.1 e §8: a lista inteira de quem entra e as regras da empresa que a ação respeita. */
+.c5-itens-lista { margin:8px 0 0; padding:0 0 0 20px; max-height:320px; overflow:auto; font-size:13px; color:var(--tx); text-align:left; }
+.c5-itens-lista li + li { margin-top:4px; }
+.c5-itens-lista small { display:inline; margin-left:6px; }
+.c5-det .c5-lnk { margin-top:4px; }
+.c5-regras-previa { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--tx2); overflow-wrap:anywhere; }
+.c5-regras-previa li { display:flex; align-items:flex-start; gap:6px; }
+.c5-regras-previa .c5-ic { flex-shrink:0; margin-top:2px; color:var(--ok); }

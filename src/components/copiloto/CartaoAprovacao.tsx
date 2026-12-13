@@ -69,6 +69,17 @@ function useBotaoArmado(chave: string | null, cartao: RefObject<HTMLElement | nu
   return chave !== null && armado === chave
 }
 
+/**
+ * O que mudou na prévia relida. A renovada pelo gateway (onda 3, §2.8) diz se mudou desde a primeira; as outras, se
+ * os detalhes foram atualizados ou só conferidos de novo.
+ */
+function AvisoDaReleitura({ p, verbo }: { p: Extract<EstadoDaPrevia, { fase: 'pronta' }>; verbo: 'confirmar' | 'aprovar' }) {
+  if (p.renovada) return <Alerta>{p.renovada.mudou ? `Mudou desde a primeira prévia: confira antes de ${verbo}.` : 'Atualizei os detalhes: nada mudou.'}</Alerta>
+  if (p.atualizada) return <Alerta>{`Os detalhes foram atualizados agora. Confira de novo antes de ${verbo}.`}</Alerta>
+  if (p.conferida) return <Alerta>{`Os detalhes foram conferidos de novo. Confira e ${verbo === 'confirmar' ? 'confirme' : 'aprove'}.`}</Alerta>
+  return null
+}
+
 const Esqueleto = () => <div className="c5-esqueleto" aria-hidden="true"><div className="c5-esq-l" style={{ width: '80%' }} /><div className="c5-esq-l" style={{ width: '55%' }} /></div>
 
 /** O que ficou registrado na conversa: a prévia não é gravada, só o que foi pedido. */
@@ -135,8 +146,7 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
       </div>
       <p role="status" className="sr-only">{previa.fase === 'carregando' ? 'Buscando os detalhes da ação' : previa.fase === 'pronta' ? 'Detalhes da ação prontos para conferir' : ''}</p>
       {previa.fase === 'carregando' && <Esqueleto />}
-      {previa.fase === 'pronta' && previa.atualizada && <Alerta>{`Os detalhes foram atualizados agora. Confira de novo antes de ${a.critica ? 'confirmar' : 'aprovar'}.`}</Alerta>}
-      {previa.fase === 'pronta' && previa.conferida && !previa.atualizada && <Alerta>{`Os detalhes foram conferidos de novo. Confira e ${a.critica ? 'confirme' : 'aprove'}.`}</Alerta>}
+      {previa.fase === 'pronta' && <AvisoDaReleitura p={previa} verbo={a.critica ? 'confirmar' : 'aprovar'} />}
       {varias ? <ListaDePrevias previas={previas} /> : previas[0] && <DetalhesDaPrevia p={previas[0]} />}
       <AutomacoesDaAcao automacoes={automacoesDoEvento} />
       {a.motivo === 'automacao' && <Alerta>Pedimos você porque isto dispara uma automação que fala com o paciente.</Alerta>}
@@ -243,8 +253,7 @@ export function RevisaoEmLote({ abertas, previas, escolhas, aoEscolher, aoBuscar
                 <span className="c5-txt"><bdi>{titulo}</bdi>{vistas[0] && <small><bdi>{vistas[0].efeito}</bdi></small>}{cuidado && <small className="c5-cuidado">{cuidado}</small>}</span>
               </button>
               {previa.fase === 'carregando' && <Esqueleto />}
-              {previa.fase === 'pronta' && previa.atualizada && <Alerta>Os detalhes foram atualizados agora. Confira de novo antes de aprovar.</Alerta>}
-              {previa.fase === 'pronta' && previa.conferida && !previa.atualizada && <Alerta>Os detalhes foram conferidos de novo. Confira e aprove.</Alerta>}
+              {previa.fase === 'pronta' && <AvisoDaReleitura p={previa} verbo="aprovar" />}
               {vistas.map((p, k) => <DetalhesDaPrevia key={k} p={p} />)}
               {(previa.fase === 'erro' || previa.fase === 'incompleta') && (
                 <div className="c5-sem-previa">

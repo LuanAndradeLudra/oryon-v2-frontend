@@ -60,11 +60,14 @@ export interface PreviaDaAcao {
   campos: Array<{ rotulo: string; valor: string }>
   mudancas: Array<{ rotulo: string; antes: string | null; depois: string | null }>
   texto: string | null
-  itens: { total: number; amostra: string[] } | null
+  /** Onda 3, §9.1: `lista` traz todos os itens até 200, com o nome mascarado (ausente no gateway antigo). */
+  itens: { total: number; amostra: string[]; lista?: Array<{ nome: string; detalhe: string | null }> | null } | null
   semVolta: boolean
   expiraEm: string | null
   /** Onda 2, §3: null quando a escrita não pode disparar automação; ausente no gateway antigo. */
   automacoes?: AutomacoesDaEscrita | null
+  /** Onda 3, §8: as regras da empresa que a ação respeita ("Respeita: sem disparo às sextas"); entram no hash. */
+  regras?: Array<{ texto: string; respeitada: true }> | null
 }
 
 /** Aprovar exige o hash da prévia que a pessoa viu; recusar, não. */

@@ -16,7 +16,13 @@ export type EstadoDaPrevia =
    * `atualizada`: não é a mesma que a pessoa já tinha visto; ela confere de novo.
    * `conferida`: é a mesma, mas o gateway pediu a conferência de novo (a aprovação voltou `previa_necessaria`).
    */
-  | { fase: 'pronta'; previas: PreviaDaAcao[]; hash: string; atualizada: boolean; conferida?: boolean }
+  | {
+    fase: 'pronta'; previas: PreviaDaAcao[]; hash: string; atualizada: boolean; conferida?: boolean
+    /** Onda 3, §2.7: o gateway renovou a ação crítica vencida nesta leitura; `mudou`, desde a primeira prévia. */
+    renovada?: { mudou: boolean } | null
+    /** Onda 3, §2.7: até quando esta prévia vale para aprovar (ms); a tela relê 30 s antes. */
+    validaAte?: number | null
+  }
 
 const ehTexto = (v: unknown): v is string => typeof v === 'string'
 const ehTextoOuNulo = (v: unknown) => v === null || ehTexto(v)
@@ -32,7 +38,10 @@ function ehPrevia(v: unknown): v is PreviaDaAcao {
     && ehTextoOuNulo(p.alvo) && ehTextoOuNulo(p.texto) && ehTextoOuNulo(p.expiraEm)
     && todos(p.campos, (c) => ehTexto(c.rotulo) && ehTexto(c.valor))
     && todos(p.mudancas, (m) => ehTexto(m.rotulo) && ehTextoOuNulo(m.antes) && ehTextoOuNulo(m.depois))
-    && (itens === null || (typeof itens?.total === 'number' && Array.isArray(itens.amostra) && itens.amostra.every(ehTexto)))
+    && (itens === null || (typeof itens?.total === 'number' && Array.isArray(itens.amostra) && itens.amostra.every(ehTexto)
+      && (itens.lista === undefined || itens.lista === null || todos(itens.lista, (x) => ehTexto(x.nome) && ehTextoOuNulo(x.detalhe)))))
+    // As regras entram no hash: torta, a pessoa aprovaria sem ver a regra que a ação respeita.
+    && (p.regras === undefined || p.regras === null || todos(p.regras, (r) => temTexto(r.texto) && r.respeitada === true))
     // Automações tortas tiram o botão de aprovar, como no gateway: a pessoa aprovaria sem saber o que dispara.
     && (p.automacoes === undefined || p.automacoes === null || lerAutomacoes(p.automacoes) !== null)
 }
@@ -45,10 +54,13 @@ export function prazoDaPrevia(previas: PreviaDaAcao[]): number | null {
 
 /** Uma prévia que falta ou veio torta deixa o conjunto incompleto: na dúvida, não se aprova. */
 export function lerPreviaParaAprovar(corpo: unknown): Extract<EstadoDaPrevia, { fase: 'pronta' | 'incompleta' }> {
-  const { previas: lista, completa, hash } = (corpo ?? {}) as Record<string, unknown>
+  const { previas: lista, completa, hash, renovada, mudou, validaAte } = (corpo ?? {}) as Record<string, unknown>
   const recebidas = Array.isArray(lista) ? lista : []
   const previas = recebidas.filter(ehPrevia)
-  if (completa === true && ehTexto(hash) && hash && previas.length > 0 && previas.length === recebidas.length) return { fase: 'pronta', previas, hash, atualizada: false }
+  if (completa === true && ehTexto(hash) && hash && previas.length > 0 && previas.length === recebidas.length) {
+    const prazo = ehTexto(validaAte) ? Date.parse(validaAte) : NaN
+    return { fase: 'pronta', previas, hash, atualizada: false, ...(renovada === true ? { renovada: { mudou: mudou === true } } : {}), ...(Number.isFinite(prazo) ? { validaAte: prazo } : {}) }
+  }
   return { fase: 'incompleta', previas, vencida: (prazoDaPrevia(previas) ?? Infinity) <= Date.now() }
 }
 
@@ -56,6 +68,22 @@ export function lerPreviaParaAprovar(corpo: unknown): Extract<EstadoDaPrevia, { 
 const BUSCAS_JUNTAS = 3
 /** O relógio do servidor decide; a folga evita perguntar um instante antes de vencer. */
 const FOLGA_DO_PRAZO_MS = 1_000
+/** Onda 3, §2.8: relê a prévia este tempo antes de `validaAte`, para a pessoa não clicar numa que já venceu. */
+export const RELER_ANTES_DE_VENCER_MS = 30_000
+
+/**
+ * Quando reler a prévia aberta (ms desde 1970; nulo: sem prazo). Com `validaAte`, 30 s antes; se isso já passou (o
+ * gateway devolveu o mesmo prazo, o do token), logo depois dele, quando o gateway renova. Sem ele (gateway de antes),
+ * depois do primeiro `expiraEm`.
+ */
+export function quandoReler(p: Extract<EstadoDaPrevia, { fase: 'pronta' }>, agora = Date.now()): number | null {
+  if (p.validaAte == null) {
+    const prazo = prazoDaPrevia(p.previas)
+    return prazo === null ? null : prazo + FOLGA_DO_PRAZO_MS
+  }
+  const antes = p.validaAte - RELER_ANTES_DE_VENCER_MS
+  return antes > agora + FOLGA_DO_PRAZO_MS ? antes : p.validaAte + FOLGA_DO_PRAZO_MS
+}
 const MAIOR_ESPERA_MS = 2 ** 31 - 1
 /**
  * Com o cartão aberto, relê a prévia em silêncio a cada tanto: o gateway renova a conferência (vale 10 minutos) e
@@ -69,6 +97,8 @@ export function usePrevias(conversaId: string | null, abertas: string[]) {
   const pedidas = useRef(new Set<string>())
   const ultimaBusca = useRef<Record<string, number>>({})
   const hashVisto = useRef<Record<string, string>>({})
+  // Cada releitura pelo prazo recomeça o relógio, mesmo quando a prévia volta igual (o prazo do token já passou).
+  const [voltas, setVoltas] = useState(0)
 
   /** `emSilencio`: relê sem tirar da tela o que a pessoa está vendo (só muda se a prévia mudou). */
   const buscar = useCallback(async (acaoId: string, conferirDeNovo = false, emSilencio = false) => {
@@ -91,7 +121,9 @@ export function usePrevias(conversaId: string | null, abertas: string[]) {
     // falha de uma releitura não tira o botão de uma prévia que já estava boa.
     setPrevias((l) => {
       const atual = l[acaoId]
-      if (atual?.fase === 'pronta' && (p.fase === 'erro' || (p.fase === 'pronta' && p.hash === atual.hash))) return l
+      if (atual?.fase === 'pronta' && p.fase === 'erro') return l
+      // A mesma prévia: a tela fica como está, só com o prazo novo, se ele mudou.
+      if (atual?.fase === 'pronta' && p.fase === 'pronta' && p.hash === atual.hash) return p.validaAte === atual.validaAte ? l : { ...l, [acaoId]: { ...atual, validaAte: p.validaAte } }
       return { ...l, [acaoId]: p }
     })
   }, [conversaId])
@@ -104,15 +136,18 @@ export function usePrevias(conversaId: string | null, abertas: string[]) {
     for (let i = 0; i < BUSCAS_JUNTAS; i++) void seguir()
   }, [chave, buscar])
 
-  // O prazo passou com o cartão aberto: pergunta de novo ao gateway (ele diz se venceu ou se renovou).
+  // O prazo vai vencer com o cartão aberto: pergunta de novo ao gateway (ele renova a crítica ou diz que venceu).
+  // Com `validaAte`, em silêncio: a mesma prévia não pisca; a renovada aparece com o aviso dela.
   useEffect(() => {
     const esperas = chave.split(' ').flatMap((id) => {
       const p = previas[id]
-      const falta = p?.fase === 'pronta' ? (prazoDaPrevia(p.previas) ?? 0) - Date.now() : 0
-      return falta > 0 && falta < MAIOR_ESPERA_MS - FOLGA_DO_PRAZO_MS ? [window.setTimeout(() => void buscar(id), falta + FOLGA_DO_PRAZO_MS)] : []
+      if (p?.fase !== 'pronta') return []
+      const quando = quandoReler(p)
+      const falta = quando === null ? 0 : quando - Date.now()
+      return falta > 0 && falta < MAIOR_ESPERA_MS ? [window.setTimeout(() => void buscar(id, false, p.validaAte != null).finally(() => setVoltas((v) => v + 1)), falta)] : []
     })
     return () => esperas.forEach((t) => window.clearTimeout(t))
-  }, [chave, previas, buscar])
+  }, [chave, previas, buscar, voltas])
 
   // Cartão aberto por muito tempo, sem trocar de aba: relê aos poucos, uma de cada vez, em silêncio.
   useEffect(() => {
