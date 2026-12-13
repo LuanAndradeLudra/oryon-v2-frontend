@@ -55,6 +55,7 @@ function PropostaDeMemoria({ m }: { m: MemoriaNaConversa }) {
   const [conteudo, setConteudo] = useState(m.conteudo)
   const [enviando, setEnviando] = useState<Decisao | null>(null)
   const [decidida, setDecidida] = useState<Decisao | null>(null)
+  const [jaDecidida, setJaDecidida] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const decidir = (decisao: Decisao) => {
     setEnviando(decisao)
@@ -62,10 +63,22 @@ function PropostaDeMemoria({ m }: { m: MemoriaNaConversa }) {
     const texto = editando && decisao !== 'agora_nao' ? { titulo: titulo.trim(), conteudo: conteudo.trim() } : {}
     copilotoApi.decidirNaMemoria(m.id, { decisao, ...texto, versao: m.versao })
       .then(() => setDecidida(decisao))
-      .catch((e: unknown) => setErro(mensagemDe(e)))
+      .catch((e: unknown) => {
+        // 409 `mudou`: o item já foi decidido (ou mudou) em outro lugar; tentar de novo não adianta, então fecha o cartão.
+        if (e instanceof ErroDoCopiloto && e.status === 409 && e.codigo === 'mudou') setJaDecidida(true)
+        else setErro(mensagemDe(e))
+      })
       .finally(() => setEnviando(null))
   }
   const rotulo = `Para a memória: ${m.titulo}`
+  if (jaDecidida) {
+    return (
+      <section aria-label={rotulo} className="c5-decisao c5-feita">
+        <IconeC5 nome="check" tamanho={16} className="c5-ok" />
+        <span className="c5-txt"><b>Isto já foi decidido</b> · <bdi>{m.titulo}</bdi>. Veja em Memória.</span>
+      </section>
+    )
+  }
   if (decidida) {
     const feito = decidida === 'agora_nao' ? 'Ficou de fora da memória' : decidida === 'so_para_mim' ? 'Guardado só para você' : gestao ? 'Guardado para a equipe' : 'Pedido enviado à gestão'
     return (
@@ -111,6 +124,9 @@ function PropostaDeMemoria({ m }: { m: MemoriaNaConversa }) {
 
 /** Pediram para esquecer um item que a pessoa decide: Tirar (arquiva) ou Agora não. */
 function PedidoDeEsquecer({ m }: { m: MemoriaNaConversa }) {
+  const { user } = useAuth()
+  // Item da empresa só sai pela gestão (o gateway recusa o resto com 403): fora dela, não oferece "Tirar".
+  const semPermissao = m.podeParaEquipe && !isAdminTier(user?.role)
   const [estado, setEstado] = useState<'aberto' | 'tirando' | 'tirado' | 'mantido'>('aberto')
   const [erro, setErro] = useState<string | null>(null)
   const rotulo = `Tirar da memória: ${m.titulo}`
@@ -135,9 +151,10 @@ function PedidoDeEsquecer({ m }: { m: MemoriaNaConversa }) {
         <p className="c5-efeito" dir="auto">{m.conteudo}</p>
         <p className="c5-nada-feito">{COMO_FUNCIONA}</p>
       </div>
+      {semPermissao && <p className="c5-nada-feito">Só a gestão tira um item da memória da empresa. Peça a quem cuida da conta.</p>}
       {erro && <p role="alert" className="c5-sem-previa">{erro}</p>}
       <div className="c5-acoes-d">
-        <button type="button" className={cn('c5-bt-pri', estado === 'tirando' && 'c5-carregando')} disabled={estado === 'tirando'} onClick={tirar}>Tirar</button>
+        {!semPermissao && <button type="button" className={cn('c5-bt-pri', estado === 'tirando' && 'c5-carregando')} disabled={estado === 'tirando'} onClick={tirar}>Tirar</button>}
         <button type="button" className="c5-bt-sec" disabled={estado === 'tirando'} onClick={() => setEstado('mantido')}>Agora não</button>
       </div>
     </section>

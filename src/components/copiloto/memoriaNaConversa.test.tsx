@@ -97,6 +97,26 @@ data: ${JSON.stringify({ seq: 2, em: '', ...memoria({ acao: 'proposta', parecido
     expect(g.de('POST', '/memoria/m2/arquivar')).toHaveLength(0)
   })
 
+  it('pedido de esquecer item da empresa, fora da gestão: sem "Tirar", explica que só a gestão tira', async () => {
+    quem.papel = 'agent'
+    const g = abrir()
+    await g.emitir(turno, memoria({ acao: 'pedido_de_esquecer', escopo: 'empresa', tipo: 'regra', titulo: 'Retorno', podeParaEquipe: true }))
+    const cartao = await screen.findByRole('region', { name: 'Tirar da memória: Retorno' })
+    expect(within(cartao).queryByRole('button', { name: 'Tirar' })).toBeNull()
+    expect(cartao.textContent).toContain('Só a gestão tira um item da memória da empresa. Peça a quem cuida da conta.')
+    expect(within(cartao).getByRole('button', { name: 'Agora não' })).toBeTruthy()
+    expect(g.de('POST', '/memoria/m1/arquivar')).toHaveLength(0)
+  })
+
+  it('proposta já decidida (409 mudou): diz "Isto já foi decidido" e fecha o cartão, sem convidar a tentar de novo', async () => {
+    const g = abrir((c) => (c.caminho === '/memoria/m1/decidir' ? { status: 409, corpo: { error: 'Este item mudou desde que você abriu. Confira a versão atual e tente de novo.', codigo: 'mudou' } } : undefined))
+    await g.emitir(turno, memoria({ acao: 'proposta', tipo: 'decisao', titulo: 'Pacote' }))
+    fireEvent.click(within(await screen.findByRole('region', { name: 'Para a memória: Pacote' })).getByRole('button', { name: 'Guardar para mim' }))
+    const feita = await screen.findByText(/Isto já foi decidido/)
+    expect(feita.textContent).not.toMatch(/tente de novo/i)
+    expect(screen.queryByRole('button', { name: 'Guardar para mim' })).toBeNull()
+  })
+
   it('conversas antigas encontradas: só os títulos, e cada um abre a conversa', async () => {
     const aoMudarConversa = vi.fn()
     const g = gatewayFalso((c) => (c.caminho.endsWith('/versoes') ? { corpo: { versoes: [] } } : { corpo: { modo: 'perguntar', nivel: 'auto' } }))
