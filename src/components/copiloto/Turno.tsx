@@ -26,6 +26,7 @@ import { IconeC5 } from './IconesDoCopiloto'
 import { IconeLapis, IconeRamo, Marca } from './Marca'
 import { avisar } from './avisos'
 import { useAvaliacao } from './useAvaliacao'
+import { textoDoConsumo } from './consumo'
 
 export interface AcoesDoTurno {
   decidir: (acaoId: string, d: DecisaoDaPessoa) => Promise<void>
@@ -236,6 +237,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
             </span>
           </div>
         )}
+        {!emAndamento && textoDoConsumo(t.consumo) && <p className="c5-consumo">{textoDoConsumo(t.consumo)}</p>}
         {avaliacao.perguntando && <PerguntaDoMotivo av={avaliacao} />}
       </div>
     </article>

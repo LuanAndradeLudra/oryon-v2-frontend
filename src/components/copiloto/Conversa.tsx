@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
+import { useCobrancaOculta } from '@/hooks/useCobrancaOculta'
 import { homeApi } from '@/services/api'
 import { cn } from '@/lib/utils'
 import { copilotoApi, ErroDoCopiloto, type ExtrasDoPedido, type ModoDaConversa, type NivelDaConversa } from './api'
@@ -25,6 +26,7 @@ import { artefatosDaConversa, NOME_DO_TIPO, type Artefato } from './leitorDeArte
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { Turno, type AcoesDoTurno } from './Turno'
 import { usePrevias } from './previas'
+import { avisoAntesDeEnviar, useFranquia } from './consumo'
 import { useConversa } from './useConversa'
 import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
 import { CartaoPerguntas } from './CartaoPerguntas'
@@ -96,6 +98,9 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
 }) {
   const c = useConversa(conversaId)
   const { user } = useAuth()
+  const cobrancaOculta = useCobrancaOculta()
+  // Relida a cada minuto e no fim de cada pedido (o consumo dele já conta).
+  const franquia = useFranquia(c.estado.turnos.filter((t) => t.fim).length)
   const [texto, setTexto] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState<ErroDoCopiloto | null>(null)
@@ -434,6 +439,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       aoMudar={setTexto}
       aoEnviar={() => void enviar()}
       aoParar={() => void c.parar()}
+      aviso={!pendente ? avisoAntesDeEnviar(franquia, conversaId ? c.nivel : nivelInicial, modos.profunda) : null}
       aoCancelarEspera={suaVez && conversaId && !loteSaindo ? () => { setErro(null); void c.parar() } : undefined}
       ocupado={ocupado && !pendente}
       podeParar={!suaVez}
@@ -460,7 +466,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       direita={(
         <>
           <PilulaDoNivel nivel={conversaId ? c.nivel : nivelInicial} aoAjustar={({ nivel }) => (conversaId ? void c.ajustar({ nivel }) : setNivelInicial(nivel))} aoPadroes={aoAbrirConfiguracoes ? () => aoAbrirConfiguracoes('geral') : undefined} />
-          <IndicadorDaFranquia aoDetalhes={aoAbrirConfiguracoes ? () => aoAbrirConfiguracoes('uso') : undefined} />
+          <IndicadorDaFranquia franquia={franquia} aoDetalhes={aoAbrirConfiguracoes ? () => aoAbrirConfiguracoes('uso') : undefined} />
         </>
       )}
     />
@@ -553,7 +559,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
               <span>{erroVisivel?.message ?? 'O próximo pedido da fila está esperando você.'}</span>
               {erroVisivel?.codigo === 'conversa_no_limite'
                 ? <button type="button" className="c5-bt-sec c5-acao" onClick={continuarEmNova}>Abrir conversa nova</button>
-                : erroVisivel?.status === 402 ? <Link to="/settings/billing" className="c5-lnk c5-acao">Ver plano</Link>
+                : erroVisivel?.status === 402 && !cobrancaOculta ? <Link to="/settings/billing" className="c5-lnk c5-acao">Ver plano</Link>
                   : filaPresa ? <button type="button" className="c5-bt-sec c5-acao" onClick={() => { setErro(null); setFilaParada(false) }}>Tentar de novo</button> : null}
             </div>
           </div>

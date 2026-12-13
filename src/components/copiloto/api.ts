@@ -152,6 +152,10 @@ export interface EstadoDaFranquia {
   projecao: string
   renova: string
   esgotada: boolean
+  /** Onda 3, §5 (ausentes no gateway de antes): onde os pedidos param, o que resta e o típico de cada tipo de pedido. */
+  paradaPct?: number
+  restantePct?: number
+  tipicoPct?: Record<'rapido' | 'analise' | 'entrega' | 'configuracao', number>
 }
 
 export interface PropostaDeMemoria {
@@ -335,6 +339,8 @@ export const copilotoApi = {
   avaliar: (id: string, seq: number, nota: NotaDaResposta, detalhe: DetalheDaAvaliacao = {}) =>
     chamar<{ ok: true }>(`/copiloto/conversas/${id}/avaliacao`, json({ seq, nota, ...detalhe })),
   franquia: () => chamar<EstadoDaFranquia>('/copiloto/franquia'),
+  /** Onda 3, §5: o uso do mês da equipe (só a gestão; os outros recebem 403). O corpo cru: quem lê é `lerUsoDaEquipe`. */
+  usoDaEquipe: (mes?: string) => chamar<unknown>(`/copiloto/franquia/uso${mes ? `?mes=${encodeURIComponent(mes)}` : ''}`),
   propostas: () => chamar<{ propostas: PropostaDeMemoria[] }>('/copiloto/propostas').then((r) => r.propostas),
   decidirProposta: (id: string, aprovar: boolean) => chamar<{ estado: string }>(`/copiloto/propostas/${id}`, json({ aprovar })),
   memoria: () => chamar<MemoriaDoCopiloto>('/copiloto/memoria'),

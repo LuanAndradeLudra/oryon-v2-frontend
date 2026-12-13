@@ -5,6 +5,7 @@
 // e resposta. Sem IA e sem estado escondido no navegador.
 
 import { lerAutomacoes, lerMotivoDaAprovacao, type AutomacoesDaEscrita, type EventoDaTrilha, type FaltaDeOrigem, type MotivoDaAprovacao, type NotaDaResposta, type PerguntaDoCopiloto } from './api'
+import { lerConsumo, type ConsumoDoPedido } from './consumo'
 import { textoLegivel } from './leitorDeArtefatos'
 
 export type ItemDaTrilha =
@@ -109,6 +110,8 @@ export interface TurnoNaTela {
   arquivos: Array<{ id: string; nome: string; tipo: string; tamanho: number }>
   /** Onda 3, §2.4: a espera passou do prazo, e o turno fechou sem nada feito. */
   esperaVencida?: boolean
+  /** Onda 3, §5: quanto o pedido usou da franquia (`fim_turno.consumo`). */
+  consumo?: ConsumoDoPedido | null
 }
 
 export interface EstadoDaConversa {
@@ -248,6 +251,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
     case 'fim_turno':
       t.fim = { motivo: s(ev.motivo), aviso: (ev.aviso as string | undefined) ?? null }
       t.fimEm = s(ev.em) || null
+      t.consumo = lerConsumo(ev.consumo)
       // O plano não fica preso em "fazendo": o que não terminou vira "não feito".
       t.plano = t.plano.map((e) => (e.estado === 'feito' ? e : { ...e, estado: 'nao_feito' }))
       // O que ficou esperando a pessoa não vale mais.

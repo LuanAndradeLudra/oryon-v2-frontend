@@ -241,3 +241,10 @@
 .c5-resultado { margin:6px 0 0; padding:0; list-style:none; display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--tx2); overflow-wrap:anywhere; }
 .c5-resultado b { font-weight:600; color:var(--tx); }
 .c5-resultado .c5-resultado-nao_feita b { color:var(--danger); }
+/* Onda 3, §5: o consumo do pedido, discreto, debaixo da resposta; o uso da equipe nas Configurações. */
+.c5-consumo { margin:0; font-size:12px; color:var(--tx3); }
+.c5-uso-tabela { width:100%; border-collapse:collapse; font-size:13px; }
+.c5-uso-tabela caption { text-align:left; font-weight:600; font-size:13px; color:var(--tx); padding-bottom:6px; }
+.c5-uso-tabela th { text-align:left; font-weight:400; font-size:12px; color:var(--tx3); padding:6px 8px; border-bottom:1px solid var(--borda2); }
+.c5-uso-tabela td { padding:8px; border-bottom:1px solid var(--borda); color:var(--tx); overflow-wrap:anywhere; }
+.c5-uso-tabela td + td, .c5-uso-tabela th + th { text-align:right; white-space:nowrap; }
