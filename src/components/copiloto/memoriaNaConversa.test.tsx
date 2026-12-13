@@ -124,4 +124,16 @@ describe('item vencido na Memória', () => {
     const form = await screen.findByRole('form', { name: 'Corrigir Pacote de verão' })
     expect((within(form).getByLabelText('Vale até (opcional)') as HTMLInputElement).value).toBe('')
   })
+
+  it('a proposta pessoal aparece à dona, esperando o clique na conversa de onde veio', async () => {
+    const item: ItemDeMemoria = {
+      id: 'p1', escopo: 'pessoa', tipo: 'preferencia', titulo: 'Unidades', conteudo: 'Cuido de Petrópolis.', estado: 'proposta', versao: 1, origem: 'conversa',
+      conversaId: 'c1', leuDeFora: true, autor: { id: 'u1', voce: true }, validaAte: null, atualizadaEm: '2026-12-10T12:00:00.000Z',
+    }
+    const m: MemoriaDoCopiloto = { empresa: [], pessoa: [item], podeEditarEmpresa: true, uso: { tokens: 1, teto: 10 }, foraDoBloco: [], instrucoesCortadas: false, instrucoesLidas: true }
+    gatewayFalso((c) => (c.caminho === '/memoria' ? { corpo: m } : { corpo: {} }))
+    render(<MemoryRouter><ConfiguracoesDoCopiloto aberta aoFechar={vi.fn()} inicial="memoria" /></MemoryRouter>)
+    const artigo = await screen.findByRole('article', { name: 'Unidades' })
+    expect(within(artigo).getByText('Esperando o seu clique na conversa de onde veio')).toBeTruthy()
+  })
 })
