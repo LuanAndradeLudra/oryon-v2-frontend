@@ -165,6 +165,7 @@ export interface AgentConfigWithTools extends AgentConfig {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 import axios from 'axios'
+import { aoSairDaSessao } from '@/lib/limpezaDaSessao'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api'
 
@@ -175,14 +176,27 @@ export const AGENT_SERVER_BASE = BASE
 
 /** Cache short-lived token for agent-server auth */
 let _builderTokenCache: { token: string; expiresAt: number } | null = null
+/** Muda a cada saída: o token pedido antes dela e que chega depois não entra no cache. */
+let _geracaoDoToken = 0
 export async function getAgentToken(): Promise<string> {
   if (_builderTokenCache && Date.now() < _builderTokenCache.expiresAt - 3000) {
     return _builderTokenCache.token
   }
+  const geracao = _geracaoDoToken
   const res = await axios.get<{ token: string }>(`${API_URL}/auth/ws-token`)
-  _builderTokenCache = { token: res.data.token, expiresAt: Date.now() + 25_000 }
+  if (geracao === _geracaoDoToken) _builderTokenCache = { token: res.data.token, expiresAt: Date.now() + 25_000 }
   return res.data.token
 }
+
+/**
+ * Esquece o token do agent-server (Copiloto, onda 1, M6): no logout e ao entrar com outra conta, quem vem depois
+ * no mesmo navegador não fala com o Copiloto pelo token de quem saiu.
+ */
+export function esquecerTokenDoAgente(): void {
+  _builderTokenCache = null
+  _geracaoDoToken += 1
+}
+aoSairDaSessao(esquecerTokenDoAgente)
 
 export async function apiFetch<T>(path: string, opts?: RequestInit): Promise<T> {
   let res: Response
