@@ -49,7 +49,7 @@ describe('Garantido pelo sistema, na Memória', () => {
     expect(linhas).toHaveLength(2)
     fireEvent.change(within(linhas[1]).getByLabelText('Dia'), { target: { value: '5' } })
     fireEvent.click(within(linhas[1]).getByLabelText('Dia inteiro'))
-    fireEvent.change(within(b).getByLabelText('Desconto máximo por item (%)'), { target: { value: '' } })
+    fireEvent.click(within(b).getByRole('button', { name: 'Sem limite de desconto' }))
     fireEvent.click(within(b).getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(backend.put).toHaveBeenCalledTimes(1))
     expect(backend.put).toHaveBeenCalledWith('/regras-da-empresa', {
@@ -75,6 +75,24 @@ describe('Garantido pelo sistema, na Memória', () => {
     fireEvent.change(within(linha).getByLabelText('Até'), { target: { value: '20:00' } })
     fireEvent.click(within(b).getByRole('button', { name: 'Salvar' }))
     expect(await within(b).findByText('Só a gestão muda as regras.')).toBeTruthy()
+  })
+
+  it('desconto inválido ou apagado sem querer não grava: mostra erro e não manda nada', async () => {
+    abrir(true, { semDisparo: [], descontoMaximoPct: 10 })
+    backend.put.mockImplementation(async (_url: string, corpo: unknown) => ({ data: corpo }))
+    const b = await bloco()
+    fireEvent.click(await within(b).findByRole('button', { name: 'Mudar' }))
+    const campo = within(b).getByLabelText('Desconto máximo por item (%)')
+    for (const torto of ['10..5', '1e', 'abc', '101', '-1', '12,345', '']) {
+      fireEvent.change(campo, { target: { value: torto } })
+      fireEvent.click(within(b).getByRole('button', { name: 'Salvar' }))
+      expect(await within(b).findByText(/O desconto máximo vai de 0 a 100%/)).toBeTruthy()
+    }
+    expect(backend.put).not.toHaveBeenCalled()
+    // Vírgula e ponto valem.
+    fireEvent.change(campo, { target: { value: '12,5' } })
+    fireEvent.click(within(b).getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(backend.put).toHaveBeenCalledWith('/regras-da-empresa', { semDisparo: [], descontoMaximoPct: 12.5 }))
   })
 
   it('sem conseguir ler, diz isso e não inventa regra', async () => {

@@ -15,19 +15,31 @@ import {
 
 const HORARIO_NOVO: JanelaSemDisparo = { dia: 5, de: '08:00', ate: '18:00' }
 const JANELA_TORTA = 'Cada horário sem disparo precisa começar antes de terminar. Para passar da meia-noite, use dois horários.'
-const DESCONTO_TORTO = 'O desconto máximo vai de 0 a 100%. Deixe em branco para não ter máximo.'
+const DESCONTO_TORTO = 'O desconto máximo vai de 0 a 100%, com até 2 casas depois da vírgula. Para não ter máximo, use "Sem limite de desconto".'
+const DESCONTO_VALIDO = /^\d{1,3}([.,]\d{1,2})?$/
+
+/** O que a pessoa digitou, como número de 0 a 100 (vírgula ou ponto), ou nulo se não vale. Campo de texto: o
+ *  navegador não esconde o que não entende, como faz o `type="number"` (vazio). */
+function lerDesconto(texto: string): number | null {
+  const t = texto.trim()
+  if (!DESCONTO_VALIDO.test(t)) return null
+  const n = Number(t.replace(',', '.'))
+  return n >= 0 && n <= 100 ? n : null
+}
 
 function Editor({ inicial, aoSalvo, aoCancelar }: { inicial: RegrasDaEmpresa; aoSalvo: (r: RegrasDaEmpresa) => void; aoCancelar: () => void }) {
   const id = useId()
   const [janelas, setJanelas] = useState<JanelaSemDisparo[]>(inicial.semDisparo)
   const [desconto, setDesconto] = useState(inicial.descontoMaximoPct === null ? '' : String(inicial.descontoMaximoPct))
+  // Tirar a trava é uma ação explícita: campo vazio ou torto nunca vira "sem máximo".
+  const [semLimite, setSemLimite] = useState(inicial.descontoMaximoPct === null)
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const mudar = (i: number, j: Partial<JanelaSemDisparo>) => setJanelas((l) => l.map((x, k) => (k === i ? { ...x, ...j } : x)))
   const salvar = () => {
-    const pct = desconto.trim() === '' ? null : Number(desconto.replace(',', '.'))
+    const pct = semLimite ? null : lerDesconto(desconto)
     if (!janelas.every(janelaValida)) return setErro(JANELA_TORTA)
-    if (pct !== null && (!Number.isFinite(pct) || pct < 0 || pct > 100)) return setErro(DESCONTO_TORTO)
+    if (!semLimite && pct === null) return setErro(DESCONTO_TORTO)
     setSalvando(true)
     setErro(null)
     regrasDaEmpresaApi.salvar({ semDisparo: janelas, descontoMaximoPct: pct })
@@ -61,7 +73,8 @@ function Editor({ inicial, aoSalvo, aoCancelar }: { inicial: RegrasDaEmpresa; ao
       ))}
       <div><button type="button" className="c5-bt-sec" onClick={() => setJanelas((l) => [...l, HORARIO_NOVO])}><IconeC5 nome="nova" tamanho={16} />Adicionar horário</button></div>
       <label className="c5-mem-rot" htmlFor={`${id}-desconto`}>Desconto máximo por item (%)</label>
-      <input id={`${id}-desconto`} type="number" inputMode="decimal" min={0} max={100} step={0.01} className="c5-campo-livre c5-trava-pct" placeholder="Sem máximo" value={desconto} onChange={(e) => setDesconto(e.target.value)} />
+      <input id={`${id}-desconto`} type="text" inputMode="decimal" className="c5-campo-livre c5-trava-pct" placeholder="Sem máximo" value={desconto} onChange={(e) => { setDesconto(e.target.value); setSemLimite(false) }} />
+      <div><button type="button" className="c5-lnk" disabled={semLimite} onClick={() => { setDesconto(''); setSemLimite(true) }}>Sem limite de desconto</button></div>
       {erro && <p role="alert" className="c5-mem-erro">{erro}</p>}
       <div className="c5-mem-acoes">
         <button type="button" className={cn('c5-bt-pri', salvando && 'c5-carregando')} disabled={salvando} onClick={salvar}>Salvar</button>
