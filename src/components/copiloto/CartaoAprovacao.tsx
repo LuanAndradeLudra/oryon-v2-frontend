@@ -15,13 +15,14 @@ import { IconeC5 } from './IconesDoCopiloto'
 import { Marca } from './Marca'
 import { AutomacoesDaAcao, automacoesPedemCuidado, DetalhesDaPrevia, ListaDePrevias, Valor } from './Previa'
 import { prazoDaPrevia, type EstadoDaPrevia } from './previas'
-import { hora } from './quando'
+import { hora, prazoDaEspera } from './quando'
 
 const FIM: Record<AprovacaoNaTela['estado'], string> = {
   aberta: '',
   aprovada: 'Aprovada',
   recusada: 'Recusada',
   expirada: 'Expirou',
+  vencida: 'Venceu',
 }
 const CARREGANDO: EstadoDaPrevia = { fase: 'carregando' }
 const PREPARAR_DE_NOVO = 'a prévia não vale mais. Prepare a mesma ação de novo e peça a aprovação.'
@@ -86,8 +87,8 @@ function Decidida({ a, previa }: { a: AprovacaoNaTela; previa: EstadoDaPrevia })
   return (
     <section aria-label={`${a.critica ? 'Confirmação' : 'Aprovação'}: ${titulo}`}>
       <div className="c5-decisao c5-feita">
-        {a.estado === 'aprovada' ? <IconeC5 nome="check" tamanho={16} className="c5-ok" /> : a.estado === 'expirada' ? <IconeC5 nome="espera" tamanho={16} className="c5-no" /> : <IconeC5 nome="fechar" tamanho={16} className="c5-no" />}
-        <span className="c5-txt"><b>{FIM[a.estado]}</b> · <bdi>{titulo}</bdi>{a.estado === 'expirada' ? ' (o trabalho parou antes da decisão)' : ''}</span>
+        {a.estado === 'aprovada' ? <IconeC5 nome="check" tamanho={16} className="c5-ok" /> : a.estado === 'expirada' || a.estado === 'vencida' ? <IconeC5 nome="espera" tamanho={16} className="c5-no" /> : <IconeC5 nome="fechar" tamanho={16} className="c5-no" />}
+        <span className="c5-txt"><b>{FIM[a.estado]}</b> · <bdi>{titulo}</bdi>{a.estado === 'expirada' ? ' (o trabalho parou antes da decisão)' : a.estado === 'vencida' ? ' (ninguém decidiu no prazo)' : ''}</span>
         {temDetalhes && <button type="button" className="c5-lnk" aria-expanded={aberta} onClick={() => setAberta((x) => !x)}>{aberta ? 'Ocultar' : 'Ver'}</button>}
       </div>
       {aberta && <div className="c5-registro">{vistas.length > 1 ? <ListaDePrevias previas={vistas} /> : vistas.length ? <DetalhesDaPrevia p={vistas[0]} /> : <Registro a={a} />}</div>}
@@ -119,16 +120,18 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
   const titulo = varias ? `${previas.length} ações para ${a.critica ? 'confirmar' : 'aprovar'}` : previas[0]?.titulo ?? padrao.titulo
   const prazo = previa.fase === 'pronta' ? prazoDaPrevia(previas) : null
   const problema = impedimento(previa)
+  // Onda 3, §2.8: o prazo da espera manda; o da prévia (que o gateway renova) só vale no gateway de antes.
+  const espera = a.venceEm ? prazoDaEspera(a.venceEm) : null
   const risco = a.risco && a.risco !== 'low' ? ` · risco ${RISCO_EM_PORTUGUES[a.risco] ?? a.risco}` : ''
   // A prévia é mais nova que o evento: só sem ela (conversa antiga, ou ainda carregando) valem as do evento.
   const automacoesDoEvento = previas.some((p) => p.automacoes !== undefined) ? null : a.automacoes
   return (
     <section ref={cartao} tabIndex={-1} aria-label={`${a.critica ? 'Confirmação' : 'Aprovação'}: ${titulo}`} aria-busy={previa.fase === 'carregando'} className={cn('c5-decisao c5-com-previa', a.critica && 'c5-critica')}>
       <div>
-        <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>{a.critica ? 'Ação crítica · precisa da sua confirmação' : 'Precisa da sua aprovação'}{risco}</span></div>
+        <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>{a.critica ? 'Ação crítica · precisa da sua confirmação' : 'Precisa da sua aprovação'}{risco}</span>{espera && <span className="c5-passo">Esperando você · {espera}</span>}</div>
         <h4><bdi>{titulo}</bdi></h4>
         {!varias && previas[0] && <p className="c5-efeito"><bdi>{previas[0].efeito}</bdi></p>}
-        <p className="c5-nada-feito">Nada foi feito ainda.{prazo !== null && ` Vale até ${hora(prazo)}.`}</p>
+        <p className="c5-nada-feito">Nada foi feito ainda.{!espera && prazo !== null && ` Vale até ${hora(prazo)}.`}</p>
       </div>
       <p role="status" className="sr-only">{previa.fase === 'carregando' ? 'Buscando os detalhes da ação' : previa.fase === 'pronta' ? 'Detalhes da ação prontos para conferir' : ''}</p>
       {previa.fase === 'carregando' && <Esqueleto />}

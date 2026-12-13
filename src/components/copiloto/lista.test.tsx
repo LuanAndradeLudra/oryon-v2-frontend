@@ -117,7 +117,7 @@ describe('apagar pelo título da conversa aberta', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
     fireEvent.click(screen.getByRole('button', { name: /Fila de hoje/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Apagar conversa' }))
-    expect(pedirApagar).toHaveBeenCalledWith('c1', 'Fila de hoje', 3)
+    expect(pedirApagar).toHaveBeenCalledWith('c1', 'Fila de hoje', 3, undefined)
   })
 })
 

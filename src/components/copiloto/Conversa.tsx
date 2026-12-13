@@ -419,10 +419,13 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     } : undefined,
   }
 
+  // Cartão aberto antes da onda 3 (sem `venceEm` no evento): vale o prazo que o GET da conversa trouxe ao abrir.
+  const comPrazo = <T extends { venceEm?: string | null }>(x: T, tipo: 'pergunta' | 'aprovacao'): T =>
+    (x.venceEm || c.espera?.tipo !== tipo ? x : { ...x, venceEm: c.espera.venceEm })
   const doca = pendente && conversaId ? (
-    pendente.tipo === 'pergunta' ? <CartaoPerguntas key={pendente.pergunta.id} p={pendente.pergunta} aoResponder={(r) => acoes.responder(pendente.pergunta.id, r)} />
+    pendente.tipo === 'pergunta' ? <CartaoPerguntas key={pendente.pergunta.id} p={comPrazo(pendente.pergunta, 'pergunta')} aoResponder={(r) => acoes.responder(pendente.pergunta.id, r)} />
       : pendente.tipo === 'lote' ? <RevisaoEmLote abertas={pendente.abertas} previas={previas} escolhas={escolhasDoLote} aoEscolher={(m) => setEscolhasDoLote((e) => ({ ...e, ...m }))} aoBuscarPrevia={(id) => void buscarPrevia(id)} aoDecidir={acoes.decidir} aoEnviar={(saindo) => { if (saindo) setErro(null); setLoteSaindo(saindo ? pendente.abertas.map((a) => a.acaoId) : null) }} />
-        : <CartaoAprovacao key={pendente.aprovacao.acaoId} a={pendente.aprovacao} previa={previas[pendente.aprovacao.acaoId]} aoBuscarPrevia={() => void buscarPrevia(pendente.aprovacao.acaoId)} aoDecidir={(d) => { setErro(null); return acoes.decidir(pendente.aprovacao.acaoId, d) }} />
+        : <CartaoAprovacao key={pendente.aprovacao.acaoId} a={comPrazo(pendente.aprovacao, 'aprovacao')} previa={previas[pendente.aprovacao.acaoId]} aoBuscarPrevia={() => void buscarPrevia(pendente.aprovacao.acaoId)} aoDecidir={(d) => { setErro(null); return acoes.decidir(pendente.aprovacao.acaoId, d) }} />
   ) : null
 
   const caixa = (
@@ -431,6 +434,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       aoMudar={setTexto}
       aoEnviar={() => void enviar()}
       aoParar={() => void c.parar()}
+      aoCancelarEspera={suaVez && conversaId && !loteSaindo ? () => { setErro(null); void c.parar() } : undefined}
       ocupado={ocupado && !pendente}
       podeParar={!suaVez}
       desligado={c.estado.encerrada}

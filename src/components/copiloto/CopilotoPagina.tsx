@@ -140,7 +140,7 @@ function LinhaDaConversa({ c, atual, aoEscolher, acoes }: { c: ResumoDaConversa;
         <button type="button" className="c5-opcao c5-uma" role="menuitem" onClick={() => { setMenu(false); setRascunho(c.titulo ?? ''); setEditando(true) }}><span className="c5-ico"><IconeC5 nome="config" tamanho={16} /></span><span className="c5-txt"><span className="c5-nm">Renomear</span></span></button>
         <button type="button" className="c5-opcao c5-uma" role="menuitem" onClick={() => { setMenu(false); void acoes.fixar(c.id, !c.fixada) }}><span className="c5-ico"><IconeC5 nome="fixar" tamanho={16} /></span><span className="c5-txt"><span className="c5-nm">{c.fixada ? 'Desafixar' : 'Fixar'}</span></span></button>
         <div className="c5-sep" />
-        <button type="button" className="c5-opcao c5-uma c5-perigo" role="menuitem" onClick={() => { setMenu(false); acoes.pedirApagar(c.id, c.titulo, c.versoes) }}><span className="c5-ico"><IconeC5 nome="fechar" tamanho={16} /></span><span className="c5-txt"><span className="c5-nm">Apagar</span></span></button>
+        <button type="button" className="c5-opcao c5-uma c5-perigo" role="menuitem" onClick={() => { setMenu(false); acoes.pedirApagar(c.id, c.titulo, c.versoes, c.esperando) }}><span className="c5-ico"><IconeC5 nome="fechar" tamanho={16} /></span><span className="c5-txt"><span className="c5-nm">Apagar</span></span></button>
       </MenuC5>
     </div>
   )

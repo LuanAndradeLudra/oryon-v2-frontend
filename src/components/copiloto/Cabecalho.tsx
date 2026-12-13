@@ -116,7 +116,7 @@ export function Cabecalho({ cab, conversaId, titulo, versoesDaFamilia = 1, aoExp
         {conversaId && cab.acoes && (
           <>
             <div className="c5-sep" />
-            <Item icone="fechar" nome="Apagar conversa" perigo onClick={() => { fechar(); cab.acoes!.pedirApagar(conversaId, titulo, Math.max(versoesDaFamilia, cab.recentes?.find((c) => c.id === conversaId)?.versoes ?? 1)) }} />
+            <Item icone="fechar" nome="Apagar conversa" perigo onClick={() => { fechar(); const r = cab.recentes?.find((c) => c.id === conversaId); cab.acoes!.pedirApagar(conversaId, titulo, Math.max(versoesDaFamilia, r?.versoes ?? 1), r?.esperando) }} />
           </>
         )}
       </MenuC5>

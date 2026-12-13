@@ -14,7 +14,8 @@ export type ItemDaTrilha =
   | { tipo: 'aviso'; seq: number; texto: string }
   | { tipo: 'revisao'; seq: number; porOrigem: boolean }
 
-export type EstadoDaAprovacao = 'aberta' | 'aprovada' | 'recusada' | 'expirada'
+/** `vencida`: ninguém decidiu no prazo da espera (onda 3, §2.4); `expirada`: o trabalho parou antes da decisão. */
+export type EstadoDaAprovacao = 'aberta' | 'aprovada' | 'recusada' | 'expirada' | 'vencida'
 export interface AprovacaoNaTela {
   acaoId: string
   seq: number
@@ -30,6 +31,8 @@ export interface AprovacaoNaTela {
   /** Onda 2, §3: o que o gateway consultou (nulo: não consultou). A prévia, mais nova, tem a vez no cartão. */
   automacoes: AutomacoesDaEscrita | null
   motivo: MotivoDaAprovacao
+  /** Onda 3, §2.1: até quando a espera vale (nulo: o gateway não mandou). */
+  venceEm?: string | null
 }
 
 export interface PerguntaNaTela {
@@ -42,6 +45,8 @@ export interface PerguntaNaTela {
   perguntas: PerguntaDoCopiloto[]
   entendi: string[]
   respondida: { resumo: string; acao: string } | null
+  /** Onda 3, §2.1: até quando a espera vale (nulo: o gateway não mandou). */
+  venceEm?: string | null
 }
 
 export interface EtapaDoPlano {
@@ -83,6 +88,8 @@ export interface TurnoNaTela {
   anexos: Array<{ id: string; nome: string; tamanho: number }>
   /** Fase 12: os arquivos que o Copiloto gerou neste pedido (para baixar). */
   arquivos: Array<{ id: string; nome: string; tipo: string; tamanho: number }>
+  /** Onda 3, §2.4: a espera passou do prazo, e o turno fechou sem nada feito. */
+  esperaVencida?: boolean
 }
 
 export interface EstadoDaConversa {
@@ -186,7 +193,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       t.aprovacoes = [...t.aprovacoes, {
         acaoId: s(ev.acaoId), seq: ev.seq, nome: s(ev.nome), entrada: semCodigoInterno(ev.entrada ?? {}) as Record<string, unknown>, risco: s(ev.risco), classe: s(ev.classe),
         critica: Boolean(ev.critica), contaminada: Boolean(ev.contaminada), semOrigem: (ev.semOrigem as FaltaDeOrigem[] | undefined) ?? [], estado: 'aberta',
-        automacoes: lerAutomacoes(ev.automacoes), motivo: lerMotivoDaAprovacao(ev.motivo),
+        automacoes: lerAutomacoes(ev.automacoes), motivo: lerMotivoDaAprovacao(ev.motivo), venceEm: s(ev.venceEm) || null,
       }]
       break
     case 'decidido':
@@ -196,11 +203,14 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       t.perguntas = [...t.perguntas, {
         id: s(ev.id), seq: ev.seq, rotulo: s(ev.rotulo), motivo: s(ev.motivo), entrevista: Boolean(ev.entrevista),
         rodada: (ev.rodada as PerguntaNaTela['rodada']) ?? null, perguntas: (ev.perguntas as PerguntaDoCopiloto[] | undefined) ?? [],
-        entendi: (ev.entendi as string[] | undefined) ?? [], respondida: null,
+        entendi: (ev.entendi as string[] | undefined) ?? [], respondida: null, venceEm: s(ev.venceEm) || null,
       }]
       break
     case 'respondido':
       t.perguntas = t.perguntas.map((p) => (p.id === ev.id ? { ...p, respondida: { resumo: s(ev.resumo), acao: s(ev.acao) } } : p))
+      break
+    case 'espera_vencida':
+      t.esperaVencida = true
       break
     case 'arquivo':
       if (!t.arquivos.some((a) => a.id === s(ev.id))) t.arquivos = [...t.arquivos, { id: s(ev.id), nome: s(ev.nome) || 'arquivo', tipo: s(ev.mime), tamanho: Number(ev.tamanho ?? 0) }]
@@ -214,7 +224,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       // O plano não fica preso em "fazendo": o que não terminou vira "não feito".
       t.plano = t.plano.map((e) => (e.estado === 'feito' ? e : { ...e, estado: 'nao_feito' }))
       // O que ficou esperando a pessoa não vale mais.
-      t.aprovacoes = t.aprovacoes.map((a) => (a.estado === 'aberta' ? { ...a, estado: 'expirada' } : a))
+      t.aprovacoes = t.aprovacoes.map((a) => (a.estado === 'aberta' ? { ...a, estado: ev.motivo === 'espera_vencida' ? 'vencida' : 'expirada' } : a))
       break
     default:
       break

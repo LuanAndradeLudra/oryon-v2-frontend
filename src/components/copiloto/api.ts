@@ -136,6 +136,13 @@ export interface PaginaDeConversas {
 }
 const CONVERSAS_POR_PAGINA = 30
 
+/** Onda 3, §2.1: o turno espera a pessoa desde `desde`; o menor prazo do que está aberto é `venceEm`. */
+export interface EsperaDaConversa {
+  tipo: 'pergunta' | 'aprovacao'
+  desde: string
+  venceEm: string
+}
+
 export interface EstadoDaFranquia {
   mes: string
   usadoPct: number
@@ -267,7 +274,7 @@ export const copilotoApi = {
   novaConversa: (p: { nivel?: NivelDaConversa; continuarDe?: string } = {}) =>
     chamar<{ id: string; nivel: NivelDaConversa; continuou?: boolean }>('/copiloto/conversas', json(p)),
   estado: (id: string) =>
-    chamar<{ id: string; nivel: NivelDaConversa; modo: ModoDaConversa; estado: ResumoDaConversa['estado'] }>(`/copiloto/conversas/${id}`),
+    chamar<{ id: string; nivel: NivelDaConversa; modo: ModoDaConversa; estado: ResumoDaConversa['estado']; espera?: EsperaDaConversa | null }>(`/copiloto/conversas/${id}`),
   /** Fase 8: renomear (título vazio volta ao 1º pedido) e fixar. */
   marcar: (id: string, campos: { titulo?: string | null; fixada?: boolean }) =>
     chamar<unknown>(`/copiloto/conversas/${id}`, { method: 'PATCH', body: JSON.stringify(campos) }),

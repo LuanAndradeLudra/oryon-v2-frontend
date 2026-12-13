@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import type { PerguntaNaTela } from './estado'
 import { IconeC5 } from './IconesDoCopiloto'
 import { Marca } from './Marca'
+import { prazoDaEspera } from './quando'
 
 export interface RespostaDoCartao {
   acao: 'responder' | 'seguir' | 'parar' | 'confirmar' | 'corrigir'
@@ -22,6 +23,7 @@ const tituloDaPergunta = (p: PerguntaNaTela) =>
 
 export function CartaoPerguntas({ p, aoResponder }: { p: PerguntaNaTela; aoResponder: (r: RespostaDoCartao) => Promise<void> }) {
   const titulo = tituloDaPergunta(p)
+  const espera = p.venceEm && !p.respondida ? prazoDaEspera(p.venceEm) : null
   const [passo, setPasso] = useState(0)
   const [escolhas, setEscolhas] = useState<number[][]>(() => p.perguntas.map((q) => (q.varias ? [] : [0])))
   const [livres, setLivres] = useState<string[]>(() => p.perguntas.map(() => ''))
@@ -48,7 +50,7 @@ export function CartaoPerguntas({ p, aoResponder }: { p: PerguntaNaTela; aoRespo
     return (
       <section aria-label={`Perguntas: ${titulo}`} className="c5-decisao">
         <div>
-          <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>O que entendi</span></div>
+          <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>O que entendi</span>{espera && <span className="c5-passo">Esperando você · {espera}</span>}</div>
           <h4>Antes de montar, confira se é isso</h4>
           {p.motivo && <p className="c5-efeito">{p.motivo}</p>}
         </div>
@@ -92,7 +94,7 @@ export function CartaoPerguntas({ p, aoResponder }: { p: PerguntaNaTela; aoRespo
   return (
     <section aria-label={`Perguntas: ${titulo}`} className="c5-decisao">
       <div>
-        <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>{titulo}</span>{total > 1 && <span className="c5-passo">{atual + 1} de {total}</span>}</div>
+        <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>{titulo}</span>{total > 1 && <span className="c5-passo">{atual + 1} de {total}</span>}{espera && <span className="c5-passo">Esperando você · {espera}</span>}</div>
         <h4>{q.pergunta}{q.varias ? ' (pode marcar mais de uma)' : ''}</h4>
         {p.motivo && atual === 0 && <p className="c5-efeito">{p.motivo}</p>}
       </div>

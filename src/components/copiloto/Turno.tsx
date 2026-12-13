@@ -47,6 +47,9 @@ export interface AcoesDoTurno {
   ramificar?: (seq: number) => void
 }
 
+/** Onda 3, §2.8: o pedido do Retomar, depois de uma espera vencida. */
+export const PEDIDO_DE_RETOMAR = 'Continue de onde parou.'
+
 export function LinhaAguarda() {
   return <div className="c5-aguarda c5-entra"><Marca estado="espera" tamanho={14} /><span>Esperando a sua decisão na caixa abaixo</span><IconeC5 nome="chev" className="c5-seta-baixo" /></div>
 }
@@ -201,6 +204,14 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
         ))}
 
         {t.rebaixado && <div className="c5-fim-turno"><IconeC5 nome="n-rapido" tamanho={14} />{textoDoRebaixamento(t.rebaixado)}</div>}
+
+        {t.esperaVencida && (
+          <div role="status" className="c5-faixa">
+            <IconeC5 nome="espera" tamanho={16} />
+            <span>Esta espera venceu sem resposta. Nada foi feito.</span>
+            {ultimo && <button type="button" className="c5-bt-sec c5-acao" onClick={() => acoes.repetir(PEDIDO_DE_RETOMAR)}>Retomar</button>}
+          </div>
+        )}
 
         {t.fim?.aviso && (
           <div role="status" className="c5-faixa c5-erro-f">
