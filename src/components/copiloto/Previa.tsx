@@ -77,7 +77,7 @@ export function AutomacoesDaAcao({ automacoes }: { automacoes: AutomacoesDaEscri
       {ordem.slice(0, AUTOMACOES_A_VISTA).map((d, i) => (
         <li key={`${d.id}-${i}`}>
           <span>Isto dispara: <bdi>{d.nome}</bdi></span>
-          {d.efeitos.length > 0 && <small>{d.efeitos.join(' · ')}</small>}
+          {d.efeitos.length > 0 && <small>{d.efeitos.map((e, k) => <Fragment key={k}>{k > 0 && ' · '}<bdi>{e}</bdi></Fragment>)}</small>}
           {d.fala && <small>{FALA_COM_O_PACIENTE}</small>}
         </li>
       ))}
@@ -98,7 +98,7 @@ export function DetalhesDaPrevia({ p }: { p: PreviaDaAcao }) {
           {p.mudancas.map((m, i) => <Mudanca key={i} m={m} />)}
         </dl>
       )}
-      {p.texto && <div className="c5-texto-previa"><small>Texto completo</small><p>{p.texto}</p></div>}
+      {p.texto && <div className="c5-texto-previa"><small>Texto completo</small><p dir="auto">{p.texto}</p></div>}
       <AutomacoesDaAcao automacoes={p.automacoes} />
       {p.semVolta && <div className="c5-alerta-d"><IconeC5 nome="espera" /><span>Não dá para desfazer depois.</span></div>}
     </>
@@ -112,7 +112,7 @@ export function ListaDePrevias({ previas }: { previas: PreviaDaAcao[] }) {
       {previas.map((p, i) => (
         <li key={i}>
           <h5>{i + 1}. <bdi>{p.titulo}</bdi></h5>
-          <p className="c5-efeito">{p.efeito}</p>
+          <p className="c5-efeito"><bdi>{p.efeito}</bdi></p>
           <DetalhesDaPrevia p={p} />
         </li>
       ))}

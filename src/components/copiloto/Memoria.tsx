@@ -111,8 +111,8 @@ function Historico({ id }: { id: string }) {
       {versoes.map((v) => (
         <li key={v.versao}>
           <small>Versão {v.versao} · {v.por.voce ? 'você' : 'outra pessoa da equipe'} · {diaEMes(v.em)}</small>
-          <b>{v.titulo}</b>
-          <p>{v.conteudo}</p>
+          <b><bdi>{v.titulo}</bdi></b>
+          <p dir="auto">{v.conteudo}</p>
         </li>
       ))}
     </ol>
@@ -139,7 +139,7 @@ function ItemDaMemoria({ i, foraDoBloco, podeMudar, aoCorrigir, aoArquivar, aoAp
         {i.validaAte && <span>Vale até {dataPorExtenso(i.validaAte)}</span>}
       </div>
       <b className="c5-mem-titulo"><bdi>{i.titulo}</bdi></b>
-      <p className="c5-mem-conteudo">{i.conteudo}</p>
+      <p className="c5-mem-conteudo" dir="auto">{i.conteudo}</p>
       {i.leuDeFora && <Alerta>Veio de uma conversa em que li mensagens de clientes. Confira se vale mesmo.</Alerta>}
       {proposta && <small className="c5-mem-nota">Esperando a sua decisão em Esperando você</small>}
       <div className="c5-mem-acoes">

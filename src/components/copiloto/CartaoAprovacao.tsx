@@ -73,7 +73,7 @@ const Esqueleto = () => <div className="c5-esqueleto" aria-hidden="true"><div cl
 /** O que ficou registrado na conversa: a prévia não é gravada, só o que foi pedido. */
 function Registro({ a }: { a: AprovacaoNaTela }) {
   const acoes = acoesRegistradas(a)
-  if (acoes.length) return <ol className="c5-previas">{acoes.map((x, i) => <li key={i}>{x}</li>)}</ol>
+  if (acoes.length) return <ol className="c5-previas">{acoes.map((x, i) => <li key={i}><bdi>{x}</bdi></li>)}</ol>
   return <dl className="c5-detalhes">{camposLegiveis(a.entrada).map((c, i) => <div key={i} className="c5-det"><dt>{c.rotulo}</dt><dd>{c.codigo ? <code>{c.valor}</code> : <Valor valor={c.valor} />}</dd></div>)}</dl>
 }
 
@@ -127,7 +127,7 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
       <div>
         <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>{a.critica ? 'Ação crítica · precisa da sua confirmação' : 'Precisa da sua aprovação'}{risco}</span></div>
         <h4><bdi>{titulo}</bdi></h4>
-        {!varias && previas[0] && <p className="c5-efeito">{previas[0].efeito}</p>}
+        {!varias && previas[0] && <p className="c5-efeito"><bdi>{previas[0].efeito}</bdi></p>}
         <p className="c5-nada-feito">Nada foi feito ainda.{prazo !== null && ` Vale até ${hora(prazo)}.`}</p>
       </div>
       <p role="status" className="sr-only">{previa.fase === 'carregando' ? 'Buscando os detalhes da ação' : previa.fase === 'pronta' ? 'Detalhes da ação prontos para conferir' : ''}</p>
@@ -237,7 +237,7 @@ export function RevisaoEmLote({ abertas, previas, escolhas, aoEscolher, aoBuscar
             <div key={a.acaoId} className="c5-item-lote">
               <button type="button" className="c5-escolha" role="checkbox" aria-checked={hash !== null} disabled={enviando || previa.fase !== 'pronta'} onClick={() => aoEscolher({ [a.acaoId]: hash === null })}>
                 <span className="c5-k">{hash ? <IconeC5 nome="check" tamanho={14} /> : i + 1}</span>
-                <span className="c5-txt"><bdi>{titulo}</bdi>{vistas[0] && <small>{vistas[0].efeito}</small>}{cuidado && <small className="c5-cuidado">{cuidado}</small>}</span>
+                <span className="c5-txt"><bdi>{titulo}</bdi>{vistas[0] && <small><bdi>{vistas[0].efeito}</bdi></small>}{cuidado && <small className="c5-cuidado">{cuidado}</small>}</span>
               </button>
               {previa.fase === 'carregando' && <Esqueleto />}
               {previa.fase === 'pronta' && previa.atualizada && <Alerta>Os detalhes foram atualizados agora. Confira de novo antes de aprovar.</Alerta>}
