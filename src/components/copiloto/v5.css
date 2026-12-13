@@ -9,7 +9,7 @@
   --bg:#141818; --side:#0F1212; --raise:#1C2121; --hover:#242A2A;
   --menu:#262D2D; --menu-borda:#3B4545; --menu-hover:#313939;
   --borda:#272E2E; --borda2:#343C3C;
-  --tx:#ECEFEF; --tx2:#AEB8B8; --tx3:#7C8787;
+  --tx:#ECEFEF; --tx2:#AEB8B8; --tx3:#8E9999;
   --brand:#2DD4BF; --warn:#F5B544; --danger:#F87171; --ok:#4ADE80;
   --acao-bg:#ECEFEF; --acao-tx:#141818;
   --sombra: 0 1px 2px rgba(0,0,0,.3), 0 12px 32px -8px rgba(0,0,0,.55);
@@ -437,7 +437,7 @@
 .c5-pend .c5-txt { flex:1; min-width:0; } .c5-pend b { display:block; font-size:14px; font-weight:500; } .c5-pend small { font-size:13px; color:var(--tx3); }
 /* ─── Cartão de decisão (aprovação e perguntas) ─── */
 .c5-decisao { border:1px solid var(--borda2); border-radius:var(--r-xl); background:var(--raise); padding:16px; display:flex; flex-direction:column; gap:14px; }
-.c5-decisao .c5-sobre { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--tx3); }
+.c5-decisao .c5-sobre { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; font-size:12px; color:var(--tx3); }
 .c5-decisao.c5-critica .c5-sobre span:first-of-type { color:var(--warn); }
 .c5-decisao .c5-sobre .c5-passo { margin-left:auto; }
 .c5-decisao h4 { margin:8px 0 0; font-size:16px; line-height:1.35; font-weight:600; letter-spacing:-.01em; }

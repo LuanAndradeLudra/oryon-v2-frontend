@@ -4,7 +4,7 @@
 // Nada é cortado: o cartão rola, e os botões ficam à vista (v5-app.css). Todo texto que vem do servidor
 // vai num <bdi>: um caractere de direção (ou um nome em hebraico) não inverte "antes → depois" nem a lista.
 
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import type { AutomacoesDaEscrita, PreviaDaAcao } from './api'
 import { IconeC5 } from './IconesDoCopiloto'
 
@@ -47,13 +47,39 @@ function Mudanca({ m }: { m: PreviaDaAcao['mudancas'][number] }) {
   )
 }
 
+/** Onda 3, §9.1: a amostra à vista; "Ver os N" abre a lista inteira (até 200), com o detalhe de cada um. */
 function Itens({ itens }: { itens: NonNullable<PreviaDaAcao['itens']> }) {
+  const [aberta, setAberta] = useState(false)
   const fora = itens.total - itens.amostra.length
+  const lista = itens.lista ?? []
+  const temMais = lista.length > itens.amostra.length
   return (
-    <div className="c5-det">
+    <div className={aberta ? 'c5-det c5-det-longo' : 'c5-det'}>
       <dt>Quantos</dt>
-      <dd>{itens.total} ao todo{itens.amostra.length > 0 && <small>{itens.amostra.map((nome, i) => <Fragment key={i}>{i > 0 && ', '}<bdi>{nome}</bdi></Fragment>)}{fora > 0 && ` e mais ${fora}`}</small>}</dd>
+      <dd>
+        {itens.total} ao todo
+        {itens.amostra.length > 0 && !aberta && <small>{itens.amostra.map((nome, i) => <Fragment key={i}>{i > 0 && ', '}<bdi>{nome}</bdi></Fragment>)}{fora > 0 && ` e mais ${fora}`}</small>}
+        {temMais && <button type="button" className="c5-lnk" aria-expanded={aberta} onClick={() => setAberta((x) => !x)}>{aberta ? 'Ocultar a lista' : `Ver os ${lista.length}`}</button>}
+        {aberta && (
+          <>
+            <ol className="c5-itens-lista" aria-label="Todos os itens">
+              {lista.map((x, i) => <li key={i}><bdi>{x.nome}</bdi>{x.detalhe && <small><bdi>{x.detalhe}</bdi></small>}</li>)}
+            </ol>
+            {itens.total > lista.length && <small>E mais {itens.total - lista.length} que não cabem nesta lista.</small>}
+          </>
+        )}
+      </dd>
     </div>
+  )
+}
+
+/** Onda 3, §8: as regras da empresa que a ação respeita (garantidas pelo sistema). */
+function RegrasDaPrevia({ regras }: { regras: NonNullable<PreviaDaAcao['regras']> }) {
+  if (!regras.length) return null
+  return (
+    <ul className="c5-regras-previa" aria-label="Regras da empresa">
+      {regras.map((r, i) => <li key={i}><IconeC5 nome="check" tamanho={14} /><bdi>{r.texto}</bdi></li>)}
+    </ul>
   )
 }
 
@@ -77,7 +103,7 @@ export function AutomacoesDaAcao({ automacoes }: { automacoes: AutomacoesDaEscri
       {ordem.slice(0, AUTOMACOES_A_VISTA).map((d, i) => (
         <li key={`${d.id}-${i}`}>
           <span>Isto dispara: <bdi>{d.nome}</bdi></span>
-          {d.efeitos.length > 0 && <small>{d.efeitos.join(' · ')}</small>}
+          {d.efeitos.length > 0 && <small>{d.efeitos.map((e, k) => <Fragment key={k}>{k > 0 && ' · '}<bdi>{e}</bdi></Fragment>)}</small>}
           {d.fala && <small>{FALA_COM_O_PACIENTE}</small>}
         </li>
       ))}
@@ -98,8 +124,9 @@ export function DetalhesDaPrevia({ p }: { p: PreviaDaAcao }) {
           {p.mudancas.map((m, i) => <Mudanca key={i} m={m} />)}
         </dl>
       )}
-      {p.texto && <div className="c5-texto-previa"><small>Texto completo</small><p>{p.texto}</p></div>}
+      {p.texto && <div className="c5-texto-previa"><small>Texto completo</small><p dir="auto">{p.texto}</p></div>}
       <AutomacoesDaAcao automacoes={p.automacoes} />
+      {p.regras && <RegrasDaPrevia regras={p.regras} />}
       {p.semVolta && <div className="c5-alerta-d"><IconeC5 nome="espera" /><span>Não dá para desfazer depois.</span></div>}
     </>
   )
@@ -112,7 +139,7 @@ export function ListaDePrevias({ previas }: { previas: PreviaDaAcao[] }) {
       {previas.map((p, i) => (
         <li key={i}>
           <h5>{i + 1}. <bdi>{p.titulo}</bdi></h5>
-          <p className="c5-efeito">{p.efeito}</p>
+          <p className="c5-efeito"><bdi>{p.efeito}</bdi></p>
           <DetalhesDaPrevia p={p} />
         </li>
       ))}

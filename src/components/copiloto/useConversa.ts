@@ -1,7 +1,7 @@
 // ─── Uma conversa do Copiloto na tela (ORY-198) ──────────────────────────────
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { acompanharTrilha, copilotoApi, ErroDoCopiloto, type ModoDaConversa, type NivelDaConversa } from './api'
+import { acompanharTrilha, copilotoApi, ErroDoCopiloto, type EsperaDaConversa, type ModoDaConversa, type NivelDaConversa } from './api'
 import { aplicarEvento, estadoVazio, trabalhando, type EstadoDaConversa } from './estado'
 
 export interface ConversaNaTela {
@@ -11,6 +11,8 @@ export interface ConversaNaTela {
   caiu: boolean
   modo: ModoDaConversa
   nivel: NivelDaConversa
+  /** A espera lida ao abrir (onda 3, §2.1): o prazo dos cartões de antes, que vieram sem `venceEm`. */
+  espera: EsperaDaConversa | null
   trabalhando: boolean
   erro: ErroDoCopiloto | null
   /** Seq a partir do qual o que chega é "ao vivo" (entra com uma transição curta); o anterior aparece pronto. */
@@ -27,6 +29,7 @@ export function useConversa(conversaId: string | null): ConversaNaTela {
   const jaConectou = useRef(false)
   const [modo, setModo] = useState<ModoDaConversa>('perguntar')
   const [nivel, setNivel] = useState<NivelDaConversa>('auto')
+  const [espera, setEspera] = useState<EsperaDaConversa | null>(null)
   const [erro, setErro] = useState<ErroDoCopiloto | null>(null)
   const [aoVivoDesde, setAoVivoDesde] = useState(Number.MAX_SAFE_INTEGER)
   const abertoEm = useRef(0)
@@ -40,6 +43,7 @@ export function useConversa(conversaId: string | null): ConversaNaTela {
       if (!ativo) return
       setModo(e.modo)
       setNivel(e.nivel)
+      setEspera(e.espera ?? null)
     }).catch((e: unknown) => { if (ativo && e instanceof ErroDoCopiloto) setErro(e) })
     const parar = acompanharTrilha(conversaId, 0, (ev) => {
       if (!ativo) return
@@ -59,7 +63,9 @@ export function useConversa(conversaId: string | null): ConversaNaTela {
   }, [conversaId])
 
   const parar = useCallback(async () => {
-    if (conversaId) await copilotoApi.parar(conversaId).catch(() => undefined)
+    if (!conversaId) return
+    // Na espera, o Cancelar pode falhar (o gateway responde 503 quando não renova o acesso): a pessoa precisa saber.
+    await copilotoApi.parar(conversaId).catch((e: unknown) => { if (e instanceof ErroDoCopiloto) setErro(e) })
   }, [conversaId])
 
   const ajustar = useCallback(async (campos: { modo?: ModoDaConversa; nivel?: NivelDaConversa }) => {
@@ -73,5 +79,5 @@ export function useConversa(conversaId: string | null): ConversaNaTela {
     }
   }, [conversaId])
 
-  return { estado, conectado, caiu, modo, nivel, trabalhando: trabalhando(estado), erro, aoVivoDesde, parar, ajustar, limparErro: () => setErro(null) }
+  return { estado, conectado, caiu, modo, nivel, espera, trabalhando: trabalhando(estado), erro, aoVivoDesde, parar, ajustar, limparErro: () => setErro(null) }
 }

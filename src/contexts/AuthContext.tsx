@@ -12,6 +12,7 @@ import { resetUsoDoContrato } from '@/hooks/useUsoDoContrato'
 import { resetLinhasComIA } from '@/hooks/useLinhasComIA'
 import { filaDeEnvio } from '@/lib/filaDeEnvio'
 import { limparSessao } from '@/lib/limpezaDaSessao'
+import { esquecerTokenDoAgente } from '@/services/agentsApi'
 import { resetAccountState } from '@/hooks/useAccountState'
 import { definirCobrancaOculta } from '@/lib/billingLinks'
 import { cobrancaOcultaPara } from '@/config/featureFlags'
@@ -131,6 +132,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string, opcoes?: { oauthPedido?: string | null }) => {
     disconnectSocket()
+    // Entrar com outra conta sem sair antes: o token do Copiloto da conta anterior não serve (M6, onda 1).
+    esquecerTokenDoAgente()
     // Sprint 5.3 — em mobile usa /auth/mobile-login que retorna tokens em
     // body; armazenamos via auth-storage e o api.ts injeta Bearer header.
     // Em web continua /auth/login com cookies httpOnly.
@@ -191,6 +194,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const activateAccount = useCallback(async (token: string, password: string) => {
     disconnectSocket()
+    esquecerTokenDoAgente()
     const res = await axios.post<{
       user: User
       requiresPasswordChange: boolean

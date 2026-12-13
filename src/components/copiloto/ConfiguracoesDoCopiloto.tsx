@@ -19,6 +19,9 @@ import { avisar } from './avisos'
 import { IconeC5 } from './IconesDoCopiloto'
 import { AnelFranquia } from './Marca'
 import { mesPorExtenso } from './estado'
+import { lerUsoDaEquipe, pctLegivel, type TipoDoUso, type UsoDaEquipe } from './consumo'
+import { usersApi } from '@/services/api'
+import { useCobrancaOculta } from '@/hooks/useCobrancaOculta'
 
 export type SecaoDasConfiguracoes = 'geral' | 'personalizacao' | 'memoria' | 'tarefas' | 'avisos' | 'uso' | 'dados'
 
@@ -95,23 +98,59 @@ function Personalizacao() {
   )
 }
 
+const NOME_DO_TIPO_DE_USO: Record<TipoDoUso, string> = { pergunta: 'Perguntas', analise: 'Análises', entrega: 'Entregas', configuracao: 'Configurações' }
+
+/**
+ * Onda 3, §5: o uso do mês da equipe, por pessoa e por tipo de pedido, só para a gestão (para os outros, o gateway
+ * responde 403 e a seção não aparece). Só porcentagem; o nome vem da lista da equipe do app.
+ */
+function UsoDaEquipeNaTela() {
+  const [uso, setUso] = useState<UsoDaEquipe | null>(null)
+  const [nomes, setNomes] = useState<Record<string, string>>({})
+  useEffect(() => {
+    let vivo = true
+    copilotoApi.usoDaEquipe().then((x) => { if (vivo) setUso(lerUsoDaEquipe(x)) }).catch(() => undefined)
+    usersApi.list()
+      .then((r) => { if (vivo) setNomes(Object.fromEntries(r.data.map((u) => [u.id, `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim()]))) })
+      .catch(() => undefined)
+    return () => { vivo = false }
+  }, [])
+  if (!uso || (!uso.porPessoa.length && !uso.porTipo.length)) return null
+  return (
+    <section className="c5-campo c5-coluna-c" aria-label="Uso da equipe">
+      <span className="c5-rot"><b>Uso da equipe</b><small>Quanto cada pessoa e cada tipo de pedido usou da franquia de {mesPorExtenso(uso.mes)}. Só a gestão vê.</small></span>
+      <table className="c5-uso-tabela" aria-label="Uso por pessoa">
+        <thead><tr><th scope="col">Pessoa</th><th scope="col">Uso</th><th scope="col">Pedidos</th></tr></thead>
+        <tbody>{uso.porPessoa.map((p) => <tr key={p.userId}><td>{p.voce ? 'Você' : nomes[p.userId] || 'Pessoa que saiu da equipe'}</td><td className="c5-num">{pctLegivel(p.pct)}</td><td className="c5-num">{p.pedidos}</td></tr>)}</tbody>
+      </table>
+      <table className="c5-uso-tabela" aria-label="Uso por tipo de pedido">
+        <thead><tr><th scope="col">Tipo de pedido</th><th scope="col">Uso</th><th scope="col">Pedidos</th></tr></thead>
+        <tbody>{uso.porTipo.map((t) => <tr key={t.tipo}><td>{NOME_DO_TIPO_DE_USO[t.tipo]}</td><td className="c5-num">{pctLegivel(t.pct)}</td><td className="c5-num">{t.pedidos}</td></tr>)}</tbody>
+      </table>
+    </section>
+  )
+}
+
 function Uso() {
   const [f, setF] = useState<EstadoDaFranquia | null>(null)
   const [erro, setErro] = useState(false)
+  // Cobrança fora da Oryon: a pessoa vê o uso, sem falar em plano nem compra (onda 3, §5).
+  const cobrancaOculta = useCobrancaOculta()
   useEffect(() => { copilotoApi.franquia().then(setF).catch(() => setErro(true)) }, [])
   const pct = f ? Math.min(100, Math.round(f.usadoPct)) : 0
   return (
     <>
       <h3>Uso e franquia</h3>
-      <p className="c5-apoio">{f ? `${mesPorExtenso(f.mes)} · renova em ${f.renova}.` : 'A franquia de IA do mês vem com o plano.'}</p>
+      <p className="c5-apoio">{f ? `${mesPorExtenso(f.mes)} · renova em ${f.renova}.` : cobrancaOculta ? 'A franquia de IA do mês.' : 'A franquia de IA do mês vem com o plano.'}</p>
       {erro && <p className="c5-menu-vazio" style={{ padding: 0 }}>Não deu para ler a franquia agora.</p>}
       {f && (
         <>
           <div className="c5-uso-grande"><AnelFranquia pct={pct} tamanho={56} /><div><b className="c5-num">{pct}%</b><div style={{ fontSize: 13, color: 'var(--tx3)' }}>da franquia usada</div></div></div>
           <div className="c5-campo"><span className="c5-rot"><b>No ritmo atual</b><small>Projeção para o fim do mês</small></span><span>{f.projecao}</span></div>
-          <div className="c5-campo"><span className="c5-rot"><b>Se acabar</b><small>Até renovar, respondo no nível Rápido, com respostas mais enxutas. Se o uso passar bem do limite, os pedidos param até renovar.</small></span><span style={{ color: 'var(--tx3)', fontSize: 13 }}>{f.esgotada ? 'acabou' : 'automático'}</span></div>
+          <div className="c5-campo"><span className="c5-rot"><b>Se acabar</b><small>Até renovar, respondo no nível Rápido, com respostas mais enxutas. {f.paradaPct ? `Se o uso passar de ${f.paradaPct}% da franquia, os pedidos param até renovar.` : 'Se o uso passar bem do limite, os pedidos param até renovar.'}</small></span><span style={{ color: 'var(--tx3)', fontSize: 13 }}>{f.esgotada ? 'acabou' : 'automático'}</span></div>
         </>
       )}
+      <UsoDaEquipeNaTela />
     </>
   )
 }

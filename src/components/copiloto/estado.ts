@@ -4,7 +4,8 @@
 // relê a trilha do começo e chega exatamente ao mesmo lugar: plano, linhas da trilha, cartões abertos
 // e resposta. Sem IA e sem estado escondido no navegador.
 
-import { lerAutomacoes, lerMotivoDaAprovacao, type AutomacoesDaEscrita, type EventoDaTrilha, type FaltaDeOrigem, type MotivoDaAprovacao, type NotaDaResposta, type PerguntaDoCopiloto } from './api'
+import { lerAutomacoes, lerMotivoDaAprovacao, type AutomacoesDaEscrita, type EscopoDaMemoria, type TipoDeMemoria, type EventoDaTrilha, type FaltaDeOrigem, type MotivoDaAprovacao, type NotaDaResposta, type PerguntaDoCopiloto } from './api'
+import { lerConsumo, type ConsumoDoPedido } from './consumo'
 import { textoLegivel } from './leitorDeArtefatos'
 
 export type ItemDaTrilha =
@@ -14,7 +15,8 @@ export type ItemDaTrilha =
   | { tipo: 'aviso'; seq: number; texto: string }
   | { tipo: 'revisao'; seq: number; porOrigem: boolean }
 
-export type EstadoDaAprovacao = 'aberta' | 'aprovada' | 'recusada' | 'expirada'
+/** `vencida`: ninguém decidiu no prazo da espera (onda 3, §2.4); `expirada`: o trabalho parou antes da decisão. */
+export type EstadoDaAprovacao = 'aberta' | 'aprovada' | 'recusada' | 'expirada' | 'vencida'
 export interface AprovacaoNaTela {
   acaoId: string
   seq: number
@@ -30,6 +32,27 @@ export interface AprovacaoNaTela {
   /** Onda 2, §3: o que o gateway consultou (nulo: não consultou). A prévia, mais nova, tem a vez no cartão. */
   automacoes: AutomacoesDaEscrita | null
   motivo: MotivoDaAprovacao
+  /** Onda 3, §2.1: até quando a espera vale (nulo: o gateway não mandou). */
+  venceEm?: string | null
+  /** Onda 3, §9.3: o que aconteceu com cada item depois de aprovada (evento `resultado_da_acao`). */
+  resultado?: ResultadoDoItem[] | null
+}
+
+/** Um item do resultado da ação aprovada (onda 3, §9.3); no lote, os feitos vêm juntos ("48 itens"). */
+export interface ResultadoDoItem {
+  acao: string
+  desfecho: 'feita' | 'nao_feita' | 'confira'
+  /** Da tabela fixa do gateway, em português. */
+  motivo: string | null
+}
+const DESFECHOS = new Set(['feita', 'nao_feita', 'confira'])
+/** Os itens como o contrato diz; o que vier torto sai. */
+function lerResultado(v: unknown): ResultadoDoItem[] {
+  if (!Array.isArray(v)) return []
+  return v.filter((x): x is ResultadoDoItem => {
+    const r = (x ?? {}) as Record<string, unknown>
+    return typeof r.acao === 'string' && DESFECHOS.has(r.desfecho as string) && (r.motivo === null || typeof r.motivo === 'string')
+  }).map(({ acao, desfecho, motivo }) => ({ acao, desfecho, motivo }))
 }
 
 export interface PerguntaNaTela {
@@ -42,6 +65,36 @@ export interface PerguntaNaTela {
   perguntas: PerguntaDoCopiloto[]
   entendi: string[]
   respondida: { resumo: string; acao: string } | null
+  /** Onda 3, §2.1: até quando a espera vale (nulo: o gateway não mandou). */
+  venceEm?: string | null
+}
+
+/** O evento `memoria` (onda 3, §3.3): o que a conversa gravou ou tirou, ou o cartão que espera a pessoa. */
+export interface MemoriaNaConversa {
+  seq: number
+  id: string
+  acao: 'gravada' | 'proposta' | 'esquecida' | 'pedido_de_esquecer'
+  escopo: EscopoDaMemoria
+  tipo: TipoDeMemoria
+  titulo: string
+  conteudo: string
+  validaAte: string | null
+  parecidos: Array<{ id: string; titulo: string }>
+  /** O item é da empresa: na gestão, "Para a equipe"; fora dela, "Pedir à gestão". */
+  podeParaEquipe: boolean
+  /** A versão que a decisão leva; o evento de hoje não a traz, e a proposta nova é a 1. */
+  versao: number
+}
+const ACOES_DA_MEMORIA = new Set(['gravada', 'proposta', 'esquecida', 'pedido_de_esquecer'])
+function lerMemoria(ev: EventoDaTrilha): MemoriaNaConversa | null {
+  if (!ACOES_DA_MEMORIA.has(s(ev.acao)) || !s(ev.id) || !s(ev.titulo)) return null
+  const parecidos = Array.isArray(ev.parecidos) ? (ev.parecidos as Array<{ id?: unknown; titulo?: unknown } | null>) : []
+  return {
+    seq: ev.seq, id: s(ev.id), acao: ev.acao as MemoriaNaConversa['acao'], escopo: ev.escopo === 'empresa' ? 'empresa' : 'pessoa', tipo: s(ev.tipoDoDado) as TipoDeMemoria,
+    titulo: s(ev.titulo), conteudo: s(ev.conteudo), validaAte: s(ev.validaAte) || null,
+    parecidos: parecidos.map((p) => ({ id: s(p?.id), titulo: s(p?.titulo) })).filter((p) => p.id && p.titulo),
+    podeParaEquipe: ev.podeParaEquipe === true, versao: Number.isInteger(ev.versao) ? Number(ev.versao) : 1,
+  }
 }
 
 export interface EtapaDoPlano {
@@ -83,6 +136,14 @@ export interface TurnoNaTela {
   anexos: Array<{ id: string; nome: string; tamanho: number }>
   /** Fase 12: os arquivos que o Copiloto gerou neste pedido (para baixar). */
   arquivos: Array<{ id: string; nome: string; tipo: string; tamanho: number }>
+  /** Onda 3, §2.4: a espera passou do prazo, e o turno fechou sem nada feito. */
+  esperaVencida?: boolean
+  /** Onda 3, §5: quanto o pedido usou da franquia (`fim_turno.consumo`). */
+  consumo?: ConsumoDoPedido | null
+  /** Onda 3, §3.3: o que a conversa fez na memória. */
+  memorias?: MemoriaNaConversa[]
+  /** Onda 3, §4.1: as conversas antigas que a busca leu (só ids e títulos). */
+  conversasAntigas?: Array<{ conversaId: string; titulo: string | null }>
 }
 
 export interface EstadoDaConversa {
@@ -134,6 +195,14 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
   }
   if (ev.tipo === 'contaminada') return { ...novo, contaminada: true }
   if (ev.tipo === 'encerrada') return { ...novo, encerrada: true }
+  // O resultado chega depois da decisão, e o turno pode já ser outro: vai para o cartão da ação, onde estiver.
+  if (ev.tipo === 'resultado_da_acao') {
+    const resultado = lerResultado(ev.itens)
+    novo.turnos = novo.turnos.map((t) => (t.aprovacoes.some((a) => a.acaoId === ev.acaoId)
+      ? { ...t, aprovacoes: t.aprovacoes.map((a) => (a.acaoId === ev.acaoId ? { ...a, resultado } : a)) }
+      : t))
+    return novo
+  }
   if (ev.tipo === 'avaliacao') return { ...novo, avaliacoes: { ...estado.avaliacoes, [Number(ev.alvoSeq)]: ev.nota === 'ruim' ? 'ruim' : 'boa' } }
 
   const i = novo.turnos.length - 1
@@ -186,7 +255,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       t.aprovacoes = [...t.aprovacoes, {
         acaoId: s(ev.acaoId), seq: ev.seq, nome: s(ev.nome), entrada: semCodigoInterno(ev.entrada ?? {}) as Record<string, unknown>, risco: s(ev.risco), classe: s(ev.classe),
         critica: Boolean(ev.critica), contaminada: Boolean(ev.contaminada), semOrigem: (ev.semOrigem as FaltaDeOrigem[] | undefined) ?? [], estado: 'aberta',
-        automacoes: lerAutomacoes(ev.automacoes), motivo: lerMotivoDaAprovacao(ev.motivo),
+        automacoes: lerAutomacoes(ev.automacoes), motivo: lerMotivoDaAprovacao(ev.motivo), venceEm: s(ev.venceEm) || null,
       }]
       break
     case 'decidido':
@@ -196,11 +265,25 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       t.perguntas = [...t.perguntas, {
         id: s(ev.id), seq: ev.seq, rotulo: s(ev.rotulo), motivo: s(ev.motivo), entrevista: Boolean(ev.entrevista),
         rodada: (ev.rodada as PerguntaNaTela['rodada']) ?? null, perguntas: (ev.perguntas as PerguntaDoCopiloto[] | undefined) ?? [],
-        entendi: (ev.entendi as string[] | undefined) ?? [], respondida: null,
+        entendi: (ev.entendi as string[] | undefined) ?? [], respondida: null, venceEm: s(ev.venceEm) || null,
       }]
       break
     case 'respondido':
       t.perguntas = t.perguntas.map((p) => (p.id === ev.id ? { ...p, respondida: { resumo: s(ev.resumo), acao: s(ev.acao) } } : p))
+      break
+    case 'memoria': {
+      const m = lerMemoria(ev)
+      if (m) t.memorias = [...(t.memorias ?? []), m]
+      break
+    }
+    case 'conversas_encontradas': {
+      const itens = Array.isArray(ev.itens) ? (ev.itens as Array<{ conversaId?: unknown; titulo?: unknown } | null>) : []
+      const novas = itens.map((x) => ({ conversaId: s(x?.conversaId), titulo: s(x?.titulo) || null })).filter((x) => x.conversaId)
+      t.conversasAntigas = [...(t.conversasAntigas ?? []), ...novas.filter((x) => !t.conversasAntigas?.some((y) => y.conversaId === x.conversaId))]
+      break
+    }
+    case 'espera_vencida':
+      t.esperaVencida = true
       break
     case 'arquivo':
       if (!t.arquivos.some((a) => a.id === s(ev.id))) t.arquivos = [...t.arquivos, { id: s(ev.id), nome: s(ev.nome) || 'arquivo', tipo: s(ev.mime), tamanho: Number(ev.tamanho ?? 0) }]
@@ -211,10 +294,11 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
     case 'fim_turno':
       t.fim = { motivo: s(ev.motivo), aviso: (ev.aviso as string | undefined) ?? null }
       t.fimEm = s(ev.em) || null
+      t.consumo = lerConsumo(ev.consumo)
       // O plano não fica preso em "fazendo": o que não terminou vira "não feito".
       t.plano = t.plano.map((e) => (e.estado === 'feito' ? e : { ...e, estado: 'nao_feito' }))
       // O que ficou esperando a pessoa não vale mais.
-      t.aprovacoes = t.aprovacoes.map((a) => (a.estado === 'aberta' ? { ...a, estado: 'expirada' } : a))
+      t.aprovacoes = t.aprovacoes.map((a) => (a.estado === 'aberta' ? { ...a, estado: ev.motivo === 'espera_vencida' ? 'vencida' : 'expirada' } : a))
       break
     default:
       break

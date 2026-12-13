@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { ItemDeMemoria, MemoriaDoCopiloto } from './api'
@@ -11,6 +11,10 @@ import { gatewayFalso, type Chamada, type Resposta } from './gatewayFalso'
  */
 
 vi.mock('@/services/agentsApi', () => ({ getAgentToken: async () => 'token-de-teste' }))
+// As travas da empresa saem por axios, não pelo `fetch` do gateway: sem este mock a leitura iria à rede de verdade.
+const backend = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
+vi.mock('@/services/api', async (original) => ({ ...(await original<object>()), default: backend }))
+beforeEach(() => backend.get.mockResolvedValue({ data: { semDisparo: [], descontoMaximoPct: null } }))
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -44,6 +48,8 @@ describe('Memória nas Configurações', () => {
     // Não promete gravar o que a pessoa diz numa conversa; o jeito de responder fica em Personalização.
     const apoio = screen.getByText(/O que eu leio no começo de cada conversa nova/)
     expect(apoio.textContent).toContain('Personalização')
+    // As travas da empresa foram lidas pelo mock, não pela rede.
+    await waitFor(() => expect(backend.get).toHaveBeenCalledWith('/regras-da-empresa'))
   })
 
   it('o que não coube, as instruções cortadas ou não lidas aparecem, nada some calado', async () => {

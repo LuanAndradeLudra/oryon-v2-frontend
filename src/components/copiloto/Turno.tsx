@@ -26,6 +26,8 @@ import { IconeC5 } from './IconesDoCopiloto'
 import { IconeLapis, IconeRamo, Marca } from './Marca'
 import { avisar } from './avisos'
 import { useAvaliacao } from './useAvaliacao'
+import { textoDoConsumo } from './consumo'
+import { ConversasAntigas, MemoriaDaConversa } from './MemoriaNaConversa'
 
 export interface AcoesDoTurno {
   decidir: (acaoId: string, d: DecisaoDaPessoa) => Promise<void>
@@ -45,7 +47,12 @@ export interface AcoesDoTurno {
   editar?: (seq: number, texto: string) => void
   /** Visual v5: abrir uma conversa nova com tudo até este turno. */
   ramificar?: (seq: number) => void
+  /** Onda 3, §4.1: abrir uma conversa antiga que a busca leu. */
+  abrirConversa?: (id: string) => void
 }
+
+/** Onda 3, §2.8: o pedido do Retomar, depois de uma espera vencida. */
+export const PEDIDO_DE_RETOMAR = 'Continue de onde parou.'
 
 export function LinhaAguarda() {
   return <div className="c5-aguarda c5-entra"><Marca estado="espera" tamanho={14} /><span>Esperando a sua decisão na caixa abaixo</span><IconeC5 nome="chev" className="c5-seta-baixo" /></div>
@@ -200,7 +207,18 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
           <div key={p.id} className="c5-fim-turno"><IconeC5 nome="conferido" tamanho={14} />Propus para a memória da conta: “{p.texto}”. A gestão decide em Esperando você.</div>
         ))}
 
+        {t.memorias?.map((m) => <MemoriaDaConversa key={m.seq} m={m} />)}
+        {t.conversasAntigas && t.conversasAntigas.length > 0 && <ConversasAntigas itens={t.conversasAntigas} aoAbrir={acoes.abrirConversa} />}
+
         {t.rebaixado && <div className="c5-fim-turno"><IconeC5 nome="n-rapido" tamanho={14} />{textoDoRebaixamento(t.rebaixado)}</div>}
+
+        {t.esperaVencida && (
+          <div role="status" className="c5-faixa">
+            <IconeC5 nome="espera" tamanho={16} />
+            <span>Esta espera venceu sem resposta. Nada foi feito.</span>
+            {ultimo && <button type="button" className="c5-bt-sec c5-acao" onClick={() => acoes.repetir(PEDIDO_DE_RETOMAR)}>Retomar</button>}
+          </div>
+        )}
 
         {t.fim?.aviso && (
           <div role="status" className="c5-faixa c5-erro-f">
@@ -225,6 +243,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
             </span>
           </div>
         )}
+        {!emAndamento && textoDoConsumo(t.consumo) && <p className="c5-consumo">{textoDoConsumo(t.consumo)}</p>}
         {avaliacao.perguntando && <PerguntaDoMotivo av={avaliacao} />}
       </div>
     </article>

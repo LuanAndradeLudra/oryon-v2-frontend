@@ -50,3 +50,23 @@ describe('o CSS do Copiloto fica dentro do Copiloto', () => {
       .toEqual(['table', 'th.c5-n', '*'])
   })
 })
+
+/** Contraste WCAG entre duas cores "#RRGGBB". */
+function contraste(a: string, b: string): number {
+  const lum = (h: string) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl
+  }
+  const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m)
+  return (x + 0.05) / (y + 0.05)
+}
+
+describe('contraste do texto de apoio (--tx3) no escuro', () => {
+  const css = readFileSync(join(AQUI, 'v5.css'), 'utf8')
+  const token = (nome: string) => new RegExp(`${nome}:(#[0-9A-Fa-f]{6})`).exec(css.slice(0, css.indexOf('[data-theme="light"] .c5')))![1]
+  for (const fundo of ['--raise', '--menu', '--bg']) {
+    it(`passa de 4,5:1 sobre ${fundo}`, () => {
+      expect(contraste(token('--tx3'), token(fundo))).toBeGreaterThanOrEqual(4.5)
+    })
+  }
+})

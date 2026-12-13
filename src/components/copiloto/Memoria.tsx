@@ -13,6 +13,7 @@ import { ConfirmacaoC5 } from './Camada'
 import { Seg } from './Controles'
 import { IconeC5 } from './IconesDoCopiloto'
 import { avisar } from './avisos'
+import { TravasDaEmpresa } from './TravasDaEmpresa'
 
 const TIPOS: Record<EscopoDaMemoria, Array<{ valor: TipoDeMemoria; nome: string }>> = {
   empresa: [{ valor: 'regra', nome: 'Regra' }, { valor: 'decisao', nome: 'Decisão' }, { valor: 'termo', nome: 'Termo' }, { valor: 'recusa', nome: 'O que não fazer' }],
@@ -41,8 +42,10 @@ interface Rascunho {
 }
 
 /** Novo item (sem `item`) ou correção de um que existe. O erro de quem salva aparece aqui. */
-function Formulario({ item, mudou, podeEditarEmpresa, aoSalvar, aoCancelar }: {
+function Formulario({ item, mudou, renovar, podeEditarEmpresa, aoSalvar, aoCancelar }: {
   item: ItemDeMemoria | null
+  /** Onda 3, §3.4: o item venceu; a validade abre em branco para a pessoa escolher outra (ou nenhuma). */
+  renovar?: boolean
   /** Alguém mudou o item enquanto a pessoa editava: o que está salvo agora aparece acima do rascunho. */
   mudou?: boolean
   podeEditarEmpresa: boolean
@@ -52,7 +55,7 @@ function Formulario({ item, mudou, podeEditarEmpresa, aoSalvar, aoCancelar }: {
   const id = useId()
   const escopoInicial: EscopoDaMemoria = item?.escopo ?? (podeEditarEmpresa ? 'empresa' : 'pessoa')
   const [r, setR] = useState<Rascunho>({
-    escopo: escopoInicial, tipo: item?.tipo ?? TIPOS[escopoInicial][0].valor, titulo: item?.titulo ?? '', conteudo: item?.conteudo ?? '', validaAte: item?.validaAte ?? '',
+    escopo: escopoInicial, tipo: item?.tipo ?? TIPOS[escopoInicial][0].valor, titulo: item?.titulo ?? '', conteudo: item?.conteudo ?? '', validaAte: renovar ? '' : item?.validaAte ?? '',
   })
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState<ErroDoCopiloto | null>(null)
@@ -111,19 +114,20 @@ function Historico({ id }: { id: string }) {
       {versoes.map((v) => (
         <li key={v.versao}>
           <small>Versão {v.versao} · {v.por.voce ? 'você' : 'outra pessoa da equipe'} · {diaEMes(v.em)}</small>
-          <b>{v.titulo}</b>
-          <p>{v.conteudo}</p>
+          <b><bdi>{v.titulo}</bdi></b>
+          <p dir="auto">{v.conteudo}</p>
         </li>
       ))}
     </ol>
   )
 }
 
-function ItemDaMemoria({ i, foraDoBloco, podeMudar, aoCorrigir, aoArquivar, aoApagar }: {
+function ItemDaMemoria({ i, foraDoBloco, podeMudar, aoCorrigir, aoRenovar, aoArquivar, aoApagar }: {
   i: ItemDeMemoria
   foraDoBloco: boolean
   podeMudar: boolean
   aoCorrigir: () => void
+  aoRenovar: () => void
   aoArquivar: () => void
   aoApagar: () => void
 }) {
@@ -137,12 +141,14 @@ function ItemDaMemoria({ i, foraDoBloco, podeMudar, aoCorrigir, aoArquivar, aoAp
         {i.estado === 'arquivada' && <span>Arquivado</span>}
         {foraDoBloco && <span className="c5-mem-fora">Não coube</span>}
         {i.validaAte && <span>Vale até {dataPorExtenso(i.validaAte)}</span>}
+        {i.vencido && <span className="c5-mem-fora">Venceu: não entra nas conversas</span>}
       </div>
       <b className="c5-mem-titulo"><bdi>{i.titulo}</bdi></b>
-      <p className="c5-mem-conteudo">{i.conteudo}</p>
+      <p className="c5-mem-conteudo" dir="auto">{i.conteudo}</p>
       {i.leuDeFora && <Alerta>Veio de uma conversa em que li mensagens de clientes. Confira se vale mesmo.</Alerta>}
-      {proposta && <small className="c5-mem-nota">Esperando a sua decisão em Esperando você</small>}
+      {proposta && <small className="c5-mem-nota">{i.escopo === 'pessoa' ? 'Esperando o seu clique na conversa de onde veio' : 'Esperando a sua decisão em Esperando você'}</small>}
       <div className="c5-mem-acoes">
+        {podeMudar && i.estado === 'ativa' && i.vencido && <button type="button" className="c5-lnk" onClick={aoRenovar}>Renovar</button>}
         {podeMudar && i.estado === 'ativa' && <button type="button" className="c5-lnk" onClick={aoCorrigir}>Corrigir</button>}
         {podeMudar && i.estado === 'ativa' && <button type="button" className="c5-lnk" onClick={aoArquivar}>Arquivar</button>}
         {podeMudar && !proposta && <button type="button" className="c5-lnk c5-perigo" onClick={aoApagar}>Apagar</button>}
@@ -159,6 +165,7 @@ export function Memoria() {
   const [erro, setErro] = useState<string | null>(null)
   const [editando, setEditando] = useState<string | null>(null)
   const [mudouEnquantoEditava, setMudouEnquantoEditava] = useState(false)
+  const [renovando, setRenovando] = useState(false)
   const [apagando, setApagando] = useState<ItemDeMemoria | null>(null)
   const reler = useCallback(() => copilotoApi.memoria()
     .then((x) => setM(x))
@@ -212,8 +219,8 @@ export function Memoria() {
         : (
           <div className="c5-mem-lista">
             {itens.map((i) => (editando === i.id
-              ? <Formulario key={i.id} item={i} mudou={mudouEnquantoEditava} podeEditarEmpresa={podeMudar} aoSalvar={(r) => corrigir(i, r)} aoCancelar={() => setEditando(null)} />
-              : <ItemDaMemoria key={i.id} i={i} foraDoBloco={fora.has(i.id)} podeMudar={podeMudar} aoCorrigir={() => { setMudouEnquantoEditava(false); setEditando(i.id) }} aoArquivar={() => void mudar(() => copilotoApi.arquivarNaMemoria(i.id), 'Arquivado: deixo de ler a partir da próxima conversa nova')} aoApagar={() => setApagando(i)} />))}
+              ? <Formulario key={i.id} item={i} mudou={mudouEnquantoEditava} renovar={renovando} podeEditarEmpresa={podeMudar} aoSalvar={(r) => corrigir(i, r)} aoCancelar={() => setEditando(null)} />
+              : <ItemDaMemoria key={i.id} i={i} foraDoBloco={fora.has(i.id)} podeMudar={podeMudar} aoCorrigir={() => { setMudouEnquantoEditava(false); setRenovando(false); setEditando(i.id) }} aoRenovar={() => { setMudouEnquantoEditava(false); setRenovando(true); setEditando(i.id) }} aoArquivar={() => void mudar(() => copilotoApi.arquivarNaMemoria(i.id), 'Arquivado: deixo de ler a partir da próxima conversa nova')} aoApagar={() => setApagando(i)} />))}
           </div>
         )}
     </section>
@@ -239,6 +246,7 @@ export function Memoria() {
           {editando === 'novo'
             ? <Formulario item={null} podeEditarEmpresa={m.podeEditarEmpresa} aoSalvar={criar} aoCancelar={() => setEditando(null)} />
             : <div><button type="button" className="c5-bt-sec" onClick={() => setEditando('novo')}><IconeC5 nome="nova" tamanho={16} />Adicionar</button></div>}
+          <TravasDaEmpresa podeMudar={m.podeEditarEmpresa} />
           {secao('empresa', m.empresa, m.podeEditarEmpresa)}
           {secao('pessoa', m.pessoa, true)}
         </>

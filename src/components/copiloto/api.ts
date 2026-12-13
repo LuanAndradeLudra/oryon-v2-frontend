@@ -60,11 +60,14 @@ export interface PreviaDaAcao {
   campos: Array<{ rotulo: string; valor: string }>
   mudancas: Array<{ rotulo: string; antes: string | null; depois: string | null }>
   texto: string | null
-  itens: { total: number; amostra: string[] } | null
+  /** Onda 3, §9.1: `lista` traz todos os itens até 200, com o nome mascarado (ausente no gateway antigo). */
+  itens: { total: number; amostra: string[]; lista?: Array<{ nome: string; detalhe: string | null }> | null } | null
   semVolta: boolean
   expiraEm: string | null
   /** Onda 2, §3: null quando a escrita não pode disparar automação; ausente no gateway antigo. */
   automacoes?: AutomacoesDaEscrita | null
+  /** Onda 3, §8: as regras da empresa que a ação respeita ("Respeita: sem disparo às sextas"); entram no hash. */
+  regras?: Array<{ texto: string; respeitada: true }> | null
 }
 
 /** Aprovar exige o hash da prévia que a pessoa viu; recusar, não. */
@@ -136,12 +139,23 @@ export interface PaginaDeConversas {
 }
 const CONVERSAS_POR_PAGINA = 30
 
+/** Onda 3, §2.1: o turno espera a pessoa desde `desde`; o menor prazo do que está aberto é `venceEm`. */
+export interface EsperaDaConversa {
+  tipo: 'pergunta' | 'aprovacao'
+  desde: string
+  venceEm: string
+}
+
 export interface EstadoDaFranquia {
   mes: string
   usadoPct: number
   projecao: string
   renova: string
   esgotada: boolean
+  /** Onda 3, §5 (ausentes no gateway de antes): onde os pedidos param, o que resta e o típico de cada tipo de pedido. */
+  paradaPct?: number
+  restantePct?: number
+  tipicoPct?: Record<'rapido' | 'analise' | 'entrega' | 'configuracao', number>
 }
 
 export interface PropostaDeMemoria {
@@ -173,6 +187,8 @@ export interface ItemDeMemoria {
   /** "AAAA-MM-DD". */
   validaAte: string | null
   atualizadaEm: string
+  /** Onda 3, §3.4: passou da validade e não entra mais no começo das conversas. */
+  vencido?: boolean
 }
 export interface MemoriaDoCopiloto {
   empresa: ItemDeMemoria[]
@@ -267,7 +283,7 @@ export const copilotoApi = {
   novaConversa: (p: { nivel?: NivelDaConversa; continuarDe?: string } = {}) =>
     chamar<{ id: string; nivel: NivelDaConversa; continuou?: boolean }>('/copiloto/conversas', json(p)),
   estado: (id: string) =>
-    chamar<{ id: string; nivel: NivelDaConversa; modo: ModoDaConversa; estado: ResumoDaConversa['estado'] }>(`/copiloto/conversas/${id}`),
+    chamar<{ id: string; nivel: NivelDaConversa; modo: ModoDaConversa; estado: ResumoDaConversa['estado']; espera?: EsperaDaConversa | null }>(`/copiloto/conversas/${id}`),
   /** Fase 8: renomear (título vazio volta ao 1º pedido) e fixar. */
   marcar: (id: string, campos: { titulo?: string | null; fixada?: boolean }) =>
     chamar<unknown>(`/copiloto/conversas/${id}`, { method: 'PATCH', body: JSON.stringify(campos) }),
@@ -325,6 +341,8 @@ export const copilotoApi = {
   avaliar: (id: string, seq: number, nota: NotaDaResposta, detalhe: DetalheDaAvaliacao = {}) =>
     chamar<{ ok: true }>(`/copiloto/conversas/${id}/avaliacao`, json({ seq, nota, ...detalhe })),
   franquia: () => chamar<EstadoDaFranquia>('/copiloto/franquia'),
+  /** Onda 3, §5: o uso do mês da equipe (só a gestão; os outros recebem 403). O corpo cru: quem lê é `lerUsoDaEquipe`. */
+  usoDaEquipe: (mes?: string) => chamar<unknown>(`/copiloto/franquia/uso${mes ? `?mes=${encodeURIComponent(mes)}` : ''}`),
   propostas: () => chamar<{ propostas: PropostaDeMemoria[] }>('/copiloto/propostas').then((r) => r.propostas),
   decidirProposta: (id: string, aprovar: boolean) => chamar<{ estado: string }>(`/copiloto/propostas/${id}`, json({ aprovar })),
   memoria: () => chamar<MemoriaDoCopiloto>('/copiloto/memoria'),
@@ -335,6 +353,11 @@ export const copilotoApi = {
   arquivarNaMemoria: (id: string) => chamar<ItemDeMemoria>(`/copiloto/memoria/${id}/arquivar`, json({})),
   /** Apaga de vez, com as versões. */
   apagarDaMemoria: (id: string) => chamar<unknown>(`/copiloto/memoria/${id}`, { method: 'DELETE' }),
+  /** Onda 3, §3.3: o cartão de uma proposta que veio da conversa (204: ficou para a gestão ou de fora). */
+  decidirNaMemoria: (id: string, corpo: { decisao: 'equipe' | 'so_para_mim' | 'agora_nao'; titulo?: string; conteudo?: string; versao: number }) =>
+    chamar<unknown>(`/copiloto/memoria/${id}/decidir`, json(corpo)),
+  /** Onda 3, §3.3: desfaz o que a conversa gravou ou tirou nas últimas 24 h (409 `nao_da_mais` depois). */
+  desfazerNaMemoria: (id: string) => chamar<unknown>(`/copiloto/memoria/${id}/desfazer`, json({})),
   versoesNaMemoria: (id: string) => chamar<{ versoes: VersaoDoItemDeMemoria[] }>(`/copiloto/memoria/${id}/versoes`).then((r) => r.versoes),
 }
 
@@ -348,8 +371,9 @@ export function lerBlocoSse(bloco: string): EventoDaTrilha | null {
   }
   if (!tipo || !dados) return null
   try {
-    const d = JSON.parse(dados) as Record<string, unknown>
-    return { ...d, tipo, seq: Number(d.seq), em: String(d.em ?? '') }
+    // O `tipo` do dado (o do item da memória, onda 3, §3.3) não pode sumir sob o do evento: fica em `tipoDoDado`.
+    const { tipo: tipoDoDado, ...d } = JSON.parse(dados) as Record<string, unknown>
+    return { ...d, ...(tipoDoDado !== undefined ? { tipoDoDado } : {}), tipo, seq: Number(d.seq), em: String(d.em ?? '') }
   } catch {
     return null
   }

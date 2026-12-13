@@ -10,18 +10,19 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { cn } from '@/lib/utils'
 import type { DecisaoDaPessoa } from './api'
-import { acoesRegistradas, camposLegiveis, RISCO_EM_PORTUGUES, tituloDaAprovacao, tituloDoRegistro, type AprovacaoNaTela } from './estado'
+import { acoesRegistradas, camposLegiveis, RISCO_EM_PORTUGUES, tituloDaAprovacao, tituloDoRegistro, type AprovacaoNaTela, type ResultadoDoItem } from './estado'
 import { IconeC5 } from './IconesDoCopiloto'
 import { Marca } from './Marca'
 import { AutomacoesDaAcao, automacoesPedemCuidado, DetalhesDaPrevia, ListaDePrevias, Valor } from './Previa'
 import { prazoDaPrevia, type EstadoDaPrevia } from './previas'
-import { hora } from './quando'
+import { hora, prazoDaEspera } from './quando'
 
 const FIM: Record<AprovacaoNaTela['estado'], string> = {
   aberta: '',
   aprovada: 'Aprovada',
   recusada: 'Recusada',
   expirada: 'Expirou',
+  vencida: 'Venceu',
 }
 const CARREGANDO: EstadoDaPrevia = { fase: 'carregando' }
 const PREPARAR_DE_NOVO = 'a prévia não vale mais. Prepare a mesma ação de novo e peça a aprovação.'
@@ -68,28 +69,83 @@ function useBotaoArmado(chave: string | null, cartao: RefObject<HTMLElement | nu
   return chave !== null && armado === chave
 }
 
+/**
+ * O que mudou na prévia relida. A renovada pelo gateway (onda 3, §2.8) diz se mudou desde a primeira; as outras, se
+ * os detalhes foram atualizados ou só conferidos de novo.
+ */
+function AvisoDaReleitura({ p, verbo }: { p: Extract<EstadoDaPrevia, { fase: 'pronta' }>; verbo: 'confirmar' | 'aprovar' }) {
+  if (p.renovada) return <Alerta>{p.renovada.mudou ? `Mudou desde a primeira prévia: confira antes de ${verbo}.` : 'Atualizei os detalhes: nada mudou.'}</Alerta>
+  if (p.atualizada) return <Alerta>{`Os detalhes foram atualizados agora. Confira de novo antes de ${verbo}.`}</Alerta>
+  if (p.conferida) return <Alerta>{`Os detalhes foram conferidos de novo. Confira e ${verbo === 'confirmar' ? 'confirme' : 'aprove'}.`}</Alerta>
+  return null
+}
+
+function IconeDaDecisao({ a, resultado }: { a: AprovacaoNaTela; resultado: ResultadoDoItem[] | null }) {
+  if (resultado) {
+    if (resultado.every((r) => r.desfecho === 'feita')) return <IconeC5 nome="check" tamanho={16} className="c5-ok" />
+    return <IconeC5 nome={resultado.some((r) => r.desfecho === 'nao_feita') ? 'fechar' : 'espera'} tamanho={16} className="c5-no" />
+  }
+  if (a.estado === 'aprovada') return <IconeC5 nome="check" tamanho={16} className="c5-ok" />
+  return <IconeC5 nome={a.estado === 'expirada' || a.estado === 'vencida' ? 'espera' : 'fechar'} tamanho={16} className="c5-no" />
+}
+
 const Esqueleto = () => <div className="c5-esqueleto" aria-hidden="true"><div className="c5-esq-l" style={{ width: '80%' }} /><div className="c5-esq-l" style={{ width: '55%' }} /></div>
 
 /** O que ficou registrado na conversa: a prévia não é gravada, só o que foi pedido. */
 function Registro({ a }: { a: AprovacaoNaTela }) {
   const acoes = acoesRegistradas(a)
-  if (acoes.length) return <ol className="c5-previas">{acoes.map((x, i) => <li key={i}>{x}</li>)}</ol>
+  if (acoes.length) return <ol className="c5-previas">{acoes.map((x, i) => <li key={i}><bdi>{x}</bdi></li>)}</ol>
   return <dl className="c5-detalhes">{camposLegiveis(a.entrada).map((c, i) => <div key={i} className="c5-det"><dt>{c.rotulo}</dt><dd>{c.codigo ? <code>{c.valor}</code> : <Valor valor={c.valor} />}</dd></div>)}</dl>
+}
+
+/** Onda 3, §9.4: o desfecho de um item, no lugar de "Aprovada". */
+const desfechoDoItem = (r: ResultadoDoItem) =>
+  r.desfecho === 'feita' ? 'Feita' : r.desfecho === 'nao_feita' ? `Não feita${r.motivo ? `: ${r.motivo}` : ''}` : 'Confira no app'
+
+/** "49 feitas, 1 para conferir" (só as partes que existem). */
+function resumoDoResultado(itens: ResultadoDoItem[]): string {
+  const conta = (d: ResultadoDoItem['desfecho']) => itens.filter((r) => r.desfecho === d).length
+  const feitas = conta('feita')
+  const naoFeitas = conta('nao_feita')
+  const confira = conta('confira')
+  return [
+    feitas && `${feitas} ${feitas === 1 ? 'feita' : 'feitas'}`,
+    naoFeitas && `${naoFeitas} não ${naoFeitas === 1 ? 'feita' : 'feitas'}`,
+    confira && `${confira} para conferir`,
+  ].filter(Boolean).join(', ')
+}
+
+const RESULTADOS_A_VISTA = 5
+
+/** Cada item com o desfecho; os primeiros à vista e "Ver os N" para a lista inteira. */
+function ResultadoDosItens({ itens }: { itens: ResultadoDoItem[] }) {
+  const [todos, setTodos] = useState(false)
+  const vistos = todos ? itens : itens.slice(0, RESULTADOS_A_VISTA)
+  return (
+    <>
+      <ul className="c5-resultado" aria-label="Resultado de cada item">
+        {vistos.map((r, i) => <li key={i} className={r.desfecho === 'feita' ? undefined : 'c5-resultado-' + r.desfecho}><b>{desfechoDoItem(r)}</b> · <bdi>{r.acao}</bdi></li>)}
+      </ul>
+      {itens.length > RESULTADOS_A_VISTA && <button type="button" className="c5-lnk" aria-expanded={todos} onClick={() => setTodos((x) => !x)}>{todos ? 'Mostrar menos' : `Ver os ${itens.length}`}</button>}
+    </>
+  )
 }
 
 /** A linha que fica depois de decidida (abre os detalhes: a prévia que a pessoa viu ou, reaberta, o registro). */
 function Decidida({ a, previa }: { a: AprovacaoNaTela; previa: EstadoDaPrevia }) {
   const [aberta, setAberta] = useState(false)
+  const resultado = a.estado === 'aprovada' && a.resultado?.length ? a.resultado : null
   const vistas = previa.fase === 'pronta' ? previa.previas : []
   const titulo = vistas.length > 1 ? `${vistas.length} ações` : vistas[0]?.titulo ?? tituloDoRegistro(a)
   const temDetalhes = vistas.length > 0 || acoesRegistradas(a).length > 0 || camposLegiveis(a.entrada).length > 0
   return (
     <section aria-label={`${a.critica ? 'Confirmação' : 'Aprovação'}: ${titulo}`}>
       <div className="c5-decisao c5-feita">
-        {a.estado === 'aprovada' ? <IconeC5 nome="check" tamanho={16} className="c5-ok" /> : a.estado === 'expirada' ? <IconeC5 nome="espera" tamanho={16} className="c5-no" /> : <IconeC5 nome="fechar" tamanho={16} className="c5-no" />}
-        <span className="c5-txt"><b>{FIM[a.estado]}</b> · <bdi>{titulo}</bdi>{a.estado === 'expirada' ? ' (o trabalho parou antes da decisão)' : ''}</span>
+        <IconeDaDecisao a={a} resultado={resultado} />
+        <span className="c5-txt"><b>{resultado ? (resultado.length === 1 ? desfechoDoItem(resultado[0]) : resumoDoResultado(resultado)) : FIM[a.estado]}</b> · <bdi>{titulo}</bdi>{a.estado === 'expirada' ? ' (o trabalho parou antes da decisão)' : a.estado === 'vencida' ? ' (ninguém decidiu no prazo)' : ''}</span>
         {temDetalhes && <button type="button" className="c5-lnk" aria-expanded={aberta} onClick={() => setAberta((x) => !x)}>{aberta ? 'Ocultar' : 'Ver'}</button>}
       </div>
+      {resultado && resultado.length > 1 && <ResultadoDosItens itens={resultado} />}
       {aberta && <div className="c5-registro">{vistas.length > 1 ? <ListaDePrevias previas={vistas} /> : vistas.length ? <DetalhesDaPrevia p={vistas[0]} /> : <Registro a={a} />}</div>}
     </section>
   )
@@ -119,21 +175,22 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
   const titulo = varias ? `${previas.length} ações para ${a.critica ? 'confirmar' : 'aprovar'}` : previas[0]?.titulo ?? padrao.titulo
   const prazo = previa.fase === 'pronta' ? prazoDaPrevia(previas) : null
   const problema = impedimento(previa)
+  // Onda 3, §2.8: o prazo da espera manda; o da prévia (que o gateway renova) só vale no gateway de antes.
+  const espera = a.venceEm ? prazoDaEspera(a.venceEm) : null
   const risco = a.risco && a.risco !== 'low' ? ` · risco ${RISCO_EM_PORTUGUES[a.risco] ?? a.risco}` : ''
   // A prévia é mais nova que o evento: só sem ela (conversa antiga, ou ainda carregando) valem as do evento.
   const automacoesDoEvento = previas.some((p) => p.automacoes !== undefined) ? null : a.automacoes
   return (
     <section ref={cartao} tabIndex={-1} aria-label={`${a.critica ? 'Confirmação' : 'Aprovação'}: ${titulo}`} aria-busy={previa.fase === 'carregando'} className={cn('c5-decisao c5-com-previa', a.critica && 'c5-critica')}>
       <div>
-        <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>{a.critica ? 'Ação crítica · precisa da sua confirmação' : 'Precisa da sua aprovação'}{risco}</span></div>
+        <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>{a.critica ? 'Ação crítica · precisa da sua confirmação' : 'Precisa da sua aprovação'}{risco}</span>{espera && <span className="c5-passo">Esperando você · {espera}</span>}</div>
         <h4><bdi>{titulo}</bdi></h4>
-        {!varias && previas[0] && <p className="c5-efeito">{previas[0].efeito}</p>}
-        <p className="c5-nada-feito">Nada foi feito ainda.{prazo !== null && ` Vale até ${hora(prazo)}.`}</p>
+        {!varias && previas[0] && <p className="c5-efeito"><bdi>{previas[0].efeito}</bdi></p>}
+        <p className="c5-nada-feito">Nada foi feito ainda.{!espera && prazo !== null && ` Vale até ${hora(prazo)}.`}</p>
       </div>
       <p role="status" className="sr-only">{previa.fase === 'carregando' ? 'Buscando os detalhes da ação' : previa.fase === 'pronta' ? 'Detalhes da ação prontos para conferir' : ''}</p>
       {previa.fase === 'carregando' && <Esqueleto />}
-      {previa.fase === 'pronta' && previa.atualizada && <Alerta>{`Os detalhes foram atualizados agora. Confira de novo antes de ${a.critica ? 'confirmar' : 'aprovar'}.`}</Alerta>}
-      {previa.fase === 'pronta' && previa.conferida && !previa.atualizada && <Alerta>{`Os detalhes foram conferidos de novo. Confira e ${a.critica ? 'confirme' : 'aprove'}.`}</Alerta>}
+      {previa.fase === 'pronta' && <AvisoDaReleitura p={previa} verbo={a.critica ? 'confirmar' : 'aprovar'} />}
       {varias ? <ListaDePrevias previas={previas} /> : previas[0] && <DetalhesDaPrevia p={previas[0]} />}
       <AutomacoesDaAcao automacoes={automacoesDoEvento} />
       {a.motivo === 'automacao' && <Alerta>Pedimos você porque isto dispara uma automação que fala com o paciente.</Alerta>}
@@ -237,11 +294,10 @@ export function RevisaoEmLote({ abertas, previas, escolhas, aoEscolher, aoBuscar
             <div key={a.acaoId} className="c5-item-lote">
               <button type="button" className="c5-escolha" role="checkbox" aria-checked={hash !== null} disabled={enviando || previa.fase !== 'pronta'} onClick={() => aoEscolher({ [a.acaoId]: hash === null })}>
                 <span className="c5-k">{hash ? <IconeC5 nome="check" tamanho={14} /> : i + 1}</span>
-                <span className="c5-txt"><bdi>{titulo}</bdi>{vistas[0] && <small>{vistas[0].efeito}</small>}{cuidado && <small className="c5-cuidado">{cuidado}</small>}</span>
+                <span className="c5-txt"><bdi>{titulo}</bdi>{vistas[0] && <small><bdi>{vistas[0].efeito}</bdi></small>}{cuidado && <small className="c5-cuidado">{cuidado}</small>}</span>
               </button>
               {previa.fase === 'carregando' && <Esqueleto />}
-              {previa.fase === 'pronta' && previa.atualizada && <Alerta>Os detalhes foram atualizados agora. Confira de novo antes de aprovar.</Alerta>}
-              {previa.fase === 'pronta' && previa.conferida && !previa.atualizada && <Alerta>Os detalhes foram conferidos de novo. Confira e aprove.</Alerta>}
+              {previa.fase === 'pronta' && <AvisoDaReleitura p={previa} verbo="aprovar" />}
               {vistas.map((p, k) => <DetalhesDaPrevia key={k} p={p} />)}
               {(previa.fase === 'erro' || previa.fase === 'incompleta') && (
                 <div className="c5-sem-previa">

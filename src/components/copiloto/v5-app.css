@@ -228,3 +228,32 @@
   .c5-mem-linha { flex-direction:column; align-items:stretch; }
   .c5-mem-linha select { width:100%; }
 }
+
+/* Onda 3, §9.1 e §8: a lista inteira de quem entra e as regras da empresa que a ação respeita. */
+.c5-itens-lista { margin:8px 0 0; padding:0 0 0 20px; max-height:320px; overflow:auto; font-size:13px; color:var(--tx); text-align:left; }
+.c5-itens-lista li + li { margin-top:4px; }
+.c5-itens-lista small { display:inline; margin-left:6px; }
+.c5-det .c5-lnk { margin-top:4px; }
+.c5-regras-previa { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--tx2); overflow-wrap:anywhere; }
+.c5-regras-previa li { display:flex; align-items:flex-start; gap:6px; }
+.c5-regras-previa .c5-ic { flex-shrink:0; margin-top:2px; color:var(--ok); }
+/* Onda 3, §9.4: o resultado de cada item no cartão decidido. */
+.c5-resultado { margin:6px 0 0; padding:0; list-style:none; display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--tx2); overflow-wrap:anywhere; }
+.c5-resultado b { font-weight:600; color:var(--tx); }
+.c5-resultado .c5-resultado-nao_feita b { color:var(--danger); }
+/* Onda 3, §5: o consumo do pedido, discreto, debaixo da resposta; o uso da equipe nas Configurações. */
+.c5-consumo { margin:0; font-size:12px; color:var(--tx3); }
+.c5-uso-tabela { width:100%; border-collapse:collapse; font-size:13px; }
+.c5-uso-tabela caption { text-align:left; font-weight:600; font-size:13px; color:var(--tx); padding-bottom:6px; }
+.c5-uso-tabela th { text-align:left; font-weight:400; font-size:12px; color:var(--tx3); padding:6px 8px; border-bottom:1px solid var(--borda2); }
+.c5-uso-tabela td { padding:8px; border-bottom:1px solid var(--borda); color:var(--tx); overflow-wrap:anywhere; }
+.c5-uso-tabela td + td, .c5-uso-tabela th + th { text-align:right; white-space:nowrap; }
+/* Onda 3, §3.3 e §4.1: a memória e as conversas antigas dentro da conversa. */
+.c5-mem-aviso { flex-wrap:wrap; }
+.c5-conversas-antigas { margin:0; padding:0; list-style:none; display:flex; flex-wrap:wrap; gap:4px 10px; }
+/* Onda 3, §8: as travas da empresa (garantidas pelo sistema), na Memória. */
+.c5-travas { margin:0; padding:0 0 0 18px; display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--tx); }
+.c5-trava-linha { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding-bottom:8px; border-bottom:1px solid var(--borda); }
+.c5-trava-linha .c5-campo-livre { width:auto; min-width:0; }
+.c5-trava-dia { display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--tx2); }
+.c5-trava-pct { max-width:160px; }

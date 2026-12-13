@@ -91,17 +91,9 @@ export function PilulaDoNivel({ nivel, aoAjustar, desligado, aoPadroes }: {
 }
 
 /** A franquia do mês: o anel com o satélite; o clique mostra os detalhes. */
-export function IndicadorDaFranquia({ aoDetalhes }: { aoDetalhes?: () => void } = {}) {
-  const [f, setF] = useState<EstadoDaFranquia | null>(null)
+export function IndicadorDaFranquia({ franquia: f, aoDetalhes }: { franquia: EstadoDaFranquia | null; aoDetalhes?: () => void }) {
   const [aberto, setAberto] = useState(false)
   const ref = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    let ativo = true
-    const ler = () => copilotoApi.franquia().then((x) => { if (ativo) setF(x) }).catch(() => undefined)
-    void ler()
-    const t = setInterval(ler, 60_000)
-    return () => { ativo = false; clearInterval(t) }
-  }, [])
   if (!f) return null
   const pct = Math.min(100, Math.round(f.usadoPct))
   const dica = f.esgotada ? `A franquia acabou: até renovar (${f.renova}), respondo no nível Rápido.` : `${pct}% da franquia usada este mês`

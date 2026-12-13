@@ -36,13 +36,17 @@ export interface ModosDoPedido {
 type Opcao = { tipo: 'tarefa'; t: TarefaPronta } | { tipo: 'mencao'; m: Mencao }
 
 export function CaixaDePedido({
-  texto, aoMudar, aoEnviar, aoParar, ocupado, podeParar, desligado, placeholder, fila, aoTirarDaFila, esquerda, direita,
+  texto, aoMudar, aoEnviar, aoParar, aoCancelarEspera, aviso, ocupado, podeParar, desligado, placeholder, fila, aoTirarDaFila, esquerda, direita,
   mencoes = [], aoMudarMencoes, modos, aoMudarModos, paletaAbaixo, anexos = [], aoAnexar, aoTirarAnexo, doca, contexto,
 }: {
   texto: string
   aoMudar: (t: string) => void
   aoEnviar: () => void
   aoParar: () => void
+  /** Onda 3, §2.6: a vez é da pessoa; sem texto na caixa, o enviar vira Cancelar (fecha a espera, nada é feito). */
+  aoCancelarEspera?: () => void
+  /** Onda 3, §5: o aviso de consumo antes de enviar um pedido caro. */
+  aviso?: string | null
   /** O Copiloto está trabalhando: enviar vira "pôr na fila". */
   ocupado: boolean
   /** Mostra o "parar" (falso quando a vez é da pessoa: pergunta ou aprovação aberta). */
@@ -257,6 +261,7 @@ export function CaixaDePedido({
           </div>
         )}
         {anexos.length > 0 && <p className="c5-aviso-anexo">{AVISO_DOS_ANEXOS}</p>}
+        {aviso && <p className="c5-aviso-anexo" role="status">{aviso}</p>}
         <label htmlFor="copiloto-pedido" className="sr-only">Seu pedido</label>
         <textarea
           ref={campo}
@@ -353,7 +358,9 @@ export function CaixaDePedido({
           </div>
           <div className="c5-dir2">
             {direita}
-            {mostrarParar ? (
+            {aoCancelarEspera && !temTexto && !desligado ? (
+              <button type="button" className="c5-bt-sec" onClick={aoCancelarEspera} title="Cancela o que espera você: nada é feito">Cancelar</button>
+            ) : mostrarParar ? (
               <button type="button" className="c5-enviar c5-parar" onClick={aoParar} aria-label="Parar" title="Parar"><IconeParar /></button>
             ) : (
               <button
