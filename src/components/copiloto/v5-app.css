@@ -251,3 +251,9 @@
 /* Onda 3, §3.3 e §4.1: a memória e as conversas antigas dentro da conversa. */
 .c5-mem-aviso { flex-wrap:wrap; }
 .c5-conversas-antigas { margin:0; padding:0; list-style:none; display:flex; flex-wrap:wrap; gap:4px 10px; }
+/* Onda 3, §8: as travas da empresa (garantidas pelo sistema), na Memória. */
+.c5-travas { margin:0; padding:0 0 0 18px; display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--tx); }
+.c5-trava-linha { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding-bottom:8px; border-bottom:1px solid var(--borda); }
+.c5-trava-linha .c5-campo-livre { width:auto; min-width:0; }
+.c5-trava-dia { display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--tx2); }
+.c5-trava-pct { max-width:160px; }

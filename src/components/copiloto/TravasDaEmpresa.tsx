@@ -1,0 +1,105 @@
+// ─── Garantido pelo sistema (Memória; onda 3, §8) ────────────────────────────
+//
+// As travas que não dependem de o Copiloto lembrar: dias e horários sem disparo de campanha e o desconto máximo por
+// item de negócio. Ficam na Memória, ao lado das regras da casa (decisão do João, 12/12), e valem para o app inteiro.
+// Todos veem; a gestão muda as duas de uma vez.
+
+import { useEffect, useId, useState } from 'react'
+import { cn } from '@/lib/utils'
+import { avisar } from './avisos'
+import { IconeC5 } from './IconesDoCopiloto'
+import {
+  DIAS_DA_SEMANA, diaInteiro, janelaValida, mensagemDoBackend, regrasDaEmpresaApi, textoDaJanela, textoDoDesconto,
+  type JanelaSemDisparo, type RegrasDaEmpresa,
+} from './regrasDaEmpresa'
+
+const HORARIO_NOVO: JanelaSemDisparo = { dia: 5, de: '08:00', ate: '18:00' }
+const JANELA_TORTA = 'Cada horário sem disparo precisa começar antes de terminar. Para passar da meia-noite, use dois horários.'
+const DESCONTO_TORTO = 'O desconto máximo vai de 0 a 100%. Deixe em branco para não ter máximo.'
+
+function Editor({ inicial, aoSalvo, aoCancelar }: { inicial: RegrasDaEmpresa; aoSalvo: (r: RegrasDaEmpresa) => void; aoCancelar: () => void }) {
+  const id = useId()
+  const [janelas, setJanelas] = useState<JanelaSemDisparo[]>(inicial.semDisparo)
+  const [desconto, setDesconto] = useState(inicial.descontoMaximoPct === null ? '' : String(inicial.descontoMaximoPct))
+  const [salvando, setSalvando] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  const mudar = (i: number, j: Partial<JanelaSemDisparo>) => setJanelas((l) => l.map((x, k) => (k === i ? { ...x, ...j } : x)))
+  const salvar = () => {
+    const pct = desconto.trim() === '' ? null : Number(desconto.replace(',', '.'))
+    if (!janelas.every(janelaValida)) return setErro(JANELA_TORTA)
+    if (pct !== null && (!Number.isFinite(pct) || pct < 0 || pct > 100)) return setErro(DESCONTO_TORTO)
+    setSalvando(true)
+    setErro(null)
+    regrasDaEmpresaApi.salvar({ semDisparo: janelas, descontoMaximoPct: pct })
+      .then((r) => { avisar('Regras salvas: valem para todo o app'); aoSalvo(r) })
+      .catch((e: unknown) => setErro(mensagemDoBackend(e, 'Não deu para salvar agora. Tente de novo em instantes.')))
+      .finally(() => setSalvando(false))
+  }
+  return (
+    <div className="c5-mem-form">
+      {janelas.length === 0 && <p className="c5-mem-nota">Nenhum horário sem disparo.</p>}
+      {janelas.map((j, i) => (
+        <div key={i} role="group" aria-label={`Horário sem disparo ${i + 1}`} className="c5-trava-linha">
+          <label className="c5-mem-rot" htmlFor={`${id}-dia-${i}`}>Dia</label>
+          <select id={`${id}-dia-${i}`} className="c5-campo-livre" value={j.dia} onChange={(e) => mudar(i, { dia: Number(e.target.value) })}>
+            {DIAS_DA_SEMANA.map((d, k) => <option key={k} value={k}>{d}</option>)}
+          </select>
+          <label className="c5-trava-dia">
+            <input type="checkbox" checked={diaInteiro(j)} onChange={(e) => mudar(i, e.target.checked ? { de: '00:00', ate: '24:00' } : { de: HORARIO_NOVO.de, ate: HORARIO_NOVO.ate })} />
+            Dia inteiro
+          </label>
+          {!diaInteiro(j) && (
+            <>
+              <label className="c5-mem-rot" htmlFor={`${id}-de-${i}`}>De</label>
+              <input id={`${id}-de-${i}`} type="time" className="c5-campo-livre" value={j.de} onChange={(e) => mudar(i, { de: e.target.value })} />
+              <label className="c5-mem-rot" htmlFor={`${id}-ate-${i}`}>Até</label>
+              <input id={`${id}-ate-${i}`} type="time" className="c5-campo-livre" value={j.ate === '24:00' ? '23:59' : j.ate} onChange={(e) => mudar(i, { ate: e.target.value })} />
+            </>
+          )}
+          <button type="button" className="c5-lnk c5-perigo" aria-label={`Tirar o horário ${i + 1}`} onClick={() => setJanelas((l) => l.filter((_, k) => k !== i))}>Tirar</button>
+        </div>
+      ))}
+      <div><button type="button" className="c5-bt-sec" onClick={() => setJanelas((l) => [...l, HORARIO_NOVO])}><IconeC5 nome="nova" tamanho={16} />Adicionar horário</button></div>
+      <label className="c5-mem-rot" htmlFor={`${id}-desconto`}>Desconto máximo por item (%)</label>
+      <input id={`${id}-desconto`} type="number" inputMode="decimal" min={0} max={100} step={0.01} className="c5-campo-livre c5-trava-pct" placeholder="Sem máximo" value={desconto} onChange={(e) => setDesconto(e.target.value)} />
+      {erro && <p role="alert" className="c5-mem-erro">{erro}</p>}
+      <div className="c5-mem-acoes">
+        <button type="button" className={cn('c5-bt-pri', salvando && 'c5-carregando')} disabled={salvando} onClick={salvar}>Salvar</button>
+        <button type="button" className="c5-bt-sec" disabled={salvando} onClick={aoCancelar}>Cancelar</button>
+      </div>
+    </div>
+  )
+}
+
+export function TravasDaEmpresa({ podeMudar }: { podeMudar: boolean }) {
+  const [regras, setRegras] = useState<RegrasDaEmpresa | null>(null)
+  const [erro, setErro] = useState(false)
+  const [editando, setEditando] = useState(false)
+  useEffect(() => {
+    let vivo = true
+    regrasDaEmpresaApi.ler().then((r) => { if (vivo) setRegras(r) }).catch(() => { if (vivo) setErro(true) })
+    return () => { vivo = false }
+  }, [])
+  return (
+    <section className="c5-campo c5-coluna-c" aria-label="Garantido pelo sistema">
+      <span className="c5-rot">
+        <b>Garantido pelo sistema</b>
+        <small>Vale para todo o app, não só para o Copiloto. Campanha não dispara nestes horários, e nenhum item de negócio passa do desconto máximo.{podeMudar ? '' : ' Só a gestão muda.'}</small>
+      </span>
+      {erro && <p className="c5-mem-erro" role="alert">Não deu para ler as regras garantidas agora.</p>}
+      {!regras && !erro && <div className="c5-esqueleto"><div className="c5-esq-l" style={{ width: '60%' }} /></div>}
+      {regras && (editando
+        ? <Editor inicial={regras} aoSalvo={(r) => { setRegras(r); setEditando(false) }} aoCancelar={() => setEditando(false)} />
+        : (
+          <>
+            <ul className="c5-travas">
+              {regras.semDisparo.length === 0 && <li>Nenhum horário sem disparo de campanha</li>}
+              {regras.semDisparo.map((j, i) => <li key={i}>{textoDaJanela(j)}</li>)}
+              <li>{textoDoDesconto(regras.descontoMaximoPct)}</li>
+            </ul>
+            {podeMudar && <div><button type="button" className="c5-bt-sec" onClick={() => setEditando(true)}>Mudar</button></div>}
+          </>
+        ))}
+    </section>
+  )
+}

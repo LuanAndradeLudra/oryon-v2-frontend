@@ -13,6 +13,7 @@ import { ConfirmacaoC5 } from './Camada'
 import { Seg } from './Controles'
 import { IconeC5 } from './IconesDoCopiloto'
 import { avisar } from './avisos'
+import { TravasDaEmpresa } from './TravasDaEmpresa'
 
 const TIPOS: Record<EscopoDaMemoria, Array<{ valor: TipoDeMemoria; nome: string }>> = {
   empresa: [{ valor: 'regra', nome: 'Regra' }, { valor: 'decisao', nome: 'Decisão' }, { valor: 'termo', nome: 'Termo' }, { valor: 'recusa', nome: 'O que não fazer' }],
@@ -245,6 +246,7 @@ export function Memoria() {
           {editando === 'novo'
             ? <Formulario item={null} podeEditarEmpresa={m.podeEditarEmpresa} aoSalvar={criar} aoCancelar={() => setEditando(null)} />
             : <div><button type="button" className="c5-bt-sec" onClick={() => setEditando('novo')}><IconeC5 nome="nova" tamanho={16} />Adicionar</button></div>}
+          <TravasDaEmpresa podeMudar={m.podeEditarEmpresa} />
           {secao('empresa', m.empresa, m.podeEditarEmpresa)}
           {secao('pessoa', m.pessoa, true)}
         </>
