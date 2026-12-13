@@ -237,3 +237,7 @@
 .c5-regras-previa { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--tx2); overflow-wrap:anywhere; }
 .c5-regras-previa li { display:flex; align-items:flex-start; gap:6px; }
 .c5-regras-previa .c5-ic { flex-shrink:0; margin-top:2px; color:var(--ok); }
+/* Onda 3, §9.4: o resultado de cada item no cartão decidido. */
+.c5-resultado { margin:6px 0 0; padding:0; list-style:none; display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--tx2); overflow-wrap:anywhere; }
+.c5-resultado b { font-weight:600; color:var(--tx); }
+.c5-resultado .c5-resultado-nao_feita b { color:var(--danger); }

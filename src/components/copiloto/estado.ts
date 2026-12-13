@@ -33,6 +33,25 @@ export interface AprovacaoNaTela {
   motivo: MotivoDaAprovacao
   /** Onda 3, §2.1: até quando a espera vale (nulo: o gateway não mandou). */
   venceEm?: string | null
+  /** Onda 3, §9.3: o que aconteceu com cada item depois de aprovada (evento `resultado_da_acao`). */
+  resultado?: ResultadoDoItem[] | null
+}
+
+/** Um item do resultado da ação aprovada (onda 3, §9.3); no lote, os feitos vêm juntos ("48 itens"). */
+export interface ResultadoDoItem {
+  acao: string
+  desfecho: 'feita' | 'nao_feita' | 'confira'
+  /** Da tabela fixa do gateway, em português. */
+  motivo: string | null
+}
+const DESFECHOS = new Set(['feita', 'nao_feita', 'confira'])
+/** Os itens como o contrato diz; o que vier torto sai. */
+function lerResultado(v: unknown): ResultadoDoItem[] {
+  if (!Array.isArray(v)) return []
+  return v.filter((x): x is ResultadoDoItem => {
+    const r = (x ?? {}) as Record<string, unknown>
+    return typeof r.acao === 'string' && DESFECHOS.has(r.desfecho as string) && (r.motivo === null || typeof r.motivo === 'string')
+  }).map(({ acao, desfecho, motivo }) => ({ acao, desfecho, motivo }))
 }
 
 export interface PerguntaNaTela {
@@ -141,6 +160,14 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
   }
   if (ev.tipo === 'contaminada') return { ...novo, contaminada: true }
   if (ev.tipo === 'encerrada') return { ...novo, encerrada: true }
+  // O resultado chega depois da decisão, e o turno pode já ser outro: vai para o cartão da ação, onde estiver.
+  if (ev.tipo === 'resultado_da_acao') {
+    const resultado = lerResultado(ev.itens)
+    novo.turnos = novo.turnos.map((t) => (t.aprovacoes.some((a) => a.acaoId === ev.acaoId)
+      ? { ...t, aprovacoes: t.aprovacoes.map((a) => (a.acaoId === ev.acaoId ? { ...a, resultado } : a)) }
+      : t))
+    return novo
+  }
   if (ev.tipo === 'avaliacao') return { ...novo, avaliacoes: { ...estado.avaliacoes, [Number(ev.alvoSeq)]: ev.nota === 'ruim' ? 'ruim' : 'boa' } }
 
   const i = novo.turnos.length - 1

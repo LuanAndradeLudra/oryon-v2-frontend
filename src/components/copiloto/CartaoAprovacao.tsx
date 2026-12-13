@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { cn } from '@/lib/utils'
 import type { DecisaoDaPessoa } from './api'
-import { acoesRegistradas, camposLegiveis, RISCO_EM_PORTUGUES, tituloDaAprovacao, tituloDoRegistro, type AprovacaoNaTela } from './estado'
+import { acoesRegistradas, camposLegiveis, RISCO_EM_PORTUGUES, tituloDaAprovacao, tituloDoRegistro, type AprovacaoNaTela, type ResultadoDoItem } from './estado'
 import { IconeC5 } from './IconesDoCopiloto'
 import { Marca } from './Marca'
 import { AutomacoesDaAcao, automacoesPedemCuidado, DetalhesDaPrevia, ListaDePrevias, Valor } from './Previa'
@@ -80,6 +80,15 @@ function AvisoDaReleitura({ p, verbo }: { p: Extract<EstadoDaPrevia, { fase: 'pr
   return null
 }
 
+function IconeDaDecisao({ a, resultado }: { a: AprovacaoNaTela; resultado: ResultadoDoItem[] | null }) {
+  if (resultado) {
+    if (resultado.every((r) => r.desfecho === 'feita')) return <IconeC5 nome="check" tamanho={16} className="c5-ok" />
+    return <IconeC5 nome={resultado.some((r) => r.desfecho === 'nao_feita') ? 'fechar' : 'espera'} tamanho={16} className="c5-no" />
+  }
+  if (a.estado === 'aprovada') return <IconeC5 nome="check" tamanho={16} className="c5-ok" />
+  return <IconeC5 nome={a.estado === 'expirada' || a.estado === 'vencida' ? 'espera' : 'fechar'} tamanho={16} className="c5-no" />
+}
+
 const Esqueleto = () => <div className="c5-esqueleto" aria-hidden="true"><div className="c5-esq-l" style={{ width: '80%' }} /><div className="c5-esq-l" style={{ width: '55%' }} /></div>
 
 /** O que ficou registrado na conversa: a prévia não é gravada, só o que foi pedido. */
@@ -89,19 +98,54 @@ function Registro({ a }: { a: AprovacaoNaTela }) {
   return <dl className="c5-detalhes">{camposLegiveis(a.entrada).map((c, i) => <div key={i} className="c5-det"><dt>{c.rotulo}</dt><dd>{c.codigo ? <code>{c.valor}</code> : <Valor valor={c.valor} />}</dd></div>)}</dl>
 }
 
+/** Onda 3, §9.4: o desfecho de um item, no lugar de "Aprovada". */
+const desfechoDoItem = (r: ResultadoDoItem) =>
+  r.desfecho === 'feita' ? 'Feita' : r.desfecho === 'nao_feita' ? `Não feita${r.motivo ? `: ${r.motivo}` : ''}` : 'Confira no app'
+
+/** "49 feitas, 1 para conferir" (só as partes que existem). */
+function resumoDoResultado(itens: ResultadoDoItem[]): string {
+  const conta = (d: ResultadoDoItem['desfecho']) => itens.filter((r) => r.desfecho === d).length
+  const feitas = conta('feita')
+  const naoFeitas = conta('nao_feita')
+  const confira = conta('confira')
+  return [
+    feitas && `${feitas} ${feitas === 1 ? 'feita' : 'feitas'}`,
+    naoFeitas && `${naoFeitas} não ${naoFeitas === 1 ? 'feita' : 'feitas'}`,
+    confira && `${confira} para conferir`,
+  ].filter(Boolean).join(', ')
+}
+
+const RESULTADOS_A_VISTA = 5
+
+/** Cada item com o desfecho; os primeiros à vista e "Ver os N" para a lista inteira. */
+function ResultadoDosItens({ itens }: { itens: ResultadoDoItem[] }) {
+  const [todos, setTodos] = useState(false)
+  const vistos = todos ? itens : itens.slice(0, RESULTADOS_A_VISTA)
+  return (
+    <>
+      <ul className="c5-resultado" aria-label="Resultado de cada item">
+        {vistos.map((r, i) => <li key={i} className={r.desfecho === 'feita' ? undefined : 'c5-resultado-' + r.desfecho}><b>{desfechoDoItem(r)}</b> · <bdi>{r.acao}</bdi></li>)}
+      </ul>
+      {itens.length > RESULTADOS_A_VISTA && <button type="button" className="c5-lnk" aria-expanded={todos} onClick={() => setTodos((x) => !x)}>{todos ? 'Mostrar menos' : `Ver os ${itens.length}`}</button>}
+    </>
+  )
+}
+
 /** A linha que fica depois de decidida (abre os detalhes: a prévia que a pessoa viu ou, reaberta, o registro). */
 function Decidida({ a, previa }: { a: AprovacaoNaTela; previa: EstadoDaPrevia }) {
   const [aberta, setAberta] = useState(false)
+  const resultado = a.estado === 'aprovada' && a.resultado?.length ? a.resultado : null
   const vistas = previa.fase === 'pronta' ? previa.previas : []
   const titulo = vistas.length > 1 ? `${vistas.length} ações` : vistas[0]?.titulo ?? tituloDoRegistro(a)
   const temDetalhes = vistas.length > 0 || acoesRegistradas(a).length > 0 || camposLegiveis(a.entrada).length > 0
   return (
     <section aria-label={`${a.critica ? 'Confirmação' : 'Aprovação'}: ${titulo}`}>
       <div className="c5-decisao c5-feita">
-        {a.estado === 'aprovada' ? <IconeC5 nome="check" tamanho={16} className="c5-ok" /> : a.estado === 'expirada' || a.estado === 'vencida' ? <IconeC5 nome="espera" tamanho={16} className="c5-no" /> : <IconeC5 nome="fechar" tamanho={16} className="c5-no" />}
-        <span className="c5-txt"><b>{FIM[a.estado]}</b> · <bdi>{titulo}</bdi>{a.estado === 'expirada' ? ' (o trabalho parou antes da decisão)' : a.estado === 'vencida' ? ' (ninguém decidiu no prazo)' : ''}</span>
+        <IconeDaDecisao a={a} resultado={resultado} />
+        <span className="c5-txt"><b>{resultado ? (resultado.length === 1 ? desfechoDoItem(resultado[0]) : resumoDoResultado(resultado)) : FIM[a.estado]}</b> · <bdi>{titulo}</bdi>{a.estado === 'expirada' ? ' (o trabalho parou antes da decisão)' : a.estado === 'vencida' ? ' (ninguém decidiu no prazo)' : ''}</span>
         {temDetalhes && <button type="button" className="c5-lnk" aria-expanded={aberta} onClick={() => setAberta((x) => !x)}>{aberta ? 'Ocultar' : 'Ver'}</button>}
       </div>
+      {resultado && resultado.length > 1 && <ResultadoDosItens itens={resultado} />}
       {aberta && <div className="c5-registro">{vistas.length > 1 ? <ListaDePrevias previas={vistas} /> : vistas.length ? <DetalhesDaPrevia p={vistas[0]} /> : <Registro a={a} />}</div>}
     </section>
   )
