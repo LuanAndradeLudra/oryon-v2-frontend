@@ -134,7 +134,8 @@ function ResultadoDosItens({ itens }: { itens: ResultadoDoItem[] }) {
 /** A linha que fica depois de decidida (abre os detalhes: a prévia que a pessoa viu ou, reaberta, o registro). */
 function Decidida({ a, previa }: { a: AprovacaoNaTela; previa: EstadoDaPrevia }) {
   const [aberta, setAberta] = useState(false)
-  const resultado = a.estado === 'aprovada' && a.resultado?.length ? a.resultado : null
+  // A que não saiu por causa do arquivo também mostra o resultado (Não feita: motivo), não "Recusada".
+  const resultado = (a.estado === 'aprovada' || a.naoFeita) && a.resultado?.length ? a.resultado : null
   const vistas = previa.fase === 'pronta' ? previa.previas : []
   const titulo = vistas.length > 1 ? `${vistas.length} ações` : vistas[0]?.titulo ?? tituloDoRegistro(a)
   const temDetalhes = vistas.length > 0 || acoesRegistradas(a).length > 0 || camposLegiveis(a.entrada).length > 0

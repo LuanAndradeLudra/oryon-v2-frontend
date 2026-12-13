@@ -90,7 +90,7 @@ describe('na conversa', () => {
     await g.emitir(
       ['turno', { pedido: 'Mude a etiqueta' }],
       ['aprovacao', { acaoId: 'a1', nome: 'salvar_etiqueta', entrada: { nome: 'VIP' }, risco: 'low', venceEm: '2026-12-14T17:00:00.000Z' }],
-      ['espera_vencida', { tipo: 'aprovacao', pergunta: null, acoes: ['Criar a etiqueta VIP'] }],
+      ['espera_vencida', { origem: 'aprovacao', pergunta: null, acoes: ['Criar a etiqueta VIP'] }],
       ['fim_turno', { motivo: 'espera_vencida' }],
     )
     expect(await screen.findByText('Esta espera venceu sem resposta. Nada foi feito.')).toBeTruthy()

@@ -36,6 +36,8 @@ export interface AprovacaoNaTela {
   venceEm?: string | null
   /** Onda 3, §9.3: o que aconteceu com cada item depois de aprovada (evento `resultado_da_acao`). */
   resultado?: ResultadoDoItem[] | null
+  /** O arquivo não subiu e a ação não saiu (`decidido.naoFeita`): não foi a pessoa que recusou. */
+  naoFeita?: boolean
 }
 
 /** Um item do resultado da ação aprovada (onda 3, §9.3); no lote, os feitos vêm juntos ("48 itens"). */
@@ -82,15 +84,19 @@ export interface MemoriaNaConversa {
   parecidos: Array<{ id: string; titulo: string }>
   /** O item é da empresa: na gestão, "Para a equipe"; fora dela, "Pedir à gestão". */
   podeParaEquipe: boolean
-  /** A versão que a decisão leva; o evento de hoje não a traz, e a proposta nova é a 1. */
+  /** A versão que a decisão leva (a do evento; sem ela, a proposta nova é a 1). */
   versao: number
+  /** Evento `memoria_decidida`: a proposta já foi decidida, e o cartão abre fechado. */
+  decidida?: { decisao: string; resultado: ResultadoDaProposta }
 }
+export type ResultadoDaProposta = 'valendo' | 'recusada' | 'com_a_gestao'
+const RESULTADOS_DA_PROPOSTA = new Set<string>(['valendo', 'recusada', 'com_a_gestao'])
 const ACOES_DA_MEMORIA = new Set(['gravada', 'proposta', 'esquecida', 'pedido_de_esquecer'])
 function lerMemoria(ev: EventoDaTrilha): MemoriaNaConversa | null {
   if (!ACOES_DA_MEMORIA.has(s(ev.acao)) || !s(ev.id) || !s(ev.titulo)) return null
   const parecidos = Array.isArray(ev.parecidos) ? (ev.parecidos as Array<{ id?: unknown; titulo?: unknown } | null>) : []
   return {
-    seq: ev.seq, id: s(ev.id), acao: ev.acao as MemoriaNaConversa['acao'], escopo: ev.escopo === 'empresa' ? 'empresa' : 'pessoa', tipo: s(ev.tipoDoDado) as TipoDeMemoria,
+    seq: ev.seq, id: s(ev.id), acao: ev.acao as MemoriaNaConversa['acao'], escopo: ev.escopo === 'empresa' ? 'empresa' : 'pessoa', tipo: s(ev.tipoDoItem) as TipoDeMemoria,
     titulo: s(ev.titulo), conteudo: s(ev.conteudo), validaAte: s(ev.validaAte) || null,
     parecidos: parecidos.map((p) => ({ id: s(p?.id), titulo: s(p?.titulo) })).filter((p) => p.id && p.titulo),
     podeParaEquipe: ev.podeParaEquipe === true, versao: Number.isInteger(ev.versao) ? Number(ev.versao) : 1,
@@ -203,6 +209,15 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       : t))
     return novo
   }
+  // A decisão da proposta pode chegar em outro turno (ou ao reabrir a conversa): vai para o cartão daquele item.
+  if (ev.tipo === 'memoria_decidida') {
+    if (!RESULTADOS_DA_PROPOSTA.has(s(ev.resultado))) return novo
+    const decidida = { decisao: s(ev.decisao), resultado: ev.resultado as ResultadoDaProposta }
+    novo.turnos = novo.turnos.map((t) => (t.memorias?.some((m) => m.acao === 'proposta' && m.id === s(ev.id))
+      ? { ...t, memorias: t.memorias.map((m) => (m.acao === 'proposta' && m.id === s(ev.id) ? { ...m, decidida } : m)) }
+      : t))
+    return novo
+  }
   if (ev.tipo === 'avaliacao') return { ...novo, avaliacoes: { ...estado.avaliacoes, [Number(ev.alvoSeq)]: ev.nota === 'ruim' ? 'ruim' : 'boa' } }
 
   const i = novo.turnos.length - 1
@@ -259,7 +274,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       }]
       break
     case 'decidido':
-      t.aprovacoes = t.aprovacoes.map((a) => (a.acaoId === ev.acaoId ? { ...a, estado: ev.aprovada ? 'aprovada' : 'recusada' } : a))
+      t.aprovacoes = t.aprovacoes.map((a) => (a.acaoId === ev.acaoId ? { ...a, estado: ev.aprovada ? 'aprovada' : 'recusada', ...(ev.naoFeita === true ? { naoFeita: true } : {}) } : a))
       break
     case 'pergunta':
       t.perguntas = [...t.perguntas, {

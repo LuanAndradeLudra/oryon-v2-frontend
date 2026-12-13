@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { CartaoAprovacao } from './CartaoAprovacao'
+import { Turno } from './Turno'
 import { aplicarEventos, estadoVazio, type AprovacaoNaTela } from './estado'
 
 /**
@@ -68,5 +70,41 @@ describe('o resultado por item', () => {
     const itens = within(screen.getByRole('list', { name: 'Resultado de cada item' })).getAllByRole('listitem')
     expect(itens).toHaveLength(50)
     expect(itens[49].textContent).toBe('Confira no app · Pessoa 50')
+  })
+})
+
+describe('a aprovação que não saiu por causa do arquivo', () => {
+  const eventos = [
+    { seq: 1, tipo: 'turno', em: '', pedido: 'x' },
+    { seq: 2, tipo: 'aprovacao', em: '', acaoId: 'a1', nome: 'confirmar_acao' },
+    { seq: 3, tipo: 'decidido', em: '', acaoId: 'a1', aprovada: false, naoFeita: true, motivo: 'O arquivo não subiu para a Oryon agora.' },
+    { seq: 4, tipo: 'resultado_da_acao', em: '', acaoId: 'a1', itens: [{ acao: 'Enviar o arquivo', desfecho: 'nao_feita', motivo: 'O arquivo não subiu para a Oryon agora. Nada foi enviado; peça de novo em instantes.' }] },
+  ]
+
+  it('o cartão mostra "Não feita" com o motivo, não "Recusada"', () => {
+    const e = aplicarEventos(estadoVazio(), eventos)
+    cartao(e.turnos[0].aprovacoes[0])
+    const texto = screen.getByRole('region').textContent
+    expect(texto).toContain('Não feita: O arquivo não subiu para a Oryon agora. Nada foi enviado; peça de novo em instantes.')
+    expect(texto).not.toContain('Recusada')
+  })
+
+  it('a Atividade não diz "recusado por você" nem "você recusou"', () => {
+    const e = aplicarEventos(estadoVazio(), [
+      eventos[0], eventos[1],
+      { seq: 5, tipo: 'ferramenta', em: '', id: 'u1', nome: 'confirmar_acao', rotulo: 'Enviar o arquivo' },
+      { seq: 6, tipo: 'resultado', em: '', usoId: 'u1', erro: true },
+      eventos[2], eventos[3],
+      { seq: 7, tipo: 'fim_turno', em: '', motivo: 'completed' },
+    ])
+    const acoes = { decidir: vi.fn(), responder: vi.fn(), avaliar: vi.fn(), repetir: vi.fn(), abrirArtefato: vi.fn(), versaoDoArtefato: () => 1 }
+    const { container } = render(<MemoryRouter><Turno t={e.turnos[0]} ultimo aoVivoDesde={999} avaliacoes={{}} acoes={acoes} /></MemoryRouter>)
+    expect(container.textContent).not.toMatch(/recusou|recusado por você/)
+  })
+
+  it('recusa de verdade continua recusa', () => {
+    const e = aplicarEventos(estadoVazio(), [eventos[0], eventos[1], { seq: 3, tipo: 'decidido', em: '', acaoId: 'a1', aprovada: false }])
+    expect(e.turnos[0].aprovacoes[0]).toMatchObject({ estado: 'recusada' })
+    expect(e.turnos[0].aprovacoes[0].naoFeita).toBeFalsy()
   })
 })

@@ -71,6 +71,17 @@ function PropostaDeMemoria({ m }: { m: MemoriaNaConversa }) {
       .finally(() => setEnviando(null))
   }
   const rotulo = `Para a memória: ${m.titulo}`
+  // A decisão já registrada na trilha (aqui ou em outra aba): o cartão abre fechado, com o que ficou valendo.
+  if (m.decidida && !decidida) {
+    const { decisao, resultado } = m.decidida
+    const feito = resultado === 'com_a_gestao' ? 'Pedido enviado à gestão' : resultado === 'recusada' ? 'Ficou de fora da memória' : decisao === 'so_para_mim' ? 'Guardado só para você' : 'Guardado para a equipe'
+    return (
+      <section aria-label={rotulo} className="c5-decisao c5-feita">
+        <IconeC5 nome={resultado === 'recusada' ? 'fechar' : 'check'} tamanho={16} className={resultado === 'recusada' ? 'c5-no' : 'c5-ok'} />
+        <span className="c5-txt"><b>{feito}</b> · <bdi>{m.titulo}</bdi></span>
+      </section>
+    )
+  }
   if (jaDecidida) {
     return (
       <section aria-label={rotulo} className="c5-decisao c5-feita">

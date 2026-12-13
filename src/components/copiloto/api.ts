@@ -156,6 +156,8 @@ export interface EstadoDaFranquia {
   paradaPct?: number
   restantePct?: number
   tipicoPct?: Record<'rapido' | 'analise' | 'entrega' | 'configuracao', number>
+  /** O aviso de consumo aparece quando o típico passa desta parte (%) do que resta; ausente: 5. */
+  avisoPct?: number
 }
 
 export interface PropostaDeMemoria {
@@ -371,9 +373,8 @@ export function lerBlocoSse(bloco: string): EventoDaTrilha | null {
   }
   if (!tipo || !dados) return null
   try {
-    // O `tipo` do dado (o do item da memória, onda 3, §3.3) não pode sumir sob o do evento: fica em `tipoDoDado`.
-    const { tipo: tipoDoDado, ...d } = JSON.parse(dados) as Record<string, unknown>
-    return { ...d, ...(tipoDoDado !== undefined ? { tipoDoDado } : {}), tipo, seq: Number(d.seq), em: String(d.em ?? '') }
+    const d = JSON.parse(dados) as Record<string, unknown>
+    return { ...d, tipo, seq: Number(d.seq), em: String(d.em ?? '') }
   } catch {
     return null
   }

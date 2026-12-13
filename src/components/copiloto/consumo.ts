@@ -56,18 +56,18 @@ export function pctLegivel(pct: number): string {
 export const textoDoConsumo = (c: ConsumoDoPedido | null | undefined): string | null =>
   c?.cobrado ? `Este pedido usou ${pctLegivel(c.pctDoTurno)} da franquia do mês` : null
 
-/** `COPILOTO_CONSUMO_AVISO_PCT` do gateway: o aviso aparece quando o típico passa desta parte do que resta. */
-export const CONSUMO_AVISO_PCT = 5
+/** Reserva do limite do aviso, quando a franquia não traz o `avisoPct` do gateway. */
+const AVISO_PCT_RESERVA = 5
 
 /**
  * Antes de enviar no Avançado ou com "Análise aprofundada": "Pedidos assim costumam usar cerca de 1,3% da franquia;
- * restam 4%." Só quando o típico de uma análise passa de 5% do que resta.
+ * restam 4%." Só quando o típico de uma análise passa do `avisoPct` (5%, na falta) do que resta.
  */
 export function avisoAntesDeEnviar(f: EstadoDaFranquia | null, nivel: NivelDaConversa, profunda: boolean): string | null {
   if (!f || (nivel !== 'avancado' && !profunda)) return null
   const tipico = f.tipicoPct?.analise
   const resta = f.restantePct
-  if (!ehNumero(tipico) || !ehNumero(resta) || tipico <= (resta * CONSUMO_AVISO_PCT) / 100) return null
+  if (!ehNumero(tipico) || !ehNumero(resta) || tipico <= (resta * (ehNumero(f.avisoPct) ? f.avisoPct : AVISO_PCT_RESERVA)) / 100) return null
   return `Pedidos assim costumam usar cerca de ${pctLegivel(tipico)} da franquia; restam ${pctLegivel(resta)}.`
 }
 

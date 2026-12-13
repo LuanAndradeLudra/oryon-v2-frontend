@@ -136,3 +136,14 @@ describe('Uso e franquia, nas Configurações', () => {
     expect(document.body.textContent).not.toMatch(/plano/i)
   })
 })
+
+describe('o limite do aviso vem do gateway', () => {
+  it('usa o avisoPct da franquia; sem ele, 5', () => {
+    const texto = 'Pedidos assim costumam usar cerca de 1,3% da franquia; restam 4%.'
+    // 1,3% passa de 5% de 4 (0,2), mas não de 50% de 4 (2).
+    expect(avisoAntesDeEnviar(franquia({ avisoPct: 50 }), 'avancado', false)).toBeNull()
+    expect(avisoAntesDeEnviar(franquia({ avisoPct: 1 }), 'avancado', false)).toBe(texto)
+    expect(avisoAntesDeEnviar(franquia({ avisoPct: undefined }), 'avancado', false)).toBe(texto)
+    expect(avisoAntesDeEnviar(franquia({ avisoPct: undefined, restantePct: 60 }), 'avancado', false)).toBeNull()
+  })
+})
