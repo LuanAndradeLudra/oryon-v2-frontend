@@ -4,7 +4,7 @@
 // relê a trilha do começo e chega exatamente ao mesmo lugar: plano, linhas da trilha, cartões abertos
 // e resposta. Sem IA e sem estado escondido no navegador.
 
-import { lerAutomacoes, lerMotivoDaAprovacao, type AutomacoesDaEscrita, type EventoDaTrilha, type FaltaDeOrigem, type MotivoDaAprovacao, type NotaDaResposta, type PerguntaDoCopiloto } from './api'
+import { lerAutomacoes, lerMotivoDaAprovacao, type AutomacoesDaEscrita, type EscopoDaMemoria, type TipoDeMemoria, type EventoDaTrilha, type FaltaDeOrigem, type MotivoDaAprovacao, type NotaDaResposta, type PerguntaDoCopiloto } from './api'
 import { lerConsumo, type ConsumoDoPedido } from './consumo'
 import { textoLegivel } from './leitorDeArtefatos'
 
@@ -69,6 +69,34 @@ export interface PerguntaNaTela {
   venceEm?: string | null
 }
 
+/** O evento `memoria` (onda 3, §3.3): o que a conversa gravou ou tirou, ou o cartão que espera a pessoa. */
+export interface MemoriaNaConversa {
+  seq: number
+  id: string
+  acao: 'gravada' | 'proposta' | 'esquecida' | 'pedido_de_esquecer'
+  escopo: EscopoDaMemoria
+  tipo: TipoDeMemoria
+  titulo: string
+  conteudo: string
+  validaAte: string | null
+  parecidos: Array<{ id: string; titulo: string }>
+  /** O item é da empresa: na gestão, "Para a equipe"; fora dela, "Pedir à gestão". */
+  podeParaEquipe: boolean
+  /** A versão que a decisão leva; o evento de hoje não a traz, e a proposta nova é a 1. */
+  versao: number
+}
+const ACOES_DA_MEMORIA = new Set(['gravada', 'proposta', 'esquecida', 'pedido_de_esquecer'])
+function lerMemoria(ev: EventoDaTrilha): MemoriaNaConversa | null {
+  if (!ACOES_DA_MEMORIA.has(s(ev.acao)) || !s(ev.id) || !s(ev.titulo)) return null
+  const parecidos = Array.isArray(ev.parecidos) ? (ev.parecidos as Array<{ id?: unknown; titulo?: unknown } | null>) : []
+  return {
+    seq: ev.seq, id: s(ev.id), acao: ev.acao as MemoriaNaConversa['acao'], escopo: ev.escopo === 'empresa' ? 'empresa' : 'pessoa', tipo: s(ev.tipoDoDado) as TipoDeMemoria,
+    titulo: s(ev.titulo), conteudo: s(ev.conteudo), validaAte: s(ev.validaAte) || null,
+    parecidos: parecidos.map((p) => ({ id: s(p?.id), titulo: s(p?.titulo) })).filter((p) => p.id && p.titulo),
+    podeParaEquipe: ev.podeParaEquipe === true, versao: Number.isInteger(ev.versao) ? Number(ev.versao) : 1,
+  }
+}
+
 export interface EtapaDoPlano {
   texto: string
   /** 'nao_feito': o turno acabou (parado, recusado, erro) antes desta etapa (fase 3 da auditoria, I10). */
@@ -112,6 +140,10 @@ export interface TurnoNaTela {
   esperaVencida?: boolean
   /** Onda 3, §5: quanto o pedido usou da franquia (`fim_turno.consumo`). */
   consumo?: ConsumoDoPedido | null
+  /** Onda 3, §3.3: o que a conversa fez na memória. */
+  memorias?: MemoriaNaConversa[]
+  /** Onda 3, §4.1: as conversas antigas que a busca leu (só ids e títulos). */
+  conversasAntigas?: Array<{ conversaId: string; titulo: string | null }>
 }
 
 export interface EstadoDaConversa {
@@ -239,6 +271,17 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
     case 'respondido':
       t.perguntas = t.perguntas.map((p) => (p.id === ev.id ? { ...p, respondida: { resumo: s(ev.resumo), acao: s(ev.acao) } } : p))
       break
+    case 'memoria': {
+      const m = lerMemoria(ev)
+      if (m) t.memorias = [...(t.memorias ?? []), m]
+      break
+    }
+    case 'conversas_encontradas': {
+      const itens = Array.isArray(ev.itens) ? (ev.itens as Array<{ conversaId?: unknown; titulo?: unknown } | null>) : []
+      const novas = itens.map((x) => ({ conversaId: s(x?.conversaId), titulo: s(x?.titulo) || null })).filter((x) => x.conversaId)
+      t.conversasAntigas = [...(t.conversasAntigas ?? []), ...novas.filter((x) => !t.conversasAntigas?.some((y) => y.conversaId === x.conversaId))]
+      break
+    }
     case 'espera_vencida':
       t.esperaVencida = true
       break

@@ -248,3 +248,6 @@
 .c5-uso-tabela th { text-align:left; font-weight:400; font-size:12px; color:var(--tx3); padding:6px 8px; border-bottom:1px solid var(--borda2); }
 .c5-uso-tabela td { padding:8px; border-bottom:1px solid var(--borda); color:var(--tx); overflow-wrap:anywhere; }
 .c5-uso-tabela td + td, .c5-uso-tabela th + th { text-align:right; white-space:nowrap; }
+/* Onda 3, §3.3 e §4.1: a memória e as conversas antigas dentro da conversa. */
+.c5-mem-aviso { flex-wrap:wrap; }
+.c5-conversas-antigas { margin:0; padding:0; list-style:none; display:flex; flex-wrap:wrap; gap:4px 10px; }

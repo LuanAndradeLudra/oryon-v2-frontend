@@ -187,6 +187,8 @@ export interface ItemDeMemoria {
   /** "AAAA-MM-DD". */
   validaAte: string | null
   atualizadaEm: string
+  /** Onda 3, §3.4: passou da validade e não entra mais no começo das conversas. */
+  vencido?: boolean
 }
 export interface MemoriaDoCopiloto {
   empresa: ItemDeMemoria[]
@@ -351,6 +353,11 @@ export const copilotoApi = {
   arquivarNaMemoria: (id: string) => chamar<ItemDeMemoria>(`/copiloto/memoria/${id}/arquivar`, json({})),
   /** Apaga de vez, com as versões. */
   apagarDaMemoria: (id: string) => chamar<unknown>(`/copiloto/memoria/${id}`, { method: 'DELETE' }),
+  /** Onda 3, §3.3: o cartão de uma proposta que veio da conversa (204: ficou para a gestão ou de fora). */
+  decidirNaMemoria: (id: string, corpo: { decisao: 'equipe' | 'so_para_mim' | 'agora_nao'; titulo?: string; conteudo?: string; versao: number }) =>
+    chamar<unknown>(`/copiloto/memoria/${id}/decidir`, json(corpo)),
+  /** Onda 3, §3.3: desfaz o que a conversa gravou ou tirou nas últimas 24 h (409 `nao_da_mais` depois). */
+  desfazerNaMemoria: (id: string) => chamar<unknown>(`/copiloto/memoria/${id}/desfazer`, json({})),
   versoesNaMemoria: (id: string) => chamar<{ versoes: VersaoDoItemDeMemoria[] }>(`/copiloto/memoria/${id}/versoes`).then((r) => r.versoes),
 }
 
@@ -364,8 +371,9 @@ export function lerBlocoSse(bloco: string): EventoDaTrilha | null {
   }
   if (!tipo || !dados) return null
   try {
-    const d = JSON.parse(dados) as Record<string, unknown>
-    return { ...d, tipo, seq: Number(d.seq), em: String(d.em ?? '') }
+    // O `tipo` do dado (o do item da memória, onda 3, §3.3) não pode sumir sob o do evento: fica em `tipoDoDado`.
+    const { tipo: tipoDoDado, ...d } = JSON.parse(dados) as Record<string, unknown>
+    return { ...d, ...(tipoDoDado !== undefined ? { tipoDoDado } : {}), tipo, seq: Number(d.seq), em: String(d.em ?? '') }
   } catch {
     return null
   }

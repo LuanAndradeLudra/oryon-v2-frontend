@@ -392,6 +392,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       }
     },
     buscarPrevia: (acaoId) => void buscarPrevia(acaoId),
+    abrirConversa: (id) => { if (id !== conversaId) aoMudarConversa(id) },
     responder: async (perguntaId, r) => {
       if (!conversaId) return
       try { await copilotoApi.responder(conversaId, perguntaId, r) } catch (e) { if (e instanceof ErroDoCopiloto) setErro(e) }

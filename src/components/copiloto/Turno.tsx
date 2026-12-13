@@ -27,6 +27,7 @@ import { IconeLapis, IconeRamo, Marca } from './Marca'
 import { avisar } from './avisos'
 import { useAvaliacao } from './useAvaliacao'
 import { textoDoConsumo } from './consumo'
+import { ConversasAntigas, MemoriaDaConversa } from './MemoriaNaConversa'
 
 export interface AcoesDoTurno {
   decidir: (acaoId: string, d: DecisaoDaPessoa) => Promise<void>
@@ -46,6 +47,8 @@ export interface AcoesDoTurno {
   editar?: (seq: number, texto: string) => void
   /** Visual v5: abrir uma conversa nova com tudo até este turno. */
   ramificar?: (seq: number) => void
+  /** Onda 3, §4.1: abrir uma conversa antiga que a busca leu. */
+  abrirConversa?: (id: string) => void
 }
 
 /** Onda 3, §2.8: o pedido do Retomar, depois de uma espera vencida. */
@@ -203,6 +206,9 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
         {t.propostas.map((p) => (
           <div key={p.id} className="c5-fim-turno"><IconeC5 nome="conferido" tamanho={14} />Propus para a memória da conta: “{p.texto}”. A gestão decide em Esperando você.</div>
         ))}
+
+        {t.memorias?.map((m) => <MemoriaDaConversa key={m.seq} m={m} />)}
+        {t.conversasAntigas && t.conversasAntigas.length > 0 && <ConversasAntigas itens={t.conversasAntigas} aoAbrir={acoes.abrirConversa} />}
 
         {t.rebaixado && <div className="c5-fim-turno"><IconeC5 nome="n-rapido" tamanho={14} />{textoDoRebaixamento(t.rebaixado)}</div>}
 
