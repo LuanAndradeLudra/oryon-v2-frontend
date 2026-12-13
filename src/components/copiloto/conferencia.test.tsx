@@ -98,6 +98,11 @@ describe('a atividade diz só o que aconteceu', () => {
     expect(texto()).toContain('Refiz a resposta: a primeira tinha valor sem origem nos dados lidos.')
   })
 
+  it('revisão do fechamento ou cancelada não diz "Refiz a resposta"', () => {
+    mostrarTurno(turno(leitura, resposta, () => ev('revisao', { motivo: 'origem', etapa: 'fechamento' }), () => ev('revisao', { motivo: 'origem', cancelada: true })))
+    expect(texto()).not.toContain('Refiz a resposta')
+  })
+
   it('mudança barrada pela conferência de origem', () => {
     mostrarTurno(turno(leitura, () => ev('origem', { momento: 'escrita', faltam: [{ tipo: 'data', bruto: '20/12', trecho: '' }] }), resposta))
     expect(texto()).toContain('Segurei uma mudança: “20/12” não vinha de nenhum dado lido')

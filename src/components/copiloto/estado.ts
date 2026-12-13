@@ -171,6 +171,8 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       }
       break
     case 'revisao':
+      // revisão cancelada ou do fechamento não refez a resposta: nada de "Refiz a resposta"
+      if (ev.cancelada === true || ev.etapa === 'fechamento') break
       t.itens = [...t.itens, { tipo: 'revisao', seq: ev.seq, porOrigem: ev.motivo === 'origem' }]
       t.conferencia = null
       break
