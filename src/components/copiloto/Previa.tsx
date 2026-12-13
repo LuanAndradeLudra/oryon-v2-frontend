@@ -5,7 +5,7 @@
 // vai num <bdi>: um caractere de direção (ou um nome em hebraico) não inverte "antes → depois" nem a lista.
 
 import { Fragment } from 'react'
-import type { PreviaDaAcao } from './api'
+import type { AutomacoesDaEscrita, PreviaDaAcao } from './api'
 import { IconeC5 } from './IconesDoCopiloto'
 
 /** Um valor; a cor (#RRGGBB) ganha a amostra ao lado. */
@@ -57,6 +57,35 @@ function Itens({ itens }: { itens: NonNullable<PreviaDaAcao['itens']> }) {
   )
 }
 
+const AUTOMACOES_A_VISTA = 3
+const FALA_COM_O_PACIENTE = 'fala com o paciente ou chama um sistema de fora'
+/** A prévia diz que alguma automação fala com o paciente, chama fora ou não pôde ser conferida. */
+export const automacoesPedemCuidado = (a: AutomacoesDaEscrita | null | undefined) => Boolean(a && (!a.conferidas || a.disparadas.some((d) => d.fala)))
+
+/**
+ * Onda 2, §3: as automações da empresa que a mudança aciona, uma por linha, com os efeitos. A que fala com o
+ * paciente (ou chama um sistema de fora) vem primeiro; acima de três, "e mais N".
+ */
+export function AutomacoesDaAcao({ automacoes }: { automacoes: AutomacoesDaEscrita | null | undefined }) {
+  if (!automacoes) return null
+  if (!automacoes.conferidas) return <div className="c5-alerta-d"><IconeC5 nome="espera" /><span>Não deu para conferir as automações da empresa agora. Por isso pedimos a sua aprovação.</span></div>
+  if (!automacoes.disparadas.length) return null
+  const ordem = [...automacoes.disparadas].sort((a, b) => Number(b.fala) - Number(a.fala))
+  const fora = ordem.length - AUTOMACOES_A_VISTA
+  return (
+    <ul className="c5-dispara" aria-label="Automações que isto dispara">
+      {ordem.slice(0, AUTOMACOES_A_VISTA).map((d, i) => (
+        <li key={`${d.id}-${i}`}>
+          <span>Isto dispara: <bdi>{d.nome}</bdi></span>
+          {d.efeitos.length > 0 && <small>{d.efeitos.join(' · ')}</small>}
+          {d.fala && <small>{FALA_COM_O_PACIENTE}</small>}
+        </li>
+      ))}
+      {fora > 0 && <li className="c5-dispara-mais">e mais {fora}{ordem.slice(AUTOMACOES_A_VISTA).some((d) => d.fala) && ' (fala com o paciente)'}</li>}
+    </ul>
+  )
+}
+
 export function DetalhesDaPrevia({ p }: { p: PreviaDaAcao }) {
   const temLinhas = Boolean(p.alvo || p.itens || p.campos.length || p.mudancas.length)
   return (
@@ -70,6 +99,7 @@ export function DetalhesDaPrevia({ p }: { p: PreviaDaAcao }) {
         </dl>
       )}
       {p.texto && <div className="c5-texto-previa"><small>Texto completo</small><p>{p.texto}</p></div>}
+      <AutomacoesDaAcao automacoes={p.automacoes} />
       {p.semVolta && <div className="c5-alerta-d"><IconeC5 nome="espera" /><span>Não dá para desfazer depois.</span></div>}
     </>
   )

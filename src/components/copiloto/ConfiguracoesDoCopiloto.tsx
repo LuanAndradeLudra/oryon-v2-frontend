@@ -12,7 +12,8 @@ import { TAREFAS_PRONTAS } from './comandos'
 import { NOME_DO_COPILOTO } from './nome'
 import { NIVEIS, useModos } from './opcoes'
 import { gravarPadroes, lerPadroes, type PadroesDaConversa } from './padroes'
-import { OQueSabe } from './Pendencias'
+import { Memoria } from './Memoria'
+import { Seg } from './Controles'
 import { ModalC5 } from './Camada'
 import { avisar } from './avisos'
 import { IconeC5 } from './IconesDoCopiloto'
@@ -30,14 +31,6 @@ const SECOES: Array<{ id: SecaoDasConfiguracoes; nome: string }> = [
   { id: 'uso', nome: 'Uso e franquia' },
   { id: 'dados', nome: 'Dados e privacidade' },
 ]
-
-function Seg<T extends string>({ rotulo, valor, opcoes, aoEscolher }: { rotulo: string; valor: T; opcoes: Array<{ valor: T; nome: string; dica?: string }>; aoEscolher: (v: T) => void }) {
-  return (
-    <span className="c5-seg-cfg" role="radiogroup" aria-label={rotulo}>
-      {opcoes.map((o) => <button key={o.valor} type="button" role="radio" aria-checked={valor === o.valor} aria-pressed={valor === o.valor} title={o.dica} onClick={() => aoEscolher(o.valor)}>{o.nome}</button>)}
-    </span>
-  )
-}
 
 function Geral() {
   const [p, setP] = useState<PadroesDaConversa>(lerPadroes)
@@ -116,7 +109,7 @@ function Uso() {
         <>
           <div className="c5-uso-grande"><AnelFranquia pct={pct} tamanho={56} /><div><b className="c5-num">{pct}%</b><div style={{ fontSize: 13, color: 'var(--tx3)' }}>da franquia usada</div></div></div>
           <div className="c5-campo"><span className="c5-rot"><b>No ritmo atual</b><small>Projeção para o fim do mês</small></span><span>{f.projecao}</span></div>
-          <div className="c5-campo"><span className="c5-rot"><b>Se acabar</b><small>Até renovar, respondo no nível Rápido</small></span><span style={{ color: 'var(--tx3)', fontSize: 13 }}>{f.esgotada ? 'acabou' : 'automático'}</span></div>
+          <div className="c5-campo"><span className="c5-rot"><b>Se acabar</b><small>Até renovar, respondo no nível Rápido, com respostas mais enxutas. Se o uso passar bem do limite, os pedidos param até renovar.</small></span><span style={{ color: 'var(--tx3)', fontSize: 13 }}>{f.esgotada ? 'acabou' : 'automático'}</span></div>
         </>
       )}
     </>
@@ -143,7 +136,7 @@ function CorpoDasConfiguracoes({ inicial, aoFechar }: { inicial: SecaoDasConfigu
         <div key={secao} className="c5-cfg-corpo">
           {secao === 'geral' && <Geral />}
           {secao === 'personalizacao' && <Personalizacao />}
-          {secao === 'memoria' && <OQueSabe />}
+          {secao === 'memoria' && <Memoria />}
           {secao === 'tarefas' && (
             <>
               <h3>Tarefas prontas</h3>
@@ -166,7 +159,8 @@ function CorpoDasConfiguracoes({ inicial, aoFechar }: { inicial: SecaoDasConfigu
               <div className="c5-campo"><span className="c5-rot"><b>Conversas</b><small>Conversas, artefatos, anexos e arquivos gerados saem depois de 90 dias sem uso, aqui e na Anthropic, que processa o {NOME_DO_COPILOTO}.</small></span><span style={{ color: 'var(--tx3)', fontSize: 13 }}>90 dias</span></div>
               <div className="c5-campo"><span className="c5-rot"><b>Apagar agora</b><small>No menu de cada conversa (título ou “⋯” na lista). Não dá para desfazer.</small></span></div>
               <div className="c5-campo"><span className="c5-rot"><b>Anexos</b><small>Podem ter dados de pacientes: vão só para o {NOME_DO_COPILOTO} e saem junto com a conversa. Anexo que não foi usado num pedido sai em 1 dia.</small></span></div>
-              <div className="c5-campo"><span className="c5-rot"><b>Memória da conta</b><small>Regras da casa e decisões ficam enquanto durar o contrato e só mudam pelo "Esperando você". Nela não entra dado de paciente.</small></span></div>
+              <div className="c5-campo"><span className="c5-rot"><b>Memória da empresa</b><small>Regras, decisões e termos ficam enquanto durar o contrato. A gestão corrige, arquiva ou apaga cada item em Memória. Nela não entra dado de paciente.</small></span></div>
+              <div className="c5-campo"><span className="c5-rot"><b>Quando alguém sai</b><small>De quem sai da empresa, apagamos 30 dias depois da saída a memória pessoal e as conversas, aqui e na Anthropic; o que a pessoa guardou para a empresa fica. Se a empresa encerra o contrato, vale o mesmo prazo para tudo do {NOME_DO_COPILOTO}.</small></span><span style={{ color: 'var(--tx2)', fontSize: 13 }}>30 dias</span></div>
               <div className="c5-campo"><span className="c5-rot"><b>Uso</b><small>Os números de uso continuam depois de apagar uma conversa, sem o texto do pedido.</small></span></div>
             </>
           )}

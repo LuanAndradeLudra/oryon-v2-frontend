@@ -481,6 +481,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       conversaId={conversaId}
       titulo={conversaId ? tituloNaTela : null}
       agente={ultimoTurno?.agente || null}
+      versoesDaFamilia={Math.max(1, ...versoes.map((v) => v.ids.length))}
       aoExportar={c.estado.turnos.length ? exportar : undefined}
       compacto={compacto}
       artefatos={artefatos.map((g) => {

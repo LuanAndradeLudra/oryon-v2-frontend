@@ -14,6 +14,15 @@ import { mesPorExtenso } from './estado'
 
 function Chevron() { return <IconeC5 nome="chev" className="c5-chev" /> }
 
+/** Escolha de uma entre poucas opções, lado a lado (Configurações). */
+export function Seg<T extends string>({ rotulo, valor, opcoes, aoEscolher }: { rotulo: string; valor: T; opcoes: Array<{ valor: T; nome: string; dica?: string }>; aoEscolher: (v: T) => void }) {
+  return (
+    <span className="c5-seg-cfg" role="radiogroup" aria-label={rotulo}>
+      {opcoes.map((o) => <button key={o.valor} type="button" role="radio" aria-checked={valor === o.valor} aria-pressed={valor === o.valor} title={o.dica} onClick={() => aoEscolher(o.valor)}>{o.nome}</button>)}
+    </span>
+  )
+}
+
 export function PilulaDoModo({ modo, aoAjustar, desligado }: {
   modo: ModoDaConversa
   aoAjustar: (c: { modo: ModoDaConversa }) => void

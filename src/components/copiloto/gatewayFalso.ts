@@ -8,6 +8,8 @@ export interface Chamada {
   metodo: string
   caminho: string
   corpo: Record<string, unknown>
+  /** O que veio depois do "?" (cursor, busca, limite). */
+  consulta: Record<string, string>
 }
 /** 'rede': a chamada chega ao gateway, mas a resposta se perde. Sem retorno: 200 com corpo vazio. */
 export type Resposta = { status?: number; corpo?: unknown } | 'rede' | undefined
@@ -18,13 +20,15 @@ export function gatewayFalso(responder: (c: Chamada) => Resposta | Promise<Respo
   let trilha: ReadableStreamDefaultController<Uint8Array> | null = null
   let seq = 0
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
-    const caminho = new URL(url).pathname.replace('/copiloto', '')
+    const endereco = new URL(url)
+    const caminho = endereco.pathname.replace('/copiloto', '')
     if (caminho.endsWith('/eventos')) return new Response(new ReadableStream<Uint8Array>({ start: (c) => { trilha = c } }))
-    const c: Chamada = { metodo: init.method ?? 'GET', caminho, corpo: typeof init.body === 'string' ? JSON.parse(init.body) : {} }
+    const c: Chamada = { metodo: init.method ?? 'GET', caminho, corpo: typeof init.body === 'string' ? JSON.parse(init.body) : {}, consulta: Object.fromEntries(endereco.searchParams) }
     chamadas.push(c)
     const r = await responder(c)
     if (r === 'rede') throw new TypeError('Failed to fetch')
-    return new Response(JSON.stringify(r?.corpo ?? {}), { status: r?.status ?? 200 })
+    // 204 não leva corpo (o Response recusa).
+    return new Response(r?.status === 204 ? null : JSON.stringify(r?.corpo ?? {}), { status: r?.status ?? 200 })
   }))
   return {
     chamadas,

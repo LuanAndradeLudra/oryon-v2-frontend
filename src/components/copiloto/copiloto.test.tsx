@@ -83,7 +83,7 @@ describe('leitor de texto', () => {
 
 const aprovacao = (extra: Partial<AprovacaoNaTela> = {}): AprovacaoNaTela => ({
   acaoId: 'a1', seq: 1, nome: 'salvar_rascunho_de_campanha', entrada: { nome: 'Retorno de dezembro', mensagem: 'Volte até 20/12', segmento_id: '0f4c1a2b-1111-4222-8333-444455556666' },
-  risco: 'medium', classe: 'comum', critica: false, contaminada: false, semOrigem: [], estado: 'aberta', ...extra,
+  risco: 'medium', classe: 'comum', critica: false, contaminada: false, semOrigem: [], estado: 'aberta', automacoes: null, motivo: null, ...extra,
 })
 
 const previa: EstadoDaPrevia = {
@@ -487,7 +487,7 @@ describe('fase 8: renomear, fixar e apagar', () => {
     expect(acoes.fixar).toHaveBeenCalledWith('a', true)
     fireEvent.click(screen.getByRole('button', { name: /Atendimento de novembro/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Apagar conversa' }))
-    expect(acoes.pedirApagar).toHaveBeenCalledWith('a', 'Atendimento de novembro')
+    expect(acoes.pedirApagar).toHaveBeenCalledWith('a', 'Atendimento de novembro', 1)
   })
 
   it('apagar pede confirmação; confirmado, chama o gateway e avisa quem usa', async () => {
@@ -590,15 +590,6 @@ describe('fase 12: arquivos gerados e Configurações', () => {
     await waitFor(() => expect(salvar).toHaveBeenCalledWith({ tamanho: 'curtas', formato: 'tabela', sobre: 'Cuido de Petrópolis.' }))
     await vi.waitFor(() => expect(lerAvisos().some((a) => a.texto === 'Preferências salvas')).toBe(true))
     ler.mockRestore(); salvar.mockRestore()
-  })
-
-  it('Memória: não promete gravar o que a pessoa diz na conversa (a memória dela é só leitura)', async () => {
-    const ler = vi.spyOn(copilotoApi, 'memoria').mockResolvedValue({ conta: [], pessoa: [] })
-    render(<MemoryRouter><ConfiguracoesDoCopiloto aberta aoFechar={vi.fn()} inicial="memoria" /></MemoryRouter>)
-    const apoio = await screen.findByText(/O que eu consulto antes de agir/)
-    expect(apoio.textContent).toContain('só em Personalização')
-    expect(apoio.textContent).not.toMatch(/dizendo na conversa/)
-    ler.mockRestore()
   })
 })
 

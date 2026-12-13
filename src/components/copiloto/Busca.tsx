@@ -1,14 +1,35 @@
 // ─── Buscar (visual v5) ──────────────────────────────────────────────────────
 //
 // Modal com o campo no topo: conversas e ações filtradas enquanto digita; setas, Enter e Esc (Ctrl /).
+// Onda 2, §5: as conversas vêm da busca do gateway (título e pedidos da pessoa, todas as páginas), não só das
+// que estão na barra. Sem texto, mostra as recentes.
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
-import type { ResumoDaConversa } from './api'
+import { copilotoApi, type ResumoDaConversa } from './api'
 import { ModalC5 } from './Camada'
 import { IconeC5, type NomeDoIcone } from './IconesDoCopiloto'
 import { Marca } from './Marca'
 import { agruparPorData } from './acesso'
+
+/** Espera a pessoa parar de digitar: uma busca por pausa, não uma por letra. */
+const PAUSA_DA_BUSCA_MS = 250
+
+/** O que o gateway achou para o termo (nulo: ainda buscando o termo atual). */
+function useBuscaDeConversas(termo: string): { conversas: ResumoDaConversa[]; erro: boolean } | null {
+  const [achado, setAchado] = useState<{ termo: string; conversas: ResumoDaConversa[]; erro: boolean } | null>(null)
+  useEffect(() => {
+    if (!termo) return
+    let vivo = true
+    const espera = window.setTimeout(() => {
+      copilotoApi.conversas({ busca: termo })
+        .then((p) => { if (vivo) setAchado({ termo, conversas: p.conversas, erro: false }) })
+        .catch(() => { if (vivo) setAchado({ termo, conversas: [], erro: true }) })
+    }, PAUSA_DA_BUSCA_MS)
+    return () => { vivo = false; window.clearTimeout(espera) }
+  }, [termo])
+  return achado?.termo === termo ? achado : null
+}
 
 export function Busca({ aberta, aoFechar, conversas, aoAbrir, acoes }: {
   aberta: boolean
@@ -19,13 +40,15 @@ export function Busca({ aberta, aoFechar, conversas, aoAbrir, acoes }: {
 }) {
   const [q, setQ] = useState('')
   const [ativa, setAtiva] = useState(0)
+  const termo = q.trim()
+  const achado = useBuscaDeConversas(termo)
+  const lista = useMemo(() => (termo ? achado?.conversas ?? [] : (conversas ?? []).slice(0, 12)), [termo, achado, conversas])
   const grupoDe = useMemo(() => {
     const m = new Map<string, string>()
-    for (const g of agruparPorData(conversas ?? [])) for (const c of g.itens) m.set(c.id, g.nome)
+    for (const g of agruparPorData(lista)) for (const c of g.itens) m.set(c.id, g.nome)
     return m
-  }, [conversas])
-  const s = q.trim().toLowerCase()
-  const lista = (conversas ?? []).filter((c) => (c.titulo ?? '').toLowerCase().includes(s)).slice(0, 12)
+  }, [lista])
+  const s = termo.toLowerCase()
   const acoesF = acoes.filter((a) => a.nome.toLowerCase().includes(s))
   const todos = [...lista.map((c) => () => { aoFechar(); aoAbrir(c.id) }), ...acoesF.map((a) => () => { aoFechar(); a.fazer() })]
   const fechar = () => { setQ(''); setAtiva(0); aoFechar() }
@@ -65,7 +88,9 @@ export function Busca({ aberta, aoFechar, conversas, aoAbrir, acoes }: {
             </button>
           )
         })}
-        {!lista.length && !acoesF.length && <p className="c5-menu-vazio">Nada encontrado.</p>}
+        {termo && !achado && !acoesF.length && <p className="c5-menu-vazio" role="status">Buscando…</p>}
+        {achado?.erro && <p className="c5-menu-vazio" role="alert">Não deu para buscar agora. Tente de novo em instantes.</p>}
+        {(!termo || (achado && !achado.erro)) && !lista.length && !acoesF.length && <p className="c5-menu-vazio">Nada encontrado. A busca olha o nome das conversas e o que você pediu.</p>}
       </div>
     </ModalC5>
   )

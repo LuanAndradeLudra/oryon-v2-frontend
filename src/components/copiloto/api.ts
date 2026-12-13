@@ -18,6 +18,39 @@ export interface FaltaDeOrigem {
   trecho: string
 }
 
+/** As automações da empresa que uma escrita dispara (contrato da onda 2, §3.1). */
+export interface AutomacoesDaEscrita {
+  /** false: não deu para ler as automações; o gateway trata como se disparasse e falasse. */
+  conferidas: boolean
+  disparadas: Array<{
+    id: string
+    /** Como a empresa chamou a automação. */
+    nome: string
+    /** Manda mensagem ao paciente ou chama um sistema de fora. */
+    fala: boolean
+    /** Em português: "Manda o modelo Boas-vindas", "Muda a etapa". */
+    efeitos: string[]
+    emCascata: boolean
+  }>
+}
+/** Por que o gateway pediu a pessoa numa escrita que, no Automático, rodaria sozinha (onda 2, §3.2). */
+export type MotivoDaAprovacao = 'automacao' | 'automacao_nao_conferida' | null
+
+const ehTextoDe = (v: unknown): v is string => typeof v === 'string'
+/** As automações como o contrato diz; qualquer coisa fora dele vira nulo. */
+export function lerAutomacoes(v: unknown): AutomacoesDaEscrita | null {
+  if (v === null || typeof v !== 'object') return null
+  const { conferidas, disparadas } = v as Record<string, unknown>
+  if (typeof conferidas !== 'boolean' || !Array.isArray(disparadas)) return null
+  const valem = disparadas.every((d: unknown) => {
+    const x = (d ?? {}) as Record<string, unknown>
+    return ehTextoDe(x.id) && ehTextoDe(x.nome) && x.nome.trim() !== '' && typeof x.fala === 'boolean' && typeof x.emCascata === 'boolean'
+      && Array.isArray(x.efeitos) && x.efeitos.every(ehTextoDe)
+  })
+  return valem ? { conferidas, disparadas: disparadas as AutomacoesDaEscrita['disparadas'] } : null
+}
+export const lerMotivoDaAprovacao = (v: unknown): MotivoDaAprovacao => (v === 'automacao' || v === 'automacao_nao_conferida' ? v : null)
+
 /** O que uma ação vai fazer, nas palavras do servidor (contrato da onda 1, §4). */
 export interface PreviaDaAcao {
   ferramenta: string
@@ -30,6 +63,8 @@ export interface PreviaDaAcao {
   itens: { total: number; amostra: string[] } | null
   semVolta: boolean
   expiraEm: string | null
+  /** Onda 2, §3: null quando a escrita não pode disparar automação; ausente no gateway antigo. */
+  automacoes?: AutomacoesDaEscrita | null
 }
 
 /** Aprovar exige o hash da prévia que a pessoa viu; recusar, não. */
@@ -90,7 +125,16 @@ export interface ResumoDaConversa {
   atualizadaEm: string
   /** Fase 8: fixada no topo da barra. */
   fixada?: boolean
+  /** Onda 2, §5: a linha é a família de versões; quantas ela tem (apagar leva todas). */
+  versoes?: number
 }
+
+/** Uma página da lista (onda 2, §5): `proximo` é o cursor da seguinte; nulo, acabou. */
+export interface PaginaDeConversas {
+  conversas: ResumoDaConversa[]
+  proximo: string | null
+}
+const CONVERSAS_POR_PAGINA = 30
 
 export interface EstadoDaFranquia {
   mes: string
@@ -109,19 +153,68 @@ export interface PropostaDeMemoria {
   criadaEm: string
 }
 
-export interface ArquivoDeMemoria {
-  caminho: string
+/** A memória em itens (contrato da onda 2, §4.2). */
+export type EscopoDaMemoria = 'empresa' | 'pessoa'
+export type TipoDeMemoria = 'regra' | 'decisao' | 'termo' | 'recusa' | 'preferencia' | 'correcao' | 'trabalho'
+export interface ItemDeMemoria {
+  id: string
+  escopo: EscopoDaMemoria
+  tipo: TipoDeMemoria
+  titulo: string
   conteudo: string
+  /** Substituída e recusada não vêm na lista. */
+  estado: 'proposta' | 'ativa' | 'arquivada'
+  versao: number
+  origem: 'tela' | 'conversa' | 'importada'
+  conversaId: string | null
+  /** A conversa de onde veio leu mensagens de clientes. */
+  leuDeFora: boolean
+  autor: { id: string; voce: boolean }
+  /** "AAAA-MM-DD". */
+  validaAte: string | null
+  atualizadaEm: string
+}
+export interface MemoriaDoCopiloto {
+  empresa: ItemDeMemoria[]
+  pessoa: ItemDeMemoria[]
+  podeEditarEmpresa: boolean
+  /** Quanto do espaço do começo da conversa nova a memória ocupa. */
+  uso: { tokens: number; teto: number }
+  /** Ids dos itens ativos que não couberam. */
+  foraDoBloco: string[]
+  instrucoesCortadas: boolean
+  /** false: a leitura das instruções da Base de conhecimento falhou. */
+  instrucoesLidas: boolean
+}
+export interface VersaoDoItemDeMemoria {
+  versao: number
+  titulo: string
+  conteudo: string
+  estado: string
+  por: { id: string; voce: boolean }
+  em: string
+}
+export interface NovoItemDeMemoria {
+  escopo: EscopoDaMemoria
+  tipo: TipoDeMemoria
+  titulo: string
+  conteudo: string
+  validaAte?: string
+  /** O item ativo do mesmo assunto, que este troca. */
+  substitui?: string
 }
 
 /** Erro do gateway, com o status e o código (a tela decide o que oferecer). */
 export class ErroDoCopiloto extends Error {
   readonly status: number
   readonly codigo?: string
-  constructor(message: string, status: number, codigo?: string) {
+  /** Em `ja_existe` (memória): o item ativo do mesmo assunto. */
+  readonly id?: string
+  constructor(message: string, status: number, codigo?: string, id?: string) {
     super(message)
     this.status = status
     this.codigo = codigo
+    this.id = id
   }
 }
 
@@ -129,6 +222,9 @@ export class ErroDoCopiloto extends Error {
 const TEXTO_DA_RECUSA: Record<string, string> = {
   ja_trabalhando: 'Ainda estou trabalhando no pedido anterior desta conversa. Espere eu terminar e envie de novo.',
   muitos_pedidos: 'Há pedidos demais em andamento, seus ou da sua equipe. Espere um deles terminar e envie de novo.',
+  // Onda 2, §8: passou do teto do Rápido depois da franquia; a tela mostra o plano, sem "tentar de novo".
+  franquia_esgotada: 'A franquia do Copiloto deste mês acabou e o uso passou do limite. Novos pedidos voltam quando a franquia renovar.',
+  plataforma_cheia: 'O Copiloto está com muito movimento agora. Tente de novo em alguns minutos.',
 }
 
 /** Na decisão, não há o que enviar de novo: o cartão continua esperando, e a pessoa decide outra vez. */
@@ -152,15 +248,22 @@ async function chamar<T>(caminho: string, init: RequestInit = {}, textos: Record
   } catch {
     throw new ErroDoCopiloto('Não consegui falar com o Copiloto. Confira a conexão e tente de novo.', 0)
   }
-  const corpo = (await res.json().catch(() => ({}))) as { error?: string; codigo?: string }
-  if (!res.ok) throw new ErroDoCopiloto(textos[corpo.codigo ?? ''] ?? corpo.error ?? 'O Copiloto não respondeu como esperado.', res.status, corpo.codigo)
+  const corpo = (await res.json().catch(() => ({}))) as { error?: string; codigo?: string; id?: unknown }
+  if (!res.ok) throw new ErroDoCopiloto(textos[corpo.codigo ?? ''] ?? corpo.error ?? 'O Copiloto não respondeu como esperado.', res.status, corpo.codigo, typeof corpo.id === 'string' ? corpo.id : undefined)
   return corpo as T
 }
 
 const json = (corpo: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(corpo) })
 
 export const copilotoApi = {
-  conversas: () => chamar<{ conversas: ResumoDaConversa[] }>('/copiloto/conversas').then((r) => r.conversas),
+  /** Uma linha por família de versões; a busca olha o título e os pedidos da pessoa. */
+  conversas: ({ cursor, busca }: { cursor?: string | null; busca?: string } = {}) => {
+    const q = new URLSearchParams({ limite: String(CONVERSAS_POR_PAGINA), ...(cursor ? { cursor } : {}), ...(busca ? { busca } : {}) })
+    return chamar<{ conversas: ResumoDaConversa[]; proximo?: string | null }>(`/copiloto/conversas?${q}`)
+      .then((r): PaginaDeConversas => ({ conversas: r.conversas, proximo: r.proximo ?? null }))
+  },
+  /** Todas as que esperam a pessoa, sem o corte da página. */
+  esperando: () => chamar<{ conversas: ResumoDaConversa[] }>('/copiloto/conversas/esperando').then((r) => r.conversas),
   novaConversa: (p: { nivel?: NivelDaConversa; continuarDe?: string } = {}) =>
     chamar<{ id: string; nivel: NivelDaConversa; continuou?: boolean }>('/copiloto/conversas', json(p)),
   estado: (id: string) =>
@@ -224,7 +327,15 @@ export const copilotoApi = {
   franquia: () => chamar<EstadoDaFranquia>('/copiloto/franquia'),
   propostas: () => chamar<{ propostas: PropostaDeMemoria[] }>('/copiloto/propostas').then((r) => r.propostas),
   decidirProposta: (id: string, aprovar: boolean) => chamar<{ estado: string }>(`/copiloto/propostas/${id}`, json({ aprovar })),
-  memoria: () => chamar<{ conta: ArquivoDeMemoria[]; pessoa: ArquivoDeMemoria[] }>('/copiloto/memoria'),
+  memoria: () => chamar<MemoriaDoCopiloto>('/copiloto/memoria'),
+  criarNaMemoria: (novo: NovoItemDeMemoria) => chamar<ItemDeMemoria>('/copiloto/memoria', json(novo)),
+  /** `versao`: a que a pessoa viu; se o item mudou desde então, o gateway recusa com `mudou`. */
+  corrigirNaMemoria: (id: string, campos: { titulo: string; conteudo: string; validaAte: string | null; versao: number }) =>
+    chamar<ItemDeMemoria>(`/copiloto/memoria/${id}`, { method: 'PATCH', body: JSON.stringify(campos) }),
+  arquivarNaMemoria: (id: string) => chamar<ItemDeMemoria>(`/copiloto/memoria/${id}/arquivar`, json({})),
+  /** Apaga de vez, com as versões. */
+  apagarDaMemoria: (id: string) => chamar<unknown>(`/copiloto/memoria/${id}`, { method: 'DELETE' }),
+  versoesNaMemoria: (id: string) => chamar<{ versoes: VersaoDoItemDeMemoria[] }>(`/copiloto/memoria/${id}/versoes`).then((r) => r.versoes),
 }
 
 /** Separa um bloco SSE ("id: 3\nevent: x\ndata: {...}") no evento da trilha. */

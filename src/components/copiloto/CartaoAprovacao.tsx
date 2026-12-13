@@ -13,7 +13,7 @@ import type { DecisaoDaPessoa } from './api'
 import { acoesRegistradas, camposLegiveis, RISCO_EM_PORTUGUES, tituloDaAprovacao, tituloDoRegistro, type AprovacaoNaTela } from './estado'
 import { IconeC5 } from './IconesDoCopiloto'
 import { Marca } from './Marca'
-import { DetalhesDaPrevia, ListaDePrevias, Valor } from './Previa'
+import { AutomacoesDaAcao, automacoesPedemCuidado, DetalhesDaPrevia, ListaDePrevias, Valor } from './Previa'
 import { prazoDaPrevia, type EstadoDaPrevia } from './previas'
 import { hora } from './quando'
 
@@ -120,6 +120,8 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
   const prazo = previa.fase === 'pronta' ? prazoDaPrevia(previas) : null
   const problema = impedimento(previa)
   const risco = a.risco && a.risco !== 'low' ? ` · risco ${RISCO_EM_PORTUGUES[a.risco] ?? a.risco}` : ''
+  // A prévia é mais nova que o evento: só sem ela (conversa antiga, ou ainda carregando) valem as do evento.
+  const automacoesDoEvento = previas.some((p) => p.automacoes !== undefined) ? null : a.automacoes
   return (
     <section ref={cartao} tabIndex={-1} aria-label={`${a.critica ? 'Confirmação' : 'Aprovação'}: ${titulo}`} aria-busy={previa.fase === 'carregando'} className={cn('c5-decisao c5-com-previa', a.critica && 'c5-critica')}>
       <div>
@@ -133,6 +135,8 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
       {previa.fase === 'pronta' && previa.atualizada && <Alerta>{`Os detalhes foram atualizados agora. Confira de novo antes de ${a.critica ? 'confirmar' : 'aprovar'}.`}</Alerta>}
       {previa.fase === 'pronta' && previa.conferida && !previa.atualizada && <Alerta>{`Os detalhes foram conferidos de novo. Confira e ${a.critica ? 'confirme' : 'aprove'}.`}</Alerta>}
       {varias ? <ListaDePrevias previas={previas} /> : previas[0] && <DetalhesDaPrevia p={previas[0]} />}
+      <AutomacoesDaAcao automacoes={automacoesDoEvento} />
+      {a.motivo === 'automacao' && <Alerta>Pedimos você porque isto dispara uma automação que fala com o paciente.</Alerta>}
       {problema && <p role="alert" className="c5-sem-previa">{problema}</p>}
       {a.contaminada && <AlertaDeClientes />}
       <AlertaDeOrigem a={a} />
@@ -156,10 +160,20 @@ const CUIDADO_DA_CLASSE: Record<string, string> = {
   paciente: 'muda o que a IA diz ou o que chega a pacientes',
 }
 /**
- * Por que a mudança entra desmarcada no lote (nulo: entra marcada). Risco alto e as classes `acesso` e
- * `paciente` a pessoa decide uma a uma; sem o risco ou a classe no evento, na dúvida, também.
+ * Por que a mudança entra desmarcada no lote (nulo: entra marcada). Risco alto, as classes `acesso` e
+ * `paciente` e a escrita pedida pela automação a pessoa decide uma a uma; sem o risco ou a classe no evento, na
+ * dúvida, também.
  */
-function cuidadoNoLote(a: AprovacaoNaTela): string | null {
+function cuidadoNoLote(a: AprovacaoNaTela, previa: EstadoDaPrevia): string | null {
+  // Onda 2, §3: a automação é o que trouxe a pessoa; marcada de saída, ela aprovaria sem olhar.
+  if (a.motivo === 'automacao') return 'Dispara uma automação que fala com o paciente: confira antes de marcar'
+  if (a.motivo === 'automacao_nao_conferida') return 'Dispara uma automação que não deu para conferir: confira antes de marcar'
+  // Em "Perguntar sempre" não há `motivo`: só a prévia pronta diz que a automação fala com o paciente ou chama fora.
+  if (previa.fase === 'pronta') {
+    const automacoes = previa.previas.map((p) => p.automacoes).filter((x) => x !== undefined && x !== null)
+    if (automacoes.some((x) => !x.conferidas)) return 'Dispara uma automação que não deu para conferir: confira antes de marcar'
+    if (automacoes.some(automacoesPedemCuidado)) return 'Dispara uma automação que fala com o paciente ou chama um sistema de fora: confira antes de marcar'
+  }
   const alto = a.risco !== 'low' && a.risco !== 'medium'
   if (!alto && a.classe === 'comum') return null
   const risco = `Risco ${alto ? RISCO_EM_PORTUGUES[a.risco] ?? 'alto' : RISCO_EM_PORTUGUES[a.risco]}`
@@ -183,14 +197,16 @@ export function RevisaoEmLote({ abertas, previas, escolhas, aoEscolher, aoBuscar
 }) {
   const [enviando, setEnviando] = useState(false)
   const secao = useRef<HTMLElement>(null)
-  // Na primeira vez, o que não pede cuidado entra marcado; o que chega depois, desmarcado.
-  const primeira = abertas.every((a) => !(a.acaoId in escolhas))
-  const padrao = (a: AprovacaoNaTela) => primeira && !cuidadoNoLote(a)
+  // As que já esperavam na primeira renderização e não pedem cuidado entram marcadas; as que chegam depois, desmarcadas.
+  const iniciais = useRef<Set<string> | null>(null)
+  if (iniciais.current === null) iniciais.current = abertas.every((a) => !(a.acaoId in escolhas)) ? new Set(abertas.map((a) => a.acaoId)) : new Set()
+  const padrao = (a: AprovacaoNaTela) => iniciais.current!.has(a.acaoId) && !cuidadoNoLote(a, previas[a.acaoId] ?? CARREGANDO)
   useEffect(() => {
-    const faltam = abertas.filter((a) => !(a.acaoId in escolhas))
+    // O padrão só é gravado com a prévia à mão: é ela que diz se a automação fala com o paciente.
+    const faltam = abertas.filter((a) => !(a.acaoId in escolhas) && (previas[a.acaoId] ?? CARREGANDO).fase !== 'carregando')
     if (faltam.length) aoEscolher(Object.fromEntries(faltam.map((a) => [a.acaoId, padrao(a)])))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [abertas, escolhas])
+  }, [abertas, escolhas, previas])
   const itens = abertas.map((a) => {
     const previa = previas[a.acaoId] ?? CARREGANDO
     return { a, previa, hash: previa.fase === 'pronta' && (escolhas[a.acaoId] ?? padrao(a)) ? previa.hash : null }
@@ -216,7 +232,7 @@ export function RevisaoEmLote({ abertas, previas, escolhas, aoEscolher, aoBuscar
         {itens.map(({ a, previa, hash }, i) => {
           const vistas = previa.fase === 'pronta' || previa.fase === 'incompleta' ? previa.previas : []
           const titulo = vistas[0]?.titulo ?? tituloDaAprovacao(a).titulo
-          const cuidado = cuidadoNoLote(a)
+          const cuidado = cuidadoNoLote(a, previa)
           return (
             <div key={a.acaoId} className="c5-item-lote">
               <button type="button" className="c5-escolha" role="checkbox" aria-checked={hash !== null} disabled={enviando || previa.fase !== 'pronta'} onClick={() => aoEscolher({ [a.acaoId]: hash === null })}>

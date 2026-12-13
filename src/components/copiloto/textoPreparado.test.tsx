@@ -30,7 +30,7 @@ function App() {
 function abrirEm(rota: string) {
   let entregar: (r: Response) => void = () => {}
   const lista = new Promise<Response>((r) => { entregar = r })
-  vi.stubGlobal('fetch', vi.fn((url: string) => (String(url).endsWith('/copiloto/conversas') ? lista.then((r) => r.clone()) : new Promise(() => {}))))
+  vi.stubGlobal('fetch', vi.fn((url: string) => (String(url).includes('/copiloto/conversas?') ? lista.then((r) => r.clone()) : new Promise(() => {}))))
   render(<MemoryRouter initialEntries={[rota]}><CopilotProvider><App /></CopilotProvider></MemoryRouter>)
   const recente = { id: 'recente', nivel: 'auto', estado: 'livre', titulo: 'Conversa de agora há pouco', atualizadaEm: new Date().toISOString() }
   return { chegarLista: () => act(async () => { entregar(new Response(JSON.stringify({ conversas: [recente] }))); await new Promise((r) => setTimeout(r, 20)) }) }

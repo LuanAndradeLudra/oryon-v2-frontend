@@ -32,15 +32,50 @@ import { AvisosC5, MenuC5 } from './Camada'
 import { IconeC5 } from './IconesDoCopiloto'
 import { FranquiaNaBarra } from './Controles'
 import { Busca } from './Busca'
+import { avisar } from './avisos'
 import './v5.css'
 import './v5-app.css'
 
+interface ListaDaBarra {
+  /** A primeira página (nula até chegar). */
+  primeira: ResumoDaConversa[] | null
+  /** As que a pessoa pediu com "Mostrar mais". */
+  depois: ResumoDaConversa[]
+  proximo: string | null
+}
+
+/**
+ * A lista da barra, por páginas (onda 2, §5). Recarregar troca a primeira página: as de "Mostrar mais" ficam, menos as que subiram para a primeira,
+ * e as que a primeira empurrou para fora passam a elas (a que foi apagada sai das duas).
+ */
 function useConversasRecentes() {
-  const [lista, setLista] = useState<ResumoDaConversa[] | null>(null)
+  const [l, setL] = useState<ListaDaBarra>({ primeira: null, depois: [], proximo: null })
+  const [carregandoMais, setCarregandoMais] = useState(false)
   const recarregar = useCallback(() => {
-    copilotoApi.conversas().then(setLista).catch(() => setLista((l) => l ?? []))
+    copilotoApi.conversas()
+      .then((p) => setL((e) => {
+        if (!e.depois.length) return { primeira: p.conversas, depois: [], proximo: p.proximo }
+        const ids = new Set(p.conversas.map((c) => c.id))
+        // A que saiu da primeira página (entrou uma nova) passa para o começo de "depois": o cursor guardado não a devolveria.
+        const empurradas = (e.primeira ?? []).filter((c) => !ids.has(c.id))
+        return { primeira: p.conversas, depois: [...empurradas, ...e.depois].filter((c, i, todas) => !ids.has(c.id) && todas.findIndex((x) => x.id === c.id) === i), proximo: e.proximo }
+      }))
+      .catch(() => setL((e) => ({ ...e, primeira: e.primeira ?? [] })))
   }, [])
   useEffect(recarregar, [recarregar])
+  const carregarMais = useCallback(() => {
+    if (!l.proximo || carregandoMais) return
+    setCarregandoMais(true)
+    copilotoApi.conversas({ cursor: l.proximo })
+      .then((p) => setL((e) => {
+        const ja = new Set([...(e.primeira ?? []), ...e.depois].map((c) => c.id))
+        return { ...e, depois: [...e.depois, ...p.conversas.filter((c) => !ja.has(c.id))], proximo: p.proximo }
+      }))
+      .catch(() => avisar('Não deu para trazer mais conversas agora', 'fechar', true))
+      .finally(() => setCarregandoMais(false))
+  }, [l.proximo, carregandoMais])
+  const remover = useCallback((id: string) => setL((e) => ({ ...e, primeira: e.primeira?.filter((c) => c.id !== id) ?? null, depois: e.depois.filter((c) => c.id !== id) })), [])
+  const lista = useMemo(() => (l.primeira ? [...l.primeira, ...l.depois] : null), [l])
   // Conversas abertas em outra aba ou aparelho aparecem quando a pessoa volta para esta (04/12).
   useEffect(() => {
     const aoVoltar = () => { if (document.visibilityState === 'visible') recarregar() }
@@ -48,7 +83,19 @@ function useConversasRecentes() {
     document.addEventListener('visibilitychange', aoVoltar)
     return () => { window.removeEventListener('focus', aoVoltar); document.removeEventListener('visibilitychange', aoVoltar) }
   }, [recarregar])
-  return { lista, recarregar }
+  return { lista, primeira: l.primeira, recarregar, temMais: l.proximo !== null, carregarMais, carregandoMais, remover }
+}
+
+/** Onda 2, §5: as que esperam a pessoa vêm inteiras do gateway (a lista tem corte); sem a rota, valem as da lista. */
+function useConversasEsperando(primeira: ResumoDaConversa[] | null) {
+  const [esperando, setEsperando] = useState<ResumoDaConversa[] | null>(null)
+  useEffect(() => {
+    if (!primeira) return
+    let vivo = true
+    copilotoApi.esperando().then((x) => { if (vivo) setEsperando(x) }).catch(() => { if (vivo) setEsperando(null) })
+    return () => { vivo = false }
+  }, [primeira])
+  return esperando ?? (primeira ?? []).filter((c) => c.esperando)
 }
 
 type Aba = 'conversa' | 'pendencias'
@@ -93,37 +140,21 @@ function LinhaDaConversa({ c, atual, aoEscolher, acoes }: { c: ResumoDaConversa;
         <button type="button" className="c5-opcao c5-uma" role="menuitem" onClick={() => { setMenu(false); setRascunho(c.titulo ?? ''); setEditando(true) }}><span className="c5-ico"><IconeC5 nome="config" tamanho={16} /></span><span className="c5-txt"><span className="c5-nm">Renomear</span></span></button>
         <button type="button" className="c5-opcao c5-uma" role="menuitem" onClick={() => { setMenu(false); void acoes.fixar(c.id, !c.fixada) }}><span className="c5-ico"><IconeC5 nome="fixar" tamanho={16} /></span><span className="c5-txt"><span className="c5-nm">{c.fixada ? 'Desafixar' : 'Fixar'}</span></span></button>
         <div className="c5-sep" />
-        <button type="button" className="c5-opcao c5-uma c5-perigo" role="menuitem" onClick={() => { setMenu(false); acoes.pedirApagar(c.id, c.titulo) }}><span className="c5-ico"><IconeC5 nome="fechar" tamanho={16} /></span><span className="c5-txt"><span className="c5-nm">Apagar</span></span></button>
+        <button type="button" className="c5-opcao c5-uma c5-perigo" role="menuitem" onClick={() => { setMenu(false); acoes.pedirApagar(c.id, c.titulo, c.versoes) }}><span className="c5-ico"><IconeC5 nome="fechar" tamanho={16} /></span><span className="c5-txt"><span className="c5-nm">Apagar</span></span></button>
       </MenuC5>
     </div>
   )
 }
 
 /**
- * Visual v5: as versões de um pedido editado são conversas à parte no gateway, mas na barra contam
- * como uma conversa só (como no ChatGPT): fica a versão aberta ou, se nenhuma, a mais recente.
- * Ramos continuam como linhas próprias.
+ * As versões de um pedido editado são conversas à parte no gateway, mas a lista já vem com uma linha por família
+ * (onda 2, §5), como no ChatGPT. Ramos continuam como linhas próprias.
  */
-function umaLinhaPorConversa(lista: ResumoDaConversa[], aberta: string | null) {
-  const porId = new Map(lista.map((c) => [c.id, c]))
-  const raiz = (c: ResumoDaConversa) => {
-    let atual = c
-    const vistas = new Set<string>()
-    while (atual.origem?.tipo === 'versao' && porId.has(atual.origem.id) && !vistas.has(atual.id)) { vistas.add(atual.id); atual = porId.get(atual.origem.id)! }
-    return atual.id
-  }
-  const escolhida = new Map<string, ResumoDaConversa>()
-  for (const c of lista) {
-    const r = raiz(c)
-    const ja = escolhida.get(r)
-    if (!ja || c.id === aberta || (ja.id !== aberta && c.atualizadaEm > ja.atualizadaEm)) escolhida.set(r, c)
-  }
-  const ficam = new Set([...escolhida.values()].map((c) => c.id))
-  return lista.filter((c) => ficam.has(c.id))
-}
-
-function BarraDeConversas({ lista, conversaId, aba, nEsperando, aoEscolher, aoNova, aoBuscar, aoEsperando, aoRecolher, acoes, erro, aoAbrirConfiguracoes }: {
+function BarraDeConversas({ lista, temMais, carregandoMais, aoCarregarMais, conversaId, aba, nEsperando, aoEscolher, aoNova, aoBuscar, aoEsperando, aoRecolher, acoes, erro, aoAbrirConfiguracoes }: {
   lista: ResumoDaConversa[] | null
+  temMais: boolean
+  carregandoMais: boolean
+  aoCarregarMais: () => void
   conversaId: string | null
   aba: Aba
   nEsperando: number
@@ -137,10 +168,10 @@ function BarraDeConversas({ lista, conversaId, aba, nEsperando, aoEscolher, aoNo
   aoAbrirConfiguracoes: (secao?: SecaoDasConfiguracoes) => void
 }) {
   const grupos = useMemo(() => {
-    const todas = umaLinhaPorConversa(lista ?? [], conversaId)
+    const todas = lista ?? []
     const fixadas = todas.filter((c) => c.fixada)
     return [...(fixadas.length ? [{ nome: 'Fixadas', itens: fixadas }] : []), ...agruparPorData(todas.filter((c) => !c.fixada))]
-  }, [lista, conversaId])
+  }, [lista])
   const trabalhando = (lista ?? []).some((c) => c.estado === 'trabalhando')
   return (
     <aside className="c5-barra" aria-label="Conversas do Copiloto">
@@ -163,6 +194,7 @@ function BarraDeConversas({ lista, conversaId, aba, nEsperando, aoEscolher, aoNo
             {g.itens.map((c) => <LinhaDaConversa key={c.id} c={c} atual={c.id === conversaId && aba === 'conversa'} aoEscolher={aoEscolher} acoes={acoes} />)}
           </div>
         ))}
+        {temMais && <button type="button" className="c5-mais-lista" disabled={carregandoMais} onClick={aoCarregarMais}>{carregandoMais ? 'Carregando…' : 'Mostrar mais'}</button>}
       </nav>
       <div className="c5-barra-pe">
         <FranquiaNaBarra aoDetalhes={() => aoAbrirConfiguracoes('uso')} />
@@ -182,15 +214,16 @@ function origemNaLista(lista: ResumoDaConversa[] | null | undefined, id: string 
 export function CopilotoPagina() {
   const { user } = useAuth()
   const [params, setParams] = useSearchParams()
-  const { lista, recarregar } = useConversasRecentes()
+  const { lista, primeira, recarregar, temMais, carregarMais, carregandoMais, remover } = useConversasRecentes()
+  const esperando = useConversasEsperando(primeira)
   const { preloadedMessage, clearPreload } = useCopilotContext()
   const conversaId = params.get('conversa')
   const aba = (params.get('aba') as Aba | null) === 'pendencias' ? 'pendencias' : 'conversa'
   const gestao = isAdminTier(user?.role)
   const pode = usePodeVerCopiloto()
   const { chave, aoNascer } = useChaveDaConversa(conversaId)
-  const { itens: propostas } = usePropostasDeMemoria(gestao, lista)
-  const nEsperando = (lista ?? []).filter((c) => c.esperando).length + (propostas?.length ?? 0)
+  const { itens: propostas } = usePropostasDeMemoria(gestao, primeira)
+  const nEsperando = esperando.length + (propostas?.length ?? 0)
   const [folhaAoLado, setFolhaAoLado] = useState(false)
   const [config, setConfig] = useState<{ aberta: boolean; secao: SecaoDasConfiguracoes }>({ aberta: false, secao: 'geral' })
   const [recolhida, setRecolhida] = useState(false)
@@ -225,7 +258,7 @@ export function CopilotoPagina() {
     }
   }, [lista, conversaId, preloadedMessage, aba, setParams])
 
-  const { acoes, dialogo, erro: erroDasAcoes } = useAcoesDaConversa(recarregar, (id) => { if (id === conversaId) ir({ conversa: null, aba: 'conversa' }) })
+  const { acoes, dialogo, erro: erroDasAcoes } = useAcoesDaConversa(recarregar, (id) => { remover(id); if (id === conversaId) ir({ conversa: null, aba: 'conversa' }) })
 
   useEffect(() => {
     const atalho = (e: KeyboardEvent) => {
@@ -247,6 +280,9 @@ export function CopilotoPagina() {
       <div className={cn('c5-app', folhaAoLado && 'c5-com-folha', recolhida && 'c5-barra-recolhida', gaveta && 'c5-gaveta-aberta')}>
         <BarraDeConversas
           lista={lista}
+          temMais={temMais}
+          carregandoMais={carregandoMais}
+          aoCarregarMais={carregarMais}
           conversaId={conversaId}
           aba={aba}
           nEsperando={nEsperando}
@@ -263,7 +299,7 @@ export function CopilotoPagina() {
           {aba === 'pendencias' ? (
             <div className="c5-principal">
               <header className="c5-cab">{hamb}{recolhida && abreBarra}<span className="c5-titulo" style={{ cursor: 'default' }}><span className="c5-t">Esperando você</span></span></header>
-              <EsperandoVoce conversas={lista} gestao={gestao} aoAbrir={(id) => ir({ conversa: id, aba: 'conversa' })} />
+              <EsperandoVoce esperando={esperando} gestao={gestao} aoAbrir={(id) => ir({ conversa: id, aba: 'conversa' })} />
             </div>
           ) : aba === 'conversa' && !conversaId && !preloadedMessage && lista === null && !retomou.current ? (
             // A lista ainda não chegou e vai decidir se retoma a última conversa: sem caixa de pedido
@@ -285,7 +321,7 @@ export function CopilotoPagina() {
               aoAbrirConfiguracoes={abrirConfig}
               aoRamificar={(id) => { ir({ conversa: id, aba: 'conversa' }); recarregar() }}
               cabecalho={{
-                recentes: lista && umaLinhaPorConversa(lista, conversaId),
+                recentes: lista,
                 aoEscolher: (id) => ir({ conversa: id, aba: 'conversa' }),
                 aoNova: () => ir({ conversa: null, aba: 'conversa' }),
                 aoAbrirRecentes: recarregar,
@@ -322,19 +358,19 @@ function ConteudoDoPainel({ aoFechar }: { aoFechar: () => void }) {
   const { pathname } = useLocation()
   const [conversaId, setConversaId] = useState<string | null>(null)
   const { chave, aoNascer } = useChaveDaConversa(conversaId)
-  const { lista, recarregar } = useConversasRecentes()
+  const { lista, recarregar, remover } = useConversasRecentes()
   const procurou = useRef(false)
   const area = areaDaRota(pathname)
   const [semTela, setSemTela] = useState<string | null>(null)
   const tela = area && semTela !== pathname ? area : null
-  const { acoes, dialogo } = useAcoesDaConversa(recarregar, (id) => setConversaId((atual) => (atual === id ? null : atual)))
+  const { acoes, dialogo } = useAcoesDaConversa(recarregar, (id) => { remover(id); setConversaId((atual) => (atual === id ? null : atual)) })
   const [config, setConfig] = useState<{ aberta: boolean; secao: SecaoDasConfiguracoes }>({ aberta: false, secao: 'geral' })
 
   useEffect(() => {
     if (!isOpen || procurou.current) return
     procurou.current = true
     if (preloadedMessage) return
-    copilotoApi.conversas().then((l) => setConversaId(conversaParaRetomar(l))).catch(() => undefined)
+    copilotoApi.conversas().then((p) => setConversaId(conversaParaRetomar(p.conversas))).catch(() => undefined)
   }, [isOpen, preloadedMessage])
 
   const paginaHref = `/copilot${conversaId ? `?conversa=${conversaId}` : ''}`
@@ -359,7 +395,7 @@ function ConteudoDoPainel({ aoFechar }: { aoFechar: () => void }) {
         aoAbrirConfiguracoes={(secao) => setConfig({ aberta: true, secao: (secao as SecaoDasConfiguracoes) ?? 'geral' })}
         aoRamificar={(id) => { setConversaId(id); recarregar() }}
         cabecalho={{
-          recentes: lista && umaLinhaPorConversa(lista, conversaId),
+          recentes: lista,
           aoEscolher: setConversaId,
           aoNova: () => setConversaId(null),
           aoAbrirRecentes: recarregar,

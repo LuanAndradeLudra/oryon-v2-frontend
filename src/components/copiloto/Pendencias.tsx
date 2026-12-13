@@ -1,14 +1,13 @@
-// ─── "Esperando você" e "Memória" (visual v5) ────────────────────────────────
+// ─── "Esperando você" (visual v5) ────────────────────────────────────────────
 //
-// Esperando você: as conversas com pergunta ou aprovação esperando a pessoa (abrir leva até a caixa com
-// o cartão encaixado) e, para a gestão, o que o Copiloto propôs guardar na memória da conta (vale para a
-// equipe toda; só entra com aprovação). Memória: a da conta e as preferências da pessoa.
+// As conversas com pergunta ou aprovação esperando a pessoa (abrir leva até a caixa com o cartão encaixado) e,
+// para a gestão, o que o Copiloto propôs guardar na memória da conta (vale para a equipe toda; só entra com
+// aprovação). A memória em si fica nas Configurações (Memoria.tsx).
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { cn } from '@/lib/utils'
-import { copilotoApi, ErroDoCopiloto, type ArquivoDeMemoria, type ResumoDaConversa } from './api'
+import { copilotoApi, ErroDoCopiloto, type ResumoDaConversa } from './api'
 import { usePropostasDeMemoria } from './usePropostasDeMemoria'
-import { TextoRico } from './TextoRico'
 import { IconeC5 } from './IconesDoCopiloto'
 import { Marca } from './Marca'
 import { avisar } from './avisos'
@@ -16,10 +15,10 @@ import { avisar } from './avisos'
 const ONDE: Record<string, string> = { 'regras-da-casa.md': 'Regras da casa', 'decisoes.md': 'Decisões da equipe', 'glossario.md': 'Glossário' }
 const quando = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
 
-export function EsperandoVoce({ conversas, gestao, aoAbrir }: { conversas: ResumoDaConversa[] | null; gestao: boolean; aoAbrir: (id: string) => void }) {
+/** `esperando`: as conversas que esperam a pessoa, todas (onda 2, §5). */
+export function EsperandoVoce({ esperando, gestao, aoAbrir }: { esperando: ResumoDaConversa[]; gestao: boolean; aoAbrir: (id: string) => void }) {
   const { itens, setItens, erro, setErro, carregar } = usePropostasDeMemoria(gestao)
   const [decidindo, setDecidindo] = useState<string | null>(null)
-  const esperando = (conversas ?? []).filter((c) => c.esperando)
   const decidir = async (id: string, aprovar: boolean) => {
     setDecidindo(id)
     setErro(null)
@@ -66,46 +65,5 @@ export function EsperandoVoce({ conversas, gestao, aoAbrir }: { conversas: Resum
         {nada && <div className="c5-faixa"><IconeC5 nome="check" tamanho={16} /><span>Nada esperando você. Quando eu precisar de uma decisão, aparece aqui.</span></div>}
       </div>
     </div>
-  )
-}
-
-const NOME_DO_ARQUIVO = (caminho: string) => ONDE[caminho.replace(/^\//, '')] ?? (caminho.includes('preferencias') || caminho.includes('perfil') ? 'Suas preferências' : caminho.replace(/^\//, '').replace(/\.md$/, ''))
-
-function Arquivos({ itens, vazio }: { itens: ArquivoDeMemoria[]; vazio: string }) {
-  if (!itens.length) return <p className="c5-menu-vazio" style={{ padding: 0 }}>{vazio}</p>
-  return (
-    <div className="c5-memoria">
-      <ul>
-        {itens.map((a) => (
-          <li key={a.caminho} style={{ display: 'block' }}>
-            <b style={{ display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--tx2)', marginBottom: 4 }}>{NOME_DO_ARQUIVO(a.caminho)}</b>
-            <TextoRico texto={a.conteudo.replace(/^#[^\n]*\n+/, '')} />
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
-/** A memória (dentro das Configurações → Memória). */
-export function OQueSabe() {
-  const [m, setM] = useState<{ conta: ArquivoDeMemoria[]; pessoa: ArquivoDeMemoria[] } | null>(null)
-  const [erro, setErro] = useState<string | null>(null)
-  useEffect(() => {
-    copilotoApi.memoria().then(setM).catch((e: unknown) => setErro(e instanceof ErroDoCopiloto ? e.message : 'Não deu para ler a memória.'))
-  }, [])
-  return (
-    <>
-      <h3>Memória</h3>
-      <p className="c5-apoio">O que eu consulto antes de agir. A memória da conta só muda pelo "Esperando você"; as suas preferências, só em Personalização. O que você me diz numa conversa vale só para ela.</p>
-      {erro && <div className="c5-faixa c5-erro-f"><IconeC5 nome="fechar" tamanho={16} /><span>{erro}</span></div>}
-      {!m && !erro && <div className="c5-esqueleto"><div className="c5-esq-l" style={{ width: '80%' }} /><div className="c5-esq-l" style={{ width: '60%' }} /></div>}
-      {m && (
-        <>
-          <div className="c5-campo c5-coluna-c"><span className="c5-rot"><b>Da conta</b><small>Vale para a equipe toda.</small></span><Arquivos itens={m.conta} vazio="Nada guardado para a conta ainda." /></div>
-          <div className="c5-campo c5-coluna-c"><span className="c5-rot"><b>Suas preferências</b><small>Só para você.</small></span><Arquivos itens={m.pessoa} vazio="Nenhuma preferência sua ainda." /></div>
-        </>
-      )}
-    </>
   )
 }

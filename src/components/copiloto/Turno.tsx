@@ -14,7 +14,7 @@ import { Atividade } from './Atividade'
 import { BotoesDeAvaliacao, PerguntaDoMotivo } from './Avaliacao'
 import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
 import { CartaoPerguntas, type RespostaDoCartao } from './CartaoPerguntas'
-import { separarResposta, type TurnoNaTela } from './estado'
+import { separarResposta, textoDoRebaixamento, type TurnoNaTela } from './estado'
 import { OrigemDosNumeros } from './Origem'
 import type { EstadoDaPrevia } from './previas'
 import { TextoRico } from './TextoRico'
@@ -200,7 +200,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
           <div key={p.id} className="c5-fim-turno"><IconeC5 nome="conferido" tamanho={14} />Propus para a memória da conta: “{p.texto}”. A gestão decide em Esperando você.</div>
         ))}
 
-        {t.rebaixado && <div className="c5-fim-turno"><IconeC5 nome="n-rapido" tamanho={14} />Respondi no nível Rápido: {t.rebaixado}</div>}
+        {t.rebaixado && <div className="c5-fim-turno"><IconeC5 nome="n-rapido" tamanho={14} />{textoDoRebaixamento(t.rebaixado)}</div>}
 
         {t.fim?.aviso && (
           <div role="status" className="c5-faixa c5-erro-f">

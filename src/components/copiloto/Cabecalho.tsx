@@ -36,11 +36,13 @@ function Item({ icone, nome, onClick, perigo, extra }: { icone: NomeDoIcone; nom
   )
 }
 
-export function Cabecalho({ cab, conversaId, titulo, aoExportar, artefatos = [], artefatoAberto = null, aoAbrirArtefato }: {
+export function Cabecalho({ cab, conversaId, titulo, versoesDaFamilia = 1, aoExportar, artefatos = [], artefatoAberto = null, aoAbrirArtefato }: {
   cab: CabecalhoDaConversa
   conversaId: string | null
   titulo: string | null
   agente: string | null
+  /** Quantas versões a conversa aberta tem (a lista só traz a mais recente da família): apagar leva todas. */
+  versoesDaFamilia?: number
   aoExportar?: () => void
   compacto?: boolean
   artefatos?: Array<{ chave: string; titulo: string; tipo: string; tipoBruto?: TipoDeArtefato; versoes: number }>
@@ -114,7 +116,7 @@ export function Cabecalho({ cab, conversaId, titulo, aoExportar, artefatos = [],
         {conversaId && cab.acoes && (
           <>
             <div className="c5-sep" />
-            <Item icone="fechar" nome="Apagar conversa" perigo onClick={() => { fechar(); cab.acoes!.pedirApagar(conversaId, titulo) }} />
+            <Item icone="fechar" nome="Apagar conversa" perigo onClick={() => { fechar(); cab.acoes!.pedirApagar(conversaId, titulo, Math.max(versoesDaFamilia, cab.recentes?.find((c) => c.id === conversaId)?.versoes ?? 1)) }} />
           </>
         )}
       </MenuC5>
