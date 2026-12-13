@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { ItemDeMemoria, MemoriaDoCopiloto } from './api'
@@ -13,6 +13,10 @@ import { AutomacoesDaAcao } from './Previa'
  */
 
 vi.mock('@/services/agentsApi', () => ({ getAgentToken: async () => 'token-de-teste' }))
+// As travas da empresa saem por axios, não pelo `fetch` do gateway: sem este mock a leitura iria à rede de verdade.
+const backend = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
+vi.mock('@/services/api', async (original) => ({ ...(await original<object>()), default: backend }))
+beforeEach(() => backend.get.mockResolvedValue({ data: { semDisparo: [], descontoMaximoPct: null } }))
 afterEach(() => vi.unstubAllGlobals())
 
 const INVERTE = '‮olá'
@@ -35,7 +39,6 @@ describe('a direção do texto que vem de fora', () => {
     gatewayFalso((c) => {
       if (c.caminho === '/memoria') return { corpo: memoria }
       if (c.caminho === '/memoria/r1/versoes') return { corpo: { versoes: [{ versao: 1, titulo: `Antigo ${INVERTE}`, conteudo: `Antes ${INVERTE}`, estado: 'substituida', por: { id: 'u1', voce: true }, em: '2026-12-09T12:00:00.000Z' }] } }
-      if (c.caminho === '/regras-da-empresa') return { corpo: { semDisparo: [], descontoMaximoPct: null } }
       return { corpo: {} }
     })
     render(<MemoryRouter><ConfiguracoesDoCopiloto aberta aoFechar={vi.fn()} inicial="memoria" /></MemoryRouter>)

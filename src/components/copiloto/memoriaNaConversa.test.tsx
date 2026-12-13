@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { lerBlocoSse, type ItemDeMemoria, type MemoriaDoCopiloto } from './api'
@@ -13,6 +13,10 @@ import { gatewayFalso, type Chamada, type Resposta } from './gatewayFalso'
  */
 
 vi.mock('@/services/agentsApi', () => ({ getAgentToken: async () => 'token-de-teste' }))
+// As travas da empresa saem por axios, não pelo `fetch` do gateway: sem este mock a leitura iria à rede de verdade.
+const backend = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
+vi.mock('@/services/api', async (original) => ({ ...(await original<object>()), default: backend }))
+beforeEach(() => backend.get.mockResolvedValue({ data: { semDisparo: [], descontoMaximoPct: null } }))
 const quem = vi.hoisted(() => ({ papel: 'admin' }))
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { firstName: 'João', role: quem.papel } }) }))
 
