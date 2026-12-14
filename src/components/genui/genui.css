@@ -16,3 +16,69 @@
 @media (prefers-reduced-motion: reduce) {
   .genui-entra, .genui-realce { animation: none; }
 }
+
+/* ─── A caixa de pedido acoplada à tela (dentro de .c5: usa os tokens do Copiloto) ─── */
+.genui-pedido.c5 { height: auto; width: 100%; max-width: 740px; margin: 0 auto; }
+.genui-pedido .c5-aviso { display: none; }
+.genui-fala {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 8px; padding: 8px 8px 8px 12px;
+  border-radius: var(--r-lg); background: var(--raise); border: 1px solid var(--borda2); color: var(--tx);
+  font-size: 14px; line-height: 1.4; box-shadow: var(--sombra);
+}
+.genui-fala-aviso { border-color: var(--warn); }
+.genui-fala-texto { flex: 1; min-width: 0; }
+.genui-fala-acoes { display: flex; gap: 6px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+.genui-bt {
+  min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--borda2);
+  background: transparent; color: var(--tx); font: 600 13px/1 var(--fonte);
+}
+.genui-bt:hover { background: var(--hover); }
+.genui-bt-forte { background: var(--acao-bg); color: var(--acao-tx); border-color: transparent; }
+.genui-bt-forte:hover { background: var(--acao-bg); opacity: .9; }
+.genui-fechar { width: 32px; height: 32px; flex-shrink: 0; display: grid; place-items: center; border-radius: 999px; color: var(--tx3); }
+.genui-fechar:hover { background: var(--hover); color: var(--tx); }
+.genui-exemplos { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
+.genui-exemplos::-webkit-scrollbar { display: none; }
+.genui-exemplo {
+  flex-shrink: 0; max-width: 340px; min-height: 36px; padding: 0 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  border-radius: 999px; border: 1px solid var(--borda2); background: var(--raise); color: var(--tx2); font: 500 13px/1 var(--fonte);
+}
+.genui-exemplo:hover { color: var(--tx); background: var(--hover); }
+.genui-nota { margin-top: 6px; text-align: center; font-size: 12px; color: var(--tx3); }
+@media (pointer: coarse) {
+  .genui-bt, .genui-exemplo { min-height: 44px; }
+  .genui-fechar, .genui-pedido .c5-enviar { width: 44px; height: 44px; }
+}
+/* A doca: a caixa fica presa embaixo da tela, sobre o conteúdo que rola. */
+.genui-doca {
+  position: sticky; bottom: 0; z-index: 5; padding: 28px 16px 12px;
+  background: linear-gradient(to top, var(--color-surface-950) 70%, transparent);
+}
+
+/* ─── Painel montável ─── */
+.genui-arrastando { opacity: .45; }
+.genui-alvo-de-soltar { box-shadow: 0 0 0 2px var(--color-accent-dark); border-radius: 10px; }
+
+/* ─── Campanha conduzida: o campo que o Copiloto está preenchendo ─── */
+[data-campo-ativo="nome"] [data-campo="nome"],
+[data-campo-ativo="modelo"] [data-campo="modelo"],
+[data-campo-ativo="publico"] [data-campo="publico"],
+[data-campo-ativo="variaveis"] [data-campo="variaveis"],
+[data-campo-ativo="agendamento"] [data-campo="agendamento"] {
+  border-radius: 10px; background: var(--sel); box-shadow: 0 0 0 2px var(--color-accent-dark);
+  transition: background-color 180ms ease, box-shadow 180ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-campo] { transition: none !important; }
+}
+@keyframes genui-anel {
+  from { box-shadow: 0 0 0 2px var(--color-accent-dark); }
+  to   { box-shadow: 0 0 0 2px transparent; }
+}
+.genui-realce-anel { position: absolute; inset: 0; z-index: 1; border-radius: 10px; pointer-events: none; animation: genui-anel 1100ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .genui-realce-anel { animation: none; box-shadow: 0 0 0 2px var(--color-accent-dark); }
+}
+/* A faixa do Copiloto dentro do assistente de campanha ocupa a largura do assistente. */
+.genui-faixa-conducao.c5 { max-width: none; margin: 0; }
+.genui-faixa-conducao .genui-fala { margin-bottom: 0; box-shadow: none; }

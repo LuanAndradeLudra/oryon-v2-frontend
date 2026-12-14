@@ -51,8 +51,10 @@ export interface OryonView {
 
 /** De onde o dado veio — o rodapé discreto do bloco. */
 export interface Proveniencia {
-  /** "GET /home/queue", "Regras simples sobre 50 mensagens"… */
+  /** Em linguagem de gente, nunca a rota: "Conversas", "Métrica agendamentos", "Funil “Vendas”". */
   fonte: string
+  /** De quando é o dado: "agora", "ontem", "este mês"… (sem recorte, vale só a hora da leitura). */
+  recorte?: string
   /** Epoch ms de quando foi lido. */
   lidoEm: number
   /** O dado veio direto da API, sem regra nossa no meio: ganha o selo "Conferido". */

@@ -1,6 +1,6 @@
 // A casca comum de todo bloco gerado: esqueleto no formato final → entrada (fade + 4 px, 180 ms,
 // escalonada) → números contando. Estados: carregando, vazio, sem dado, sem permissão, erro.
-// Rodapé de proveniência discreto: fonte + "lido às HH:MM" (Brasília) + selo "Conferido".
+// Rodapé de proveniência discreto, em linguagem de gente: fonte + recorte + hora (Brasília) + selo "Conferido".
 
 import type { ReactNode } from 'react'
 import { BadgeCheck, Lock, RotateCw } from 'lucide-react'
@@ -14,9 +14,16 @@ import './genui.css'
 export function Rodape({ p }: { p: Proveniencia }) {
   return (
     <div className="mt-3 pt-2 border-t border-surface-700/60 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-surface-400">
-      <span className="truncate max-w-full" title={p.fonte}>{p.fonte}</span>
-      <span aria-hidden>·</span>
-      <span>lido às {horaDeBrasilia(p.lidoEm)}</span>
+      {/* "Conversas, agora às 14:05"; "Métrica agendamentos, ontem · lido às 14:05". */}
+      {p.recorte === 'agora' ? (
+        <span className="min-w-0 truncate" title={p.fonte}>{p.fonte}, agora às {horaDeBrasilia(p.lidoEm)}</span>
+      ) : (
+        <>
+          <span className="min-w-0 truncate" title={p.fonte}>{p.recorte ? `${p.fonte}, ${p.recorte}` : p.fonte}</span>
+          <span aria-hidden>·</span>
+          <span>lido às {horaDeBrasilia(p.lidoEm)}</span>
+        </>
+      )}
       {p.conferido && (
         <span className="inline-flex items-center gap-1 ml-auto" title="O número veio direto da API da Oryon, sem cálculo nosso no meio.">
           <BadgeCheck className="w-3.5 h-3.5 text-status-active" aria-hidden />

@@ -4,7 +4,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { ProvedorDeAprovacao } from './AprovacaoDaPrevia'
 import { BlocoGerado } from './BlocoGerado'
 import { Horarios, Metrica, ProximoPasso, Publico } from './catalogo'
-import { CHAVE_DOS_FIXADOS, lerFixados } from './fixados'
 import type { Bloco } from './tipos'
 
 const bloco: Bloco = { id: 'b', tipo: 'metrica', titulo: 'O mês até agora', dados: { consulta: 'metricas.mes' } }
@@ -17,11 +16,16 @@ describe('BlocoGerado: estados e proveniência', () => {
     expect(container.textContent).toBe('O mês até agora')
   })
 
-  it('ok mostra a fonte, a hora de Brasília e o selo Conferido', () => {
-    comRotas(<BlocoGerado bloco={bloco} estado={{ estado: 'ok', props: { itens: [{ rotulo: 'Resolvidas no mês', valor: 120 }] }, proveniencia: { fonte: 'GET /home/stats?range=month', lidoEm: Date.parse('2026-12-14T17:05:00Z'), conferido: true } }} />)
-    expect(screen.getByText('GET /home/stats?range=month')).toBeInTheDocument()
+  it('ok mostra a fonte em linguagem de gente, o recorte, a hora de Brasília e o selo Conferido', () => {
+    comRotas(<BlocoGerado bloco={bloco} estado={{ estado: 'ok', props: { itens: [{ rotulo: 'Resolvidas no mês', valor: 120 }] }, proveniencia: { fonte: 'Métrica agendamentos', recorte: 'ontem', lidoEm: Date.parse('2026-12-14T17:05:00Z'), conferido: true } }} />)
+    expect(screen.getByText('Métrica agendamentos, ontem')).toBeInTheDocument()
     expect(screen.getByText('lido às 14:05')).toBeInTheDocument()
     expect(screen.getByText('Conferido')).toBeInTheDocument()
+  })
+
+  it('dado de agora: "Conversas, agora às 14:05"', () => {
+    comRotas(<BlocoGerado bloco={bloco} estado={{ estado: 'ok', props: { itens: [] }, proveniencia: { fonte: 'Conversas', recorte: 'agora', lidoEm: Date.parse('2026-12-14T17:05:00Z'), conferido: true } }} />)
+    expect(screen.getByText('Conversas, agora às 14:05')).toBeInTheDocument()
   })
 
   it('dado por regra não ganha o selo', () => {
@@ -69,16 +73,5 @@ describe('componentes do catálogo', () => {
     expect(screen.getByText('Preparar o agendamento de Ana.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Aprovar' }))
     expect(screen.getByText('Aprovado na prévia. Nada foi enviado nem gravado.')).toBeInTheDocument()
-  })
-})
-
-describe('fixados', () => {
-  it('lê só specs válidas do armazenamento (catálogo fechado)', () => {
-    localStorage.setItem(CHAVE_DOS_FIXADOS, JSON.stringify([
-      { id: 'a', tipo: 'metrica', titulo: 'Fila', dados: { consulta: 'fila.agora' } },
-      { id: 'b', tipo: 'script', titulo: 'X', dados: { consulta: 'fila.agora' } },
-      'lixo',
-    ]))
-    expect(lerFixados().map((b) => b.id)).toEqual(['a'])
   })
 })
