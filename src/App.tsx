@@ -84,6 +84,8 @@ const FirstAccessPage     = lazyRoute(() => import('@/pages/FirstAccessPage').th
 const RegisterPage       = lazyRoute(() => import('@/pages/RegisterPage').then(m => ({ default: m.RegisterPage })))
 const CampaignsPage     = lazyRoute(() => import('@/pages/CampaignsPage').then(m => ({ default: m.CampaignsPage })))
 const CopilotPage       = lazyRoute(() => import('@/pages/CopilotPage').then(m => ({ default: m.CopilotPage })))
+// Prévia das direções visuais da UI generativa (só na branch previa/ui-generativa).
+const DirecoesPage      = lazyRoute(() => import('@/components/genui/direcoes/DirecoesPage').then(m => ({ default: m.DirecoesPage })))
 const MarketingPage     = lazyRoute(() => import('@/pages/MarketingPage').then(m => ({ default: m.MarketingPage })))
 const AutomationsPage   = lazyRoute(() => import('@/pages/AutomationsPage').then(m => ({ default: m.AutomationsPage })))
 const AgentsPage        = lazyRoute(() => import('@/pages/AgentsPage').then(m => ({ default: m.AgentsPage })))
@@ -416,6 +418,9 @@ function AnimatedRoutes() {
           } />
           <Route path="/dashboard" element={
             <ProtectedRoute><DashboardPage /></ProtectedRoute>
+          } />
+          <Route path="/previa/direcoes" element={
+            <ProtectedRoute><DirecoesPage /></ProtectedRoute>
           } />
           {/* Suporte da empresa (SCRUM-1383): flag do tenant e papel em rotaPermitida. */}
           <Route path="/support" element={
