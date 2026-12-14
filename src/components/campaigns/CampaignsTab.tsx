@@ -8,6 +8,8 @@ import { AnimatePresence } from 'framer-motion'
 import { useSearchParams } from 'react-router-dom'
 import { campaignsApi } from '@/services/api'
 import { CampaignWizard } from './CampaignWizard'
+import { PedidoDeCampanha } from '@/components/genui/PedidoDeCampanha'
+import type { ConducaoDoFluxo } from '@/components/genui/conducao'
 import { CampaignReport } from './CampaignReport'
 import { MobileFeatureGate } from '@/components/common/MobileFeatureGate'
 import { useIsMobile } from '@/hooks/useIsMobile'
@@ -64,6 +66,9 @@ export function CampaignsTab({ onCountChange }: { onCountChange?: (n: number) =>
   // então as chaves não colidem com as da aba Modelos.
   const [statusFilter, setStatusFilter] = useEstadoNaUrl<CampaignStatus | 'all'>('status', { padrao: 'all', ler: lerStatusCampanha })
   const [wizardOpen, setWizardOpen] = useState(false)
+  // UI generativa (prévia): o pedido ao Copiloto abre o assistente real já sendo preenchido.
+  const [conducao, setConducao] = useState<ConducaoDoFluxo | undefined>(undefined)
+  const fecharWizard = useCallback(() => { setWizardOpen(false); setConducao(undefined) }, [])
   const [sending, setSending] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
 
@@ -126,6 +131,7 @@ export function CampaignsTab({ onCountChange }: { onCountChange?: (n: number) =>
       return [camp, ...withoutDup]
     })
     setWizardOpen(false)
+    setConducao(undefined)
   }, [])
 
   const handleSend = async (id: string) => {
@@ -240,6 +246,15 @@ export function CampaignsTab({ onCountChange }: { onCountChange?: (n: number) =>
         )}
       </div>
 
+      {/* A caixa do Copiloto presa embaixo da lista: o pedido abre o assistente e preenche à vista. */}
+      <div className="flex-shrink-0 px-4 pt-2 pb-3">
+        <PedidoDeCampanha
+          aoConduzir={(c) => { setConducao(c); setWizardOpen(true) }}
+          desligado={!waLoading && !hasWhatsappLine}
+          celular={isMobile}
+        />
+      </div>
+
       {isMobile ? (
         <MobileFeatureGate
           open={wizardOpen}
@@ -250,8 +265,9 @@ export function CampaignsTab({ onCountChange }: { onCountChange?: (n: number) =>
       ) : (
         <CampaignWizard
           open={wizardOpen}
-          onClose={() => setWizardOpen(false)}
+          onClose={fecharWizard}
           onCreated={handleCreated}
+          conducao={conducao}
         />
       )}
 

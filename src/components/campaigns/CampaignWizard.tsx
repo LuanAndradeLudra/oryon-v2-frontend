@@ -43,6 +43,7 @@ import type {
 import { TEMPLATE_CATEGORIES } from './templateCategory'
 import { billingWarningOf } from '@/lib/planLimit'
 import { showToast } from '@/hooks/useToast'
+import { FaixaDaConducao, useConducaoNoFluxo, type ConducaoDoFluxo, type OperacaoDoFluxo } from '@/components/genui/conducao'
 
 interface CampaignWizardProps {
   open: boolean
@@ -56,6 +57,12 @@ interface CampaignWizardProps {
   initialContactIds?: string[]
   /** Optional pre-filled campaign name (e.g. "Campanha de 5 contatos"). */
   initialName?: string
+  /**
+   * UI generativa (prévia, desenho v2): o Copiloto preenche o rascunho à vista, campo a campo, pelos
+   * mesmos setters da tela. Mexer em qualquer coisa pausa. Para na Revisão: enviar ou agendar é
+   * sempre a pessoa. Sem esta prop o assistente é exatamente o de sempre.
+   */
+  conducao?: ConducaoDoFluxo
 }
 
 type Step = 1 | 2 | 3 | 4 | 5
@@ -109,7 +116,7 @@ const SENTIMENT_OPTIONS: { value: ContactSentiment; label: string; chip: string 
 ]
 
 export function CampaignWizard({
-  open, onClose, onCreated, initialContactIds, initialName,
+  open, onClose, onCreated, initialContactIds, initialName, conducao,
 }: CampaignWizardProps) {
   const [step, setStep] = useState<Step>(1)
   const semMovimento = useReducedMotion()
@@ -320,6 +327,39 @@ export function CampaignWizard({
     setMappings((prev) => prev.map((m) => m.position === position ? { ...m, ...patch } : m))
   }, [])
 
+  // ── Condução do Copiloto (só com `conducao`): cada operação chama os setters de sempre ─────
+  const aplicarDaConducao = (op: OperacaoDoFluxo) => {
+    switch (op.campo) {
+      case 'passo': setStep(op.valor); break
+      case 'nome': setCampaignName(op.valor); break
+      case 'modelo': {
+        const t = templates.find((x) => x.id === op.valor.id)
+        if (t) setSelectedTemplate(t)
+        break
+      }
+      case 'publico': {
+        const p = op.valor
+        setSegmentType(p.tipo)
+        setSelectedTagIds(p.tipo === 'tag' ? p.tagIds ?? [] : [])
+        setSelectedStages(p.tipo === 'stage' ? p.stages ?? [] : [])
+        setFilterTagIds(p.tipo === 'filter' ? p.tagIds ?? [] : [])
+        setFilterStages(p.tipo === 'filter' ? p.stages ?? [] : [])
+        setFilterOptIn(p.tipo === 'filter' ? p.optIn : undefined)
+        setFilterHasConversations(p.tipo === 'filter' ? p.comConversa : undefined)
+        setFilterIntent([]); setFilterSource([]); setFilterSentiment([]); setFilterContactSearch('')
+        break
+      }
+      case 'variaveis':
+        setMappings((prev) => prev.map((m) => {
+          const v = op.valor.find((x) => x.posicao === m.position)
+          return v ? { ...m, source: 'contact_field', contactField: v.campoDoContato } : m
+        }))
+        break
+      case 'agendamento': setScheduleMode('later'); setScheduledAt(op.valor.quando); break
+    }
+  }
+  const conduzindo = useConducaoNoFluxo(open ? conducao : undefined, open && !loadingTemplates, aplicarDaConducao)
+
   // Multi-WABA gate — block advance on every step until the line is
   // picked. The callout at the top of the wizard carries the message;
   // the button just refuses.
@@ -474,6 +514,9 @@ export function CampaignWizard({
             <div
               className="bg-surface-800 overlay-frame border rounded-[10px] w-full max-w-[760px] pointer-events-auto flex flex-col max-h-[90vh]"
               onClick={(e) => e.stopPropagation()}
+              // A pessoa assume: tocar ou digitar no assistente pausa a condução do Copiloto.
+              onPointerDownCapture={conducao ? (e) => conduzindo.assumir(e.target) : undefined}
+              onKeyDownCapture={conducao ? (e) => conduzindo.assumir(e.target) : undefined}
             >
               {/* Header — CAMP-WIZ-03/04/06: sem border-b (o breadcrumb logo
                   abaixo já separa visualmente), título 15px/700, X mais sutil. */}
@@ -483,6 +526,18 @@ export function CampaignWizard({
                   <X className="w-4 h-4" />
                 </button>
               </div>
+
+              {conducao && (
+                <div className="px-5 pt-3">
+                  <FaixaDaConducao
+                    estado={conduzindo.estado}
+                    narracao={conduzindo.narracao}
+                    fim={conduzindo.fim}
+                    aoContinuar={conduzindo.continuar}
+                    aoParar={conduzindo.parar}
+                  />
+                </div>
+              )}
 
               {/* Workspace line callout — multi-WABA only */}
               <div className="px-5 pt-3">
@@ -513,7 +568,7 @@ export function CampaignWizard({
               </div>
 
               {/* Step content */}
-              <div className="flex-1 overflow-y-auto px-5 py-[18px]">
+              <div className="flex-1 overflow-y-auto px-5 py-[18px]" data-campo-ativo={conduzindo.campo ?? undefined}>
                 {/* A troca de passo (02/10): o conteúdo novo entra com um esmaecer e um
                     deslize curto no sentido do avanço, em vez de trocar seco. */}
                 <AnimatePresence mode="wait" initial={false} custom={direcaoDoPasso}>
@@ -727,15 +782,17 @@ function Expandir({ aberto, children }: { aberto: boolean; children: React.React
   )
 }
 
-function Faixa({ label, required, hint, right, children }: {
+function Faixa({ label, required, hint, right, children, campo }: {
   label: string
+  /** O campo que a condução do Copiloto destaca enquanto preenche (data-campo). */
+  campo?: string
   required?: boolean
   hint?: React.ReactNode
   right?: React.ReactNode
   children: React.ReactNode
 }) {
   return (
-    <div className="grid grid-cols-[104px_1fr] gap-x-4 py-4 border-t border-surface-700 first:border-t-0 first:pt-0">
+    <div data-campo={campo} className="grid grid-cols-[104px_1fr] gap-x-4 py-4 border-t border-surface-700 first:border-t-0 first:pt-0">
       <div className="pt-1.5">
         <h3 className="text-xs font-semibold text-surface-100 tracking-[-0.01em] leading-tight">
           {label}{required && <span className="text-surface-500 font-normal"> *</span>}
@@ -781,7 +838,7 @@ function Step1({
       </div>
 
       <div>
-        <Faixa label="Nome" required hint="descreva a campanha para achá-la depois no histórico">
+        <Faixa label="Nome" campo="nome" required hint="descreva a campanha para achá-la depois no histórico">
           <Input
             size="md"
             value={campaignName}
@@ -790,7 +847,7 @@ function Step1({
           />
         </Faixa>
 
-        <Faixa label="Template" required right={`${filtered.length} de ${templates.length}`}>
+        <Faixa label="Template" campo="modelo" required right={`${filtered.length} de ${templates.length}`}>
           <div className="relative mb-2">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-surface-500" />
             <Input
@@ -950,7 +1007,7 @@ function Step2({
       {/* Segment type — direção C: sem cartão, lista de faixas com hairline;
           seleção mostrada por peso da fonte + risco à esquerda, não por ring
           nem por cartão colorido. */}
-      <Faixa label="Destinatários">
+      <Faixa label="Destinatários" campo="publico">
         <div role="radiogroup" aria-label="Como definir os destinatários">
           {SEGMENT_OPTIONS.map((opt) => {
             const Icon = opt.icon
@@ -1341,7 +1398,7 @@ function Step3({
 
   return (
     <div className="flex gap-5">
-      <div className="flex-1">
+      <div className="flex-1" data-campo="variaveis">
         {/* Explanation */}
         <div className="flex items-start gap-2.5 px-2.5 py-2.5 border border-[var(--bd2)] rounded-[6px] mb-1">
           <Info className="w-3.5 h-3.5 text-brand-400 mt-0.5 flex-shrink-0" />
@@ -1453,7 +1510,7 @@ function Step4({
     <div>
       {/* Schedule — mesma vocabulário do "Destinatários" (Etapa 2): faixa de
           linhas com risco à esquerda + peso da fonte, sem cartão/ring. */}
-      <Faixa label="Envio">
+      <Faixa label="Envio" campo="agendamento">
         <div role="radiogroup" aria-label="Quando enviar">
           {([
             { value: 'now',   label: 'Enviar agora', icon: Send,  desc: 'Disparo imediato após criar' },
@@ -1501,7 +1558,7 @@ function Step4({
       </Faixa>
 
       {scheduleMode === 'later' && (
-        <Faixa label="Data e hora">
+        <Faixa label="Data e hora" campo="agendamento">
           <div className="relative">
             <Calendar className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-surface-500 pointer-events-none" />
             <Input

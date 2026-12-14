@@ -24,7 +24,6 @@ import { formatActivity } from '@/components/dashboard/activityFormatter'
 import { isAdminTier } from '@/lib/roleHelpers'
 import { comVolta } from '@/lib/voltarPara'
 import { formatKpiValue } from '@/components/dashboard/utils'
-import { BriefingDoInicio } from '@/components/genui/superficies/BriefingDoInicio'
 
 /** Início da janela das conversas ativas (7 dias), como no Dashboard. Arredondado na hora: o valor
  *  entra na chave das consultas e não pode mudar a cada render. */
@@ -783,11 +782,6 @@ export function HomePage() {
             {stats && !statsErro && isFeatureVisible('homeAiInsights') && (
               <div className="lg:col-span-12"><AIInsightsWidget stats={stats} /></div>
             )}
-
-            {/* ── Prévia da UI generativa: "O que importa agora" (dados reais, montado na hora) ── */}
-            <div className="lg:col-span-12">
-              <BriefingDoInicio />
-            </div>
 
             {/* ── Linha 4: três cards de mesma largura e altura ────────────
                 A grade estica cada card até a altura do mais alto: nada de
