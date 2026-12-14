@@ -1,0 +1,18 @@
+/* UI generativa (prévia): a entrada de cada bloco — fade + 4 px de subida, 180 ms. */
+@keyframes genui-entra {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: none; }
+}
+.genui-entra {
+  animation: genui-entra 180ms cubic-bezier(.2, .7, .2, 1) both;
+}
+/* Antes × depois: o "depois" acende de leve uma vez. */
+@keyframes genui-realce {
+  from { box-shadow: 0 0 0 2px var(--color-accent-soft); }
+  to   { box-shadow: 0 0 0 0 transparent; }
+}
+.genui-realce { animation: genui-realce 900ms ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .genui-entra, .genui-realce { animation: none; }
+}
