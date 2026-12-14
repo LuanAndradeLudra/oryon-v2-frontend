@@ -7,6 +7,9 @@ import type { CacheDeLeituras, LeituraDoBloco } from './leituras'
 import { MINIMO_DO_PASSO, usePedidoNoPainel } from './usePedidoNoPainel'
 import { aplicarOperacoes, blocosDe, montarBloco, novoPainel, type TelaSpec } from '../tela'
 
+// A IA fora do ar: o pedido cai nas regras (a política está em interpretadorComIA.test.ts).
+vi.mock('@/components/copiloto/api', () => ({ copilotoApi: { interpretarTela: vi.fn(async () => { throw Object.assign(new Error('fora'), { status: 0 }) }) } }))
+
 const fila = montarBloco(FONTES_FIXAS.find((f) => f.id === 'fila')!, { id: 'b-fila' })!
 const inicial = aplicarOperacoes(novoPainel('p1', 'Meu dia', 'u1'), [{ op: 'adicionar', bloco: fila }]).spec!
 const leitura = (passo: string): LeituraDoBloco => ({ estado: 'ok', frase: 'f', fonte: 'x', passo })
@@ -57,6 +60,8 @@ describe('o pedido no painel: planta primeiro, no ritmo real', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(200) })
     expect(hook.result.current.pedido.planta?.final && blocosDe(hook.result.current.pedido.planta.final).map((b) => b.fonte)).toEqual(['fila', 'mensagens'])
     expect(hook.result.current.pedido.planta?.reveladas).toEqual(['b-fila'])
+    // A IA não respondeu: o passo de leitura diz, numa linha, que foram as regras.
+    expect(hook.result.current.pedido.passos[0].rodape).toBe('Entendido pelas regras desta tela: a IA não respondeu agora.')
     // A operação foi aplicada, mas o dado não chegou: o passo espera (não há temporizador que o conclua).
     await act(async () => { await vi.advanceTimersByTimeAsync(MINIMO_DO_PASSO * 4) })
     expect(hook.result.current.pedido.fase).toBe('montando')

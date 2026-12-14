@@ -1,6 +1,7 @@
 // O pedido ao Copiloto no painel, com a coreografia "planta primeiro" no RITMO REAL (§16; G4, G5, G7):
 //
-//   1. Lendo o pedido: o plano sai do interpretador (regras hoje; IA depois, pela mesma interface).
+//   1. Lendo o pedido: o plano sai do interpretador (ajuste simples pelas regras; o resto pelo Copiloto
+//      Rápido, com as regras de reserva). O passo diz, numa linha discreta, quem entendeu.
 //   2. A planta: o painel final aparece de uma vez, em contornos no lugar e no tamanho finais; as leituras
 //      de todos os blocos já começam.
 //   3. Cada operação é aplicada à descrição de verdade, e o bloco dela só se preenche quando o SEU dado
@@ -22,7 +23,8 @@ import {
 /** O tempo mínimo de um passo à vista (legível), em ms. */
 export const MINIMO_DO_PASSO = 800
 
-export interface PassoDoPedido { id: string; fazendo: string; feito: string | null; blocoId: string | null }
+/** `rodape`: a linha discreta sob o passo (no de leitura, quem entendeu o pedido: a IA ou as regras). */
+export interface PassoDoPedido { id: string; fazendo: string; feito: string | null; blocoId: string | null; rodape?: string }
 export type FaseDoPedido = 'parado' | 'lendo' | 'montando' | 'pausado'
 export interface PlantaDoPedido { painel: string; final: TelaSpec; reveladas: string[]; daVez: string | null }
 export interface UltimoPedido { painel: string; pedido: string; antes: TelaSpec | null; depois: TelaSpec }
@@ -121,6 +123,8 @@ export function usePedidoNoPainel(o: {
       plano = { tipo: 'nada', resposta: 'Não consegui ler o pedido agora. Tente de novo em instantes.', entendeu: false }
     }
     await minimo(c, t0)
+    const rodape = plano.origem?.linha
+    if (rodape) setPassos((ps) => ps.map((p, k) => (k === 0 ? { ...p, rodape } : p)))
 
     const contexto = selecionado && antes ? blocosDe(antes).find((b) => b.id === selecionado) : null
     const usei = contexto ? ` Usei “${contexto.titulo}” como contexto.` : ''

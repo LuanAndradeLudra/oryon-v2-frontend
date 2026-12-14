@@ -2,18 +2,18 @@
 //
 //   interpretarPedido(pedido, contexto) => Promise<Plano>
 //
-// O contexto leva a tela, a descrição atual, o bloco selecionado e o catálogo. Hoje responde a versão
-// por REGRAS (custo zero, sem IA): as métricas são reconhecidas pelo catálogo real da empresa e pelas
-// fontes registradas; o que não for reconhecido o Copiloto diz que não entendeu. Nunca inventa bloco
-// nem número. As recusas do validador voltam na resposta (nunca silêncio).
-//
-// ENCAIXE DA IA — `interpretarComIA` tem a mesma assinatura e está DESLIGADO (não chama nada). Para
-// ligar o modelo Rápido: implementar a função chamando o gateway com (pedido, contexto resumido:
-// tela, blocos com id/fonte/visual/grupo, selecionado, fontes do catálogo), pedir as MESMAS operações
-// em JSON (schema de `Operacao` / `PedidoDeCampanha`), validar tudo por `aplicarOperacoes` (o mesmo
-// validador) e, se a IA falhar ou devolver algo inválido, cair nas regras. Depois virar IA_LIGADA.
+// O contexto leva a tela, a descrição atual, o bloco selecionado e o catálogo. Duas versões atrás da
+// mesma interface (desenho v2 §16, "IA (Rápido) + regras de reserva"):
+//   - REGRAS (custo zero): as métricas são reconhecidas pelo catálogo real da empresa e pelas fontes
+//     registradas. Nunca inventam bloco nem número; as recusas do validador voltam na resposta.
+//   - IA (o Copiloto Rápido, `interpretadorComIA.ts`): o gateway devolve as MESMAS operações, que passam
+//     pelo mesmo validador (`aplicarOperacoes`).
+// Política (custo zero primeiro): o ajuste curto que as regras entendem com certeza (desfazer, período,
+// tirar ou renomear um bloco, trocar a representação, pôr em destaque) não chama a IA; o resto vai à IA;
+// se ela recusar ou falhar, vale o plano das regras, e o passo diz numa linha que foram as regras.
 
 import { normalizar } from './regras'
+import { interpretarPelaIA } from './interpretadorComIA'
 import {
   FAIXA_DO_VISUAL, GRUPOS_DO_PAINEL, NOME_DO_VISUAL, PAINEL_PADRAO, acharFontes, fonteDoBloco, fontesDoPainel,
   type FonteDoPainel, type GrupoDoPainel, type MetricaDoCatalogo, type VisualDoBloco,
@@ -39,30 +39,84 @@ export interface ContextoDoPedido {
   catalogo: MetricaDoCatalogo[]
   titulosDosPaineis?: string[]
   novoIdDePainel?: () => string
-  /** Na tela de campanha: etiquetas e etapas reais e o pedido já em andamento (para ajustes). */
-  campanha?: CatalogoDoPedido & { atual: PedidoDeCampanha | null }
+  /**
+   * Na tela de campanha: etiquetas e etapas reais, o pedido já em andamento (para ajustes) e os modelos
+   * aprovados (nome e corpo: a IA escolhe as palavras do assunto por eles).
+   */
+  campanha?: CatalogoDoPedido & { atual: PedidoDeCampanha | null; modelos?: Array<{ id: string; name: string; body: string }> }
 }
 
-export type Plano =
-  | { tipo: 'painel'; operacoes: Operacao[]; resposta: string; entendeu: boolean }
+/** Quem entendeu o pedido, e a linha discreta que o passo "Lendo o pedido" mostra. */
+export interface OrigemDoPlano { por: 'ia' | 'regras'; linha: string }
+
+export type Plano = (
+  /** `ressalvas`: as regras deixaram parte do pedido de fora (o motivo está na resposta). */
+  | { tipo: 'painel'; operacoes: Operacao[]; resposta: string; entendeu: boolean; ressalvas?: boolean }
   | { tipo: 'campanha'; pedido: PedidoDeCampanha; secoes: SecaoDaCampanha[]; resposta: string; entendeu: true }
   | { tipo: 'comando'; comando: 'desfazer' | 'refazer' | 'antes_do_pedido'; resposta: string; entendeu: true }
   | { tipo: 'nada'; resposta: string; entendeu: false }
+) & { origem?: OrigemDoPlano }
 
 export type Interpretador = (pedido: string, contexto: ContextoDoPedido) => Promise<Plano>
 
-/** Desligado nesta prévia: nenhuma IA é chamada. Ver o comentário do topo para ligar. */
-export const IA_LIGADA: boolean = false
+/** A IA (Rápido) entende o que não é ajuste simples; as regras ficam de reserva. */
+export const IA_LIGADA: boolean = true
 
-/** O encaixe do modelo Rápido (mesma assinatura). Desligado: devolve null e não chama nada. */
-export const interpretarComIA = null as Interpretador | null
+/** O encaixe do modelo Rápido (mesma assinatura): chama `POST /copiloto/tela/interpretar`. */
+export const interpretarComIA: Interpretador | null = interpretarPelaIA
 
-/** O ponto único de entrada: hoje, as regras. */
-export const interpretarPedido: Interpretador = async (pedido, contexto) => {
-  if (IA_LIGADA && interpretarComIA) {
-    try { return await interpretarComIA(pedido, contexto) } catch { /* cai nas regras */ }
+export const LINHA_DA_IA = 'Entendido pelo Copiloto Rápido (IA).'
+export const LINHA_DO_AJUSTE = 'Ajuste simples: entendido sem IA.'
+
+/** A linha de quando a IA recusou ou falhou e valeram as regras (sem termo técnico). */
+export function linhaDaReserva(erro: unknown): string {
+  const e = (erro ?? {}) as { status?: unknown; codigo?: unknown }
+  const motivo = e.codigo === 'franquia_esgotada' ? 'a franquia do Copiloto deste mês acabou'
+    : e.status === 402 ? 'o Copiloto com IA não está liberado nesta conta'
+      : e.status === 429 ? 'foram muitos pedidos seguidos'
+        : e.codigo === 'tempo_esgotado' || e.status === 504 ? 'a IA demorou para responder'
+          : 'a IA não respondeu agora'
+  return `Entendido pelas regras desta tela: ${motivo}.`
+}
+
+/** Um ajuste curto tem uma frase só, sem emendar outro pedido. */
+const MAX_PALAVRAS_DO_AJUSTE = 8
+const AJUSTES_SIMPLES = new Set<Operacao['op']>(['periodo', 'remover', 'renomear', 'trocar_visual', 'posicionar'])
+const curto = (t: string) => t.split(/\s+/).filter(Boolean).length <= MAX_PALAVRAS_DO_AJUSTE && !/[,;]|\b(e|depois|tambem|mas|alem|com)\b/.test(t)
+
+/**
+ * O pedido é um ajuste que as regras entendem com certeza? Então vai sem IA (custo zero). Certeza: um
+ * comando (desfazer, refazer, antes do pedido); uma renomeação; ou um pedido curto de um tipo só de
+ * ajuste (período, tirar, trocar a representação, posição) que as regras aplicaram inteiro. Na
+ * campanha, só o horário (curto) ou o nome de uma campanha já montada. O resto vai à IA.
+ */
+export function ajusteSimples(pedido: string, ctx: ContextoDoPedido, regras: Plano): boolean {
+  if (regras.tipo === 'comando') return true
+  const t = normalizar(pedido).trim()
+  if (regras.tipo === 'painel') {
+    const ops = regras.operacoes
+    if (!regras.entendeu || regras.ressalvas || !ops.length || !ops.every((o) => AJUSTES_SIMPLES.has(o.op))) return false
+    // O nome novo pode ter qualquer palavra ("Vendas e agenda"): basta ser uma renomeação só.
+    if (ops.length === 1 && ops[0].op === 'renomear') return true
+    return new Set(ops.map((o) => o.op)).size === 1 && curto(t)
   }
-  return interpretarPorRegras(pedido, contexto)
+  if (regras.tipo === 'campanha' && ctx.campanha?.atual) {
+    const secoes = regras.secoes.filter((s) => s !== 'revisao')
+    return secoes.length === 1 && (secoes[0] === 'quando' ? curto(t) : secoes[0] === 'objetivo')
+  }
+  return false
+}
+
+/** O ponto único de entrada: ajuste simples pelas regras; o resto pela IA, com as regras de reserva. */
+export const interpretarPedido: Interpretador = async (pedido, contexto) => {
+  const regras = await interpretarPorRegras(pedido, contexto)
+  if (!IA_LIGADA || !interpretarComIA || !pedido.trim()) return regras
+  if (ajusteSimples(pedido, contexto, regras)) return { ...regras, origem: { por: 'regras', linha: LINHA_DO_AJUSTE } }
+  try {
+    return { ...(await interpretarComIA(pedido, contexto)), origem: { por: 'ia', linha: LINHA_DA_IA } }
+  } catch (e) {
+    return { ...regras, origem: { por: 'regras', linha: linhaDaReserva(e) } }
+  }
 }
 
 export const interpretarPorRegras: Interpretador = async (pedido, contexto) => interpretarPorRegrasAgora(pedido, contexto)
@@ -254,8 +308,9 @@ function painelPorRegras(original: string, ctx: ContextoDoPedido): Plano {
   const pronome = PRONOME.test(t)
   const pronta = (ops: Operacao[], frase: string, avisos: string[] = []): Plano => {
     const c = conferir(ops[0]?.op === 'criar_painel' ? null : spec, ops)
-    if (!c.ops.length) return { tipo: 'painel', operacoes: [], resposta: comAvisos('', [...avisos, ...c.avisos]) || NAO_ENTENDI_PAINEL, entendeu: true }
-    return { tipo: 'painel', operacoes: c.ops, resposta: comAvisos(frase, [...avisos, ...c.avisos]), entendeu: true }
+    const ressalvas = avisos.length + c.avisos.length > 0
+    if (!c.ops.length) return { tipo: 'painel', operacoes: [], resposta: comAvisos('', [...avisos, ...c.avisos]) || NAO_ENTENDI_PAINEL, entendeu: true, ressalvas }
+    return { tipo: 'painel', operacoes: c.ops, resposta: comAvisos(frase, [...avisos, ...c.avisos]), entendeu: true, ...(ressalvas ? { ressalvas } : {}) }
   }
   /** Os alvos do pedido: os citados; sem citação, o bloco selecionado (o contexto). */
   const alvos = (texto = t): BlocoDaTela[] | 'selecione' => {

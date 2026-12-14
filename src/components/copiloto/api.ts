@@ -465,6 +465,11 @@ export const copilotoApi = {
     chamar<{ resumo: string }>(`/copiloto/conversas/${id}/perguntas/${perguntaId}`, json(corpo), TEXTO_DA_RESPOSTA),
   avaliar: (id: string, seq: number, nota: NotaDaResposta, detalhe: DetalheDaAvaliacao = {}) =>
     chamar<{ ok: true }>(`/copiloto/conversas/${id}/avaliacao`, json({ seq, nota, ...detalhe })),
+  /**
+   * O pedido de tela da UI generativa, entendido pelo Rápido (contrato em `genui/interpretadorComIA.ts`). A resposta
+   * volta sem tipo: quem chama confere a forma antes de usar.
+   */
+  interpretarTela: (corpo: unknown, signal?: AbortSignal) => chamar<unknown>('/copiloto/tela/interpretar', { ...json(corpo), signal }),
   franquia: () => chamar<EstadoDaFranquia>('/copiloto/franquia'),
   /** Onda 3, §5: o uso do mês da equipe (só a gestão; os outros recebem 403). O corpo cru: quem lê é `lerUsoDaEquipe`. */
   usoDaEquipe: (mes?: string) => chamar<unknown>(`/copiloto/franquia/uso${mes ? `?mes=${encodeURIComponent(mes)}` : ''}`),

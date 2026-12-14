@@ -29,6 +29,8 @@ vi.mock('@/components/copiloto/regrasDaEmpresa', () => ({
   textoDaJanela: () => 'janela',
 }))
 vi.mock('@/hooks/useIsMobile', () => ({ useIsMobile: () => false }))
+// A IA fora do ar: o pedido cai nas regras (a política está em interpretadorComIA.test.ts).
+vi.mock('@/components/copiloto/api', () => ({ copilotoApi: { interpretarTela: vi.fn(async () => { throw Object.assign(new Error('fora'), { status: 0 }) }) } }))
 
 import { CampanhaComCopiloto } from './CampanhaComCopiloto'
 

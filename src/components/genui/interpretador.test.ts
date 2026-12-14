@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { IA_LIGADA, interpretarComIA, interpretarPedido, type ContextoDoPedido, type Plano } from './interpretador'
+import { interpretarPorRegras, type ContextoDoPedido, type Plano } from './interpretador'
 import { FONTES_FIXAS } from './painel/fontesDoPainel'
 import { aplicarOperacoes, blocosDe, montarBloco, novoPainel, type Operacao, type TelaSpec } from './tela'
 import { escolherModeloPeloAssunto, interpretarPedidoDeCampanha, lerDiasSemConversa, variaveisDoModelo } from './campanha/pedidoDeCampanha'
@@ -14,7 +14,8 @@ const painel = (...ids: Array<[string, string?]>) => aplicarOperacoes(novoPainel
 }))).spec!
 const ops = (p: Plano) => (p.tipo === 'painel' ? p.operacoes : [])
 const aplicar = (spec: TelaSpec | null, p: Plano) => aplicarOperacoes(spec, ops(p)).spec!
-const pedir = (texto: string, c: ContextoDoPedido) => interpretarPedido(texto, c)
+// As regras sozinhas (a política IA × regras está em interpretadorComIA.test.ts).
+const pedir = (texto: string, c: ContextoDoPedido) => interpretarPorRegras(texto, c)
 
 describe('interpretador por regras: painéis', () => {
   it('“Monte o meu dia” cria o painel padrão (três grupos, 30 dias) direto', async () => {
@@ -93,11 +94,6 @@ describe('interpretador por regras: painéis', () => {
     expect(await pedir('desfaça', ctx(painel(['fila'])))).toMatchObject({ tipo: 'comando', comando: 'desfazer' })
     expect(await pedir('refaz', ctx(painel(['fila'])))).toMatchObject({ tipo: 'comando', comando: 'refazer' })
     expect(await pedir('volte como estava antes do pedido', ctx(painel(['fila'])))).toMatchObject({ tipo: 'comando', comando: 'antes_do_pedido' })
-  })
-
-  it('o encaixe da IA existe e está desligado (nada é chamado)', () => {
-    expect(IA_LIGADA).toBe(false)
-    expect(interpretarComIA).toBeNull()
   })
 
   it('toda operação do plano passa no validador', async () => {

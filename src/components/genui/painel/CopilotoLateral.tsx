@@ -9,7 +9,8 @@ import { Marca } from '@/components/copiloto/Marca'
 import '@/components/copiloto/v5.css'
 import { horaDeBrasilia } from '../regras'
 
-export interface PassoVisivelNoLado { id: string; fazendo: string; feito: string | null }
+/** `rodape`: uma linha discreta sob o passo feito (ex.: quem entendeu o pedido). */
+export interface PassoVisivelNoLado { id: string; fazendo: string; feito: string | null; rodape?: string }
 
 export interface CopilotoLateralProps {
   fase: 'parado' | 'lendo' | 'montando' | 'pausado'
@@ -34,8 +35,6 @@ export interface CopilotoLateralProps {
   exemplos: string[]
   placeholder: string
   refCampo?: RefObject<HTMLTextAreaElement | null>
-  /** Uma nota sob o campo (o que entende o pedido nesta prévia). */
-  nota?: ReactNode
   /** Conteúdo a mais no fim do corpo (a campanha põe o botão de assumir). */
   extra?: ReactNode
 }
@@ -98,7 +97,10 @@ export function CopilotoLateral(p: CopilotoLateralProps) {
                   return (
                     <li key={x.id} className="dv-passo" data-situacao={sit} aria-current={sit === 'atual' ? 'step' : undefined}>
                       <span className="dv-passo-icone" aria-hidden="true">{sit === 'feito' ? <Check size={12} strokeWidth={3} /> : null}</span>
-                      <span className="dv-passo-texto">{sit === 'feito' ? x.feito ?? x.fazendo : x.fazendo}</span>
+                      <span className="dv-passo-texto">
+                        {sit === 'feito' ? x.feito ?? x.fazendo : x.fazendo}
+                        {sit === 'feito' && x.rodape && <small className="dv-passo-rodape">{x.rodape}</small>}
+                      </span>
                       <span className="dv-passo-tempo">{String(i + 1).padStart(2, '0')}</span>
                     </li>
                   )
@@ -157,7 +159,6 @@ export function CopilotoLateral(p: CopilotoLateralProps) {
           />
           <button type="submit" className="dv-cop-enviar" disabled={ocupado || !texto.trim()} aria-label="Enviar o pedido"><ArrowUp size={16} /></button>
         </form>
-        {p.nota && <p className="dv-nota">{p.nota}</p>}
       </footer>
     </aside>
   )

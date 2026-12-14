@@ -15,7 +15,7 @@ import { useCRMConfig } from '@/contexts/CRMConfigContext'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { textoDaJanela } from '@/components/copiloto/regrasDaEmpresa'
 import type { WhatsAppTemplate } from '@/types'
-import { interpretarPedido } from '../interpretador'
+import { interpretarPedido, type Plano } from '../interpretador'
 import { preferePoucoMovimento } from '../movimento'
 import { bloqueado, dataHoraDeBrasilia } from '../regras'
 import { CopilotoLateral } from '../painel/CopilotoLateral'
@@ -57,7 +57,7 @@ function paraCampo(ms: number): string {
 interface Controle { id: number; ativo: boolean; pausado: boolean; pular: boolean; encerrar: boolean; acordar: Set<() => void> }
 const novoControle = (id: number): Controle => ({ id, ativo: false, pausado: false, pular: false, encerrar: false, acordar: new Set() })
 
-interface Passo { id: string; fazendo: string; feito: string | null }
+interface Passo { id: string; fazendo: string; feito: string | null; rodape?: string }
 
 function SemDado({ children, estado = 'sem_dado' }: { children: ReactNode; estado?: 'sem_dado' | 'zero' | 'sem_permissao' | 'erro' }) {
   const rotulo = { sem_dado: 'Sem dado', zero: 'Zero', sem_permissao: 'Sem permissão', erro: 'Falhou' }[estado]
@@ -75,6 +75,14 @@ export function CampanhaComCopiloto({ minimoDaSecao = MINIMO_DA_SECAO }: { minim
   const [pedido, setPedido] = useState<PedidoDeCampanha | null>(null)
   const [publico, setPublico] = useState<Leitura<PublicoLido> | null>(null)
   const [modelos, setModelos] = useState<Leitura<WhatsAppTemplate[]> | null>(null)
+  // Os modelos lidos uma vez servem ao pedido à IA (nome e corpo) e à seção da mensagem.
+  const modelosLidos = useRef<Leitura<WhatsAppTemplate[]> | null>(null)
+  const lerModelos = useCallback(async () => {
+    const r = modelosLidos.current?.ok ? modelosLidos.current : await lerModelosAprovados()
+    modelosLidos.current = r
+    setModelos(r)
+    return r
+  }, [])
   const [modeloId, setModeloId] = useState<string | null>(null)
   const [casadas, setCasadas] = useState<string[]>([])
   const [quando, setQuando] = useState<QuandoLido | null>(null)
@@ -136,8 +144,7 @@ export function CampanhaComCopiloto({ minimoDaSecao = MINIMO_DA_SECAO }: { minim
         return `Procurei ${d.descricao}: ${d.noTeto ? 'pelo menos ' : ''}${numero(d.total)} ${d.total === 1 ? 'contato' : 'contatos'}${d.base !== null ? `, de ${numero(d.base)} que aceitam mensagens` : ''}.${semDias}`
       }
       case 'mensagem': {
-        const r = modelos?.ok ? modelos : await lerModelosAprovados()
-        setModelos(r)
+        const r = await lerModelos()
         if (!r.ok) return `Não consegui ler os modelos aprovados: ${r.motivo}`
         if (!r.dado.length) { setModeloId(null); return 'Não há modelo aprovado pela Meta nesta conta: sem modelo, o WhatsApp não deixa começar a conversa.' }
         const e = escolherModeloPeloAssunto(r.dado, p.assunto)
@@ -171,7 +178,7 @@ export function CampanhaComCopiloto({ minimoDaSecao = MINIMO_DA_SECAO }: { minim
       case 'revisao':
         return 'Pronto para você revisar. Nada foi criado: o rascunho só é salvo quando você clicar.'
     }
-  }, [modelos, assumiu])
+  }, [assumiu, lerModelos])
 
   const pedir = useCallback(async (pedidoTexto: string) => {
     if (ctl.current.ativo) return
@@ -184,10 +191,14 @@ export function CampanhaComCopiloto({ minimoDaSecao = MINIMO_DA_SECAO }: { minim
     setPassos([{ id: 'ler', fazendo: 'Lendo o pedido…', feito: null }])
     setAtual(0)
     const t0 = Date.now()
+    const lidos = await lerModelos()
     const plano = await interpretarPedido(pedidoTexto, {
-      tela: 'campanha', spec: null, selecionado: null, catalogo: [], campanha: { etiquetas, etapas, atual: pedido },
-    }).catch(() => ({ tipo: 'nada' as const, resposta: 'Não consegui ler o pedido agora. Tente de novo.', entendeu: false as const }))
+      tela: 'campanha', spec: null, selecionado: null, catalogo: [],
+      campanha: { etiquetas, etapas, atual: pedido, modelos: lidos.ok ? lidos.dado : [] },
+    }).catch((): Plano => ({ tipo: 'nada', resposta: 'Não consegui ler o pedido agora. Tente de novo.', entendeu: false }))
     await dormir(c, minimoDaSecao - (Date.now() - t0))
+    const rodape = plano.origem?.linha
+    if (rodape) setPassos((ps) => ps.map((p, k) => (k === 0 ? { ...p, rodape } : p)))
     if (plano.tipo !== 'campanha') {
       concluir(0, 'Não consegui transformar o pedido em campanha.')
       setAtual(1)
@@ -226,7 +237,7 @@ export function CampanhaComCopiloto({ minimoDaSecao = MINIMO_DA_SECAO }: { minim
       setPassos((ps) => ps.filter((p) => p.feito !== null))
       setResposta({ texto: 'Parei aqui. O que já está preenchido fica; peça de novo para continuar ou edite as seções.', tom: 'aviso' })
     } else setResposta({ texto: plano.resposta, tom: 'ok' })
-  }, [etiquetas, etapas, pedido, preencher, minimoDaSecao])
+  }, [etiquetas, etapas, pedido, preencher, lerModelos, minimoDaSecao])
 
   const pausar = () => { const c = ctl.current; if (c.ativo && !c.pular) { c.pausado = true; setFase('pausado') } }
   const continuar = () => { const c = ctl.current; if (c.pausado) { c.pausado = false; acordar(c); setFase('montando') } }
@@ -493,7 +504,6 @@ export function CampanhaComCopiloto({ minimoDaSecao = MINIMO_DA_SECAO }: { minim
             aoEncerrar={encerrar}
             exemplos={pedido ? ['quinta às 14h', 'use um modelo sobre retorno'] : EXEMPLOS_DE_CAMPANHA}
             placeholder={pedido ? 'Peça um ajuste (público, modelo, horário, nome)…' : 'Peça a campanha: para quem, sobre o quê e quando…'}
-            nota="Nesta prévia o pedido é entendido por regras; o Copiloto com IA entra no mesmo lugar."
             extra={ocupado ? <button type="button" className="dv-bt" onClick={assumir}><Pencil size={13} />Assumir daqui</button>
               : assumiu ? <p className="dv-nota">Você assumiu: as seções ficaram editáveis.</p> : null}
           />

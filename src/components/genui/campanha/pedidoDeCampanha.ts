@@ -47,18 +47,33 @@ export function lerDiasSemConversa(t: string): { dias: number; dito: boolean } |
   return { dias: Math.max(1, Math.min(730, qtd * DIAS_DA_UNIDADE[m[2]])), dito: true }
 }
 
+/** A frase do horário pedido ("terça, às 09:00"). */
+export function descreverQuando(q: Omit<QuandoDaCampanha, 'descricao'>): string {
+  const sufixo = q.hora !== undefined ? `, às ${String(q.hora).padStart(2, '0')}:00` : ''
+  switch (q.pedido) {
+    case 'amanha': return `amanhã${sufixo}`
+    case 'hoje': return `hoje${sufixo}`
+    case 'dia': return `${DIAS_COM_ACENTO[q.dia ?? 0]}${sufixo}`
+    case 'semana': return `semana que vem${sufixo}`
+    default: return `no próximo horário permitido${sufixo}`
+  }
+}
+
 /** Quando: "terça de manhã", "amanhã às 14h", "semana que vem". */
 export function lerQuando(t: string): { quando: QuandoDaCampanha; dito: boolean } {
   const hora = /(\d{1,2})\s*(?:h\b|:00|horas)/.exec(t)
   const h = hora ? Math.min(23, Number(hora[1])) : /\bde tarde|\ba tarde|\btarde\b/.test(t) ? 14 : /\bmanha\b/.test(t) ? 9 : undefined
-  const sufixo = h !== undefined ? `, às ${String(h).padStart(2, '0')}:00` : ''
   const d = DIAS_DA_SEMANA.findIndex((dia) => new RegExp(`\\b${dia}`).test(t))
-  if (/\bamanha\b/.test(t)) return { dito: true, quando: { pedido: 'amanha', hora: h, descricao: `amanhã${sufixo}` } }
-  if (/\bhoje\b/.test(t)) return { dito: true, quando: { pedido: 'hoje', hora: h, descricao: `hoje${sufixo}` } }
-  if (d >= 0) return { dito: true, quando: { pedido: 'dia', dia: d, hora: h, descricao: `${DIAS_COM_ACENTO[d]}${sufixo}` } }
-  if (/semana que vem|proxima semana/.test(t)) return { dito: true, quando: { pedido: 'semana', hora: h, descricao: `semana que vem${sufixo}` } }
-  return { dito: h !== undefined, quando: { pedido: 'livre', hora: h, descricao: h !== undefined ? `no próximo horário permitido${sufixo}` : 'no próximo horário permitido' } }
+  const com = (pedido: QuandoDaCampanha['pedido']) => ({ pedido, hora: h, descricao: descreverQuando({ pedido, hora: h }) })
+  if (/\bamanha\b/.test(t)) return { dito: true, quando: com('amanha') }
+  if (/\bhoje\b/.test(t)) return { dito: true, quando: com('hoje') }
+  if (d >= 0) return { dito: true, quando: { pedido: 'dia', dia: d, hora: h, descricao: descreverQuando({ pedido: 'dia', dia: d, hora: h }) } }
+  if (/semana que vem|proxima semana/.test(t)) return { dito: true, quando: com('semana') }
+  return { dito: h !== undefined, quando: com('livre') }
 }
+
+/** O tipo da campanha sai do público. */
+export const tipoDaCampanha = (p: PublicoDoPedido): PedidoDeCampanha['tipo'] => (p.tipo === 'sumidos' ? 'Reativação' : p.tipo === 'filtro' ? 'Segmento' : 'Comunicado')
 
 /** Palavras que não dizem o assunto da mensagem. */
 const SEM_ASSUNTO = new Set([
@@ -109,7 +124,7 @@ export function interpretarPedidoDeCampanha(texto: string, catalogo: CatalogoDoP
   return {
     texto: original,
     objetivo,
-    tipo: publico.tipo === 'sumidos' ? 'Reativação' : publico.tipo === 'filtro' ? 'Segmento' : 'Comunicado',
+    tipo: tipoDaCampanha(publico),
     publico,
     assunto,
     quando,

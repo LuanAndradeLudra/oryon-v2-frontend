@@ -259,6 +259,7 @@
 .dv-passo[data-situacao="atual"] .dv-passo-icone { border-color: var(--dv-tx3); border-top-color: var(--dv-tx); animation: dv-girar .9s linear infinite; }
 @keyframes dv-girar { to { transform: rotate(360deg); } }
 .dv-passo-tempo { font: 500 11px var(--dv-mono); color: var(--dv-tx3); padding-top: 2px; }
+.dv-passo-rodape { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 400; color: var(--dv-tx3); }
 .dv-contexto { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--dv-brand); }
 .dv-contexto p { margin: 2px 0 0; font-size: 13px; color: var(--dv-tx2); }
 .dv-contexto b { color: var(--dv-tx); }

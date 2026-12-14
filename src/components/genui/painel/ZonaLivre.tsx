@@ -377,7 +377,6 @@ export function ZonaLivre({ aba, onAba, padrao, topo }: Props) {
               exemplos={spec ? EXEMPLOS_DO_DASHBOARD.slice(1) : EXEMPLOS_DO_DASHBOARD.slice(0, 1)}
               placeholder={spec ? `Peça uma mudança em “${spec.titulo}”…` : 'Peça um painel ao Copiloto…'}
               refCampo={campo}
-              nota="Nesta prévia o pedido é entendido por regras; o Copiloto com IA entra no mesmo lugar."
             />
           </div>
         ) : (
