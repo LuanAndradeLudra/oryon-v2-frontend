@@ -74,7 +74,7 @@ describe('renderer: cada bloco aparece quando o dado chega', () => {
     expect(screen.getByText('Conferido')).toBeInTheDocument()
     expect(container.querySelector('[data-bloco="parados"]')?.getAttribute('aria-busy')).toBe('true')
     await act(async () => { soltar({ estado: 'sem_dado', mensagem: 'A empresa ainda não tem funil.' }) })
-    expect(screen.getByText('[sem dado nesta prévia]')).toBeInTheDocument()
+    expect(screen.getByLabelText('sem dado')).toBeInTheDocument()
     expect(screen.getByText('A empresa ainda não tem funil.')).toBeInTheDocument()
   })
 })

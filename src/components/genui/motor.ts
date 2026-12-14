@@ -29,7 +29,8 @@ export function validarVisao(
 }
 
 /** A chave de cache de um bloco: a mesma consulta com os mesmos argumentos dá o mesmo dado. */
-export const chaveDoBloco = (b: Bloco) => `${b.dados.consulta}:${JSON.stringify(b.dados.args ?? {})}`
+// O tipo entra na chave: trocar lista → barras pede outro formato de props, nunca o resultado antigo.
+export const chaveDoBloco = (b: Bloco) => `${b.tipo}|${b.dados.consulta}:${JSON.stringify(b.dados.args ?? {})}`
 
 export function criarContexto(agora: () => number = Date.now): ContextoDaConsulta {
   const memo = new Map<string, Promise<unknown>>()
@@ -96,7 +97,7 @@ export function useVisao(visaoBruta: OryonView, consultas: Record<string, Consul
   const cache = useRef(new Map<string, ResultadoDoBloco>())
   const ctx = useRef<ContextoDaConsulta>(criarContexto())
   const idDaVisao = useRef(visao.id)
-  const [estados, setEstados] = useState<Record<string, EstadoDoBloco>>({})
+  const [estadosComChave, setEstados] = useState<Record<string, { chave: string; estado: EstadoDoBloco }>>({})
   const [atrasos, setAtrasos] = useState<Record<string, number>>({})
   const [rodada, setRodada] = useState<{ id: string | null; n: number }>({ id: null, n: 0 })
 
@@ -111,12 +112,13 @@ export function useVisao(visaoBruta: OryonView, consultas: Record<string, Consul
     let vivo = true
     let chegada = 0
     const t0 = Date.now()
-    const iniciais: Record<string, EstadoDoBloco> = {}
+    const iniciais: Record<string, { chave: string; estado: EstadoDoBloco }> = {}
     const faltam: Bloco[] = []
     for (const b of visao.blocos) {
-      const r = cache.current.get(chaveDoBloco(b))
-      if (r && rodada.id !== b.id) iniciais[b.id] = r
-      else { iniciais[b.id] = { estado: 'carregando' }; faltam.push(b) }
+      const chave = chaveDoBloco(b)
+      const r = cache.current.get(chave)
+      if (r && rodada.id !== b.id) iniciais[b.id] = { chave, estado: r }
+      else { iniciais[b.id] = { chave, estado: { estado: 'carregando' } }; faltam.push(b) }
     }
     setEstados(iniciais)
     if (!faltam.length) return () => { vivo = false }
@@ -126,10 +128,17 @@ export function useVisao(visaoBruta: OryonView, consultas: Record<string, Consul
       if (!vivo) return
       const atraso = Math.max(0, Math.min(240, chegada++ * 60 - (Date.now() - t0)))
       setAtrasos((o) => ({ ...o, [id]: atraso }))
-      setEstados((e) => ({ ...e, [id]: r }))
+      if (b) setEstados((e) => ({ ...e, [id]: { chave: chaveDoBloco(b), estado: r } }))
     }, ctx.current)
     return () => { vivo = false }
   }, [visao, consultas, rodada])
+
+  // Só vale o estado lido para o bloco como ele é AGORA (mesmo tipo e mesmos dados); senão, carregando.
+  const estados: Record<string, EstadoDoBloco> = {}
+  for (const b of visao.blocos) {
+    const e = estadosComChave[b.id]
+    if (e && e.chave === chaveDoBloco(b)) estados[b.id] = e.estado
+  }
 
   return {
     visao,

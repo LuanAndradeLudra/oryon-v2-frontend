@@ -330,7 +330,8 @@ export function CampaignWizard({
   // ── Condução do Copiloto (só com `conducao`): cada operação chama os setters de sempre ─────
   const aplicarDaConducao = (op: OperacaoDoFluxo) => {
     switch (op.campo) {
-      case 'passo': setStep(op.valor); break
+      // Sem modelo escolhido o assistente não deixa passar do 1º passo; a condução também não.
+      case 'passo': setStep(op.valor > 1 && !selectedTemplate ? 1 : op.valor); break
       case 'nome': setCampaignName(op.valor); break
       case 'modelo': {
         const t = templates.find((x) => x.id === op.valor.id)
@@ -358,7 +359,8 @@ export function CampaignWizard({
       case 'agendamento': setScheduleMode('later'); setScheduledAt(op.valor.quando); break
     }
   }
-  const conduzindo = useConducaoNoFluxo(open ? conducao : undefined, open && !loadingTemplates, aplicarDaConducao)
+  // Pronto = modelos já carregados (o carregamento começa num efeito: antes dele a lista ainda está vazia).
+  const conduzindo =useConducaoNoFluxo(open ? conducao : undefined, open && !loadingTemplates && templates.length > 0, aplicarDaConducao)
 
   // Multi-WABA gate — block advance on every step until the line is
   // picked. The callout at the top of the wizard carries the message;

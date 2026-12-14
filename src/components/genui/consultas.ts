@@ -170,7 +170,7 @@ const conversaProximo: Consulta = async (args, ctx) => {
   const enviar = acao({
     id: 'enviar', rotulo: 'Enviar mensagem', ferramenta: conversa.janela?.estado === 'fechada' ? 'preparar_envio_de_modelo' : 'preparar_envio_de_texto',
     resumo: `Enviar uma mensagem para ${nome}.`,
-    detalhes: [{ rotulo: 'Conversa', valor: nome }, { rotulo: 'Janela de 24 h', valor: conversa.janela?.estado ?? '[sem dado nesta prévia]' }],
+    detalhes: [{ rotulo: 'Conversa', valor: nome }, { rotulo: 'Janela de 24 h', valor: conversa.janela?.estado ?? '—' }],
   })
   const transferir = acao({
     id: 'transferir', rotulo: 'Transferir', ferramenta: 'transferir_conversa',
@@ -181,7 +181,7 @@ const conversaProximo: Consulta = async (args, ctx) => {
     props.acao = acao({
       id: 'agendar', rotulo: intencao === 'remarcar' ? 'Preparar remarcação' : 'Preparar agendamento', principal: true, ferramenta: 'preparar_agendamento',
       resumo: `Preparar ${intencao === 'remarcar' ? 'a remarcação' : 'o agendamento'} de ${nome}.`,
-      detalhes: [{ rotulo: 'Contato', valor: nome }, { rotulo: 'Horário', valor: '[sem dado nesta prévia]: agenda não ligada' }],
+      detalhes: [{ rotulo: 'Contato', valor: nome }, { rotulo: 'Horário', valor: '— (agenda não ligada)' }],
     })
     props.alternativas = [enviar, transferir]
   } else if (passo.tipo === 'transferir') {
@@ -192,7 +192,7 @@ const conversaProximo: Consulta = async (args, ctx) => {
       .slice(0, 3)
       .map((p) => ({ nome: nomeDe(p), online: p.isOnline, carga: p.activeConversations }))
     const primeiro = props.disponiveis[0]
-    props.acao = { ...transferir, principal: true, detalhes: [...(transferir.detalhes ?? []), { rotulo: 'Sugestão', valor: primeiro ? `${primeiro.nome} (${primeiro.online ? 'online' : 'offline'}, ${primeiro.carga} em andamento)` : '[sem dado nesta prévia]' }] }
+    props.acao = { ...transferir, principal: true, detalhes: [...(transferir.detalhes ?? []), { rotulo: 'Sugestão', valor: primeiro ? `${primeiro.nome} (${primeiro.online ? 'online' : 'offline'}, ${primeiro.carga} em andamento)` : '—' }] }
     props.alternativas = [enviar]
   } else if (passo.tipo === 'mensagem') {
     props.acao = { ...enviar, principal: true }

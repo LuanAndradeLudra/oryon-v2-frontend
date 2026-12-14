@@ -51,9 +51,7 @@ export function Numero({ valor, formato, className }: { valor: number; formato?:
 export function SemDado({ motivo, className }: { motivo?: string; className?: string }) {
   return (
     <span className={cn('inline-flex flex-col gap-0.5', className)}>
-      <span className="inline-flex w-fit items-center rounded-[6px] border border-dashed border-[var(--bd2)] px-1.5 py-0.5 text-[11px] font-medium text-surface-400">
-        [sem dado nesta prévia]
-      </span>
+      <span className="text-[22px] font-semibold leading-none text-surface-400" aria-label="sem dado">—</span>
       {motivo && <span className="text-[11px] text-surface-400">{motivo}</span>}
     </span>
   )

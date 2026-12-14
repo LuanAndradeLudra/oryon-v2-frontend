@@ -44,9 +44,9 @@ describe('BlocoGerado: estados e proveniência', () => {
 })
 
 describe('componentes do catálogo', () => {
-  it('Métrica sem fonte diz "[sem dado nesta prévia]" em vez de zero', () => {
+  it('Métrica sem fonte mostra um traço em vez de zero', () => {
     comRotas(<Metrica itens={[{ rotulo: 'Custo estimado', valor: null, detalhe: 'preço por conversa da Meta não ligado' }]} />)
-    expect(screen.getByText('[sem dado nesta prévia]')).toBeInTheDocument()
+    expect(screen.getByLabelText('sem dado')).toBeInTheDocument()
     expect(screen.queryByText('0')).toBeNull()
   })
 
