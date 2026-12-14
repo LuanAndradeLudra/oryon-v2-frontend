@@ -102,11 +102,11 @@ export function LinhaNoTempo({ pontos }: { pontos: Array<{ rotulo: string; valor
 
 // ─── Rosca ───────────────────────────────────────────────────────────────────
 
-export function Rosca({ fatias }: { fatias: Array<{ rotulo: string; valor: number; detalhe?: string }> }) {
+export function Rosca({ fatias, centro = 'abertos', outras = 'Outras etapas' }: { fatias: Array<{ rotulo: string; valor: number; detalhe?: string }>; centro?: string; outras?: string }) {
   const total = fatias.reduce((t, f) => t + f.valor, 0)
   // As maiores 4 e o resto junto: mais que isso a rosca vira ruído.
   const ordenadas = [...fatias].sort((a, b) => b.valor - a.valor)
-  const visiveis = ordenadas.length > 5 ? [...ordenadas.slice(0, 4), { rotulo: 'Outras etapas', valor: ordenadas.slice(4).reduce((t, f) => t + f.valor, 0) }] : ordenadas
+  const visiveis = ordenadas.length > 5 ? [...ordenadas.slice(0, 4), { rotulo: outras, valor: ordenadas.slice(4).reduce((t, f) => t + f.valor, 0) }] : ordenadas
   const R = 42, C = 2 * Math.PI * R
   let acumulado = 0
   return (
@@ -123,7 +123,7 @@ export function Rosca({ fatias }: { fatias: Array<{ rotulo: string; valor: numbe
           return el
         })}
         <text x="60" y="58" textAnchor="middle" className="dv-rosca-total">{total.toLocaleString('pt-BR')}</text>
-        <text x="60" y="74" textAnchor="middle" className="dv-rosca-rotulo">abertos</text>
+        <text x="60" y="74" textAnchor="middle" className="dv-rosca-rotulo">{centro}</text>
       </svg>
       <ul className="dv-rosca-legenda">
         {visiveis.map((f, i) => (
@@ -141,15 +141,15 @@ export function Rosca({ fatias }: { fatias: Array<{ rotulo: string; valor: numbe
 
 // ─── Comparativo atual × anterior ────────────────────────────────────────────
 
-export function Comparativo({ itens }: { itens: Array<{ rotulo: string; atual: number; anterior: number | null }> }) {
+export function Comparativo({ itens, rotulos = { atual: PERIODO.rotulo, anterior: PERIODO.comparadoCom.replace(/^aos /, '') } }: { itens: Array<{ rotulo: string; atual: number; anterior: number | null }>; rotulos?: { atual: string; anterior: string } }) {
   const max = Math.max(1, ...itens.flatMap((i) => [i.atual, i.anterior ?? 0]))
   const temAnterior = itens.some((i) => i.anterior !== null)
   return (
     <div className="dv-comp">
       {temAnterior && (
         <div className="dv-comp-legenda" aria-hidden="true">
-          <span><i className="dv-comp-marca dv-comp-atual" />{PERIODO.rotulo}</span>
-          <span><i className="dv-comp-marca dv-comp-ant" />{PERIODO.comparadoCom.replace(/^aos /, '')}</span>
+          <span><i className="dv-comp-marca dv-comp-atual" />{rotulos.atual}</span>
+          <span><i className="dv-comp-marca dv-comp-ant" />{rotulos.anterior}</span>
         </div>
       )}
       {itens.map((i) => (

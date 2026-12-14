@@ -12,6 +12,8 @@ export interface ContextoDosPaineisValor {
   novo: () => void
   /** Já tem o máximo de painéis: "Novo painel" fica desligado. */
   cheio: boolean
+  /** Falso no celular (só consulta): "Novo painel" não aparece. */
+  podeCriar?: boolean
 }
 
 export const ContextoDosPaineis = createContext<ContextoDosPaineisValor | null>(null)

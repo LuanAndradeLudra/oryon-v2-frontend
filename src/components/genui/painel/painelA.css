@@ -1,0 +1,92 @@
+/* O painel da pessoa no Dashboard (direção A) e o Copiloto ao lado. Usa os tokens de direcoes.css
+   (.dv): teal só em seleção, contador e link; gradiente só na ação principal; cores sólidas. */
+
+/* A área do painel dentro da página do app. */
+.dv-zona { background: transparent; border-radius: var(--dv-raio); }
+.dv-zona .dv-painel { max-width: none; }
+.dv-zona .dv-titulo { font-size: 22px; }
+
+/* O Copiloto ao lado na página do app (empurra o conteúdo; altura da área). */
+.dv-lateral-app { width: 360px; flex-shrink: 0; min-height: 0; display: flex; background: var(--dv-sf); border-left: 1px solid var(--dv-borda); }
+.dv-trilho {
+  flex-shrink: 0; width: 44px; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 0;
+  border: 0; border-left: 1px solid var(--dv-borda); background: var(--dv-sf); color: var(--dv-tx2); cursor: pointer;
+}
+.dv-trilho:hover { color: var(--dv-tx); background: var(--dv-hover); }
+.dv-trilho-texto { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 12px; font-weight: 700; letter-spacing: .02em; }
+
+/* Bloco: alça, menu, seleção, o da vez e o alvo do arrastar. */
+.dv-bloco-dentro { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.dv-bloco-acoes { display: inline-flex; align-items: center; gap: 2px; margin: -6px -8px -6px 0; opacity: 0; transition: opacity 120ms ease; }
+.dv-bloco:hover .dv-bloco-acoes, .dv-bloco:focus-within .dv-bloco-acoes, .dv-bloco[data-selecionado] .dv-bloco-acoes { opacity: 1; }
+@media (pointer: coarse) { .dv-bloco-acoes { opacity: 1; } }
+.dv-bloco-acoes .dv-icbt { width: 28px; height: 28px; }
+.dv-alca { cursor: grab; }
+.dv-alca:active { cursor: grabbing; }
+.dv-bloco[data-situacao="carregando"] { cursor: default; }
+.dv-bloco[data-davez] { border-color: var(--dv-brand); box-shadow: 0 0 0 3px color-mix(in oklab, var(--dv-brand) 22%, var(--dv-bg)); }
+.dv-bloco[data-arrastando] { opacity: .5; }
+.dv-bloco[data-alvo] { outline: 2px dashed var(--dv-brand); outline-offset: 2px; }
+.dv-bloco[data-destaque] .dv-num-valor { font-size: 36px; }
+
+/* Avisos e estados do painel. */
+.dv-faixa-aviso { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: -8px 0 20px; padding: 10px 14px; border-radius: 8px; background: var(--dv-sf2); color: var(--dv-tx2); font-size: 13px; }
+.dv-link { border: 0; background: transparent; padding: 0; color: var(--dv-brand); font-size: 12.5px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.dv-link:disabled { color: var(--dv-tx3); text-decoration: none; }
+.dv-vazio { padding: 40px 20px; text-align: center; border: 1.5px dashed var(--dv-borda2); border-radius: var(--dv-raio); }
+.dv-vazio-titulo { margin: 0 0 4px; font-size: 16px; font-weight: 700; }
+.dv-vazio .dv-sub { margin: 0 auto; }
+.dv-vazio-chips { justify-content: center; margin-top: 16px; }
+.dv-chip-bt { min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--dv-borda2); background: var(--dv-sf); color: var(--dv-tx); font-size: 12.5px; font-weight: 600; text-align: left; }
+.dv-chip-bt:hover { background: var(--dv-hover); }
+@media (pointer: coarse) { .dv-chip-bt { min-height: 44px; } }
+
+/* Antes × depois. */
+.dv-comparar { margin: -8px 0 20px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--dv-borda2); background: var(--dv-sf); }
+.dv-comparar-cab { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--dv-tx2); }
+.dv-comparar-cab b { color: var(--dv-tx); }
+.dv-comparar-acoes { margin-left: auto; display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.dv-lado-a-lado { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+.dv-comparar-col { min-width: 0; }
+.dv-lado-a-lado .dv-comparar-col + .dv-comparar-col { padding-left: 24px; border-left: 1px dashed var(--dv-borda2); }
+.dv-comparar-rotulo { display: inline-block; margin-bottom: 12px; padding: 2px 10px; border-radius: 999px; background: var(--dv-sf2); font-size: 12px; font-weight: 700; color: var(--dv-tx2); }
+
+/* Copiloto: histórico de pedidos, resposta, contexto, exemplos e o campo. */
+.dv-cop-hist { font-size: 12.5px; color: var(--dv-tx2); }
+.dv-cop-hist summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; color: var(--dv-tx3); }
+.dv-cop-hist ol { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.dv-cop-hist li { display: grid; grid-template-columns: 40px 1fr; gap: 2px 8px; }
+.dv-cop-hist-hora { font: 500 11px var(--dv-mono); color: var(--dv-tx3); padding-top: 2px; }
+.dv-cop-hist-pedido { color: var(--dv-tx); }
+.dv-cop-hist .dv-link { grid-column: 2; justify-self: start; }
+.dv-cop-resposta { display: flex; align-items: flex-start; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--dv-sf2); }
+.dv-cop-resposta p { flex: 1; margin: 0; font-size: 13px; color: var(--dv-tx); }
+.dv-cop-resposta[data-tom="aviso"] { border-left: 3px solid var(--dv-atencao); }
+.dv-cop-resposta .dv-icbt { width: 26px; height: 26px; margin: -4px -6px 0 0; }
+.dv-contexto { position: relative; }
+.dv-contexto-x { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; }
+.dv-cop-exemplos { display: flex; flex-wrap: wrap; gap: 6px; }
+.dv-cop-campo { display: flex; align-items: flex-end; gap: 6px; padding: 8px 8px 8px 12px; border-radius: 12px; border: 1px solid var(--dv-borda2); background: var(--dv-bg); }
+.dv-cop-campo:focus-within { border-color: var(--dv-brand); }
+.dv-cop-campo textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: none; background: transparent; color: var(--dv-tx); font: 13.5px/1.45 var(--dv-fonte); }
+.dv-cop-campo textarea::placeholder { color: var(--dv-tx3); }
+.dv-cop-enviar { width: 32px; height: 32px; flex-shrink: 0; display: grid; place-items: center; border-radius: 8px; border: 0; background: var(--dv-pri); color: var(--dv-pri-tx); }
+.dv-cop-enviar:disabled { background: var(--dv-sf2); color: var(--dv-tx3); }
+
+/* Campanha com o Copiloto: a página inteira com o Copiloto ao lado. */
+.dv-camp-pagina { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.dv-camp-pagina .dv-corpo { flex: 1; min-height: 0; }
+.dv-camp-topo { flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 12px 24px; border-bottom: 1px solid var(--dv-borda); background: var(--dv-sf); }
+.dv-input, .dv-select { min-height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--dv-borda2); background: var(--dv-bg); color: var(--dv-tx); font: 14px var(--dv-fonte); max-width: 100%; }
+.dv-input:focus, .dv-select:focus { outline: 2px solid var(--dv-brand); outline-offset: 1px; }
+.dv-campo-editavel { display: flex; flex-direction: column; gap: 4px; }
+.dv-campo-editavel label { font-size: 12px; font-weight: 600; color: var(--dv-tx3); }
+.dv-secao-editar { margin-left: auto; }
+.dv-sucesso { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border-radius: 10px; background: var(--dv-bom-bg); color: var(--dv-bom-fg); font-size: 13.5px; }
+.dv-sucesso a { color: inherit; font-weight: 700; }
+.dv-erro { padding: 10px 14px; border-radius: 10px; background: var(--dv-ruim-bg); color: var(--dv-ruim-fg); font-size: 13px; }
+
+@media (max-width: 860px) {
+  .dv-lado-a-lado { grid-template-columns: minmax(0, 1fr); }
+  .dv-lado-a-lado .dv-comparar-col + .dv-comparar-col { padding-left: 0; border-left: 0; }
+}

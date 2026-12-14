@@ -22,9 +22,9 @@ import { lerAbaDoPainel, type AbaDoPainel } from '@/lib/abaDoPainel'
  *
  * A Home fica pessoal (o meu dia); o Dashboard é o painel da operação.
  *
- * UI generativa (desenho v2, prévia de 14/12): a área vira a zona livre com PAINÉIS. Agora e
- * Relatórios são os dois painéis padrão; a pessoa monta os dela (`?painel=`) pedindo ao Copiloto ou
- * clicando, e a caixa de pedido fica presa embaixo da tela.
+ * UI generativa (desenho v2, prévia de 14/12, direção A): a área vira a zona livre com PAINÉIS. Agora
+ * e Relatórios são os dois painéis padrão; a pessoa monta os dela (`?painel=`) pedindo ao Copiloto, no
+ * painel lateral que empurra o conteúdo, ou clicando.
  */
 export function DashboardPage() {
   const isMobile = useIsMobile()
@@ -50,8 +50,11 @@ export function DashboardPage() {
     <div className="flex-1 flex flex-col overflow-hidden min-w-0">
       {isMobile && <MobilePageHeader title="Dashboard" />}
 
-      <div className="flex-1 overflow-y-auto">
-        <div className="p-4 space-y-3.5">
+      {/* A zona livre cuida da rolagem: o Copiloto fica ao lado e empurra o conteúdo (não cobre). */}
+      <ZonaLivre
+        aba={aba}
+        onAba={setAba}
+        topo={
           <AnimatePresence>
             {!checklist.dashboard && (
               <TipCard
@@ -62,16 +65,11 @@ export function DashboardPage() {
               />
             )}
           </AnimatePresence>
-
-          <ZonaLivre
-            aba={aba}
-            onAba={setAba}
-            padrao={aba === 'agora'
-              ? <AbaAgora aba={aba} onAba={setAba} celular={isMobile} />
-              : <AbaRelatorios aba={aba} onAba={setAba} celular={isMobile} />}
-          />
-        </div>
-      </div>
+        }
+        padrao={aba === 'agora'
+          ? <AbaAgora aba={aba} onAba={setAba} celular={isMobile} />
+          : <AbaRelatorios aba={aba} onAba={setAba} celular={isMobile} />}
+      />
     </div>
   )
 }

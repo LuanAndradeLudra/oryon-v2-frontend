@@ -46,7 +46,7 @@ export function CabecalhoDoPainel({ aba, onAba, subtitulo, direita }: Props) {
               ...(paineis?.paineis ?? []).map((p) => ({ value: `${PREFIXO}${p.id}`, label: p.titulo })),
             ]}
           />
-          {paineis && (
+          {paineis && paineis.podeCriar !== false && (
             <button
               type="button"
               onClick={paineis.novo}
