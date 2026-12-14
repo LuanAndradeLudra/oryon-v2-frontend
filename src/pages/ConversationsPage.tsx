@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { ConversationList } from '@/components/conversations/ConversationList/ConversationList'
 import { ChatWindow } from '@/components/conversations/ChatWindow/ChatWindow'
 import { ContactPanel } from '@/components/conversations/ContactPanel/ContactPanel'
+import { PainelLateralComContexto } from '@/components/genui/superficies/PainelDeContexto'
 import { MobilePageHeader } from '@/components/layout/MobilePageHeader'
 import { CabecalhoDaFila } from '@/components/conversations/ConversationList/CabecalhoDaFila'
 import { ordenarMinhas } from '@/components/conversations/ConversationList/ordenarMinhas'
@@ -866,18 +867,25 @@ export function ConversationsPage() {
                     transition={{ type: 'spring', stiffness: 320, damping: 32, mass: 0.9 }}
                     className="fixed top-0 right-0 bottom-0 w-full sm:w-[440px] z-[61] bg-surface-900 border-l overlay-frame flex flex-col overflow-hidden"
                   >
-                    <ContactPanel
-                      conversation={activeConversation}
-                      allTags={allTags}
-                      allUsers={allUsers}
-                      onClose={() => setInfoOpen(false)}
-                      onAddTag={(tag) => handleAddTag(activeConversation.id, tag)}
-                      onRemoveTag={(tagId) => handleRemoveTag(activeConversation.id, tagId)}
-                      onCreateTag={createTag}
-                      onDeleteTag={deleteTag}
-                      onAssign={(user) => handleAssign(activeConversation.id, user)}
-                      onTransfer={(user) => handleTransfer(activeConversation.id, user)}
-                      onArchive={() => handleArchive(activeConversation.id)}
+                    {/* Prévia da UI generativa: aba "Contexto" (gerada) ao lado do painel do contato. */}
+                    <PainelLateralComContexto
+                      conversa={activeConversation}
+                      onFechar={() => setInfoOpen(false)}
+                      contato={
+                        <ContactPanel
+                          conversation={activeConversation}
+                          allTags={allTags}
+                          allUsers={allUsers}
+                          onClose={() => setInfoOpen(false)}
+                          onAddTag={(tag) => handleAddTag(activeConversation.id, tag)}
+                          onRemoveTag={(tagId) => handleRemoveTag(activeConversation.id, tagId)}
+                          onCreateTag={createTag}
+                          onDeleteTag={deleteTag}
+                          onAssign={(user) => handleAssign(activeConversation.id, user)}
+                          onTransfer={(user) => handleTransfer(activeConversation.id, user)}
+                          onArchive={() => handleArchive(activeConversation.id)}
+                        />
+                      }
                     />
                   </motion.aside>
                 </>
@@ -892,18 +900,25 @@ export function ConversationsPage() {
             <PainelDoContatoOuChamado
               aoCriar={() => { setInfoOpen(true); setContatoFechado(false) }}
               contato={infoOpen && (
-                <ContactPanel
-                  conversation={activeConversation}
-                  allTags={allTags}
-                  allUsers={allUsers}
-                  onClose={() => { setInfoOpen(false); setContatoFechado(true) }}
-                  onAddTag={(tag) => handleAddTag(activeConversation.id, tag)}
-                  onRemoveTag={(tagId) => handleRemoveTag(activeConversation.id, tagId)}
-                  onCreateTag={createTag}
-                  onDeleteTag={deleteTag}
-                  onAssign={(user) => handleAssign(activeConversation.id, user)}
-                  onTransfer={(user) => handleTransfer(activeConversation.id, user)}
-                  onArchive={() => handleArchive(activeConversation.id)}
+                // Prévia da UI generativa: aba "Contexto" (gerada) ao lado do painel do contato.
+                <PainelLateralComContexto
+                  conversa={activeConversation}
+                  onFechar={() => { setInfoOpen(false); setContatoFechado(true) }}
+                  contato={
+                    <ContactPanel
+                      conversation={activeConversation}
+                      allTags={allTags}
+                      allUsers={allUsers}
+                      onClose={() => { setInfoOpen(false); setContatoFechado(true) }}
+                      onAddTag={(tag) => handleAddTag(activeConversation.id, tag)}
+                      onRemoveTag={(tagId) => handleRemoveTag(activeConversation.id, tagId)}
+                      onCreateTag={createTag}
+                      onDeleteTag={deleteTag}
+                      onAssign={(user) => handleAssign(activeConversation.id, user)}
+                      onTransfer={(user) => handleTransfer(activeConversation.id, user)}
+                      onArchive={() => handleArchive(activeConversation.id)}
+                    />
+                  }
                 />
               )}
             />

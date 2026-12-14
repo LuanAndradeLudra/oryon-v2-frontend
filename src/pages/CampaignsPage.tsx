@@ -11,12 +11,13 @@ import { Tabs, type TabOption } from '@/components/ui/Tabs'
 import { CampaignsTab } from '@/components/campaigns/CampaignsTab'
 import { TemplatesTab } from '@/components/campaigns/TemplatesTab'
 import { AttributionTab } from '@/components/campaigns/AttributionTab'
+import { CampanhaPorIntencao } from '@/components/genui/superficies/CampanhaPorIntencao'
 import { NavegarSePresente } from '@/components/navegacao/NavegarSePresente'
 import { templatesApi } from '@/services/api'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { useIsMobile } from '@/hooks/useIsMobile'
 
-type Tab = 'campaigns' | 'templates' | 'attribution'
+type Tab = 'campaigns' | 'templates' | 'attribution' | 'intencao'
 
 export function CampaignsPage() {
   const { user } = useAuth()
@@ -42,7 +43,7 @@ export function CampaignsPage() {
   // na página (padrão underline do app), logo abaixo do cabeçalho.
   const [searchParams, setSearchParams] = useSearchParams()
   const rawTab = searchParams.get('tab')
-  const activeTab: Tab = rawTab === 'templates' || rawTab === 'attribution' ? rawTab : 'campaigns'
+  const activeTab: Tab = rawTab === 'templates' || rawTab === 'attribution' || rawTab === 'intencao' ? rawTab : 'campaigns'
   // Trocar de aba limpa o que é da aba anterior (filtros, relatório aberto),
   // mas mantém o caminho de volta — antes `{}`/`{ tab }` apagava tudo.
   const setActiveTab = (tab: Tab) =>
@@ -67,6 +68,8 @@ export function CampaignsPage() {
     { id: 'campaigns', label: 'Disparos', count: campaignsCount ?? undefined },
     { id: 'templates', label: 'Templates', count: templatesCount ?? undefined },
     { id: 'attribution', label: 'Atribuição' },
+    // Prévia da UI generativa: campanha montada a partir de uma frase.
+    { id: 'intencao', label: 'Por intenção' },
   ]
 
   return (
@@ -109,6 +112,7 @@ export function CampaignsPage() {
           {activeTab === 'campaigns'   && <CampaignsTab onCountChange={setCampaignsCount} />}
           {activeTab === 'templates'   && <TemplatesTab onCountChange={setTemplatesCount} />}
           {activeTab === 'attribution' && <AttributionTab />}
+          {activeTab === 'intencao'    && <CampanhaPorIntencao />}
         </div>
     </main>
   )
