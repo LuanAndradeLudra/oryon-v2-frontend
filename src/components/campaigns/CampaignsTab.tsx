@@ -1,15 +1,13 @@
 import { useEstadoNaUrl, lerUmDe } from '@/hooks/useEstadoNaUrl'
 import { useCallback, useState, useEffect } from 'react'
 import {
-  Plus, Loader2, Send,
+  Plus, Loader2, Send, Sparkles,
   Trash2, BarChart3, Users, Copy, MoreHorizontal,
 } from 'lucide-react'
 import { AnimatePresence } from 'framer-motion'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { campaignsApi } from '@/services/api'
 import { CampaignWizard } from './CampaignWizard'
-import { PedidoDeCampanha } from '@/components/genui/PedidoDeCampanha'
-import type { ConducaoDoFluxo } from '@/components/genui/conducao'
 import { CampaignReport } from './CampaignReport'
 import { MobileFeatureGate } from '@/components/common/MobileFeatureGate'
 import { useIsMobile } from '@/hooks/useIsMobile'
@@ -66,9 +64,6 @@ export function CampaignsTab({ onCountChange }: { onCountChange?: (n: number) =>
   // então as chaves não colidem com as da aba Modelos.
   const [statusFilter, setStatusFilter] = useEstadoNaUrl<CampaignStatus | 'all'>('status', { padrao: 'all', ler: lerStatusCampanha })
   const [wizardOpen, setWizardOpen] = useState(false)
-  // UI generativa (prévia): o pedido ao Copiloto abre o assistente real já sendo preenchido.
-  const [conducao, setConducao] = useState<ConducaoDoFluxo | undefined>(undefined)
-  const fecharWizard = useCallback(() => { setWizardOpen(false); setConducao(undefined) }, [])
   const [sending, setSending] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
 
@@ -77,6 +72,7 @@ export function CampaignsTab({ onCountChange }: { onCountChange?: (n: number) =>
   // e sobrevive a reload. Abrir escreve o param (push: o Voltar do navegador
   // fecha), fechar remove; o updater funcional preserva ?tab= e o resto.
   const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
   const reportId = searchParams.get('report')
   const reportCampaign = reportId ? campaigns.find((c) => c.id === reportId) ?? null : null
   const openReport = (id: string) =>
@@ -131,7 +127,6 @@ export function CampaignsTab({ onCountChange }: { onCountChange?: (n: number) =>
       return [camp, ...withoutDup]
     })
     setWizardOpen(false)
-    setConducao(undefined)
   }, [])
 
   const handleSend = async (id: string) => {
@@ -190,12 +185,28 @@ export function CampaignsTab({ onCountChange }: { onCountChange?: (n: number) =>
 
         <LineFilterChip value={lineFilter} onChange={setLineFilter} />
 
+        {/* UI generativa (prévia, direção A): a campanha pedida ao Copiloto abre num fluxo próprio, de
+            página inteira (não preenche este modal). No celular o fluxo não abre: só consulta. */}
+        {!isMobile && (
+          <Button
+            size="sm"
+            variant="neutral"
+            className="ml-auto"
+            onClick={() => hasWhatsappLine && navigate('/campaigns/nova-com-copiloto')}
+            disabled={!hasWhatsappLine}
+            title={!hasWhatsappLine ? 'Conecte uma linha WhatsApp antes de criar campanhas' : 'O Copiloto monta a campanha à vista, seção por seção'}
+            leftIcon={<Sparkles className="w-3.5 h-3.5" strokeWidth={2.2} />}
+          >
+            Criar com o Copiloto
+          </Button>
+        )}
+
         {/* PO 01/10: "Nova campanha" mora na barra da lista (revoga
             CAMP-HDR-04/05) — perto do que ela cria. */}
         <Button
           size="sm"
           variant="primary"
-          className="ml-auto"
+          className={isMobile ? 'ml-auto' : undefined}
           onClick={() => hasWhatsappLine && setWizardOpen(true)}
           disabled={!hasWhatsappLine}
           title={!hasWhatsappLine ? 'Conecte uma linha WhatsApp antes de criar campanhas' : undefined}
@@ -246,15 +257,6 @@ export function CampaignsTab({ onCountChange }: { onCountChange?: (n: number) =>
         )}
       </div>
 
-      {/* A caixa do Copiloto presa embaixo da lista: o pedido abre o assistente e preenche à vista. */}
-      <div className="flex-shrink-0 px-4 pt-2 pb-3">
-        <PedidoDeCampanha
-          aoConduzir={(c) => { setConducao(c); setWizardOpen(true) }}
-          desligado={!waLoading && !hasWhatsappLine}
-          celular={isMobile}
-        />
-      </div>
-
       {isMobile ? (
         <MobileFeatureGate
           open={wizardOpen}
@@ -265,9 +267,8 @@ export function CampaignsTab({ onCountChange }: { onCountChange?: (n: number) =>
       ) : (
         <CampaignWizard
           open={wizardOpen}
-          onClose={fecharWizard}
+          onClose={() => setWizardOpen(false)}
           onCreated={handleCreated}
-          conducao={conducao}
         />
       )}
 

@@ -86,6 +86,8 @@ const CampaignsPage     = lazyRoute(() => import('@/pages/CampaignsPage').then(m
 const CopilotPage       = lazyRoute(() => import('@/pages/CopilotPage').then(m => ({ default: m.CopilotPage })))
 // Prévia das direções visuais da UI generativa (só na branch previa/ui-generativa).
 const DirecoesPage      = lazyRoute(() => import('@/components/genui/direcoes/DirecoesPage').then(m => ({ default: m.DirecoesPage })))
+// Prévia da UI generativa (direção A): a campanha montada pelo Copiloto num fluxo próprio, não o modal.
+const CampanhaComCopilotoPage = lazyRoute(() => import('@/components/genui/campanha/CampanhaComCopiloto').then(m => ({ default: m.CampanhaComCopiloto })))
 const MarketingPage     = lazyRoute(() => import('@/pages/MarketingPage').then(m => ({ default: m.MarketingPage })))
 const AutomationsPage   = lazyRoute(() => import('@/pages/AutomationsPage').then(m => ({ default: m.AutomationsPage })))
 const AgentsPage        = lazyRoute(() => import('@/pages/AgentsPage').then(m => ({ default: m.AgentsPage })))
@@ -454,6 +456,9 @@ function AnimatedRoutes() {
           } />
           <Route path="/campaigns" element={
             <ProtectedRoute><RotaPorPapel><CampaignsPage /></RotaPorPapel></ProtectedRoute>
+          } />
+          <Route path="/campaigns/nova-com-copiloto" element={
+            <ProtectedRoute><RotaPorPapel><CampanhaComCopilotoPage /></RotaPorPapel></ProtectedRoute>
           } />
           {/* Retomadas (06/11): planos de ação do gestor da rede — só os admins da unidade. */}
           <Route path="/planos" element={
