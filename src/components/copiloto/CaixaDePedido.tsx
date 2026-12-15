@@ -36,12 +36,14 @@ export interface ModosDoPedido {
 type Opcao = { tipo: 'tarefa'; t: TarefaPronta } | { tipo: 'mencao'; m: Mencao }
 
 export function CaixaDePedido({
-  texto, aoMudar, aoEnviar, aoParar, aoCancelarEspera, aviso, ocupado, podeParar, desligado, placeholder, fila, aoTirarDaFila, esquerda, direita,
+  texto, aoMudar, aoEnviar, aoFocar, aoParar, aoCancelarEspera, aviso, ocupado, podeParar, desligado, placeholder, fila, aoTirarDaFila, esquerda, direita,
   mencoes = [], aoMudarMencoes, modos, aoMudarModos, paletaAbaixo, anexos = [], aoAnexar, aoTirarAnexo, doca, contexto,
 }: {
   texto: string
   aoMudar: (t: string) => void
   aoEnviar: () => void
+  /** Onda 4, §4.2: a caixa ganhou o foco (a tela aquece o Copiloto). */
+  aoFocar?: () => void
   aoParar: () => void
   /** Onda 3, §2.6: a vez é da pessoa; sem texto na caixa, o enviar vira Cancelar (fecha a espera, nada é feito). */
   aoCancelarEspera?: () => void
@@ -280,6 +282,7 @@ export function CaixaDePedido({
             setAtivo(0)
           }}
           onSelect={(e) => setCursor(e.currentTarget.selectionStart)}
+          onFocus={aoFocar}
           onKeyDown={(e) => {
             if (aberta && opcoes.length) {
               if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {

@@ -333,6 +333,8 @@ export const copilotoApi = {
   },
   /** Tira um anexo antes de enviar (sai também da Anthropic). */
   tirarAnexo: (id: string) => chamar<unknown>(`/copiloto/anexos/${id}`, { method: 'DELETE' }),
+  /** Onda 4, §4.2: prepara o acesso, a marca e o perfil da pessoa antes do primeiro pedido (204, sem corpo). */
+  aquecer: () => chamar<unknown>('/copiloto/aquecer', { method: 'POST' }),
   parar: (id: string) => chamar<{ ok: true }>(`/copiloto/conversas/${id}/parar`, json({})),
   /** O corpo cru: quem decide se a prévia serve para aprovar é `lerPreviaParaAprovar` (previas.ts). */
   previa: (id: string, acaoId: string) => chamar<unknown>(`/copiloto/conversas/${id}/acoes/${acaoId}/previa`),
@@ -363,11 +365,11 @@ export const copilotoApi = {
   versoesNaMemoria: (id: string) => chamar<{ versoes: VersaoDoItemDeMemoria[] }>(`/copiloto/memoria/${id}/versoes`).then((r) => r.versoes),
 }
 
-/** Separa um bloco SSE ("id: 3\nevent: x\ndata: {...}") no evento da trilha. */
-export function lerBlocoSse(bloco: string): EventoDaTrilha | null {
 /** Evento da trilha que não é gravado: não tem `seq` e não entra no `Last-Event-ID`. */
 export const TEXTO_PARCIAL = 'texto_parcial'
 
+/** Separa um bloco SSE ("id: 3\nevent: x\ndata: {...}") no evento da trilha. */
+export function lerBlocoSse(bloco: string): EventoDaTrilha | null {
   let tipo = ''
   let dados = ''
   for (const linha of bloco.split('\n')) {

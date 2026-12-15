@@ -19,7 +19,8 @@ import { lerPadroes } from './padroes'
 import { ANEXOS_POR_PEDIDO, problemaDoArquivo, type AnexoNaCaixa } from './anexosNaCaixa'
 import { Cabecalho, type CabecalhoDaConversa } from './Cabecalho'
 import { IndicadorDaFranquia, PilulaDoModo, PilulaDoNivel } from './Controles'
-import { acoesAbertas, conversaEmMarkdown, esperandoVoce, separarResposta, turnoDaMensagem } from './estado'
+import { aquecerCopiloto } from './aquecer'
+import { acoesAbertas, arquivosDaConversa, conversaEmMarkdown, esperandoVoce, separarResposta, turnoDaMensagem } from './estado'
 import { FolhaDoArquivo, FolhaDoArtefato } from './Artefatos'
 import { baixarBlob, cacheDeArquivos, type ArquivoDoCopiloto } from './arquivosGerados'
 import { artefatosDaConversa, NOME_DO_TIPO, type Artefato } from './leitorDeArtefatos'
@@ -98,6 +99,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
 }) {
   const c = useConversa(conversaId)
   const { user } = useAuth()
+  // Quem aquece é a pessoa daquela empresa: trocar de empresa ou de login tem o próprio intervalo.
+  const pessoa = user?.id ? `${user.tenantId ?? ''}:${user.id}` : null
   const cobrancaOculta = useCobrancaOculta()
   // Relida a cada minuto e no fim de cada pedido (o consumo dele já conta).
   const franquia = useFranquia(c.estado.turnos.filter((t) => t.fim).length)
@@ -244,7 +247,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
 
   const irParaANova = (id: string) => { aoNascer?.(id); aoMudarConversa(id) }
 
-  const enviar = async (pedido = texto, daFila?: PedidoNaFila) => {
+  // `anexosDoPedido`: o pedido que volta a ser enviado (o "não comecou") leva de novo os arquivos que foram com ele.
+  const enviar = async (pedido = texto, daFila?: PedidoNaFila, anexosDoPedido?: string[]) => {
     const t = pedido.trim()
     if (!t) return
     // As decisões do lote já estão saindo: o texto espera na caixa.
@@ -278,9 +282,10 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     setErro(null)
     setFilaParada(false)
     c.limparErro()
+    const extrasDoEnvio = (x: string) => (anexosDoPedido ? { ...extras(x), anexos: anexosDoPedido } : extras(x))
     try {
       if (conversaId) {
-        await pedirComChave(conversaId, t, extras(t), daFila?.id)
+        await pedirComChave(conversaId, t, extrasDoEnvio(t), daFila?.id)
       } else {
         // Se uma tentativa anterior parou no meio, a conversa já existe: segue dela. A pessoa pode ter mudado
         // o modo ou o nível depois da falha, e a conversa guardou o da tentativa: ajusta de novo os dois.
@@ -289,11 +294,12 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
         const nova = idRecemCriado.current
         if (anterior) await copilotoApi.ajustar(nova, { modo: modoInicial, nivel: nivelInicial })
         else if (modoInicial !== 'perguntar') await copilotoApi.ajustar(nova, { modo: modoInicial })
-        await pedirComChave(nova, t, extras(t), daFila?.id)
+        await pedirComChave(nova, t, extrasDoEnvio(t), daFila?.id)
         irParaANova(nova)
       }
       setFilaEsperando({ texto: t, turnosAntes })
-      esvaziarExtras()
+      // O que está na caixa agora é de outro rascunho: só sai quando o envio foi dele.
+      if (!anexosDoPedido) esvaziarExtras()
       irParaOFim(true)
     } catch (e) {
       // Não enviou: o texto volta para onde estava (a fila ou a caixa), para a pessoa não perder o que escreveu.
@@ -345,6 +351,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     }
   }
 
+  // Onda 4, §5: o mesmo nome em outro pedido é versão nova do arquivo ("versão 2 de 3").
+  const versoesDosArquivos = useMemo(() => Object.fromEntries(arquivosDaConversa(c.estado).map((a) => [a.id, { versao: a.versao, de: a.de }])), [c.estado])
   const artefatos = useMemo(() => artefatosDaConversa(c.estado, (t) => separarResposta(t).resposta), [c.estado])
   const [escolha, setEscolha] = useState<{ alvo: { chave: string; seq: number } | null; ate: number }>({ alvo: null, ate: -1 })
   const novoAoVivo = useMemo(() => {
@@ -401,7 +409,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       if (!conversaId) throw new Error('Sem conversa para avaliar')
       await copilotoApi.avaliar(conversaId, seq, nota, detalhe)
     },
-    repetir: (pedido) => void enviar(pedido),
+    // Com `anexosDoPedido` (o "não começou"), um segundo clique enquanto o primeiro sai não vira outro pedido na fila.
+    repetir: (pedido, anexosDoPedido) => { if (!anexosDoPedido || !(ocupado || enviandoAgora.current)) void enviar(pedido, undefined, anexosDoPedido) },
     // Clicar no cartão só abre (fechar é pelo X ou Esc).
     abrirArtefato: (a) => escolher({ chave: a.chave, seq: a.seq }),
     baixarArquivo: async (id, nome) => {
@@ -439,6 +448,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       texto={texto}
       aoMudar={setTexto}
       aoEnviar={() => void enviar()}
+      aoFocar={() => aquecerCopiloto(pessoa)}
       aoParar={() => void c.parar()}
       aviso={!pendente ? avisoAntesDeEnviar(franquia, conversaId ? c.nivel : nivelInicial, modos.profunda) : null}
       aoCancelarEspera={suaVez && conversaId && !loteSaindo ? () => { setErro(null); void c.parar() } : undefined}
@@ -541,7 +551,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
               const ultimo = i === c.estado.turnos.length - 1
               const v = conversaId ? versoes.find((x) => x.seq === t.seq) : undefined
               const navegacao = v ? { atual: v.atual, total: v.ids.length, aoIr: (i: number) => { if (v.ids[i]) aoMudarConversa(v.ids[i]) } } : undefined
-              return <Turno key={t.seq} t={t} ultimo={ultimo} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} artefatoAberto={mostrado} arquivoAberto={arquivoNaFolha?.id ?? null} encaixado={ultimo && Boolean(pendente)} versoes={navegacao} previas={previas} />
+              return <Turno key={t.seq} t={t} ultimo={ultimo} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} artefatoAberto={mostrado} arquivoAberto={arquivoNaFolha?.id ?? null} encaixado={ultimo && Boolean(pendente)} versoes={navegacao} previas={previas} versoesDosArquivos={versoesDosArquivos} />
             })}
             {conversaId && !c.conectado && c.estado.turnos.length === 0 && <EsqueletoDaConversa />}
             {conversaId && c.caiu && <div className="c5-faixa" role="status"><Marca estado="vivo" tamanho={16} /><span>Reconectando… o que eu já fiz continua salvo.</span></div>}

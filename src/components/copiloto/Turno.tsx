@@ -28,6 +28,7 @@ import { avisar } from './avisos'
 import { useAvaliacao } from './useAvaliacao'
 import { textoDoConsumo } from './consumo'
 import { ConversasAntigas, MemoriaDaConversa } from './MemoriaNaConversa'
+import { EntregaRevisadaNaTela, FaixaNaoComecou, PontoDaConversa } from './Continuidade'
 
 export interface AcoesDoTurno {
   decidir: (acaoId: string, d: DecisaoDaPessoa) => Promise<void>
@@ -36,8 +37,8 @@ export interface AcoesDoTurno {
   responder: (perguntaId: string, r: RespostaDoCartao) => Promise<void>
   /** Rejeita quando não gravou (a tela só agradece depois de gravar). */
   avaliar: (seq: number, nota: NotaDaResposta, detalhe?: DetalheDaAvaliacao) => Promise<void>
-  /** Refaz o mesmo pedido (o "Tentar de novo" do erro). */
-  repetir: (pedido: string) => void
+  /** Refaz o mesmo pedido (o "Tentar de novo" do erro); `anexos`: os que foram com o pedido (o "não começou" os leva de volta). */
+  repetir: (pedido: string, anexos?: string[]) => void
   abrirArtefato: (a: Artefato) => void
   versaoDoArtefato: (a: Artefato) => number
   baixarArquivo?: (id: string, nome: string) => Promise<void>
@@ -54,7 +55,6 @@ export interface AcoesDoTurno {
 /** Onda 3, §2.8: o pedido do Retomar, depois de uma espera vencida. */
 export const PEDIDO_DE_RETOMAR = 'Continue de onde parou.'
 
-export function LinhaAguarda() {
 /** Verdadeiro só depois de `ms` seguidos com `ativo` ligado (evita piscar um aviso que some logo). */
 function useDepoisDe(ativo: boolean, ms: number) {
   const [passou, setPassou] = useState(false)
@@ -80,10 +80,14 @@ function TextoAoVivo({ blocos }: { blocos: Array<{ bloco: number; texto: string 
   )
 }
 
+export function LinhaAguarda() {
   return <div className="c5-aguarda c5-entra"><Marca estado="espera" tamanho={14} /><span>Esperando a sua decisão na caixa abaixo</span><IconeC5 nome="chev" className="c5-seta-baixo" /></div>
 }
 
-function ArquivoGerado({ a, aberto, aoAbrir, aoBaixar }: { a: ArquivoDoCopiloto; aberto: boolean; aoAbrir?: (a: ArquivoDoCopiloto) => void; aoBaixar?: (id: string, nome: string) => Promise<void> }) {
+/** Onda 4, §5: acima disto o gateway guarda só o vínculo do arquivo, não os bytes. */
+const MAIOR_ARQUIVO_GUARDADO = 10 * 1024 * 1024
+
+function ArquivoGerado({ a, aberto, versao, aoAbrir, aoBaixar }: { a: ArquivoDoCopiloto; aberto: boolean; versao?: { versao: number; de: number }; aoAbrir?: (a: ArquivoDoCopiloto) => void; aoBaixar?: (id: string, nome: string) => Promise<void> }) {
   const [estado, setEstado] = useState<'parado' | 'baixando' | 'erro'>('parado')
   const visor = visualizadorDoArquivo(a.tipo, a.nome)
   const baixar = () => {
@@ -94,7 +98,7 @@ function ArquivoGerado({ a, aberto, aoAbrir, aoBaixar }: { a: ArquivoDoCopiloto;
   const info = (
     <>
       <span className="c5-glifo"><IconeC5 nome={GLIFO_DO_ARQUIVO[visor?.tipo ?? 'outro']} tamanho={20} /></span>
-      <span className="c5-txt"><b title={a.nome}>{a.nome}</b><small style={estado === 'erro' ? { color: 'var(--danger)' } : undefined}>{estado === 'erro' ? 'Não consegui baixar' : estado === 'baixando' ? 'Baixando…' : `${visor ? NOME_DO_VISUALIZADOR[visor.tipo] : 'Arquivo gerado'} · ${tamanhoLegivel(a.tamanho)}`}</small></span>
+      <span className="c5-txt"><b title={a.nome}>{a.nome}</b><small style={estado === 'erro' ? { color: 'var(--danger)' } : undefined}>{estado === 'erro' ? 'Não consegui baixar' : estado === 'baixando' ? 'Baixando…' : `${visor ? NOME_DO_VISUALIZADOR[visor.tipo] : 'Arquivo gerado'} · ${tamanhoLegivel(a.tamanho)}${versao && versao.de > 1 ? ` · versão ${versao.versao} de ${versao.de}` : ''}`}</small>{a.tamanho > MAIOR_ARQUIVO_GUARDADO && <small className="c5-arq-nota">Passa de 10 MB: não fica guardado para a conversa continuar.</small>}</span>
     </>
   )
   return (
@@ -168,8 +172,10 @@ function Pedido({ t, aoEditar, versoes }: { t: TurnoNaTela; aoEditar?: (texto: s
   )
 }
 
-export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, encaixado = false, versoes, previas = {} }: {
+export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, encaixado = false, versoes, previas = {}, versoesDosArquivos = {} }: {
   t: TurnoNaTela
+  /** Onda 4, §5: a versão de cada arquivo da conversa, pelo id ("versão 2 de 3"). */
+  versoesDosArquivos?: Record<string, { versao: number; de: number }>
   versoes?: VersoesDoPedido
   artefatoAberto?: { chave: string; seq: number } | null
   /** O id do arquivo gerado que está aberto na folha. */
@@ -199,16 +205,19 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
     const texto = resposta.map((m) => textoLegivel(m.texto)).join('\n\n').trim()
     navigator.clipboard?.writeText(texto).then(() => avisar('Copiado'), () => {})
   }
+  const aoVivo = textoAoVivo(t)
+  // O texto já está escrito e falta a conferência dos números (ela fecha com o evento `conferencia` ou o fim do turno).
+  const conferindo = useDepoisDe(emAndamento && !suaVez && resposta.length > 0 && aoVivo.length === 0 && !t.conferencia, ESPERA_DO_CONFERINDO_MS)
   const mostrarAguarda = encaixado && (perguntaAberta || abertas.length > 0)
 
   return (
     <article className="c5-turno-wrap" aria-label={`Pedido: ${t.pedido}`}>
       <Pedido t={t} versoes={versoes} aoEditar={acoes.editar ? (v) => acoes.editar!(t.seq, v) : undefined} />
       <div className="c5-turno c5-entra">
-  const aoVivo = textoAoVivo(t)
-  // O texto já está escrito e falta a conferência dos números (ela fecha com o evento `conferencia` ou o fim do turno).
-  const conferindo = useDepoisDe(emAndamento && !suaVez && resposta.length > 0 && aoVivo.length === 0 && !t.conferencia, ESPERA_DO_CONFERINDO_MS)
-        <Atividade plano={t.plano} trilha={trilha} emAndamento={emAndamento} suaVez={suaVez} inicioEm={t.inicioEm} fimEm={t.fimEm} motivoDoFim={t.fim?.motivo ?? null} aoVivo={ultimo} recusadas={t.aprovacoes.filter((a) => a.estado === 'recusada' && !a.naoFeita).length} />
+        {t.ponto && <PontoDaConversa p={t.ponto} />}
+        {!t.naoComecou && <Atividade plano={t.plano} trilha={trilha} emAndamento={emAndamento} suaVez={suaVez} inicioEm={t.inicioEm} fimEm={t.fimEm} motivoDoFim={t.fim?.motivo ?? null} aoVivo={ultimo} recusadas={t.aprovacoes.filter((a) => a.estado === 'recusada' && !a.naoFeita).length} />}
+        {t.naoComecou && <FaixaNaoComecou n={t.naoComecou} podeTentar={ultimo} aoTentar={() => acoes.repetir(t.pedido, t.anexos.map((x) => x.id).filter(Boolean))} />}
+        {t.entrega && <EntregaRevisadaNaTela e={t.entrega} emAndamento={emAndamento} />}
 
         {t.perguntas.filter((p) => p.respondida || !encaixado).map((p) => <CartaoPerguntas key={p.id} p={p} aoResponder={(r) => acoes.responder(p.id, r)} />)}
         {!encaixado && usarLote && <RevisaoEmLote abertas={emLote} previas={previas} escolhas={escolhasDoLote} aoEscolher={(m) => setEscolhasDoLote((e) => ({ ...e, ...m }))} aoBuscarPrevia={(id) => acoes.buscarPrevia?.(id)} aoDecidir={acoes.decidir} />}
@@ -225,18 +234,18 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
           return <CartaoDeArtefato key={chave} a={a} versao={acoes.versaoDoArtefato(a)} aberto={artefatoAberto?.chave === a.chave && artefatoAberto.seq === a.seq} aoAbrir={() => acoes.abrirArtefato(a)} />
         }))}
 
+        {aoVivo.length > 0 && <TextoAoVivo blocos={aoVivo} />}
+        {conferindo && <div role="status" className="c5-fim-turno"><Marca estado="vivo" tamanho={14} />Conferindo os valores…</div>}
+
         {t.arquivos.length > 0 && (
           <ul className="c5-arquivos" aria-label="Arquivos para baixar">
-            {t.arquivos.map((a) => <ArquivoGerado key={a.id} a={a} aberto={arquivoAberto === a.id} aoAbrir={acoes.abrirArquivo} aoBaixar={acoes.baixarArquivo} />)}
+            {t.arquivos.map((a) => <ArquivoGerado key={a.id} a={a} aberto={arquivoAberto === a.id} versao={versoesDosArquivos[a.id]} aoAbrir={acoes.abrirArquivo} aoBaixar={acoes.baixarArquivo} />)}
           </ul>
         )}
 
         {t.propostas.map((p) => (
           <div key={p.id} className="c5-fim-turno"><IconeC5 nome="conferido" tamanho={14} />Propus para a memória da conta: “{p.texto}”. A gestão decide em Esperando você.</div>
         ))}
-        {aoVivo.length > 0 && <TextoAoVivo blocos={aoVivo} />}
-        {conferindo && <div role="status" className="c5-fim-turno"><Marca estado="vivo" tamanho={14} />Conferindo os valores…</div>}
-
 
         {t.memorias?.map((m) => <MemoriaDaConversa key={m.seq} m={m} />)}
         {t.conversasAntigas && t.conversasAntigas.length > 0 && <ConversasAntigas itens={t.conversasAntigas} aoAbrir={acoes.abrirConversa} />}
