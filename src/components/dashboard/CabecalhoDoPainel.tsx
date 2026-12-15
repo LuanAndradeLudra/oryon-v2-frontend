@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
-import { Plus } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { LayoutGrid, Plus, Sparkles } from 'lucide-react'
+import { Dropdown, DropdownItem } from '@/components/ui/Dropdown'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { useContextoDosPaineis } from '@/components/genui/painel/contexto'
@@ -20,10 +21,14 @@ interface Props {
 
 const PREFIXO = 'painel:'
 
+const CLASSE_DO_NOVO = 'flex-shrink-0 inline-flex items-center gap-1 h-9 sm:h-7 px-2.5 rounded-[6px] text-xs font-semibold text-accent-dark hover:bg-[var(--rowhover)] disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent-dark)]'
+
 export function CabecalhoDoPainel({ aba, onAba, subtitulo, direita }: Props) {
   const isMobile = useIsMobile()
   const paineis = useContextoDosPaineis()
+  const [escolha, setEscolha] = useState(false)
   const valor = paineis?.ativo ? `${PREFIXO}${paineis.ativo}` : aba
+  const tituloDoNovo = paineis?.cheio ? 'Você chegou ao limite de painéis. Exclua um para criar outro.' : 'Criar um painel seu'
   return (
     <div className="flex flex-col gap-3">
       {!isMobile && (
@@ -46,17 +51,27 @@ export function CabecalhoDoPainel({ aba, onAba, subtitulo, direita }: Props) {
               ...(paineis?.paineis ?? []).map((p) => ({ value: `${PREFIXO}${p.id}`, label: p.titulo })),
             ]}
           />
-          {paineis && paineis.podeCriar !== false && (
-            <button
-              type="button"
-              onClick={paineis.novo}
-              disabled={paineis.cheio}
-              title={paineis.cheio ? 'Você chegou ao limite de painéis. Exclua um para criar outro.' : 'Criar um painel seu'}
-              className="flex-shrink-0 inline-flex items-center gap-1 h-9 sm:h-7 px-2.5 rounded-[6px] text-xs font-semibold text-accent-dark hover:bg-[var(--rowhover)] disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent-dark)]"
-            >
+          {paineis && paineis.podeCriar !== false && !paineis.novoEscrito && (
+            <button type="button" onClick={paineis.novo} disabled={paineis.cheio} title={tituloDoNovo} className={CLASSE_DO_NOVO}>
               <Plus className="w-3.5 h-3.5" aria-hidden />
               Novo painel
             </button>
+          )}
+          {paineis && paineis.podeCriar !== false && paineis.novoEscrito && (
+            <Dropdown
+              open={escolha}
+              onClose={() => setEscolha(false)}
+              className="w-64"
+              anchor={
+                <button type="button" onClick={() => setEscolha((a) => !a)} disabled={paineis.cheio} title={tituloDoNovo} aria-haspopup="menu" aria-expanded={escolha} className={CLASSE_DO_NOVO}>
+                  <Plus className="w-3.5 h-3.5" aria-hidden />
+                  Novo painel
+                </button>
+              }
+            >
+              <DropdownItem icon={LayoutGrid} onClick={() => { setEscolha(false); paineis.novo() }}>Montar com blocos</DropdownItem>
+              <DropdownItem icon={Sparkles} onClick={() => { setEscolha(false); paineis.novoEscrito?.() }}>Escrever com o Copiloto</DropdownItem>
+            </Dropdown>
           )}
         </div>
         {direita && <div className="ml-auto flex items-center gap-2">{direita}</div>}

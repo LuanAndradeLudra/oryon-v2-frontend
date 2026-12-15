@@ -10,6 +10,8 @@ export interface ContextoDosPaineisValor {
   ativo: string | null
   abrir: (id: string) => void
   novo: () => void
+  /** "Novo painel" → "Escrever com o Copiloto" (a tela escrita pelo Copiloto, contrato da prova). */
+  novoEscrito?: () => void
   /** Já tem o máximo de painéis: "Novo painel" fica desligado. */
   cheio: boolean
   /** Falso no celular (só consulta): "Novo painel" não aparece. */

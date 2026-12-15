@@ -28,6 +28,8 @@ import { MenuDoPainel } from './MenuDoPainel'
 import { colunasPara } from './organizador'
 import { PainelA, type SituacaoDoBloco } from './PainelA'
 import { usePedidoNoPainel } from './usePedidoNoPainel'
+import { useEscritos, type PainelEscrito } from '../escrita/armazenamento'
+import { ZonaDoEscrito } from '../escrita/ZonaDoEscrito'
 import '../direcoes/direcoes.css'
 import './painelA.css'
 
@@ -45,6 +47,11 @@ const NOME_DO_PERIODO: Record<PeriodoDoPainel, string> = { '7d': '7 dias', '30d'
 function proximoTitulo(existentes: string[]): string {
   if (!existentes.includes('Meu dia')) return 'Meu dia'
   for (let n = 2; ; n++) if (!existentes.includes(`Painel ${n}`)) return `Painel ${n}`
+}
+
+function proximoTituloEscrito(existentes: string[]): string {
+  if (!existentes.includes('Tela escrita')) return 'Tela escrita'
+  for (let n = 2; ; n++) if (!existentes.includes(`Tela escrita ${n}`)) return `Tela escrita ${n}`
 }
 
 function useLargura(ref: React.RefObject<HTMLElement | null>) {
@@ -78,6 +85,9 @@ export function ZonaLivre({ aba, onAba, padrao, topo }: Props) {
   const [searchParams, setSearchParams] = useSearchParams()
   const painelId = searchParams.get('painel')
   const spec = store.paineis.find((p) => p.painel === painelId) ?? null
+  // Os painéis escritos pelo Copiloto ficam numa chave própria (os montáveis não são tocados).
+  const escritos = useEscritos(dono)
+  const escrito = !spec && painelId ? escritos.paineis.find((p) => p.painel === painelId) ?? null : null
 
   // O estado vivo dos painéis (as operações do Copiloto chegam antes do próximo render).
   const vivos = useRef(store.paineis)
@@ -190,14 +200,25 @@ export function ZonaLivre({ aba, onAba, padrao, topo }: Props) {
     focarCampo()
   }, [dono, guardar, abrir])
 
+  const novoEscrito = useCallback(() => {
+    const p = escritos.criar(idDoPainel(), proximoTituloEscrito(escritos.paineis.map((x) => x.titulo)))
+    abrir(p.painel)
+  }, [escritos, abrir])
+
   const ctx = useMemo(() => ({
-    paineis: store.paineis.map((p) => ({ id: p.painel, titulo: p.titulo })),
-    ativo: spec?.painel ?? null,
+    paineis: [...store.paineis.map((p) => ({ id: p.painel, titulo: p.titulo })), ...escritos.paineis.map((p) => ({ id: p.painel, titulo: p.titulo }))],
+    ativo: spec?.painel ?? escrito?.painel ?? null,
     abrir,
     novo,
-    cheio: store.paineis.length >= MAX_PAINEIS,
+    novoEscrito,
+    cheio: store.paineis.length + escritos.paineis.length >= MAX_PAINEIS,
     podeCriar: !celular,
-  }), [store.paineis, spec?.painel, abrir, novo, celular])
+  }), [store.paineis, escritos.paineis, spec?.painel, escrito?.painel, abrir, novo, novoEscrito, celular])
+
+  const escritoExcluido = (p: PainelEscrito) => {
+    onAba('agora')
+    showToast(`Painel “${p.titulo}” excluído`, 'success', { label: 'Desfazer', onClick: () => { escritos.restaurar(p); abrir(p.painel) } })
+  }
 
   const sairDoPainel = (mensagem: string) => {
     onAba('agora')
@@ -339,6 +360,14 @@ export function ZonaLivre({ aba, onAba, padrao, topo }: Props) {
   )
 
   const contextoTitulo = selecionado && exibido ? blocosDe(exibido).find((b) => b.id === selecionado)?.titulo ?? null : null
+
+  if (escrito) {
+    return (
+      <ContextoDosPaineis.Provider value={ctx}>
+        <ZonaDoEscrito key={escrito.painel} painel={escrito} escritos={escritos} aba={aba} onAba={onAba} topo={topo} aoExcluir={escritoExcluido} />
+      </ContextoDosPaineis.Provider>
+    )
+  }
 
   return (
     <ContextoDosPaineis.Provider value={ctx}>

@@ -275,7 +275,7 @@ export class ErroDoCopiloto extends Error {
 }
 
 /** Recusas que a tela explica com as palavras dela (o que houve e o que a pessoa faz). */
-const TEXTO_DA_RECUSA: Record<string, string> = {
+export const TEXTO_DA_RECUSA: Record<string, string> = {
   ja_trabalhando: 'Ainda estou trabalhando no pedido anterior desta conversa. Espere eu terminar e envie de novo.',
   muitos_pedidos: 'Há pedidos demais em andamento, seus ou da sua equipe. Espere um deles terminar e envie de novo.',
   // Onda 2, §8: passou do teto do Rápido depois da franquia; a tela mostra o plano, sem "tentar de novo".
