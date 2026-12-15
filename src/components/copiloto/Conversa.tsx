@@ -247,7 +247,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
 
   const irParaANova = (id: string) => { aoNascer?.(id); aoMudarConversa(id) }
 
-  // `anexosDoPedido`: o pedido que volta a ser enviado (o "não comecou") leva de novo os arquivos que foram com ele.
+  // `anexosDoPedido`: o pedido que volta a ser enviado (o "não começou") leva de novo os arquivos que foram com ele.
   const enviar = async (pedido = texto, daFila?: PedidoNaFila, anexosDoPedido?: string[]) => {
     const t = pedido.trim()
     if (!t) return
