@@ -6,7 +6,7 @@
 // na folha ao lado; todos baixam), o aviso do fim e a linha da origem dos números com as ações (copiar,
 // útil, não útil, ramificar).
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import type { DecisaoDaPessoa, DetalheDaAvaliacao, NotaDaResposta } from './api'
@@ -14,7 +14,7 @@ import { Atividade } from './Atividade'
 import { BotoesDeAvaliacao, PerguntaDoMotivo } from './Avaliacao'
 import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
 import { CartaoPerguntas, type RespostaDoCartao } from './CartaoPerguntas'
-import { separarResposta, textoDoRebaixamento, type TurnoNaTela } from './estado'
+import { separarResposta, textoAoVivo, textoDoRebaixamento, type TurnoNaTela } from './estado'
 import { OrigemDosNumeros } from './Origem'
 import type { EstadoDaPrevia } from './previas'
 import { TextoRico } from './TextoRico'
@@ -55,6 +55,31 @@ export interface AcoesDoTurno {
 export const PEDIDO_DE_RETOMAR = 'Continue de onde parou.'
 
 export function LinhaAguarda() {
+/** Verdadeiro só depois de `ms` seguidos com `ativo` ligado (evita piscar um aviso que some logo). */
+function useDepoisDe(ativo: boolean, ms: number) {
+  const [passou, setPassou] = useState(false)
+  useEffect(() => {
+    if (!ativo) { setPassou(false); return }
+    const t = window.setTimeout(() => setPassou(true), ms)
+    return () => window.clearTimeout(t)
+  }, [ativo, ms])
+  return ativo && passou
+}
+/** Quanto o texto fica pronto antes de a tela dizer que está conferindo os valores. */
+const ESPERA_DO_CONFERINDO_MS = 600
+
+/** O texto que ainda está sendo escrito: sem animação; o texto gravado o substitui. */
+function TextoAoVivo({ blocos }: { blocos: Array<{ bloco: number; texto: string }> }) {
+  return (
+    <>
+      {blocos.map((b) => segmentosDaMensagem(b.texto, 0).map((sg, i) => (
+        // O cartão do artefato só aparece com a mensagem gravada; até lá, "montando".
+        sg.tipo === 'texto' ? <TextoRico key={`${b.bloco}-${i}`} texto={sg.texto} /> : <MontandoArtefato key={`${b.bloco}-${i}`} />
+      )))}
+    </>
+  )
+}
+
   return <div className="c5-aguarda c5-entra"><Marca estado="espera" tamanho={14} /><span>Esperando a sua decisão na caixa abaixo</span><IconeC5 nome="chev" className="c5-seta-baixo" /></div>
 }
 
@@ -180,6 +205,9 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
     <article className="c5-turno-wrap" aria-label={`Pedido: ${t.pedido}`}>
       <Pedido t={t} versoes={versoes} aoEditar={acoes.editar ? (v) => acoes.editar!(t.seq, v) : undefined} />
       <div className="c5-turno c5-entra">
+  const aoVivo = textoAoVivo(t)
+  // O texto já está escrito e falta a conferência dos números (ela fecha com o evento `conferencia` ou o fim do turno).
+  const conferindo = useDepoisDe(emAndamento && !suaVez && resposta.length > 0 && aoVivo.length === 0 && !t.conferencia, ESPERA_DO_CONFERINDO_MS)
         <Atividade plano={t.plano} trilha={trilha} emAndamento={emAndamento} suaVez={suaVez} inicioEm={t.inicioEm} fimEm={t.fimEm} motivoDoFim={t.fim?.motivo ?? null} aoVivo={ultimo} recusadas={t.aprovacoes.filter((a) => a.estado === 'recusada' && !a.naoFeita).length} />
 
         {t.perguntas.filter((p) => p.respondida || !encaixado).map((p) => <CartaoPerguntas key={p.id} p={p} aoResponder={(r) => acoes.responder(p.id, r)} />)}
@@ -206,6 +234,9 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
         {t.propostas.map((p) => (
           <div key={p.id} className="c5-fim-turno"><IconeC5 nome="conferido" tamanho={14} />Propus para a memória da conta: “{p.texto}”. A gestão decide em Esperando você.</div>
         ))}
+        {aoVivo.length > 0 && <TextoAoVivo blocos={aoVivo} />}
+        {conferindo && <div role="status" className="c5-fim-turno"><Marca estado="vivo" tamanho={14} />Conferindo os valores…</div>}
+
 
         {t.memorias?.map((m) => <MemoriaDaConversa key={m.seq} m={m} />)}
         {t.conversasAntigas && t.conversasAntigas.length > 0 && <ConversasAntigas itens={t.conversasAntigas} aoAbrir={acoes.abrirConversa} />}

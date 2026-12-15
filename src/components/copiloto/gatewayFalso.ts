@@ -44,5 +44,13 @@ export function gatewayFalso(responder: (c: Chamada) => Resposta | Promise<Respo
         await new Promise((r) => setTimeout(r, 0))
       })
     },
+    /** O texto ao vivo: não é gravado, então chega sem `id:` e sem `seq` (onda 4, §4.1). */
+    emitirParcial: async (dados: { bloco: number; de: number; texto: string }) => {
+      await vi.waitFor(() => { if (!trilha) throw new Error('a tela ainda não abriu a trilha') })
+      await act(async () => {
+        trilha!.enqueue(codificar.encode(`event: texto_parcial\ndata: ${JSON.stringify(dados)}\n\n`))
+        await new Promise((r) => setTimeout(r, 0))
+      })
+    },
   }
 }

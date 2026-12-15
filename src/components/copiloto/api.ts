@@ -365,6 +365,9 @@ export const copilotoApi = {
 
 /** Separa um bloco SSE ("id: 3\nevent: x\ndata: {...}") no evento da trilha. */
 export function lerBlocoSse(bloco: string): EventoDaTrilha | null {
+/** Evento da trilha que não é gravado: não tem `seq` e não entra no `Last-Event-ID`. */
+export const TEXTO_PARCIAL = 'texto_parcial'
+
   let tipo = ''
   let dados = ''
   for (const linha of bloco.split('\n')) {
@@ -374,7 +377,8 @@ export function lerBlocoSse(bloco: string): EventoDaTrilha | null {
   if (!tipo || !dados) return null
   try {
     const d = JSON.parse(dados) as Record<string, unknown>
-    return { ...d, tipo, seq: Number(d.seq), em: String(d.em ?? '') }
+    // O texto parcial não é gravado e chega sem `id:` nem `seq`: fica fora da contagem da trilha (onda 4, §4.1).
+    return { ...d, tipo, seq: tipo === TEXTO_PARCIAL ? 0 : Number(d.seq), em: String(d.em ?? '') }
   } catch {
     return null
   }
@@ -417,7 +421,8 @@ export function acompanharTrilha(
           while (i !== -1) {
             const ev = lerBlocoSse(buf.slice(0, i))
             buf = buf.slice(i + 2)
-            if (ev && ev.seq > ultimo) {
+            if (ev?.tipo === TEXTO_PARCIAL) aoChegar(ev)
+            else if (ev && ev.seq > ultimo) {
               ultimo = ev.seq
               aoChegar(ev)
             }
