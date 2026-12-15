@@ -71,4 +71,22 @@ describe('a caixa no app', () => {
     da({ tipo: 'bloqueio', diretiva: 'connect-src' })
     expect(screen.getByText(/foi barrada/)).toBeTruthy()
   })
+
+  it('aviso de saída (a caixa navegou): fecha a caixa e a ponte para de responder', async () => {
+    const leitorDoTeste = vi.fn(async () => ({ metricas: [] })) as unknown as LeitorDaPonte
+    render(<TelaEscrita codigo={CODIGO} leitor={leitorDoTeste} titulo="Minha tela" />)
+    const caixa = screen.getByTitle('Minha tela') as HTMLIFrameElement
+    const canal = /data-canal="([0-9a-f]+)"/.exec(caixa.getAttribute('srcdoc') ?? '')![1]
+    const janela = caixa.contentWindow!
+    const espiao = vi.spyOn(janela, 'postMessage')
+    const da = (data: object) => act(() => {
+      window.dispatchEvent(new MessageEvent('message', { data: { canal, ...data }, origin: 'null', source: janela as unknown as Window }))
+    })
+    da({ tipo: 'saindo' })
+    expect(screen.queryByTitle('Minha tela')).toBeNull()
+    expect(screen.getByRole('alert').textContent).toContain('tentou sair da caixa isolada')
+    da({ tipo: 'pedido', id: 'p1', chamada: 'catalogo', args: {} })
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+    expect(espiao).not.toHaveBeenCalled()
+  })
 })

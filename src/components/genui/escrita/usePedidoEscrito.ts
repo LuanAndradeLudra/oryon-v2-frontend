@@ -9,8 +9,8 @@ import { MAX_PEDIDO, VERSAO_DA_GERACAO, catalogoParaOGateway, type CorpoDaGeraca
 import { lerNaPonte, type LeitorDaPonte } from './ponte'
 import { secoesDoCodigo } from './progresso'
 
-/** O gateway desiste em 90 s; aqui, um pouco mais, para a recusa dele chegar antes do nosso corte. */
-export const PRAZO_DA_GERACAO_MS = 100_000
+/** O gateway desiste em 180 s (as duas tentativas); aqui, um pouco mais, para a recusa dele chegar antes do nosso corte. */
+export const PRAZO_DA_GERACAO_MS = 190_000
 
 export interface RespostaDoPedido { texto: string; tom: 'ok' | 'aviso'; alertas: string[] }
 
@@ -75,10 +75,18 @@ export function usePedidoEscrito(o: Opcoes): PedidoEscrito {
       falhou('o Copiloto demorou demais')
     }, PRAZO_DA_GERACAO_MS)
     try {
-      // O catálogo da conta pela ponte, no formato do gateway (vazio se a leitura falhou).
+      // O catálogo da conta pela ponte, no formato do gateway. Sem ele o Copiloto escreveria às cegas:
+      // se a leitura falhou, nem chama o gateway.
       const lido = await lerNaPonte(opcoes.current.leitor, 'catalogo', {})
-      const catalogo = catalogoParaOGateway(lido.ok ? lido.dados : null)
       if (ctrl.signal.aborted) return
+      if (!lido.ok) {
+        terminou = true
+        falhou(lido.erro.codigo === 'sem_permissao'
+          ? 'o seu papel não permite ler as métricas da empresa'
+          : 'não consegui ler as métricas da conta agora. Tente de novo em instantes')
+        return
+      }
+      const catalogo = catalogoParaOGateway(lido.dados)
       const corpo: CorpoDaGeracao = { versao: VERSAO_DA_GERACAO, pedido: texto, ...(p.codigo ? { codigoAtual: p.codigo } : {}), catalogo }
       const aoEvento = (ev: EventoDaGeracao) => {
         if (terminou || ctrl.signal.aborted) return

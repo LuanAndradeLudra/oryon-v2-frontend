@@ -34,10 +34,10 @@ function sse() {
 
 const v3Antes = JSON.stringify({ versao: 3, paineis: [], historico: {}, pontos: [] })
 
-function montar() {
+function montar(leitorDoTeste: LeitorDaPonte = leitor) {
   const hook = renderHook(() => {
     const escritos = useEscritos('u1')
-    const fluxo = usePedidoEscrito({ painel: () => escritos.vivo('e1'), gerador: gerarPeloGateway, leitor, origem: 'gateway', aplicar: escritos.aplicar })
+    const fluxo = usePedidoEscrito({ painel: () => escritos.vivo('e1'), gerador: gerarPeloGateway, leitor: leitorDoTeste, origem: 'gateway', aplicar: escritos.aplicar })
     return { escritos, fluxo }
   })
   act(() => { hook.result.current.escritos.criar('e1', 'Tela escrita') })
@@ -88,6 +88,19 @@ describe('o pedido num painel escrito', () => {
     // Os painéis montáveis (chave v3) não foram tocados.
     expect(localStorage.getItem('oryon.genui.paineis.v3:u1')).toBe(v3Antes)
     expect(JSON.parse(localStorage.getItem(chaveDosEscritos('u1'))!).paineis[0].codigo).toBe('<div class="tela">final</div>')
+  })
+
+  it('catálogo que falhou: não chama o gateway e diz o porquê (403 = papel; o resto = falha genérica)', async () => {
+    const negado = Object.assign(new Error('403'), { isAxiosError: true, response: { status: 403, data: {} } })
+    const r1 = montar((async () => { throw negado }) as unknown as LeitorDaPonte)
+    await act(async () => { await r1.result.current.fluxo.pedir('Uma tela') })
+    expect(fetch).not.toHaveBeenCalled()
+    expect(r1.result.current.fluxo.resposta?.texto).toContain('o seu papel não permite ler as métricas da empresa')
+    expect(r1.result.current.fluxo).toMatchObject({ fase: 'parado', desfecho: 'nao_aplicada' })
+    const r2 = montar((async () => { throw new Error('rede') }) as unknown as LeitorDaPonte)
+    await act(async () => { await r2.result.current.fluxo.pedir('Uma tela') })
+    expect(fetch).not.toHaveBeenCalled()
+    expect(r2.result.current.fluxo.resposta?.texto).toContain('não consegui ler as métricas da conta agora')
   })
 
   it('o ajuste manda o código atual; erro do gateway mantém a versão anterior numa linha', async () => {
@@ -204,6 +217,11 @@ describe('o catálogo no formato do gateway', () => {
       conjuntos: [{ id: 'team_performance', nome: 'Equipe', colunas: [{ id: 'nome', rotulo: 'Pessoa' }] }],
       porUnidade: true,
     })
+    const longo = 'n'.repeat(150)
+    const cortado = catalogoParaOGateway({ metricas: [{ id: 'a', nome: longo }], conjuntos: [{ id: 'c', nome: longo, colunas: [{ id: 'k', rotulo: longo }] }] })
+    expect(cortado.metricas[0].nome).toHaveLength(120)
+    expect(cortado.conjuntos[0].nome).toHaveLength(120)
+    expect(cortado.conjuntos[0].colunas[0].rotulo).toHaveLength(120)
     expect(catalogoParaOGateway({ erro: { codigo: 'falha' } })).toEqual({ metricas: [], conjuntos: [], porUnidade: false })
     expect(catalogoParaOGateway(Array.from({ length: 200 }, () => 0))).toEqual({ metricas: [], conjuntos: [], porUnidade: false })
   })

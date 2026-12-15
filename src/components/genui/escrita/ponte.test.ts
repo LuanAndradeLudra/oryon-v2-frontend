@@ -11,7 +11,7 @@ describe('o registro da ponte', () => {
     expect(r).toEqual({ ok: true, chamada: 'valores', args: { metricas: ['new_contacts', 'resolution_rate'], periodo: '30d', comparar: 'anterior' } })
     expect(conferirPedido('serie', { metrica: 'attendances', por: 'semana', periodo: { de: '2026-01-01', ate: '2026-03-31' } }).ok).toBe(true)
     expect(conferirPedido('distribuicao', { metrica: 'attendances', por: 'dia_da_semana', periodo: '7d' }).ok).toBe(true)
-    expect(conferirPedido('lista', { conjunto: 'team_performance', periodo: '30d', filtros: { setor: ['a', 'b'] }, ordem: '-atendimentos', limite: 10 }).ok).toBe(true)
+    expect(conferirPedido('lista', { conjunto: 'team_performance', periodo: '30d', filtros: { setor: 'a' }, ordem: '-atendimentos', limite: 10 }).ok).toBe(true)
     expect(conferirPedido('distribuicao', { metrica: 'deals', por: 'etapa', periodo: '30d', funil: 'f1' })).toMatchObject({ ok: true, args: { funil: 'f1' } })
     expect(conferirPedido('distribuicao', { metrica: 'deals', por: 'hora', periodo: '30d', funil: 'f1' })).toMatchObject({ ok: false, erro: { codigo: 'invalido' } })
     expect(conferirPedido('catalogo', undefined)).toEqual({ ok: true, chamada: 'catalogo', args: {} })
@@ -24,6 +24,13 @@ describe('o registro da ponte', () => {
     expect(conferirPedido('serie', { metrica: 'a', por: 'hora', periodo: PERIODO })).toMatchObject({ ok: false, erro: { codigo: 'invalido' } })
     expect(conferirPedido('valores', { metricas: ['a'], periodo: { de: '2026-02-30', ate: '2026-03-01' } })).toMatchObject({ ok: false, erro: { codigo: 'invalido' } })
     expect(conferirPedido('lista', { conjunto: 'x', filtros: { f: { aninhado: 1 } } })).toMatchObject({ ok: false, erro: { codigo: 'invalido' } })
+  })
+
+  it('filtro com lista de valores é recusado (o backend só aceita um valor) e o funil aceita UUID', () => {
+    expect(conferirPedido('lista', { conjunto: 'x', filtros: { setor: ['a', 'b'] } })).toMatchObject({ ok: false, erro: { codigo: 'invalido' } })
+    const uuid = '3f2b8c1e-9d4a-4b7e-8a61-2c5d9e0f1a34'
+    expect(conferirPedido('distribuicao', { metrica: 'deals', por: 'etapa', periodo: '30d', funil: uuid })).toMatchObject({ ok: true, args: { funil: uuid } })
+    expect(conferirPedido('distribuicao', { metrica: 'deals', por: 'etapa', periodo: '30d', funil: '3f2b; drop' })).toMatchObject({ ok: false })
   })
 
   it('aplica os limites (métricas, período, pontos, linhas)', () => {

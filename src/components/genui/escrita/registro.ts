@@ -22,7 +22,6 @@ export const LIMITES_DA_PONTE = {
   diasNoPeriodo: 400,
   linhas: 50,
   filtros: 10,
-  valoresPorFiltro: 20,
   texto: 120,
 } as const
 
@@ -30,6 +29,7 @@ export const LIMITES_DA_PONTE = {
 const DIAS_DO_PRONTO: Record<PeriodoPronto, number> = { hoje: 1, '7d': 7, '30d': 30, '90d': 90, mes: 31, mes_anterior: 31 }
 
 const ID = /^[a-z][a-z0-9_.:-]{0,79}$/i
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ORDEM = /^-?[a-z][a-z0-9_.]{0,59}$/i
 const DATA = /^(\d{4})-(\d{2})-(\d{2})$/
 
@@ -41,7 +41,8 @@ export type ArgsDaPonte =
   | { chamada: 'lista'; args: { conjunto: string; periodo?: Periodo; filtros?: Record<string, ValorDeFiltro>; ordem?: string; limite?: number } }
 
 type Primitivo = string | number | boolean
-export type ValorDeFiltro = Primitivo | Primitivo[]
+/** O filtro é igualdade com um valor só (o backend recusa lista). */
+export type ValorDeFiltro = Primitivo
 
 export type Conferencia = ({ ok: true } & ArgsDaPonte) | { ok: false; erro: ErroDaPonte }
 
@@ -64,6 +65,12 @@ function soAs(args: Record<string, unknown>, permitidas: readonly string[], cham
 function id(v: unknown, campo: string): string {
   if (typeof v !== 'string' || !ID.test(v)) invalido(`${campo} inválido`)
   return v as string
+}
+
+/** O funil é um id do catálogo ou o UUID do funil. */
+function funilValido(v: unknown): string {
+  if (typeof v === 'string' && UUID.test(v)) return v
+  return id(v, 'funil')
 }
 
 function dataValida(v: unknown): Date | null {
@@ -113,11 +120,8 @@ function conferirFiltros(v: unknown): Record<string, ValorDeFiltro> | undefined 
   for (const k of chaves) {
     id(k, 'filtro')
     const x = v[k]
-    if (Array.isArray(x)) {
-      if (x.length > LIMITES_DA_PONTE.valoresPorFiltro || !x.every(primitivo)) invalido(`filtro ${k} inválido`)
-      limpos[k] = x as Primitivo[]
-    } else if (primitivo(x)) limpos[k] = x
-    else invalido(`filtro ${k} inválido`)
+    if (primitivo(x)) limpos[k] = x
+    else invalido(`filtro ${k} inválido (um valor só: texto, número ou sim/não)`)
   }
   return limpos
 }
@@ -164,7 +168,7 @@ function conferirOuRecusar(chamada: unknown, bruto: unknown): ArgsDaPonte {
         chamada: 'distribuicao',
         args: {
           metrica: id(a.metrica, 'metrica'), por: a.por as (typeof POR_DA_DISTRIBUICAO)[number], periodo: conferirPeriodo(a.periodo).periodo,
-          ...(a.funil !== undefined ? { funil: id(a.funil, 'funil') } : {}),
+          ...(a.funil !== undefined ? { funil: funilValido(a.funil) } : {}),
         },
       }
     }

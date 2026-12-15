@@ -20,6 +20,8 @@ export type AvisoDaCaixa =
   | { tipo: 'erro'; mensagem: string }
   | { tipo: 'bloqueio'; diretiva: string }
   | { tipo: 'carregou' }
+  /** O documento da caixa está saindo (beforeunload/pagehide): navegou ou foi recarregado. */
+  | { tipo: 'saindo' }
 
 export const LIMITES_DO_APP = { porMinuto: 120, aoMesmoTempo: 8, reusoMs: 15_000, alturaMaxima: 20_000 } as const
 
@@ -176,6 +178,9 @@ export function criarPonte(o: OpcoesDaPonte): Ponte {
         return
       case 'carregou':
         o.aoAviso?.({ tipo: 'carregou' })
+        return
+      case 'saindo':
+        o.aoAviso?.({ tipo: 'saindo' })
     }
   }
 

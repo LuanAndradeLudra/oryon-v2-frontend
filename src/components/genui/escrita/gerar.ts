@@ -54,6 +54,8 @@ export interface CatalogoDoGateway {
 }
 
 const LIMITES_DO_CATALOGO = { metricas: 150, conjuntos: 40, colunas: 30, texto: 200 } as const
+/** O gateway recusa nome e rótulo acima disto. */
+const NOME_MAX = 120
 const ID_DO_CATALOGO = /^[a-z][a-z0-9_.:-]{0,79}$/i
 
 /**
@@ -69,13 +71,13 @@ export function catalogoParaOGateway(bruto: unknown): CatalogoDoGateway {
   const metricas = lista(c.metricas).filter((m) => typeof m.id === 'string' && ID_DO_CATALOGO.test(m.id) && m.disponivel !== false).slice(0, LIMITES_DO_CATALOGO.metricas).map((m) => {
     const descricao = txt(m.descricao ?? m.definicao)
     const serie = typeof m.serie === 'boolean' ? m.serie : Array.isArray(m.series) ? m.series.length > 0 : false
-    return { id: m.id as string, nome: txt(m.nome) || (m.id as string), unidade: txt(m.unidade) || 'count', ...(descricao ? { descricao } : {}), serie, distribuicoes: ids(m.distribuicoes ?? m.quebras) }
+    return { id: m.id as string, nome: txt(m.nome).slice(0, NOME_MAX) || (m.id as string), unidade: txt(m.unidade) || 'count', ...(descricao ? { descricao } : {}), serie, distribuicoes: ids(m.distribuicoes ?? m.quebras) }
   })
   const conjuntos = lista(c.conjuntos).filter((x) => typeof x.id === 'string' && ID_DO_CATALOGO.test(x.id)).slice(0, LIMITES_DO_CATALOGO.conjuntos).map((x) => {
     const descricao = txt(x.descricao)
     return {
-      id: x.id as string, nome: txt(x.nome) || (x.id as string), ...(descricao ? { descricao } : {}),
-      colunas: lista(x.colunas).filter((k) => typeof k.id === 'string').slice(0, LIMITES_DO_CATALOGO.colunas).map((k) => ({ id: k.id as string, rotulo: txt(k.rotulo) || (k.id as string) })),
+      id: x.id as string, nome: txt(x.nome).slice(0, NOME_MAX) || (x.id as string), ...(descricao ? { descricao } : {}),
+      colunas: lista(x.colunas).filter((k) => typeof k.id === 'string').slice(0, LIMITES_DO_CATALOGO.colunas).map((k) => ({ id: k.id as string, rotulo: txt(k.rotulo).slice(0, NOME_MAX) || (k.id as string) })),
     }
   })
   const porUnidade = typeof c.porUnidade === 'boolean' ? c.porUnidade : metricas.some((m) => m.distribuicoes.includes('unidade'))

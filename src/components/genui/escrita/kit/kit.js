@@ -16,6 +16,15 @@
 (function () {
   'use strict'
 
+  // Saídas que a CSP não barra (WebRTC, clique em link): somem ANTES de o código gerado rodar, e não voltam.
+  ;['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel'].forEach(function (nome) {
+    try { delete window[nome] } catch (e) { /* segue */ }
+    try { Object.defineProperty(window, nome, { value: undefined, writable: false, configurable: false }) } catch (e) { /* segue */ }
+  })
+  try {
+    Object.defineProperty(HTMLAnchorElement.prototype, 'click', { value: function () {}, writable: false, configurable: false })
+  } catch (e) { /* segue */ }
+
   var raiz = document.documentElement
   var canal = raiz.getAttribute('data-canal') || ''
   var PRAZO_MS = 30000
@@ -767,6 +776,9 @@
     avisar({ tipo: 'carregou' })
   })
   window.addEventListener('load', medirLogo)
+  // Avisa o app quando o documento está saindo (a caixa navegou): ele para de responder e fecha a caixa.
+  window.addEventListener('beforeunload', function () { avisar({ tipo: 'saindo' }) })
+  window.addEventListener('pagehide', function () { avisar({ tipo: 'saindo' }) })
 
   // ─── Em window.oryon (só leitura) ───────────────────────────────────────────
 

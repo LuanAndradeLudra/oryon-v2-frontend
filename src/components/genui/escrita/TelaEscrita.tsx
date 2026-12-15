@@ -47,6 +47,9 @@ export function TelaEscrita({ codigo, leitor, titulo, aoCorrigir }: Props) {
   const [bloqueios, setBloqueios] = useState(0)
   const [fechada, setFechada] = useState(false)
   const cargas = useRef(0)
+  // A caixa navegou (segunda carga ou aviso de saída): a ponte para de responder e a caixa fecha.
+  const navegou = useRef(false)
+  const fechar = () => { navegou.current = true; setFechada(true) }
 
   // Antes do navegador carregar o documento novo: a escuta já está ligada e a contagem zerada.
   useLayoutEffect(() => {
@@ -54,19 +57,22 @@ export function TelaEscrita({ codigo, leitor, titulo, aoCorrigir }: Props) {
     setBloqueios(0)
     setFechada(false)
     cargas.current = 0
+    navegou.current = false
     return ligarPonte({
-      janela: () => ref.current?.contentWindow ?? null,
+      janela: () => (navegou.current ? null : ref.current?.contentWindow ?? null),
       canal,
       leitor,
       aoAviso: (a) => {
         if (a.tipo === 'altura') setAltura(Math.max(80, a.altura))
         else if (a.tipo === 'erro') setErro((e) => e ?? a.mensagem)
         else if (a.tipo === 'bloqueio') setBloqueios((n) => n + 1)
+        else if (a.tipo === 'saindo') fechar()
       },
     })
   }, [canal, leitor])
 
   useEffect(() => {
+    if (navegou.current) return
     ref.current?.contentWindow?.postMessage({ canal, tipo: 'tema', tema }, '*')
   }, [tema, canal])
 
@@ -96,7 +102,7 @@ export function TelaEscrita({ codigo, leitor, titulo, aoCorrigir }: Props) {
         srcDoc={srcDoc}
         referrerPolicy="no-referrer"
         style={{ height: altura }}
-        onLoad={() => { cargas.current += 1; if (cargas.current > 1) setFechada(true) }}
+        onLoad={() => { cargas.current += 1; if (cargas.current > 1) fechar() }}
       />}
     </div>
   )
