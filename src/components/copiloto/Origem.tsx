@@ -4,11 +4,19 @@
 // passou. Sem ela (conversa antiga, resposta sem números), a tela diz só o que foi consultado e quando.
 
 import { cn } from '@/lib/utils'
-import { fontesDoTurno, type FonteDaConferencia, type TurnoNaTela } from './estado'
+import { fontesDoTurno, type FonteDaConferencia, type PerguntaDoConferente, type TurnoNaTela } from './estado'
 import { IconeC5 } from './IconesDoCopiloto'
 import { diaEHora } from './quando'
 
 const MAX_SEM_FONTE = 8
+
+/** Onda 4, §6: o que o segundo modelo apontou, na pergunta que ele respondeu. */
+const PONTO_A_CONFERIR: Record<PerguntaDoConferente, string> = {
+  base: 'Não ficou claro de onde sai a base deste cálculo',
+  causa: 'A causa apontada não está nos dados que li',
+  contradicao: 'Isto parece contradizer outro trecho da resposta',
+  janela_24h: 'Pode estar fora da janela de 24 horas do WhatsApp',
+}
 const entreAspas = (l: string[]) => l.slice(0, MAX_SEM_FONTE).map((x) => `“${x}”`).join(', ') + (l.length > MAX_SEM_FONTE ? ` e mais ${l.length - MAX_SEM_FONTE}` : '')
 
 /** "Métricas (1 a 30/11), Campanhas · lido em 06/12 às 14h10": as lidas no mesmo minuto vão juntas. */
@@ -30,13 +38,20 @@ export function OrigemDosNumeros({ t }: { t: TurnoNaTela }) {
     : consultadas.length ? `Consultei ${consultadas.join(', ')}${quando ? ` · ${quando}` : ''}` : ''
   const passou = c?.estado === 'conferida' && c.conferidos > 0
   const ressalva = c?.estado === 'com_ressalva'
-  if (!fontes && !passou && !ressalva) return null
+  const sentido = c?.sentido ?? []
+  if (!fontes && !passou && !ressalva && !sentido.length) return null
   return (
     <div className={cn('c5-origem', ressalva && 'c5-ressalva')}>
       {(passou || ressalva) && <IconeC5 nome={passou ? 'conferido' : 'espera'} tamanho={14} />}
       <span>
         {passou && <span className="c5-linha-o">Conferi {c.conferidos} {c.conferidos === 1 ? 'número' : 'números'} com os dados lidos.</span>}
-        {ressalva && <span className="c5-linha-o">{c.semFonte.length ? `Não achei de onde ${c.semFonte.length === 1 ? 'veio' : 'vieram'} ${entreAspas(c.semFonte)}.` : 'Parte dos números ficou sem origem nos dados lidos.'} Confira antes de usar.</span>}
+        {ressalva && <span className="c5-linha-o">{[c.semFonte.length ? `Não achei de onde ${c.semFonte.length === 1 ? 'veio' : 'vieram'} ${entreAspas(c.semFonte)}.` : sentido.length ? '' : 'Parte dos números ficou sem origem nos dados lidos.', 'Confira antes de usar.'].filter(Boolean).join(' ')}</span>}
+        {sentido.length > 0 && (
+          <span className="c5-linha-o">
+            Pontos a conferir
+            <ul className="c5-pontos">{sentido.map((p, i) => <li key={i}>{PONTO_A_CONFERIR[p.pergunta]}: “<bdi>{p.trecho}</bdi>”</li>)}</ul>
+          </span>
+        )}
         {fontes && <span className="c5-linha-o">{fontes}</span>}
       </span>
     </div>
