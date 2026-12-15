@@ -1,0 +1,39 @@
+/* O painel escrito pelo Copiloto (direção A, tokens de direcoes.css). A tela em si é desenhada pelo kit
+   dentro da caixa; aqui só o que é do app em volta dela. */
+
+/* A caixa: sem borda nem fundo (a tela se funde à página); a altura vem do kit. */
+.esc-tela { display: flex; flex-direction: column; gap: 10px; }
+.esc-caixa { display: block; width: 100%; border: 0; background: transparent; color-scheme: normal; transition: height 160ms ease; }
+@media (prefers-reduced-motion: reduce) { .esc-caixa { transition: none; } }
+
+.esc-aviso { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-radius: 8px; font-size: 13px; background: var(--dv-sf2); color: var(--dv-tx2); }
+.esc-aviso[data-tom="erro"] { background: var(--dv-ruim-bg); color: var(--dv-ruim-fg); }
+.esc-aviso[data-tom="erro"] .dv-link { color: inherit; }
+.esc-aviso[data-tom="exemplo"] { margin-bottom: 16px; border-left: 3px solid var(--dv-atencao); font-weight: 600; color: var(--dv-tx); }
+.esc-nota { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--dv-tx3); }
+
+/* O seletor só de desenvolvimento. */
+.esc-dev { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: -8px 0 16px; padding: 8px 12px; border-radius: 8px; border: 1px dashed var(--dv-borda2); font-size: 12.5px; color: var(--dv-tx2); }
+.esc-dev label { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.esc-dev .dv-select { min-height: 30px; font-size: 12.5px; }
+.esc-dev-rotulo { padding: 1px 8px; border-radius: 999px; background: var(--dv-sf2); font-size: 11px; font-weight: 700; color: var(--dv-tx3); text-transform: uppercase; letter-spacing: .04em; }
+
+/* A planta enquanto o código chega (sem versão anterior). */
+.esc-planta { min-height: 280px; display: flex; flex-direction: column; gap: 14px; padding: 24px; border: 1.5px dashed var(--dv-borda2); border-radius: var(--dv-raio); color: var(--dv-tx2); }
+.esc-planta-titulo { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-weight: 700; color: var(--dv-tx); }
+.esc-planta ol { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.esc-planta li { min-height: 72px; padding: 12px 14px; border-radius: 10px; border: 1px dashed var(--dv-borda2); font-size: 13px; font-weight: 600; color: var(--dv-tx2); animation: dv-entra 240ms cubic-bezier(.2,.7,.2,1) both; }
+@media (prefers-reduced-motion: reduce) { .esc-planta li { animation: none; } }
+
+/* O código chegando, no Copiloto ao lado. */
+.esc-trecho { margin: 0; max-height: 132px; overflow: hidden; padding: 10px 12px; border-radius: 8px; background: var(--dv-bg); border: 1px solid var(--dv-borda); font: 11px/1.5 var(--dv-mono); color: var(--dv-tx3); white-space: pre; mask-image: linear-gradient(180deg, transparent 0, #000 40%); }
+.esc-cancelar { align-self: flex-start; }
+.esc-alertas { padding: 10px 12px; border-radius: 10px; border-left: 3px solid var(--dv-atencao); background: var(--dv-sf2); font-size: 12.5px; color: var(--dv-tx2); }
+.esc-alertas b { display: block; margin-bottom: 4px; color: var(--dv-tx); font-size: 12px; }
+.esc-alertas ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 4px; }
+
+/* Versões e código. */
+.esc-versao { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 8px; text-align: left; }
+.esc-versao-hora { font-variant-numeric: tabular-nums; opacity: .7; }
+.esc-versao-pedido { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.esc-codigo { margin: 0; max-height: 60vh; overflow: auto; padding: 12px 14px; border-radius: 8px; background: rgba(127, 127, 127, .12); color: inherit; font: 12px/1.55 'JetBrains Mono', ui-monospace, monospace; white-space: pre; tab-size: 2; }

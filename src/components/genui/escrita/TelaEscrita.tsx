@@ -1,0 +1,103 @@
+// A caixa isolada onde roda a tela escrita pelo Copiloto (contrato §7): iframe com sandbox só de
+// scripts (origem opaca), CSP sem rede no `srcdoc`, o kit e o código. A altura acompanha o conteúdo (o
+// kit avisa), o tema segue o do app e os números passam pela ponte. Erro no código vira uma linha
+// legível acima da tela, sem derrubar o app.
+//
+// A CSP não impede a caixa de navegar a si mesma (`location = …`, um link clicado): se o documento da
+// caixa carregar uma segunda vez, ela é fechada e a tela diz por quê (o verificador do gateway já recusa
+// URLs no código; isto é a segunda trava).
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, ShieldCheck } from 'lucide-react'
+import { SANDBOX_DA_CAIXA, montarDocumento, novoCanal, type TemaDaCaixa } from './documento'
+import { ligarPonte, type LeitorDaPonte } from './ponte'
+
+const temaDoApp = (): TemaDaCaixa => (document.documentElement.getAttribute('data-theme') === 'light' ? 'claro' : 'escuro')
+
+/** O tema do app (o `data-theme` do `<html>`), acompanhando a troca. */
+export function useTemaDoApp(): TemaDaCaixa {
+  const [tema, setTema] = useState(temaDoApp)
+  useEffect(() => {
+    if (typeof MutationObserver === 'undefined') return
+    const mo = new MutationObserver(() => setTema(temaDoApp()))
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    return () => mo.disconnect()
+  }, [])
+  return tema
+}
+
+interface Props {
+  codigo: string
+  leitor: LeitorDaPonte
+  /** O nome da tela para leitores de tela. */
+  titulo: string
+  /** Pede ao Copiloto que corrija o erro que a tela deu ao abrir. */
+  aoCorrigir?: (erro: string) => void
+}
+
+export function TelaEscrita({ codigo, leitor, titulo, aoCorrigir }: Props) {
+  const ref = useRef<HTMLIFrameElement>(null)
+  const tema = useTemaDoApp()
+  // O tema entra no documento só na criação; depois vai por mensagem (sem recarregar nem reler).
+  const temaInicial = useRef(tema)
+  const canal = useMemo(() => novoCanal(), [codigo]) // eslint-disable-line react-hooks/exhaustive-deps
+  const srcDoc = useMemo(() => montarDocumento({ codigo, canal, tema: temaInicial.current }), [codigo, canal])
+  const [altura, setAltura] = useState(160)
+  const [erro, setErro] = useState<string | null>(null)
+  const [bloqueios, setBloqueios] = useState(0)
+  const [fechada, setFechada] = useState(false)
+  const cargas = useRef(0)
+
+  // Antes do navegador carregar o documento novo: a escuta já está ligada e a contagem zerada.
+  useLayoutEffect(() => {
+    setErro(null)
+    setBloqueios(0)
+    setFechada(false)
+    cargas.current = 0
+    return ligarPonte({
+      janela: () => ref.current?.contentWindow ?? null,
+      canal,
+      leitor,
+      aoAviso: (a) => {
+        if (a.tipo === 'altura') setAltura(Math.max(80, a.altura))
+        else if (a.tipo === 'erro') setErro((e) => e ?? a.mensagem)
+        else if (a.tipo === 'bloqueio') setBloqueios((n) => n + 1)
+      },
+    })
+  }, [canal, leitor])
+
+  useEffect(() => {
+    ref.current?.contentWindow?.postMessage({ canal, tipo: 'tema', tema }, '*')
+  }, [tema, canal])
+
+  return (
+    <div className="esc-tela">
+      {erro && (
+        <div className="esc-aviso" data-tom="erro" role="alert">
+          <AlertTriangle size={15} aria-hidden />
+          <span>A tela não abriu por inteiro: {erro}</span>
+          {aoCorrigir && <button type="button" className="dv-link" onClick={() => aoCorrigir(erro)}>Pedir a correção ao Copiloto</button>}
+        </div>
+      )}
+      {fechada && (
+        <div className="esc-aviso" data-tom="erro" role="alert">
+          <AlertTriangle size={15} aria-hidden />
+          <span>A tela tentou sair da caixa isolada e foi fechada. Peça ao Copiloto para escrevê-la de novo.</span>
+        </div>
+      )}
+      {bloqueios > 0 && (
+        <p className="esc-nota"><ShieldCheck size={13} aria-hidden />A tela tentou acessar algo fora da caixa e foi barrada.</p>
+      )}
+      {!fechada && <iframe
+        ref={ref}
+        className="esc-caixa"
+        title={titulo}
+        sandbox={SANDBOX_DA_CAIXA}
+        srcDoc={srcDoc}
+        referrerPolicy="no-referrer"
+        style={{ height: altura }}
+        onLoad={() => { cargas.current += 1; if (cargas.current > 1) setFechada(true) }}
+      />}
+    </div>
+  )
+}
