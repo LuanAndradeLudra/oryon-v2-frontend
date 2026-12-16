@@ -16,11 +16,14 @@ interface DestinoGuardado {
   em: number
 }
 
-/** Só caminho relativo do próprio app, começado por /oauth/ (nunca //outro.site, /\, esquema…). */
+/** Onda 5 do Copiloto (§2.4): a conversa aberta também volta depois do login vencido. Só `/copilot?conversa=<id>`. */
+const CONVERSA_DO_COPILOTO = /^\/copilot\?conversa=[0-9a-f-]{36}$/i
+
+/** Só caminho relativo do próprio app, começado por /oauth/ ou a conversa do Copiloto (nunca //outro.site, /\, esquema…). */
 export function destinoOAuthSeguro(caminho: unknown): caminho is string {
   return (
     typeof caminho === 'string' &&
-    caminho.startsWith('/oauth/') &&
+    (caminho.startsWith('/oauth/') || CONVERSA_DO_COPILOTO.test(caminho)) &&
     !caminho.startsWith('//') &&
     !caminho.includes('\\') &&
     !/[\s]/.test(caminho) &&
