@@ -115,6 +115,8 @@ export type DepartmentPermission =
   | 'access_settings'
 
 export interface Department {
+  /** FER-19: quando foi arquivado (nulo ou ausente: em uso). */
+  archivedAt?: string | null
   id: string
   tenantId: string
   name: string
@@ -154,6 +156,8 @@ export interface User {
 export type ContactStage = string
 
 export interface TenantStage {
+  /** FER-19: quando foi arquivado (nulo ou ausente: em uso). */
+  archivedAt?: string | null
   id: string
   tenantId: string
   key: string         // kebab-case, ex: "proposta-enviada"
@@ -186,6 +190,8 @@ export interface ContactCustomField {
 }
 
 export interface ContactCustomFieldDef {
+  /** FER-19: quando foi arquivado (nulo ou ausente: em uso). */
+  archivedAt?: string | null
   key: string
   label: string
   type: CustomFieldType
@@ -441,6 +447,8 @@ export interface CreatePipelineStageInput {
 
 /** Estágio de um pipeline. `isWon`/`isLost` marcam os terminais. */
 export interface PipelineStage {
+  /** FER-19: quando foi arquivado (nulo ou ausente: em uso). */
+  archivedAt?: string | null
   id: string
   tenantId: string
   pipelineId: string
@@ -963,6 +971,8 @@ export interface AutomationRun {
 }
 
 export interface Tag {
+  /** FER-19: quando foi arquivado (nulo ou ausente: em uso). */
+  archivedAt?: string | null
   id: string
   name: string
   color: string
@@ -1397,6 +1407,8 @@ export interface WhatsAppNumberDetailed extends WhatsAppNumber {
 }
 
 export interface CannedResponse {
+  /** FER-19: quando foi arquivado (nulo ou ausente: em uso). */
+  archivedAt?: string | null
   id: string
   tenantId: string
   shortcut: string

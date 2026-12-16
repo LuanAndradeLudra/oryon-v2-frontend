@@ -3,6 +3,7 @@ import { LinkDeConfiguracao as Link } from '../LinkDeConfiguracao'
 import { Plus, Pencil, Trash2, X, Check, Layers, Smartphone, ExternalLink } from 'lucide-react'
 import { SectionHeader } from '../SectionHeader'
 import { ConfirmModal } from '@/components/ui/Modal'
+import { BotaoArquivar, SecaoDeArquivados } from '@/components/settings/arquivar/Arquivar'
 import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
 import { FormField } from '@/components/ui/FormField'
@@ -211,8 +212,8 @@ function DeptForm({ title, initial, saving, waNumbers, onSave, onCancel }: {
 /** `waNumbers` null = a lista de linhas não pôde ser lida (supervisor: a rota
  *  é só admin). Aí a coluna da linha some em vez de dizer "Conectar número".
  *  Sem `onEdit`/`onDelete` (quem só lê), os botões da linha não aparecem. */
-function DeptCard({ dept, waNumbers, onEdit, onDelete }: {
-  dept: Department; waNumbers: WhatsAppNumber[] | null; onEdit?: (d: Department) => void; onDelete?: (d: Department) => void
+function DeptCard({ dept, waNumbers, onEdit, onDelete, aoArquivar }: {
+  dept: Department; waNumbers: WhatsAppNumber[] | null; onEdit?: (d: Department) => void; onDelete?: (d: Department) => void; aoArquivar?: () => void
 }) {
   const linkedNumber = dept.whatsappNumberId ? waNumbers?.find((n) => n.id === dept.whatsappNumberId) : null
   const deptNeedsWa = hasConversationModule(dept.permissions ?? [])
@@ -254,6 +255,7 @@ function DeptCard({ dept, waNumbers, onEdit, onDelete }: {
             <button onClick={() => onEdit(dept)} className="p-1.5 rounded-[6px] text-surface-400 hover:text-surface-100 hover:bg-[var(--rowhover)] transition-colors" title="Editar" aria-label={`Editar setor ${dept.name}`}>
               <Pencil className="w-3.5 h-3.5" />
             </button>
+            {aoArquivar && <BotaoArquivar tipo="setor" alvo={{ id: dept.id }} nome={dept.name} aoFeito={aoArquivar} />}
             <button onClick={() => onDelete(dept)} className="p-1.5 rounded-[6px] text-surface-400 hover:text-danger hover:bg-danger/10 transition-colors" title="Excluir" aria-label={`Excluir setor ${dept.name}`}>
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -374,8 +376,9 @@ export function Departments() {
                 {/* Editar com o "Novo setor" aberto fecha o novo: antes os dois formulários apareciam juntos. */}
         {departments.map((dept) => <DeptCard key={dept.id} dept={dept} waNumbers={waNumbers}
           onEdit={canEdit ? (d) => { setCreating(false); setEditTarget(d) } : undefined}
-          onDelete={canEdit ? setDeleteTarget : undefined} />)}
+          onDelete={canEdit ? setDeleteTarget : undefined} aoArquivar={() => setReloadKey((k) => k + 1)} />)}
       </div>
+      {canEdit && <SecaoDeArquivados<Department> tipo="setor" nomeDe={(d) => d.name} idDe={(d) => d.id} recarregarLista={() => setReloadKey((k) => k + 1)} versao={departments.length} />}
 
       {departments.length === 0 && !creating && (
         <EmptyState

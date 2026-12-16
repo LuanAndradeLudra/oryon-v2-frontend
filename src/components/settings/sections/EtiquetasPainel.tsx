@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Plus, Pencil, Trash2, Check, X, Search, Tag as TagIcon, ArrowUpRight, Copy } from 'lucide-react'
 import { SectionHeader } from '../SectionHeader'
+import { BotaoArquivar, SecaoDeArquivados } from '@/components/settings/arquivar/Arquivar'
 import { ConfirmModal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -82,7 +83,7 @@ export function EtiquetasPainel() {
   const { toast } = useToast()
   const { user } = useAuth()
   const podeGerir = isAdminTier(user?.role)
-  const { tags, loadingTags, createTag, updateTag, deleteTag } = useTags()
+  const { tags, loadingTags, createTag, updateTag, deleteTag, refetchTags } = useTags()
   const [busca, setBusca] = useState('')
   const [ordem, setOrdem] = useState<Ordem>('uso')
   const [filtro, setFiltro] = useState<Filtro>('todas')
@@ -230,6 +231,7 @@ export function EtiquetasPainel() {
                       <button type="button" onClick={() => { setCriando(false); setEditando(t.id) }} aria-label={`Editar ${t.name}`} title="Editar" className="rounded-[6px] p-1.5 text-surface-400 hover:bg-[var(--rowhover)] hover:text-surface-100">
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
+                      <BotaoArquivar tipo="etiqueta" alvo={{ id: t.id }} nome={t.name} aoFeito={refetchTags} />
                       <button type="button" onClick={() => setExcluir(t)} aria-label={`Excluir ${t.name}`} title="Excluir" className="rounded-[6px] p-1.5 text-surface-400 hover:bg-danger/10 hover:text-danger">
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -251,6 +253,8 @@ export function EtiquetasPainel() {
           )}
         </>
       )}
+
+      {podeGerir && <SecaoDeArquivados<Tag> tipo="etiqueta" nomeDe={(t) => t.name} idDe={(t) => t.id} recarregarLista={refetchTags} versao={tags.length} />}
 
       <ConfirmModal
         open={!!excluir}

@@ -12,6 +12,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { ErrorState } from '@/components/ui/ErrorState'
 import { SkeletonTable } from '@/components/ui/Skeleton'
 import { ConfirmModal } from '@/components/ui/Modal'
+import { BotaoArquivar, SecaoDeArquivados } from '@/components/settings/arquivar/Arquivar'
 import { QuickReplyModal } from '../modals/QuickReplyModal'
 import { useToast } from '@/hooks/useToast'
 import { useContextMenu } from '@/hooks/useContextMenu'
@@ -26,7 +27,9 @@ function QuickReplyRow({
   canManage,
   onEdit,
   onDelete,
+  onArquivar,
 }: {
+  onArquivar: () => void
   response: CannedResponse
   canManage: boolean
   onEdit: (r: CannedResponse) => void
@@ -80,6 +83,7 @@ function QuickReplyRow({
             >
               <Pencil className="w-3.5 h-3.5" />
             </button>
+            <BotaoArquivar tipo="resposta_pronta" alvo={{ id: response.id }} nome={response.shortcut} aoFeito={onArquivar} />
             <button
               onClick={() => onDelete(response)}
               className="p-1.5 rounded-[6px] text-surface-400 hover:text-danger hover:bg-danger/10 transition-colors"
@@ -243,12 +247,15 @@ export function QuickReplies({ buscaNaUrl = true }: { buscaNaUrl?: boolean } = {
                   canManage={canManage}
                   onEdit={(r) => { setEditTarget(r); setModalOpen(true) }}
                   onDelete={(r) => setDeleteTarget(r)}
+                  onArquivar={() => setReloadKey((k) => k + 1)}
                 />
               ))}
             </tbody>
           </table>
         )}
       </div>
+
+      {canManage && <SecaoDeArquivados<CannedResponse> tipo="resposta_pronta" nomeDe={(r) => r.shortcut} idDe={(r) => r.id} recarregarLista={() => setReloadKey((k) => k + 1)} versao={responses.length} />}
 
       <QuickReplyModal
         open={modalOpen}

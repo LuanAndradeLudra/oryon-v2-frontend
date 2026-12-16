@@ -61,6 +61,7 @@ import { getAccessToken, getRefreshToken, setTokens, clearTokens } from './auth-
 import { compartilharEmVoo } from '@/lib/preBusca'
 import { capturarErrosDaPagina, falhaQueImporta, registrarFalhaDeRede } from '@/lib/atividadeRecente'
 import { guardarDestinoOAuth } from '@/lib/destinoOAuth'
+import { emUso } from '@/lib/arquivados'
 
 const api = axios.create({
   baseURL: apiBaseUrl(),
@@ -1170,7 +1171,7 @@ export const tagsApi = {
     // páginas (teto de 20 = 2.000 tags, folga para qualquer tenant real).
     type Pagina = { data: Tag[]; hasMore?: boolean } | Tag[]
     const primeira = await api.get<Pagina>('/tags', { params: { page: 1, limit: 100 } })
-    if (Array.isArray(primeira.data)) return { ...primeira, data: primeira.data }
+    if (Array.isArray(primeira.data)) return { ...primeira, data: emUso(primeira.data) }
     const todas = [...primeira.data.data]
     let temMais = !!primeira.data.hasMore
     for (let page = 2; temMais && page <= 20; page++) {
@@ -1179,7 +1180,7 @@ export const tagsApi = {
       todas.push(...r.data.data)
       temMais = !!r.data.hasMore
     }
-    return { ...primeira, data: todas }
+    return { ...primeira, data: emUso(todas) }
   },
   create(name: string, color: string) {
     return api.post<Tag>('/tags', { name, color })
@@ -1359,14 +1360,14 @@ export const contactsApi = {
 
   async getCustomFieldDefs() {
     const res = await api.get<{ data: ContactCustomFieldDef[] } | ContactCustomFieldDef[]>('/settings/custom-fields')
-    return { ...res, data: Array.isArray(res.data) ? res.data : res.data.data }
+    return { ...res, data: emUso(Array.isArray(res.data) ? res.data : res.data.data) }
   },
 }
 
 export const stagesApi = {
   async list() {
     const res = await api.get<{ data: TenantStage[] } | TenantStage[]>('/settings/stages')
-    return { ...res, data: Array.isArray(res.data) ? res.data : res.data.data }
+    return { ...res, data: emUso(Array.isArray(res.data) ? res.data : res.data.data) }
   },
   create(dto: { label: string; color: string; isTerminal?: boolean; key?: string }) {
     return api.post<TenantStage>('/settings/stages', dto)
@@ -1497,9 +1498,13 @@ export const agentPractitionerCatalogApi = {
 }
 
 /** Pipelines de negócio (múltiplos pipelines, Fase 2). Lista já vem com os estágios embutidos. */
+/** FER-19: as etapas arquivadas não aparecem no quadro nem nos seletores (as ligações que existem ficam no servidor). */
+const semEtapasArquivadas = (p: Pipeline): Pipeline => (Array.isArray(p.stages) ? { ...p, stages: emUso(p.stages) } : p)
+
 export const pipelinesApi = {
-  list() {
-    return api.get<Pipeline[]>('/settings/pipelines')
+  async list() {
+    const res = await api.get<Pipeline[]>('/settings/pipelines')
+    return Array.isArray(res.data) ? { ...res, data: res.data.map(semEtapasArquivadas) } : res
   },
   /** Criação atômica (F1-825): `kind` + `stages[]` (ou `templateKey`). Sem `stages` o backend usa o template padrão do tipo. */
   create(dto: {
@@ -1521,8 +1526,9 @@ export const pipelinesApi = {
     return api.get<CloseReason[] | Record<PipelineKind, CloseReason[]>>('/settings/pipelines/close-reasons', { params: kind ? { kind } : undefined })
   },
   /** Um funil do tenant, com estágios/acesso/motivos embutidos (B5). */
-  getOne(id: string) {
-    return api.get<Pipeline>(`/settings/pipelines/${id}`)
+  async getOne(id: string) {
+    const res = await api.get<Pipeline>(`/settings/pipelines/${id}`)
+    return res.data ? { ...res, data: semEtapasArquivadas(res.data) } : res
   },
   update(id: string, dto: {
     name?: string
@@ -1547,8 +1553,9 @@ export const pipelinesApi = {
   createStage(pipelineId: string, dto: { label: string; key?: string; color?: string; isWon?: boolean; isLost?: boolean; probability?: number | null }) {
     return api.post<PipelineStage>(`/settings/pipelines/${pipelineId}/stages`, dto)
   },
-  listStages(pipelineId: string) {
-    return api.get<PipelineStage[]>(`/settings/pipelines/${pipelineId}/stages`)
+  async listStages(pipelineId: string) {
+    const res = await api.get<PipelineStage[]>(`/settings/pipelines/${pipelineId}/stages`)
+    return Array.isArray(res.data) ? { ...res, data: emUso(res.data) } : res
   },
   updateStage(pipelineId: string, id: string, dto: { label?: string; color?: string; isWon?: boolean; isLost?: boolean; probability?: number | null }) {
     return api.patch<PipelineStage>(`/settings/pipelines/${pipelineId}/stages/${id}`, dto)
@@ -1955,7 +1962,7 @@ export const conversionApi = {
 export const departmentsApi = {
   async list() {
     const res = await api.get<{ data: Department[] } | Department[]>('/departments')
-    return { ...res, data: Array.isArray(res.data) ? res.data : res.data.data }
+    return { ...res, data: emUso(Array.isArray(res.data) ? res.data : res.data.data) }
   },
   get(id: string) { return api.get<Department>(`/departments/${id}`) },
   create(data: Partial<Department>) { return api.post<Department>('/departments', data) },
@@ -2041,7 +2048,7 @@ export const cannedResponsesApi = {
       if (!hasMore) break
       page++
     }
-    return all
+    return emUso(all)
   },
 }
 
