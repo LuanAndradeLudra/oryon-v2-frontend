@@ -107,6 +107,24 @@ export interface ExtrasDoPedido {
   profunda?: boolean
   /** Fase 11: ids dos anexos já enviados. */
   anexos?: string[]
+  /** Onda 5, §2.2: `agora` manda o texto à conversa que está trabalhando, no mesmo turno (só o texto). */
+  quando?: 'agora'
+  /** Onda 5, §4: o pedido vira uma tarefa; `aceitouPct` é o teto que a pessoa viu e aceitou (sem ele, 400). */
+  tarefa?: { aceitouPct: number }
+}
+
+/** O que o gateway responde a um pedido: começou (`classe`, `agente`) ou entrou na fila, atrás de outro (onda 5, §2.1). */
+export interface PedidoAceito {
+  classe?: string
+  agente?: string
+  fila?: { id: string; posicao: number }
+}
+
+/** Um pedido esperando na fila da conversa (evento `fila`; o texto vem cortado em 120 caracteres). */
+export interface ItemDaFila {
+  id: string
+  texto: string
+  criadoEm: string
 }
 
 /** Fase 12: Configurações do Copiloto → Personalização (o /perfil.md na memória da pessoa). */
@@ -130,6 +148,8 @@ export interface ResumoDaConversa {
   fixada?: boolean
   /** Onda 2, §5: a linha é a família de versões; quantas ela tem (apagar leva todas). */
   versoes?: number
+  /** Onda 5, §4: a conversa é uma tarefa (a lista ao vivo traz o `tarefa` de cada mudança). */
+  tarefa?: boolean
 }
 
 /** Uma página da lista (onda 2, §5): `proximo` é o cursor da seguinte; nulo, acabou. */
@@ -158,6 +178,8 @@ export interface EstadoDaFranquia {
   tipicoPct?: Record<'rapido' | 'analise' | 'entrega' | 'configuracao', number>
   /** O aviso de consumo aparece quando o típico passa desta parte (%) do que resta; ausente: 5. */
   avisoPct?: number
+  /** Onda 5, §4: até quanto da franquia (%) uma tarefa usa antes de parar. Ausente: a tela não deixa começar a tarefa. */
+  tarefaPct?: number
 }
 
 export interface PropostaDeMemoria {
@@ -243,6 +265,11 @@ const TEXTO_DA_RECUSA: Record<string, string> = {
   // Onda 2, §8: passou do teto do Rápido depois da franquia; a tela mostra o plano, sem "tentar de novo".
   franquia_esgotada: 'A franquia do Copiloto deste mês acabou e o uso passou do limite. Novos pedidos voltam quando a franquia renovar.',
   plataforma_cheia: 'O Copiloto está com muito movimento agora. Tente de novo em alguns minutos.',
+  // Onda 5, §2: fila, ajuste e tarefa.
+  fila_cheia: 'A fila desta conversa está cheia (até 5 pedidos). Espere um terminar ou tire um da fila.',
+  decida_o_cartao: 'Decida o cartão aberto ou cancele antes de ajustar.',
+  ajuste_sem_anexo: 'Um ajuste leva só o texto: sem arquivo e sem mudar o modo. Ponha na fila ou tire o arquivo.',
+  tarefa_em_andamento: 'Você já tem uma tarefa em andamento. Espere ela terminar para começar outra.',
 }
 
 /** Na decisão, não há o que enviar de novo: o cartão continua esperando, e a pessoa decide outra vez. */
@@ -296,7 +323,7 @@ export const copilotoApi = {
   ajustar: (id: string, campos: { modo?: ModoDaConversa; nivel?: NivelDaConversa }) =>
     chamar<{ modo: ModoDaConversa; nivel: NivelDaConversa }>(`/copiloto/conversas/${id}`, { method: 'PATCH', body: JSON.stringify(campos) }),
   /** `chave`: uma por envio. Repetida na nova tentativa, o gateway devolve o mesmo aceite, sem segundo trabalho. */
-  pedir: (id: string, texto: string, chave: string, extra: ExtrasDoPedido = {}) => chamar<{ classe: string; agente: string }>(`/copiloto/conversas/${id}/pedidos`, json({
+  pedir: (id: string, texto: string, chave: string, extra: ExtrasDoPedido = {}) => chamar<PedidoAceito>(`/copiloto/conversas/${id}/pedidos`, json({
     texto,
     chave,
     ...(extra.tela ? { tela: extra.tela } : {}),
@@ -304,7 +331,16 @@ export const copilotoApi = {
     ...(extra.entrevista ? { entrevista: true } : {}),
     ...(extra.profunda ? { profunda: true } : {}),
     ...(extra.anexos?.length ? { anexos: extra.anexos } : {}),
+    ...(extra.quando ? { quando: extra.quando } : {}),
+    ...(extra.tarefa ? { tarefa: true, aceitouPct: extra.tarefa.aceitouPct } : {}),
   })),
+  /** Onda 5, §8.1: o cartão do formulário chama uma ferramenta pela rota do gateway (só as que o formulário declarou). */
+  chamarDoFormulario: (id: string, formularioId: string, ferramenta: string, argumentos: Record<string, unknown>) =>
+    chamar<unknown>(`/copiloto/conversas/${id}/formularios/${formularioId}/chamar`, json({ ferramenta, argumentos })),
+  /** Onda 5, §2.1: tira um pedido da fila (204; 409 se ele já saiu). */
+  tirarDaFila: (id: string, filaId: string) => chamar<unknown>(`/copiloto/conversas/${id}/fila/${filaId}`, { method: 'DELETE' }),
+  /** Onda 5, §2.1: no fim do turno a aba pede o próximo da fila; entre duas abas, só uma ganha. */
+  proximoDaFila: (id: string) => chamar<unknown>(`/copiloto/conversas/${id}/fila/proximo`, { method: 'POST' }),
   /** Visual v5: editar um pedido abre uma versão nova da conversa (cópia até antes dele); a tela manda o pedido novo nela. */
   novaVersao: (id: string, seq: number) => chamar<{ id: string }>(`/copiloto/conversas/${id}/versoes`, json({ ate: seq })),
   /** Visual v5: ramificar abre uma conversa nova com tudo até o turno (inclusive). */
@@ -367,8 +403,10 @@ export const copilotoApi = {
 
 /** Evento da trilha que não é gravado: não tem `seq` e não entra no `Last-Event-ID`. */
 export const TEXTO_PARCIAL = 'texto_parcial'
+/** Eventos que o gateway pode mandar sem `seq` (onda 5: a fila e a lista ao vivo). Com `seq`, valem como os gravados. */
+const SEM_SEQ_POSSIVEL = new Set(['fila', 'conversa', 'quadro'])
 
-/** Separa um bloco SSE ("id: 3\nevent: x\ndata: {...}") no evento da trilha. */
+/** Separa um bloco SSE ("id: 3\nevent: x\ndata: {...}") no evento da trilha. Comentário (o pulso) não é evento. */
 export function lerBlocoSse(bloco: string): EventoDaTrilha | null {
   let tipo = ''
   let dados = ''
@@ -380,18 +418,25 @@ export function lerBlocoSse(bloco: string): EventoDaTrilha | null {
   try {
     const d = JSON.parse(dados) as Record<string, unknown>
     // O texto parcial não é gravado e chega sem `id:` nem `seq`: fica fora da contagem da trilha (onda 4, §4.1).
-    return { ...d, tipo, seq: tipo === TEXTO_PARCIAL ? 0 : Number(d.seq), em: String(d.em ?? '') }
+    // O mesmo vale para o que o gateway mandar sem `seq` entre os eventos que a onda 5 permite (§2.1 `fila`; §4 `conversa`).
+    const semSeq = tipo === TEXTO_PARCIAL || (SEM_SEQ_POSSIVEL.has(tipo) && !Number.isFinite(Number(d.seq)))
+    return { ...d, tipo, seq: semSeq ? 0 : Number(d.seq), em: String(d.em ?? '') }
   } catch {
     return null
   }
 }
 
+/** Onda 5, §2.4: o gateway manda um pulso a cada 20 s; sem nada por 60 s, a conexão está morta e a tela reconecta. */
+export const SEM_PULSO_MS = 60_000
+const CONFERE_O_PULSO_MS = 5_000
+
 /**
- * Acompanha a trilha da conversa a partir de `desde`. Reconecta sozinho (com espera crescente) do
- * último evento visto. Devolve a função que encerra.
+ * Lê uma trilha SSE com fetch (EventSource não manda header) e reconecta sozinho, com espera crescente.
+ * `endereco(ultimo)` monta a URL de cada tentativa a partir do último `seq` visto. Sem nenhum byte por
+ * `SEM_PULSO_MS` (nem o comentário do pulso), fecha e reconecta. Devolve a função que encerra.
  */
-export function acompanharTrilha(
-  conversaId: string,
+function acompanharSse(
+  endereco: (ultimo: number) => string,
   desde: number,
   aoChegar: (ev: EventoDaTrilha) => void,
   aoMudarConexao?: (conectado: boolean) => void,
@@ -403,13 +448,18 @@ export function acompanharTrilha(
   const ciclo = async () => {
     while (!parado) {
       ctrl = new AbortController()
+      const esta = ctrl
+      let ultimoByte = Date.now()
+      const vigia = window.setInterval(() => { if (Date.now() - ultimoByte > SEM_PULSO_MS) esta.abort() }, CONFERE_O_PULSO_MS)
       try {
         const token = await getAgentToken()
-        const res = await fetch(`${COPILOTO_BASE}/copiloto/conversas/${conversaId}/eventos?desde=${ultimo}`, {
+        ultimoByte = Date.now()
+        const res = await fetch(`${COPILOTO_BASE}${endereco(ultimo)}`, {
           headers: { Authorization: `Bearer ${token}` },
-          signal: ctrl.signal,
+          signal: esta.signal,
         })
         if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
+        ultimoByte = Date.now()
         aoMudarConexao?.(true)
         espera = 1_000
         const leitor = res.body.getReader()
@@ -418,12 +468,13 @@ export function acompanharTrilha(
         for (;;) {
           const { value, done } = await leitor.read()
           if (done) break
+          ultimoByte = Date.now()
           buf += dec.decode(value, { stream: true })
           let i = buf.indexOf('\n\n')
           while (i !== -1) {
             const ev = lerBlocoSse(buf.slice(0, i))
             buf = buf.slice(i + 2)
-            if (ev?.tipo === TEXTO_PARCIAL) aoChegar(ev)
+            if (ev && ev.seq === 0) aoChegar(ev)
             else if (ev && ev.seq > ultimo) {
               ultimo = ev.seq
               aoChegar(ev)
@@ -433,6 +484,8 @@ export function acompanharTrilha(
         }
       } catch {
         if (parado) return
+      } finally {
+        window.clearInterval(vigia)
       }
       aoMudarConexao?.(false)
       if (parado) return
@@ -446,3 +499,19 @@ export function acompanharTrilha(
     ctrl?.abort()
   }
 }
+
+/** Acompanha a trilha da conversa a partir de `desde`: reconecta do último evento visto. */
+export const acompanharTrilha = (
+  conversaId: string,
+  desde: number,
+  aoChegar: (ev: EventoDaTrilha) => void,
+  aoMudarConexao?: (conectado: boolean) => void,
+) => acompanharSse((ultimo) => `/copiloto/conversas/${conversaId}/eventos?desde=${ultimo}`, desde, aoChegar, aoMudarConexao)
+
+/** Onda 5, §5.2: o quadro do navegador da conversa (um JPEG reduzido por segundo, só enquanto há página aberta; nada é gravado). */
+export const acompanharNavegador = (conversaId: string, aoChegar: (ev: EventoDaTrilha) => void, aoMudarConexao?: (conectado: boolean) => void) =>
+  acompanharSse(() => `/copiloto/conversas/${conversaId}/navegador/ao-vivo`, 0, aoChegar, aoMudarConexao)
+
+/** Onda 5, §4: a lista ao vivo da pessoa (`conversa { id, estado, esperando, tarefa }` a cada mudança). */
+export const acompanharLista = (aoChegar: (ev: EventoDaTrilha) => void, aoMudarConexao?: (conectado: boolean) => void) =>
+  acompanharSse(() => '/copiloto/eventos', 0, aoChegar, aoMudarConexao)

@@ -16,6 +16,9 @@ import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
 import { CartaoPerguntas, type RespostaDoCartao } from './CartaoPerguntas'
 import { separarResposta, textoAoVivo, textoDoRebaixamento, type TurnoNaTela } from './estado'
 import { OrigemDosNumeros } from './Origem'
+import { CartaoDoFormulario } from './Formulario'
+import { fontesPorCodigo } from './fontes'
+import { FontesDoTurno } from './SeloDeFonte'
 import type { EstadoDaPrevia } from './previas'
 import { TextoRico } from './TextoRico'
 import { CartaoDeArtefato, MontandoArtefato } from './Artefatos'
@@ -50,6 +53,8 @@ export interface AcoesDoTurno {
   ramificar?: (seq: number) => void
   /** Onda 3, §4.1: abrir uma conversa antiga que a busca leu. */
   abrirConversa?: (id: string) => void
+  /** Onda 5, §4: o pedido parou no limite de consultas ou de tempo; a tarefa continua de onde parou, depois de confirmar o custo. */
+  continuarComoTarefa?: () => void
 }
 
 /** Onda 3, §2.8: o pedido do Retomar, depois de uma espera vencida. */
@@ -211,6 +216,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   const mostrarAguarda = encaixado && (perguntaAberta || abertas.length > 0)
 
   return (
+    <FontesDoTurno.Provider value={fontesPorCodigo(t.conferencia?.fontes)}>
     <article className="c5-turno-wrap" aria-label={`Pedido: ${t.pedido}`}>
       <Pedido t={t} versoes={versoes} aoEditar={acoes.editar ? (v) => acoes.editar!(t.seq, v) : undefined} />
       <div className="c5-turno c5-entra">
@@ -218,6 +224,8 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
         {!t.naoComecou && <Atividade plano={t.plano} trilha={trilha} emAndamento={emAndamento} suaVez={suaVez} inicioEm={t.inicioEm} fimEm={t.fimEm} motivoDoFim={t.fim?.motivo ?? null} aoVivo={ultimo} recusadas={t.aprovacoes.filter((a) => a.estado === 'recusada' && !a.naoFeita).length} />}
         {t.naoComecou && <FaixaNaoComecou n={t.naoComecou} podeTentar={ultimo} aoTentar={() => acoes.repetir(t.pedido, t.anexos.map((x) => x.id).filter(Boolean))} />}
         {t.entrega && <EntregaRevisadaNaTela e={t.entrega} emAndamento={emAndamento} />}
+        {t.formularios?.map((f) => <CartaoDoFormulario key={f.id} f={f} />)}
+        {t.ajustes?.map((a) => <div key={a.seq} className="c5-fim-turno c5-ajuste"><IconeC5 nome="enviar" tamanho={14} /><span>Você ajustou no meio do trabalho: “<bdi>{a.texto}</bdi>”</span></div>)}
 
         {t.perguntas.filter((p) => p.respondida || !encaixado).map((p) => <CartaoPerguntas key={p.id} p={p} aoResponder={(r) => acoes.responder(p.id, r)} />)}
         {!encaixado && usarLote && <RevisaoEmLote abertas={emLote} previas={previas} escolhas={escolhasDoLote} aoEscolher={(m) => setEscolhasDoLote((e) => ({ ...e, ...m }))} aoBuscarPrevia={(id) => acoes.buscarPrevia?.(id)} aoDecidir={acoes.decidir} />}
@@ -235,6 +243,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
         }))}
 
         {aoVivo.length > 0 && <TextoAoVivo blocos={aoVivo} />}
+        {emAndamento && t.tentando !== undefined && <div role="status" className="c5-fim-turno"><Marca estado="vivo" tamanho={14} />Tentando de novo…</div>}
         {conferindo && <div role="status" className="c5-fim-turno"><Marca estado="vivo" tamanho={14} />Conferindo os valores…</div>}
 
         {t.arquivos.length > 0 && (
@@ -266,8 +275,10 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
             <span>{t.fim.aviso}</span>
             {ultimo && (
               <span className="c5-acao" style={{ display: 'flex', gap: 6 }}>
-                <button type="button" className="c5-bt-sec" onClick={() => acoes.repetir(t.pedido)}>Tentar de novo</button>
-                <Link to="/support?novo=1" className="c5-lnk">Abrir chamado</Link>
+                {t.fim.freio && acoes.continuarComoTarefa
+                  ? <button type="button" className="c5-bt-sec" onClick={acoes.continuarComoTarefa}>Continuar como tarefa</button>
+                  : <button type="button" className="c5-bt-sec" onClick={() => acoes.repetir(t.pedido)}>Tentar de novo</button>}
+                {!t.fim.freio && <Link to="/support?novo=1" className="c5-lnk">Abrir chamado</Link>}
               </span>
             )}
           </div>
@@ -287,5 +298,6 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
         {avaliacao.perguntando && <PerguntaDoMotivo av={avaliacao} />}
       </div>
     </article>
+    </FontesDoTurno.Provider>
   )
 }

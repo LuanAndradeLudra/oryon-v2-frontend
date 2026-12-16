@@ -24,8 +24,10 @@ import { IconeC5, type NomeDoIcone } from './IconesDoCopiloto'
 import { IconeParar } from './Marca'
 
 export interface PedidoNaFila {
-  id: number
+  id: number | string
   texto: string
+  /** Fila da tela (gateway antigo ou envio em curso): só sai quando o trabalho em andamento acabar. */
+  depoisDoTurno?: boolean
 }
 
 export interface ModosDoPedido {
@@ -36,12 +38,18 @@ export interface ModosDoPedido {
 type Opcao = { tipo: 'tarefa'; t: TarefaPronta } | { tipo: 'mencao'; m: Mencao }
 
 export function CaixaDePedido({
-  texto, aoMudar, aoEnviar, aoFocar, aoParar, aoCancelarEspera, aviso, ocupado, podeParar, desligado, placeholder, fila, aoTirarDaFila, esquerda, direita,
+  texto, aoMudar, aoEnviar, aoAjustarAgora, motivoSemAjuste, aoFazerComoTarefa, aoFocar, aoParar, aoCancelarEspera, aviso, ocupado, podeParar, desligado, placeholder, fila, aoTirarDaFila, esquerda, direita,
   mencoes = [], aoMudarMencoes, modos, aoMudarModos, paletaAbaixo, anexos = [], aoAnexar, aoTirarAnexo, doca, contexto,
 }: {
   texto: string
   aoMudar: (t: string) => void
   aoEnviar: () => void
+  /** Onda 5, §2.2: com o Copiloto trabalhando, "Ajustar agora" manda o texto ao mesmo trabalho (o Enter é "Depois": entra na fila). */
+  aoAjustarAgora?: () => void
+  /** Por que o ajuste não vale agora (por exemplo, há arquivo anexado); o botão fica desligado com esta dica. */
+  motivoSemAjuste?: string | null
+  /** Onda 5, §4: "Fazer como tarefa" no "+"; a tela confirma o custo antes (só com texto na caixa). */
+  aoFazerComoTarefa?: () => void
   /** Onda 4, §4.2: a caixa ganhou o foco (a tela aquece o Copiloto). */
   aoFocar?: () => void
   aoParar: () => void
@@ -56,7 +64,7 @@ export function CaixaDePedido({
   desligado?: boolean
   placeholder: string
   fila: PedidoNaFila[]
-  aoTirarDaFila: (id: number) => void
+  aoTirarDaFila: (id: number | string) => void
   /** Fase 7 (N9): embaixo do texto, à esquerda (o modo) e à direita (nível e franquia, antes do enviar). */
   esquerda?: ReactNode
   direita?: ReactNode
@@ -329,6 +337,11 @@ export function CaixaDePedido({
                   <button type="button" className="c5-opcao c5-uma" role="menuitem" onClick={() => inserir('/')}>
                     <span className="c5-ico"><IconeC5 nome="plano" tamanho={16} /></span><span className="c5-txt"><span className="c5-nm">Tarefas prontas</span></span><kbd>/</kbd>
                   </button>
+                  {aoFazerComoTarefa && (
+                    <button type="button" className="c5-opcao c5-uma" role="menuitem" disabled={!temTexto} onClick={() => { setMaisAberto(false); aoFazerComoTarefa() }}>
+                      <span className="c5-ico"><IconeC5 nome="recorrente" tamanho={16} /></span><span className="c5-txt"><span className="c5-nm">Fazer como tarefa</span><span className="c5-ds">{temTexto ? 'Trabalho longo, com aviso no fim' : 'Escreva o pedido primeiro'}</span></span>
+                    </button>
+                  )}
                   <div className="c5-sep" />
                   <div className="c5-menu-rot">No próximo pedido</div>
                   {(Object.keys(NOME_DO_MODO) as Array<keyof ModosDoPedido>).map((k) => (
@@ -361,6 +374,17 @@ export function CaixaDePedido({
           </div>
           <div className="c5-dir2">
             {direita}
+            {ocupado && temTexto && aoAjustarAgora && !desligado && (
+              <button
+                type="button"
+                className="c5-bt-sec c5-ajustar"
+                onClick={aoAjustarAgora}
+                disabled={Boolean(motivoSemAjuste)}
+                title={motivoSemAjuste ?? 'Manda agora ao que estou fazendo: vale a partir do próximo passo'}
+              >
+                Ajustar agora
+              </button>
+            )}
             {aoCancelarEspera && !temTexto && !desligado ? (
               <button type="button" className="c5-bt-sec" onClick={aoCancelarEspera} title="Cancela o que espera você: nada é feito">Cancelar</button>
             ) : mostrarParar ? (
@@ -372,7 +396,7 @@ export function CaixaDePedido({
                 onClick={aoEnviar}
                 disabled={!temTexto || desligado || subindo}
                 aria-label={ocupado ? 'Pôr na fila' : 'Enviar'}
-                title={subindo ? 'Esperando o anexo subir' : ocupado ? 'Pôr na fila: sai quando eu terminar' : 'Enviar (Enter)'}
+                title={subindo ? 'Esperando o anexo subir' : ocupado ? 'Depois: entra na fila e sai quando eu terminar (Enter)' : 'Enviar (Enter)'}
               >
                 <IconeC5 nome="enviar" tamanho={16} />
               </button>

@@ -1,0 +1,62 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { Conversa } from './Conversa'
+import { gatewayFalso } from './gatewayFalso'
+import { lerQuadro } from './PainelDoNavegador'
+
+/** Onda 5, §5.2: o quadro ao vivo, o endereço atual e "Fechar"; só enquanto há página aberta. */
+
+vi.mock('@/services/agentsApi', () => ({ getAgentToken: async () => 'token-de-teste' }))
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { firstName: 'João' } }) }))
+vi.mock('@/services/api', async (original) => ({ ...(await original<object>()), homeApi: { getStats: async () => ({ data: {} }) } }))
+
+afterEach(() => vi.unstubAllGlobals())
+
+const QUADRO = 'AAAA'.repeat(8) // base64 qualquer: o teste não decodifica
+const tela = () => render(<MemoryRouter><Conversa conversaId="c1" aoMudarConversa={() => {}} /></MemoryRouter>)
+const gateway = () => gatewayFalso((c) => (c.metodo === 'GET' && c.caminho.endsWith('/versoes') ? { corpo: { versoes: [] } } : { corpo: { modo: 'perguntar', nivel: 'auto' } }))
+
+describe('o painel do navegador', () => {
+  it('só abre a janela depois que o Copiloto usa o navegador, e mostra o quadro com o endereço', async () => {
+    const g = gateway()
+    tela()
+    await g.emitir(['turno', { pedido: 'Veja o preço no site' }])
+    expect(g.chamadas.some((c) => c.caminho.endsWith('/navegador/ao-vivo'))).toBe(false)
+    expect(screen.queryByRole('region', { name: /na internet/ })).toBeNull()
+    await g.emitir(['ferramenta', { id: 'u1', nome: 'abrir_pagina', rotulo: 'Abriu uma página' }])
+    await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: 'https://exemplo.com.br/precos' })
+    const janela = await screen.findByRole('region', { name: /na internet/ })
+    expect(janela.querySelector('img')?.getAttribute('src')).toBe(`data:image/jpeg;base64,${QUADRO}`)
+    expect(janela.textContent).toContain('https://exemplo.com.br/precos')
+  })
+
+  it('"Fechar" fecha a janela', async () => {
+    const g = gateway()
+    tela()
+    await g.emitir(['turno', { pedido: 'Veja o preço no site' }], ['ferramenta', { id: 'u1', nome: 'abrir_pagina' }])
+    await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: 'https://exemplo.com.br' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Fechar' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: /na internet/ })).toBeNull())
+  })
+
+  it('some sozinha quando os quadros param (a página fechou)', async () => {
+    const g = gateway()
+    tela()
+    await g.emitir(['turno', { pedido: 'Veja o preço no site' }], ['ferramenta', { id: 'u1', nome: 'ler_pagina' }])
+    await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: 'https://exemplo.com.br' })
+    await screen.findByRole('region', { name: /na internet/ })
+    await act(async () => { await new Promise((r) => setTimeout(r, 7_500)) })
+    expect(screen.queryByRole('region', { name: /na internet/ })).toBeNull()
+  }, 15_000)
+})
+
+describe('o quadro que chega', () => {
+  it('só vira imagem se for base64 de tamanho razoável; endereço vem sem caractere de direção', () => {
+    expect(lerQuadro({ imagem: QUADRO, endereco: 'https://a.com\u202e/x' })).toEqual({ src: `data:image/jpeg;base64,${QUADRO}`, endereco: 'https://a.com/x' })
+    expect(lerQuadro({ imagem: 'javascript:alert(1)' })).toBeNull()
+    expect(lerQuadro({ imagem: '<img onerror=x>' })).toBeNull()
+    expect(lerQuadro({ imagem: 'A'.repeat(700_000) })).toBeNull()
+    expect(lerQuadro({ endereco: 'https://a.com' })).toBeNull()
+  })
+})

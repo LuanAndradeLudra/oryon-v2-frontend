@@ -17,7 +17,7 @@ import { useIsMobile } from '@/hooks/useIsMobile'
 import { isAdminTier } from '@/lib/roleHelpers'
 import { cn } from '@/lib/utils'
 import { areaDaRota } from '@/components/support/supportModel'
-import { copilotoApi, type ResumoDaConversa } from './api'
+import { acompanharLista, copilotoApi, type ResumoDaConversa } from './api'
 import { Conversa } from './Conversa'
 import { agruparPorData, conversaParaRetomar, usePodeVerCopiloto } from './acesso'
 import { IconeTresPontos, Marca } from './Marca'
@@ -77,6 +77,22 @@ function useConversasRecentes() {
   }, [l.proximo, carregandoMais])
   const remover = useCallback((id: string) => setL((e) => ({ ...e, primeira: e.primeira?.filter((c) => c.id !== id) ?? null, depois: e.depois.filter((c) => c.id !== id) })), [])
   const lista = useMemo(() => (l.primeira ? [...l.primeira, ...l.depois] : null), [l])
+  // Onda 5, §4: a lista anda sozinha. O gateway avisa cada mudança de estado das conversas da pessoa
+  // (`conversa { id, estado, esperando, tarefa }`); uma conversa que a lista ainda não tem pede a lista de novo.
+  const conhecidas = useRef(new Set<string>())
+  conhecidas.current = new Set((lista ?? []).map((c) => c.id))
+  useEffect(() => acompanharLista((ev) => {
+    if (ev.tipo !== 'conversa' || typeof ev.id !== 'string') return
+    const id = ev.id
+    if (!conhecidas.current.has(id)) { recarregar(); return }
+    const muda = (c: ResumoDaConversa): ResumoDaConversa => (c.id !== id ? c : {
+      ...c,
+      ...(ev.estado === 'livre' || ev.estado === 'trabalhando' || ev.estado === 'encerrada' ? { estado: ev.estado } : {}),
+      ...(typeof ev.esperando === 'boolean' ? { esperando: ev.esperando } : {}),
+      ...(typeof ev.tarefa === 'boolean' ? { tarefa: ev.tarefa } : {}),
+    })
+    setL((e) => ({ ...e, primeira: e.primeira?.map(muda) ?? null, depois: e.depois.map(muda) }))
+  }), [recarregar])
   // Conversas abertas em outra aba ou aparelho aparecem quando a pessoa volta para esta (04/12).
   useEffect(() => {
     const aoVoltar = () => { if (document.visibilityState === 'visible') recarregar() }
@@ -134,6 +150,7 @@ function LinhaDaConversa({ c, atual, aoEscolher, acoes }: { c: ResumoDaConversa;
     <div className={cn('c5-linha-conv', atual && 'c5-atual', menu && 'c5-menu-aberto')}>
       <button type="button" className="c5-conv" onClick={() => aoEscolher(c.id)} aria-current={atual ? 'true' : undefined} title={c.titulo ?? undefined}>
         <span className="c5-t">{c.titulo ?? 'Conversa sem pedido'}</span>
+        {c.tarefa && c.estado === 'trabalhando' && <span className="c5-selo-tarefa">Tarefa</span>}
         {c.estado === 'trabalhando' ? <Marca estado="vivo" tamanho={14} /> : c.esperando ? <span className="c5-esperando" aria-label="esperando você" /> : null}
       </button>
       <button ref={ref} type="button" className="c5-mais-conv" aria-label={`Opções da conversa ${c.titulo ?? ''}`.trim()} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><IconeTresPontos /></button>

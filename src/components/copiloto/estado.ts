@@ -4,13 +4,14 @@
 // relê a trilha do começo e chega exatamente ao mesmo lugar: plano, linhas da trilha, cartões abertos
 // e resposta. Sem IA e sem estado escondido no navegador.
 
-import { TEXTO_PARCIAL, lerAutomacoes, lerMotivoDaAprovacao, type AutomacoesDaEscrita, type EscopoDaMemoria, type TipoDeMemoria, type EventoDaTrilha, type FaltaDeOrigem, type MotivoDaAprovacao, type NotaDaResposta, type PerguntaDoCopiloto } from './api'
+import { TEXTO_PARCIAL, lerAutomacoes, lerMotivoDaAprovacao, type AutomacoesDaEscrita, type EscopoDaMemoria, type TipoDeMemoria, type EventoDaTrilha, type FaltaDeOrigem, type ItemDaFila, type MotivoDaAprovacao, type NotaDaResposta, type PerguntaDoCopiloto } from './api'
 import { lerConsumo, type ConsumoDoPedido } from './consumo'
 import { textoLegivel } from './leitorDeArtefatos'
+import { lerFiltros, lerPeriodo, limpo } from './fontes'
 
 export type ItemDaTrilha =
   | { tipo: 'mensagem'; seq: number; texto: string }
-  | { tipo: 'etapa'; seq: number; id: string; texto: string; icone: string; menor: boolean; fonte: string | null; erro: boolean }
+  | { tipo: 'etapa'; seq: number; id: string; nome?: string; texto: string; icone: string; menor: boolean; fonte: string | null; erro: boolean }
   | { tipo: 'passo'; seq: number; texto: string }
   | { tipo: 'aviso'; seq: number; texto: string }
   | { tipo: 'revisao'; seq: number; porOrigem: boolean }
@@ -103,6 +104,15 @@ function lerMemoria(ev: EventoDaTrilha): MemoriaNaConversa | null {
   }
 }
 
+/** O evento `formulario { id, tipo, recurso, dados }`; `dados` fica como veio, para o quadro isolado desenhar. */
+export interface FormularioNaTela {
+  seq: number
+  id: string
+  tipo: string
+  recurso: string
+  dados: unknown
+}
+
 export interface EtapaDoPlano {
   texto: string
   /** 'nao_feito': o turno acabou (parado, recusado, erro) antes desta etapa (fase 3 da auditoria, I10). */
@@ -120,6 +130,10 @@ export interface FonteDaConferencia {
   rotulo: string
   periodo: string | null
   lidoEm: string
+  /** Onda 5, §6.2 (ausentes no gateway de antes): o código no turno ("F3"), a tela do app e os filtros que levam ao número. */
+  codigo?: string
+  tela?: string | null
+  filtros?: Record<string, string>
 }
 /** O que a conferência do gateway concluiu sobre os números da resposta (contrato da onda 1, §7). */
 export interface Conferencia {
@@ -165,7 +179,8 @@ export interface TurnoNaTela {
   propostas: Array<{ id: string; texto: string }>
   /** Vale para a resposta que está na tela; nula em conversa antiga ou antes de conferir. */
   conferencia: Conferencia | null
-  fim: { motivo: string; aviso: string | null } | null
+  /** `freio`: o pedido parou no limite de consultas ou de tempo (onda 5, §4: a tela oferece "Continuar como tarefa"). */
+  fim: { motivo: string; aviso: string | null; freio?: 'consultas' | 'tempo' } | null
   /** Quando o pedido entrou e quando o turno acabou (o recibo "Concluído em N etapas · 6 s"). */
   inicioEm: string
   fimEm: string | null
@@ -189,6 +204,12 @@ export interface TurnoNaTela {
   naoComecou?: NaoComecou
   /** Onda 4, §4.1: o texto que está sendo escrito, por bloco (não é gravado; o `mensagem` o substitui). */
   parcial?: Record<number, TextoParcial>
+  /** Onda 5, §2.2: o que a pessoa ajustou no meio do trabalho (evento `ajuste`), na ordem em que entrou. */
+  ajustes?: Array<{ seq: number; texto: string }>
+  /** Onda 5, §8.1: os formulários que o Copiloto abriu neste pedido (o turno segue; o formulário não o segura). */
+  formularios?: FormularioNaTela[]
+  /** Onda 5, §3.2: o provedor falhou e o gateway está tentando de novo (nº da tentativa); some quando o trabalho segue. */
+  tentando?: number
 }
 
 /** `furado`: faltou um pedaço no meio (aviso perdido ou troca de instância): o bloco espera o `mensagem` final. */
@@ -214,6 +235,7 @@ function aplicarTextoParcial(estado: EstadoDaConversa, ev: EventoDaTrilha): Esta
     : { texto: (atual.texto + texto.slice(atual.texto.length - de)).slice(0, MAIOR_PARCIAL), furado: false }
   const turnos = estado.turnos.slice()
   turnos[i] = { ...t, parcial: { ...t.parcial, [bloco]: novo } }
+  delete turnos[i].tentando
   return { ...estado, turnos }
 }
 
@@ -227,9 +249,22 @@ export interface EstadoDaConversa {
   contaminada: boolean
   encerrada: boolean
   avaliacoes: Record<number, NotaDaResposta>
+  /** Onda 5, §2.1: os pedidos que esperam a vez (o evento `fila` traz a lista inteira a cada mudança). */
+  fila: ItemDaFila[]
 }
 
-export const estadoVazio = (): EstadoDaConversa => ({ ultimoSeq: 0, turnos: [], contaminada: false, encerrada: false, avaliacoes: {} })
+export const estadoVazio = (): EstadoDaConversa => ({ ultimoSeq: 0, turnos: [], contaminada: false, encerrada: false, avaliacoes: {}, fila: [] })
+
+/** O texto de um pedido da fila já vem cortado do gateway (120); a tela confere, porque o texto é de fora. */
+const MAIOR_TEXTO_DA_FILA = 120
+function lerFila(v: unknown): ItemDaFila[] {
+  if (!Array.isArray(v)) return []
+  return v.flatMap((x: unknown) => {
+    const { id, texto, criadoEm } = (x ?? {}) as Record<string, unknown>
+    if (typeof id !== 'string' || !id || typeof texto !== 'string') return []
+    return [{ id, texto: texto.length > MAIOR_TEXTO_DA_FILA ? `${texto.slice(0, MAIOR_TEXTO_DA_FILA)}…` : texto, criadoEm: typeof criadoEm === 'string' ? criadoEm : '' }]
+  })
+}
 
 const s = (v: unknown) => (typeof v === 'string' ? v : '')
 
@@ -280,7 +315,12 @@ function lerConferencia(ev: EventoDaTrilha): Conferencia {
     estado: ev.estado === 'conferida' || ev.estado === 'com_ressalva' ? ev.estado : 'nao_se_aplica',
     conferidos: Number(ev.conferidos) || 0,
     semFonte: Array.isArray(ev.semFonte) ? ev.semFonte.map(s).filter(Boolean) : [],
-    fontes: fontes.map((f) => ({ rotulo: s(f?.rotulo), periodo: s(f?.periodo) || null, lidoEm: s(f?.lidoEm) })).filter((f) => f.rotulo),
+    fontes: fontes.map((f) => ({
+      rotulo: s(f?.rotulo), periodo: lerPeriodo(f?.periodo), lidoEm: s(f?.lidoEm),
+      ...(typeof f?.codigo === 'string' ? { codigo: limpo(f.codigo, 8) } : {}),
+      ...(typeof f?.tela === 'string' ? { tela: f.tela } : {}),
+      ...(f?.filtros ? { filtros: lerFiltros(f.filtros) } : {}),
+    })).filter((f) => f.rotulo),
     sentido: lerSentido(ev.sentido),
   }
 }
@@ -293,10 +333,14 @@ function semOMaisAntigo(parcial: TurnoNaTela['parcial']): TurnoNaTela['parcial']
   return resto
 }
 
+const SEGUIU_O_TRABALHO = new Set(['mensagem', 'ferramenta', 'resultado', 'passo', 'plano', 'aprovacao', 'pergunta', 'arquivo', 'fim_turno', 'nao_comecou'])
+
 /** Aplica um evento (puro: devolve um estado novo). Evento repetido ou fora de ordem é ignorado. */
 export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): EstadoDaConversa {
   // Sem `seq`: não mexe na ordem da trilha.
   if (ev.tipo === TEXTO_PARCIAL) return aplicarTextoParcial(estado, ev)
+  // A fila vale pela lista inteira do último evento; gravado ou não, o que vem depois substitui o que veio antes.
+  if (ev.tipo === 'fila') return ev.seq > 0 && ev.seq <= estado.ultimoSeq ? estado : { ...estado, fila: lerFila(ev.itens), ultimoSeq: Math.max(estado.ultimoSeq, ev.seq) }
   if (ev.seq <= estado.ultimoSeq) return estado
   const novo: EstadoDaConversa = { ...estado, ultimoSeq: ev.seq, turnos: estado.turnos.slice() }
   if (ev.tipo === 'turno') {
@@ -334,6 +378,8 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
   if (i < 0) return novo
   const t: TurnoNaTela = { ...novo.turnos[i] }
   novo.turnos[i] = t
+  // Qualquer sinal de que o trabalho andou desfaz o "tentando de novo".
+  if (t.tentando !== undefined && SEGUIU_O_TRABALHO.has(ev.tipo)) delete t.tentando
   switch (ev.tipo) {
     case 'mensagem':
       if (s(ev.texto).trim()) {
@@ -347,7 +393,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       break
     case 'ferramenta':
       t.itens = [...t.itens, {
-        tipo: 'etapa', seq: ev.seq, id: s(ev.id), texto: s(ev.rotulo) || s(ev.nome).replace(/_/g, ' '), icone: s(ev.icone) || 'dados',
+        tipo: 'etapa', seq: ev.seq, id: s(ev.id), nome: s(ev.nome), texto: s(ev.rotulo) || s(ev.nome).replace(/_/g, ' '), icone: s(ev.icone) || 'dados',
         menor: Boolean(ev.menor), fonte: (ev.fonte as string | null) ?? null, erro: false,
       }]
       break
@@ -377,6 +423,15 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       break
     case 'ponto':
       t.ponto = lerPonto(ev)
+      break
+    case 'ajuste':
+      if (s(ev.texto).trim()) t.ajustes = [...(t.ajustes ?? []), { seq: ev.seq, texto: s(ev.texto) }]
+      break
+    case 'formulario':
+      if (s(ev.id) && !t.formularios?.some((f) => f.id === s(ev.id))) t.formularios = [...(t.formularios ?? []), { seq: ev.seq, id: s(ev.id), tipo: s(ev.tipo), recurso: s(ev.recurso), dados: ev.dados }]
+      break
+    case 'tentando':
+      t.tentando = Number.isInteger(ev.tentativa) ? Number(ev.tentativa) : 1
       break
     case 'revisao_da_entrega': {
       const entrega = lerEntrega(ev)
@@ -437,7 +492,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       t.propostas = [...t.propostas, { id: s(ev.id), texto: s(ev.texto) }]
       break
     case 'fim_turno':
-      t.fim = { motivo: s(ev.motivo), aviso: (ev.aviso as string | undefined) ?? null }
+      t.fim = { motivo: s(ev.motivo), aviso: (ev.aviso as string | undefined) ?? null, ...(ev.freio === 'consultas' || ev.freio === 'tempo' ? { freio: ev.freio } : {}) }
       delete t.parcial
       t.fimEm = s(ev.em) || null
       t.consumo = lerConsumo(ev.consumo)

@@ -12,6 +12,8 @@ import { cn } from '@/lib/utils'
 import { csvDaTabela, NOME_DA_TELA, NOME_DO_TIPO, tabelasDoMarkdown, type Artefato, type Indicador } from './leitorDeArtefatos'
 import type { TurnoNaTela } from './estado'
 import { OrigemDosNumeros } from './Origem'
+import { fontesPorCodigo } from './fontes'
+import { FontesDoTurno } from './SeloDeFonte'
 import { TextoRico } from './TextoRico'
 import { IconeC5 } from './IconesDoCopiloto'
 import { Marca } from './Marca'
@@ -237,7 +239,7 @@ export function FolhaDoArtefato({ versoes, indice, turno = null, aoTrocarVersao,
             ) : (
               <>
                 <Indicadores itens={a.indicadores} />
-                <TextoRico texto={a.corpo} />
+                <FontesDoTurno.Provider value={fontesPorCodigo(turno?.conferencia?.fontes)}><TextoRico texto={a.corpo} /></FontesDoTurno.Provider>
                 {turno && <OrigemDosNumeros t={turno} />}
               </>
             )}
