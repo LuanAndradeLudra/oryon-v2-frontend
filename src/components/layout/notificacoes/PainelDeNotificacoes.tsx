@@ -537,7 +537,7 @@ export function NotificationsPanel({ semPreferencias = false, aoLado }: { semPre
 
   const handleItemClick = useCallback((n: AppNotification) => {
     if (!n.isRead) markAsRead(n.id)
-    if (n.type.startsWith('follow_up_') && isValidLink(n.link)) {
+    if ((n.type.startsWith('follow_up_') || n.type.startsWith('copiloto_')) && isValidLink(n.link)) {
       navigate(normalizeNotificationLink(n.link!))
     } else if (n.metadata && Object.keys(n.metadata).length > 0) {
       setDetail(n)

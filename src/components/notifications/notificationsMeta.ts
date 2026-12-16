@@ -2,7 +2,7 @@ import type React from 'react'
 import {
   Bell, MessageSquare, UserCheck, Bot, Sparkles, Clock, MessagesSquare, AtSign, Send, AlertCircle,
   Workflow, Zap, Plug, ShieldAlert, AlertTriangle, Receipt, ListChecks, AlarmClock, Mail,
-  LifeBuoy, MessageCircleQuestion, CircleCheck, Lightbulb,
+  LifeBuoy, MessageCircleQuestion, CircleCheck, Lightbulb, Hourglass,
 } from 'lucide-react'
 
 /** Metadados de notificação compartilhados pelo painel de notificações (layout/notificacoes) e
@@ -29,6 +29,9 @@ export const TYPE_ICON: Record<string, React.ComponentType<{ className?: string;
   security_alert: ShieldAlert,
   // ORY-199 (H7): avisos automáticos do Copiloto, sem IA.
   copilot_notice: Lightbulb,
+  // Onda 5 do Copiloto (6.6): terminou um pedido / espera a sua decisão (a conversa não estava aberta).
+  copiloto_terminou: CircleCheck,
+  copiloto_espera_voce: Hourglass,
   // SCRUM-1206 — avisos de cobrança (fatura, vencimento, suspensão, franquia).
   billing_alert: AlertTriangle,
   billing_update: Receipt,
@@ -53,5 +56,5 @@ export const CATEGORY_CHIPS: Array<{ key: string; label: string; types: string[]
   { key: 'support', label: 'Suporte', types: ['support_ticket_created', 'support_ticket_updated', 'support_ticket_question', 'support_ticket_resolved', 'support_ticket_client_comment'] },
   { key: 'security', label: 'Segurança', types: ['whatsapp_integration_error', 'security_alert'] },
   { key: 'billing', label: 'Cobrança', types: ['billing_alert', 'billing_update'] },
-  { key: 'copilot', label: 'Copiloto', types: ['copilot_notice'] },
+  { key: 'copilot', label: 'Copiloto', types: ['copilot_notice', 'copiloto_terminou', 'copiloto_espera_voce'] },
 ]

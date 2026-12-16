@@ -34,6 +34,16 @@ export const EXEMPLOS: Record<TipoDeAviso, string> = {
   higiene: 'Higiene da conta: 7 itens sem uso há 90 dias. 4 etiquetas e 3 etapas de funil.',
 }
 
+/**
+ * Onda 5, §3.1: dois avisos que não são conferência: o Copiloto terminou um pedido, ou espera uma decisão, e a
+ * pessoa não estava com a conversa aberta. Chegam no sino e no celular; o título da conversa só aparece no sino.
+ * Ligam e desligam em Notificações (tipos `copiloto_terminou` e `copiloto_espera_voce`).
+ */
+export const AVISOS_DA_CONVERSA = [
+  { tipo: 'copiloto_terminou', titulo: 'O Copiloto terminou', quando: 'Quando termina um pedido seu e você não está com a conversa aberta.', exemplo: 'O Copiloto terminou: Atendimentos de novembro' },
+  { tipo: 'copiloto_espera_voce', titulo: 'O Copiloto espera sua decisão', quando: 'Quando para numa pergunta ou numa aprovação e você não está com a conversa aberta.', exemplo: 'O Copiloto espera sua decisão: Campanha de retorno' },
+] as const
+
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
 
 /** "qua, 14:00" no fuso de Brasília (o mesmo do backend, até a empresa ter o próprio). */

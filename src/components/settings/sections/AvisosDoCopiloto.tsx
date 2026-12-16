@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { api } from '@/services/api'
-import { EXEMPLOS, quandoCurto, resumoDosLigados, type AvisoDaPessoa, type AvisosDaPessoa, type Parametros, type TipoDeAviso } from './textosDosAvisos'
+import { AVISOS_DA_CONVERSA, EXEMPLOS, quandoCurto, resumoDosLigados, type AvisoDaPessoa, type AvisosDaPessoa, type Parametros, type TipoDeAviso } from './textosDosAvisos'
 
 /**
  * ORY-199 (H7) — Avisos do Copiloto. O Copiloto avisa sozinho, sem IA, quando algo pede atenção.
@@ -100,6 +100,17 @@ export function AvisosDoCopiloto() {
       {dados.avisos.length === 0 && (
         <Banner variant="neutral">O seu papel ainda não tem avisos automáticos.</Banner>
       )}
+
+      <SettingsSection title="Quando você sai da conversa" description="O Copiloto também avisa quando termina um pedido ou espera a sua decisão e você não está olhando. Ligue ou desligue em Notificações.">
+        <ul className="space-y-2 text-sm text-surface-300" data-testid="avisos-da-conversa">
+          {AVISOS_DA_CONVERSA.map((a) => (
+            <li key={a.tipo}>
+              <span className="font-medium text-surface-100">{a.titulo}.</span> {a.quando}
+              <span className="block text-xs text-surface-400">Exemplo: “{a.exemplo}”</span>
+            </li>
+          ))}
+        </ul>
+      </SettingsSection>
 
       {dados.avisos.map((a) => (
         <SettingsSection key={a.tipo} title={a.titulo} description={a.quando}>
