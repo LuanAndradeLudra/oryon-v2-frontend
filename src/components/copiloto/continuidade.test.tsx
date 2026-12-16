@@ -51,6 +51,12 @@ describe('a entrega revisada', () => {
     expect([...container.querySelectorAll('bdi')].map((b) => b.textContent)).toContain('Falta a tabela de canais\u202E')
   })
 
+  it('M2: `revisando` mostra "Revisando o arquivo (N de 2)" desde o começo da avaliação', () => {
+    mostrar(turno(ev('revisao_da_entrega', { volta: 2, resultado: 'revisando', pendencias: [] })))
+    expect(texto()).toContain('Revisando o arquivo (2 de 2)')
+    expect(turno(ev('revisao_da_entrega', { volta: 1, resultado: 'revisando' })).entrega).toMatchObject({ volta: 1, resultado: 'revisando' })
+  })
+
   it('passou: diz que o arquivo foi revisado', () => {
     mostrar(turno(ev('revisao_da_entrega', { volta: 2, resultado: 'passou', pendencias: [] }), ev('fim_turno', { motivo: 'end_turn' })))
     expect(texto()).toContain('Revisei o arquivo antes de entregar: tudo certo.')
@@ -88,9 +94,40 @@ describe('os arquivos da conversa com versões', () => {
     expect(screen.getAllByText(/versão \d de \d/)).toHaveLength(1)
   })
 
+  it('M4: usa `versao` do evento; sem ela, conta pelo nome', () => {
+    const com = (...meio: Def[]) => aplicarEventos(estadoVazio(), trilha([ev('turno', { pedido: 'x' }), ...meio, ev('fim_turno', { motivo: 'end_turn' })]))
+    const a = (id: string, dados: Record<string, unknown> = {}) => ev('arquivo', { id, nome: 'r.pdf', mime: 'application/pdf', tamanho: 1000, ...dados })
+    expect(arquivosDaConversa(com(a('a', { versao: 4 }), a('b', { versao: 5 }))).map((x) => [x.versao, x.de])).toEqual([[4, 5], [5, 5]])
+    expect(arquivosDaConversa(com(a('a'), a('b'))).map((x) => [x.versao, x.de])).toEqual([[1, 2], [2, 2]])
+  })
+
+  it('M4: `guardado: false` avisa abaixo de 10 MB; `guardado: true` não avisa acima; sem o campo vale o tamanho', () => {
+    const a = (id: string, dados: Record<string, unknown>) => ev('arquivo', { id, nome: `${id}.pdf`, mime: 'application/pdf', tamanho: 1000, ...dados })
+    const { unmount } = mostrar(turno(a('p', { guardado: false })))
+    expect(screen.getAllByText(/não fica guardado/)).toHaveLength(1)
+    unmount()
+    mostrar(turno(a('q', { guardado: true, tamanho: 20 * 1024 * 1024 })))
+    expect(screen.queryAllByText(/não fica guardado/)).toHaveLength(0)
+  })
+
   it('arquivo acima de 10 MB avisa que não fica guardado', () => {
     mostrar(turno(arq('g1', 'grande.pdf', 11 * 1024 * 1024), arq('g2', 'pequeno.pdf', 2048)))
     expect(screen.getAllByText(/não fica guardado/)).toHaveLength(1)
+  })
+})
+
+describe('I2: a revisão de continuidade não apaga a resposta', () => {
+  it('mensagem, conferência, revisao { etapa: continuidade } e fim: a resposta e a origem dos números ficam', () => {
+    const t = turno(
+      ev('mensagem', { texto: 'Vendemos 10.' }),
+      ev('conferencia', { estado: 'conferida', conferidos: 1, semFonte: [], fontes: [{ rotulo: 'Vendas', lidoEm: EM }] }),
+      ev('revisao', { etapa: 'continuidade' }),
+      ev('fim_turno', { motivo: 'end_turn' }),
+    )
+    expect(t.itens.some((x) => x.tipo === 'revisao')).toBe(false)
+    expect(t.conferencia?.estado).toBe('conferida')
+    mostrar(t)
+    expect(texto()).toContain('Vendemos 10.')
   })
 })
 

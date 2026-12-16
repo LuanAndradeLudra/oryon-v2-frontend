@@ -46,6 +46,17 @@ export function EntregaRevisadaNaTela({ e, emAndamento }: { e: EntregaRevisada; 
   const pendencias = e.pendencias.length > 0 && (
     <ul className="c5-pendencias">{e.pendencias.map((p, i) => <li key={i}><bdi>{p}</bdi></li>)}</ul>
   )
+  if (e.resultado === 'revisando') {
+    // O começo da avaliação (30 a 90 s): ainda sem pendências. Se o pedido fechou no meio, a revisão não terminou.
+    return (
+      <div className="c5-entrega">
+        <div className="c5-fim-turno">
+          {emAndamento ? <Marca estado="vivo" tamanho={14} /> : <IconeC5 nome="espera" tamanho={14} />}
+          <span>{emAndamento ? `Revisando o arquivo (${e.volta} de 2)` : `A revisão do arquivo (${e.volta} de 2) não chegou ao fim.`}</span>
+        </div>
+      </div>
+    )
+  }
   if (e.resultado === 'passou') {
     return <div className="c5-entrega"><div className="c5-fim-turno"><IconeC5 nome="conferido" tamanho={14} /><span>Revisei o arquivo antes de entregar: tudo certo.</span></div></div>
   }

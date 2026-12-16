@@ -144,7 +144,7 @@ export interface PontoDaConversa {
 /** O evento `revisao_da_entrega` (onda 4, §7.1): a revisão do arquivo antes de entregar. */
 export interface EntregaRevisada {
   volta: 1 | 2
-  resultado: 'passou' | 'refazer' | 'limite'
+  resultado: 'revisando' | 'passou' | 'refazer' | 'limite'
   pendencias: string[]
 }
 /** O evento `nao_comecou` (onda 4, §4.2): o pedido foi aceito, mas o preparo falhou antes de começar. */
@@ -264,7 +264,7 @@ function lerPonto(ev: EventoDaTrilha): PontoDaConversa {
   return { motivo: s(ev.motivo), pedidos: contagem(ev.pedidos), acoes: contagem(ev.acoes), recusas: contagem(ev.recusas), arquivos: contagem(ev.arquivos), nota: ev.nota === true }
 }
 
-const RESULTADOS_DA_ENTREGA = new Set<string>(['passou', 'refazer', 'limite'])
+const RESULTADOS_DA_ENTREGA = new Set<string>(['revisando', 'passou', 'refazer', 'limite'])
 function lerEntrega(ev: EventoDaTrilha): EntregaRevisada | null {
   if ((ev.volta !== 1 && ev.volta !== 2) || !RESULTADOS_DA_ENTREGA.has(s(ev.resultado))) return null
   const pendencias = Array.isArray(ev.pendencias) ? ev.pendencias.flatMap((p: unknown) => (typeof p === 'string' && p.trim() ? [cortado(p.trim())] : [])) : []
@@ -368,7 +368,8 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       break
     case 'revisao':
       // revisão cancelada ou do fechamento não refez a resposta: nada de "Refiz a resposta"
-      if (ev.cancelada === true || ev.etapa === 'fechamento') break
+      // (a de continuidade, que o gateway grava depois da resposta ao pedir a nota, também não refez nada)
+      if (ev.cancelada === true || ev.etapa === 'fechamento' || ev.etapa === 'continuidade') break
       t.itens = [...t.itens, { tipo: 'revisao', seq: ev.seq, porOrigem: ev.motivo === 'origem' }]
       t.conferencia = null
       break
