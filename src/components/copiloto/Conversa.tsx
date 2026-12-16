@@ -342,7 +342,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
         return
       }
       // Gateway antigo, que não tem fila: o pedido espera o trabalho acabar na fila da tela, sem erro.
-      if (conversaId && e instanceof ErroDoCopiloto && e.codigo === 'ja_trabalhando') {
+      if (conversaId && c.trabalhando && e instanceof ErroDoCopiloto && e.codigo === 'ja_trabalhando') {
         setFila((f) => [...f, { id: proximoDaFila.current++, texto: t, depoisDoTurno: true }])
         return
       }
