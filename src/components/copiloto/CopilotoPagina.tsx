@@ -33,6 +33,7 @@ import { IconeC5 } from './IconesDoCopiloto'
 import { FranquiaNaBarra } from './Controles'
 import { Busca } from './Busca'
 import { avisar } from './avisos'
+import { aquecerCopiloto } from './aquecer'
 import './v5.css'
 import './v5-app.css'
 
@@ -257,6 +258,10 @@ export function CopilotoPagina() {
       if (id) setParams((p) => { const n = new URLSearchParams(p); n.set('conversa', id); return n }, { replace: true })
     }
   }, [lista, conversaId, preloadedMessage, aba, setParams])
+
+  // Onda 4, §4.2: ao abrir a página, o Copiloto já prepara o que o primeiro pedido vai usar.
+  const pessoa = user?.id ? `${user.tenantId ?? ''}:${user.id}` : null
+  useEffect(() => { if (pode) aquecerCopiloto(pessoa) }, [pode, pessoa])
 
   const { acoes, dialogo, erro: erroDasAcoes } = useAcoesDaConversa(recarregar, (id) => { remover(id); if (id === conversaId) ir({ conversa: null, aba: 'conversa' }) })
 

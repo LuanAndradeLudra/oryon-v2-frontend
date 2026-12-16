@@ -405,6 +405,12 @@
 .c5-faixa.c5-erro-f { border-color:color-mix(in srgb, var(--danger) 40%, var(--borda)); }
 .c5-faixa.c5-erro-f > .c5-ic { color:var(--danger); }
 .c5-fim-turno { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--tx3); }
+.c5-fim-turno .c5-ic { flex-shrink:0; }
+/* Conversa contínua (onda 4): o ponto, a entrega revisada e as notas do arquivo. */
+.c5-ponto .c5-lnk { height:auto; padding:0 2px; text-decoration:underline; text-decoration-color:var(--borda2); text-underline-offset:3px; }
+.c5-ponto-lev { margin:4px 0 0 22px; font-size:13px; line-height:1.45; color:var(--tx2); }
+.c5-pendencias { margin:4px 0 0 22px; padding-left:16px; list-style:disc; font-size:13px; line-height:1.45; color:var(--tx2); overflow-wrap:anywhere; }
+.c5-arquivo .c5-arq-nota { display:block; }
 .c5-chip.c5-erro { color:var(--danger); background:color-mix(in srgb, var(--danger) 12%, transparent); }
 .c5-fila { display:flex; flex-direction:column; gap:4px; margin-bottom:8px; }
 .c5-fila-it { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--tx2); padding:4px 4px 4px 10px; border-radius:var(--r-sm); background:var(--hover); }

@@ -151,11 +151,11 @@ describe('Identidade visual · prévia ao vivo', () => {
     expect(screen.getByTestId('previa-barra-destaque').style.backgroundColor).toBe('rgb(0, 255, 0)')
 
     fireEvent.click(screen.getByRole('radio', { name: /Moderno/ }))
-    expect(screen.getByTestId('previa-cabecalho-da-tabela').style.backgroundColor).toBe('rgb(148, 163, 184)')
+    expect(screen.getByTestId('previa-cabecalho-da-tabela').style.backgroundColor).toBe('rgb(30, 58, 138)')
 
-    expect(screen.getByTestId('previa-rodape').textContent).toBe('(24) 2242-0000')
+    expect(screen.getByTestId('previa-rodape-contato').textContent).toBe('Sua empresa · (24) 2242-0000')
     fireEvent.change(screen.getByLabelText('Site'), { target: { value: 'clinica.com.br' } })
-    expect(screen.getByTestId('previa-rodape').textContent).toBe('(24) 2242-0000 · clinica.com.br')
+    expect(screen.getByTestId('previa-rodape-contato').textContent).toBe('Sua empresa · (24) 2242-0000 · clinica.com.br')
   })
 })
 
@@ -199,11 +199,11 @@ describe('Identidade visual · rodapé com o Perfil da empresa', () => {
     servir(COM_PERFIL)
     put.mockImplementation(async (_url: string, corpo: Partial<MarcaDaEmpresa>) => ({ data: { ...COM_PERFIL, ...corpo } }))
     renderizar()
-    const rodape = await screen.findByTestId('previa-rodape')
-    expect(rodape.textContent).toBe('Av. Paulo de Frontin, 455, Sala 2, Aterrado, Volta Redonda/RJ · (24) 2242-0000 · clinica.com.br · @clinica.vida')
+    const rodape = await screen.findByTestId('previa-rodape-contato')
+    expect(rodape.textContent).toBe('Sua empresa · Av. Paulo de Frontin, 455, Sala 2, Aterrado, Volta Redonda/RJ · (24) 2242-0000 · clinica.com.br · @clinica.vida')
 
     fireEvent.change(screen.getByLabelText('Site'), { target: { value: 'www.outra.com.br' } })
-    expect(screen.getByTestId('previa-rodape').textContent).toBe('Av. Paulo de Frontin, 455, Sala 2, Aterrado, Volta Redonda/RJ · (24) 2242-0000 · www.outra.com.br · @clinica.vida')
+    expect(screen.getByTestId('previa-rodape-contato').textContent).toBe('Sua empresa · Av. Paulo de Frontin, 455, Sala 2, Aterrado, Volta Redonda/RJ · (24) 2242-0000 · www.outra.com.br · @clinica.vida')
 
     fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }))
     await waitFor(() => expect(put).toHaveBeenCalledWith('/workspace/marca', expect.objectContaining({
@@ -214,7 +214,7 @@ describe('Identidade visual · rodapé com o Perfil da empresa', () => {
   it('empresa sem kit, com perfil: a prévia já sai com os dados do perfil', async () => {
     servir({ ...COM_PERFIL, cores: null, tom: null, rodape: null })
     renderizar()
-    expect((await screen.findByTestId('previa-rodape')).textContent).toBe('Av. Paulo de Frontin, 455, Sala 2, Aterrado, Volta Redonda/RJ · (24) 3348-1000 · clinica.com.br · @clinica.vida')
+    expect((await screen.findByTestId('previa-rodape-contato')).textContent).toBe('Sua empresa · Av. Paulo de Frontin, 455, Sala 2, Aterrado, Volta Redonda/RJ · (24) 3348-1000 · clinica.com.br · @clinica.vida')
     expect((screen.getByLabelText('Telefone') as HTMLInputElement).placeholder).toBe('(24) 3348-1000')
     expect(screen.getAllByText(/^Do Perfil da empresa/)).toHaveLength(4)
   })

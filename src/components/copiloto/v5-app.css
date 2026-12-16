@@ -49,6 +49,7 @@
 .c5-origem .c5-ic ~ span .c5-linha-o:first-child { color:var(--tx2); }
 .c5-ressalva { --sat:var(--warn); }
 .c5-ressalva .c5-ic { color:var(--warn); }
+.c5-pontos { margin:2px 0 0; padding-left:16px; list-style:disc; color:var(--tx2); }
 /* O motivo do "Não útil", embaixo das ações da resposta. */
 .c5-motivo { display:flex; flex-direction:column; gap:12px; padding:14px 16px; border:1px solid var(--borda2); border-radius:var(--r-lg); background:var(--raise); }
 .c5-motivo fieldset { margin:0; padding:0; border:0; min-width:0; }
