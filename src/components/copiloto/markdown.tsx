@@ -25,6 +25,13 @@ function emLinha(s: string, chave: string): ReactNode[] {
 const LINHA_DE_TABELA = /^\s*\|.*\|\s*$/
 const SEPARADOR = /^\s*\|[\s:|-]+\|\s*$/
 const ITEM = /^\s*([-*]|\d+\.)\s+/
+const TITULO = /^(#{1,4})\s+(.*)/
+/**
+ * A linha abre outro bloco (cerca, tabela, lista, título)? O parágrafo para nela. São os MESMOS testes dos ramos de
+ * `blocosDoTexto`: antes o parágrafo parava em qualquer linha que começasse com barra, e a linha de tabela ainda sem o
+ * fecho (o texto ao vivo chega cortado, "| Pe") não era de ramo nenhum e o laço girava sem fim (a aba congelava, 16/12).
+ */
+const abreBloco = (l: string) => /^```/.test(l) || LINHA_DE_TABELA.test(l) || ITEM.test(l) || TITULO.test(l)
 // Célula numérica (para alinhar à direita): 1.234 · 12,5% · R$ 1.200,00 · -3 · +8 pp · 4 h · 2x.
 const NUMERO = /^[+\-−]?\s*(R\$\s*|US\$\s*)?[\d.,]+\s*(%|pp|p\.p\.|x|h|min|s|d|dias?)?$/i
 
@@ -104,7 +111,7 @@ export function blocosDoTexto(fonte: string): ReactNode[] {
         : <ul key={chave} className="my-2 list-disc space-y-1 pl-5">{lis}</ul>)
       continue
     }
-    const h = l.match(/^(#{1,4})\s+(.*)/)
+    const h = l.match(TITULO)
     if (h) {
       out.push(<p key={chave} className="mt-3 mb-1 font-semibold text-surface-50">{emLinha(h[2], chave)}</p>)
       i++
@@ -114,8 +121,9 @@ export function blocosDoTexto(fonte: string): ReactNode[] {
       i++
       continue
     }
-    const par: string[] = []
-    while (i < linhas.length && linhas[i].trim() && !/^(```|\s*\||\s*([-*]|\d+\.)\s+|#{1,4}\s)/.test(linhas[i])) par.push(linhas[i++])
+    // A primeira linha entra sempre (nenhum ramo acima a quis): cada volta do laço avança ao menos uma linha.
+    const par: string[] = [linhas[i++]]
+    while (i < linhas.length && linhas[i].trim() && !abreBloco(linhas[i])) par.push(linhas[i++])
     out.push(<p key={chave} className="my-1.5">{emLinha(par.join(' '), chave)}</p>)
   }
   return out

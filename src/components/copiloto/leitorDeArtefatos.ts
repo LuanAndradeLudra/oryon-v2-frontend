@@ -56,7 +56,28 @@ export const NOME_DA_TELA: Record<string, string> = {
   '/conversations': 'Conversas', '/agents': 'Agentes IA', '/marketing': 'Marketing', '/automations': 'Automações',
 }
 
-const BLOCO = /```artefato[^\n]*\n([\s\S]*?)\n```/g
+const ABRE = '```artefato'
+const FECHA = '\n```'
+/**
+ * Os blocos ```artefato fechados do texto, em ordem (o mesmo que `/```artefato[^\n]*\n([\s\S]*?)\n```/g`), numa
+ * passada só. A expressão relia o texto até o fim a cada cerca aberta: no texto ao vivo de 200 mil caracteres, com
+ * muitas cercas sem fecho, eram centenas de ms a cada pedaço (regra 19). Cerca sem fecho encerra a busca: depois
+ * dela não há fecho para nenhuma outra.
+ */
+function blocosFechados(texto: string): Array<{ inicio: number; fim: number; miolo: string }> {
+  const out: Array<{ inicio: number; fim: number; miolo: string }> = []
+  for (let de = 0; ;) {
+    const inicio = texto.indexOf(ABRE, de)
+    if (inicio < 0) break
+    const quebra = texto.indexOf('\n', inicio + ABRE.length)
+    if (quebra < 0) break
+    const fecho = texto.indexOf(FECHA, quebra + 1)
+    if (fecho < 0) break
+    out.push({ inicio, fim: fecho + FECHA.length, miolo: texto.slice(quebra + 1, fecho) })
+    de = fecho + FECHA.length
+  }
+  return out
+}
 
 export const chaveDoTitulo = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
 
@@ -101,12 +122,12 @@ export function lerArtefato(miolo: string, seq: number): Artefato | null {
 export function segmentosDaMensagem(texto: string, seq: number): Segmento[] {
   const out: Segmento[] = []
   let ultimo = 0
-  for (const m of texto.matchAll(BLOCO)) {
-    const antes = texto.slice(ultimo, m.index).trim()
+  for (const b of blocosFechados(texto)) {
+    const antes = texto.slice(ultimo, b.inicio).trim()
     if (antes) out.push({ tipo: 'texto', texto: antes })
-    const a = lerArtefato(m[1], seq)
-    out.push(a ? { tipo: 'artefato', artefato: a } : { tipo: 'texto', texto: m[1] })
-    ultimo = (m.index ?? 0) + m[0].length
+    const a = lerArtefato(b.miolo, seq)
+    out.push(a ? { tipo: 'artefato', artefato: a } : { tipo: 'texto', texto: b.miolo })
+    ultimo = b.fim
   }
   const resto = texto.slice(ultimo)
   const aberto = resto.indexOf('```artefato')
@@ -122,10 +143,14 @@ export function segmentosDaMensagem(texto: string, seq: number): Segmento[] {
 
 /** O texto sem a cerca: o artefato vira título + conteúdo (para copiar e exportar). */
 export function textoLegivel(texto: string): string {
-  return texto.replace(BLOCO, (_, miolo: string) => {
-    const a = lerArtefato(miolo, 0)
-    return a ? `### ${a.titulo}\n\n${a.corpo}` : miolo
-  }).trim()
+  let out = ''
+  let ultimo = 0
+  for (const b of blocosFechados(texto)) {
+    const a = lerArtefato(b.miolo, 0)
+    out += texto.slice(ultimo, b.inicio) + (a ? `### ${a.titulo}\n\n${a.corpo}` : b.miolo)
+    ultimo = b.fim
+  }
+  return (out + texto.slice(ultimo)).trim()
 }
 
 /** Todos os artefatos da conversa, agrupados por título, com as versões na ordem em que vieram. */
