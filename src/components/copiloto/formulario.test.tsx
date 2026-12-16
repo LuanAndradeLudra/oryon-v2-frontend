@@ -14,14 +14,14 @@ const acoes = { decidir: vi.fn(), responder: vi.fn(), avaliar: vi.fn(), repetir:
 
 describe('formulário na conversa (parte que não depende da biblioteca)', () => {
   it('o evento `formulario` entra no turno e não o segura', () => {
-    const e = aplicarEventos(estadoVazio(), [ev(1, 'turno', { pedido: 'Crie 5 etiquetas' }), ev(2, 'formulario', { id: 'fm1', tipo: 'lista', recurso: 'etiquetas', dados: { itens: [] } }), ev(3, 'formulario', { id: 'fm1', tipo: 'lista', recurso: 'etiquetas', dados: {} })])
+    const e = aplicarEventos(estadoVazio(), [ev(1, 'turno', { pedido: 'Crie 5 etiquetas' }), ev(2, 'formulario', { id: 'fm1', tipoNoCorpo: 'lista', recurso: 'etiquetas', dados: { itens: [] } }), ev(3, 'formulario', { id: 'fm1', tipoNoCorpo: 'lista', recurso: 'etiquetas', dados: {} })])
     expect(e.turnos[0].formularios).toHaveLength(1)
     expect(e.turnos[0].formularios![0]).toMatchObject({ id: 'fm1', tipo: 'lista', recurso: 'etiquetas' })
     expect(e.turnos[0].fim).toBeNull()
   })
 
   it('a conversa mostra que há um formulário, com o nome do recurso, sem iframe', () => {
-    const t = aplicarEventos(estadoVazio(), [ev(1, 'turno', { pedido: 'x' }), ev(2, 'formulario', { id: 'fm1', tipo: 'lista', recurso: 'etiquetas', dados: {} })]).turnos[0]
+    const t = aplicarEventos(estadoVazio(), [ev(1, 'turno', { pedido: 'x' }), ev(2, 'formulario', { id: 'fm1', tipoNoCorpo: 'lista', recurso: 'etiquetas', dados: {} })]).turnos[0]
     const { container } = render(<MemoryRouter><Turno t={t} ultimo aoVivoDesde={999} avaliacoes={{}} acoes={acoes} /></MemoryRouter>)
     expect(screen.getByText(/Preparei um formulário/).textContent).toContain('etiquetas')
     expect(container.querySelector('iframe')).toBeNull()

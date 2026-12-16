@@ -209,7 +209,7 @@ describe('a fila de pedidos', () => {
     expect(caixa().value).toBe('Segundo')
     expect(screen.getByRole('button', { name: 'Desligar Análise aprofundada' })).toBeTruthy()
   })
-
+})
 
 describe('a autonomia da conversa nova', () => {
   it('falhou em Automático e a pessoa voltou para Perguntar: a nova tentativa leva o modo escolhido ao gateway', async () => {

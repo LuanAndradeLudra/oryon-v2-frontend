@@ -420,7 +420,8 @@ export function lerBlocoSse(bloco: string): EventoDaTrilha | null {
     // O texto parcial não é gravado e chega sem `id:` nem `seq`: fica fora da contagem da trilha (onda 4, §4.1).
     // O mesmo vale para o que o gateway mandar sem `seq` entre os eventos que a onda 5 permite (§2.1 `fila`; §4 `conversa`).
     const semSeq = tipo === TEXTO_PARCIAL || (SEM_SEQ_POSSIVEL.has(tipo) && !Number.isFinite(Number(d.seq)))
-    return { ...d, tipo, seq: semSeq ? 0 : Number(d.seq), em: String(d.em ?? '') }
+    // O `tipo` do corpo (o do formulario, por exemplo) não pode apagar o nome do evento: fica em `tipoNoCorpo`.
+    return { ...d, tipoNoCorpo: d.tipo, tipo, seq: semSeq ? 0 : Number(d.seq), em: String(d.em ?? '') }
   } catch {
     return null
   }

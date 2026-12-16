@@ -428,7 +428,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       if (s(ev.texto).trim()) t.ajustes = [...(t.ajustes ?? []), { seq: ev.seq, texto: s(ev.texto) }]
       break
     case 'formulario':
-      if (s(ev.id) && !t.formularios?.some((f) => f.id === s(ev.id))) t.formularios = [...(t.formularios ?? []), { seq: ev.seq, id: s(ev.id), tipo: s(ev.tipo), recurso: s(ev.recurso), dados: ev.dados }]
+      if (s(ev.id) && !t.formularios?.some((f) => f.id === s(ev.id))) t.formularios = [...(t.formularios ?? []), { seq: ev.seq, id: s(ev.id), tipo: s(ev.tipoNoCorpo), recurso: s(ev.recurso), dados: ev.dados }]
       break
     case 'tentando':
       t.tentando = Number.isInteger(ev.tentativa) ? Number(ev.tentativa) : 1
