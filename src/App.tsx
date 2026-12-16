@@ -212,9 +212,18 @@ function SuspendedGate({ children }: { children: ReactNode }) {
 function ModuleGate({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   const location = useLocation()
-  const { state } = useAccountState()
+  const { state, loaded } = useAccountState()
   const key = moduleForPath(location.pathname)
   if (!key || isOryonStaff(user?.role) || moduleEnabled(state, key)) return <>{children}</>
+  // Antes de o estado da conta chegar, "não contratado" seria falso (o Copiloto só vale com `true`
+  // explícito): na aba nova aberta direto em /copilot, a 1ª carga mostrava o aviso por engano.
+  if (!loaded) {
+    return (
+      <div className="flex items-center justify-center h-full w-full py-24" role="status" aria-label="Carregando">
+        <div className="w-8 h-8 border-2 border-brand-500 border-t-transparent rounded-full animate-spin" />
+      </div>
+    )
+  }
   return <ModuleNotContracted module={key} isOwner={!!state?.isOwner} />
 }
 
