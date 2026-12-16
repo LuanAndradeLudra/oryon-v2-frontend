@@ -172,7 +172,8 @@ export interface TurnoNaTela {
   /** Fase 11: os arquivos que foram junto do pedido. */
   anexos: Array<{ id: string; nome: string; tamanho: number }>
   /** Fase 12: os arquivos que o Copiloto gerou neste pedido (para baixar). */
-  arquivos: Array<{ id: string; nome: string; tipo: string; tamanho: number }>
+  /** `versao` e `guardado` vêm do gateway (cópia real e teto configurável); evento antigo não os traz. */
+  arquivos: Array<{ id: string; nome: string; tipo: string; tamanho: number; versao?: number; guardado?: boolean }>
   /** Onda 3, §2.4: a espera passou do prazo, e o turno fechou sem nada feito. */
   esperaVencida?: boolean
   /** Onda 3, §5: quanto o pedido usou da franquia (`fim_turno.consumo`). */
@@ -285,11 +286,13 @@ function lerConferencia(ev: EventoDaTrilha): Conferencia {
   }
 }
 
-function semOMaisAntigo(parcial: TurnoNaTela['parcial']): TurnoNaTela['parcial'] {
+function semOBloco(parcial: TurnoNaTela['parcial'], bloco: unknown): TurnoNaTela['parcial'] {
   const blocos = Object.keys(parcial ?? {}).map(Number).sort((a, b) => a - b)
   if (!parcial || !blocos.length) return parcial
+  // Com `bloco` no evento, sai o texto ao vivo desse bloco; sem ele (evento antigo), o mais antigo.
+  const alvo = typeof bloco === 'number' && Number.isInteger(bloco) && bloco >= 0 ? bloco : blocos[0]
   const resto = { ...parcial }
-  delete resto[blocos[0]]
+  delete resto[alvo]
   return resto
 }
 
@@ -341,8 +344,8 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
         const substituida = typeof ev.substitui === 'number' ? ev.substitui : null
         t.itens = [...t.itens.filter((x) => x.tipo !== 'mensagem' || x.seq !== substituida), { tipo: 'mensagem', seq: ev.seq, texto: s(ev.texto) }]
         t.conferencia = null // texto novo ainda não foi conferido
-        // A mensagem gravada vale no lugar do texto ao vivo do bloco que ela fechou: o mais antigo que ainda está aberto.
-        t.parcial = semOMaisAntigo(t.parcial)
+        // A mensagem gravada vale no lugar do texto ao vivo do bloco que ela fechou (o `bloco` do evento; sem ele, o mais antigo aberto).
+        t.parcial = semOBloco(t.parcial, ev.bloco)
       }
       break
     case 'ferramenta':
@@ -432,7 +435,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       t.esperaVencida = true
       break
     case 'arquivo':
-      if (!t.arquivos.some((a) => a.id === s(ev.id))) t.arquivos = [...t.arquivos, { id: s(ev.id), nome: s(ev.nome) || 'arquivo', tipo: s(ev.mime), tamanho: Number(ev.tamanho ?? 0) }]
+      if (!t.arquivos.some((a) => a.id === s(ev.id))) t.arquivos = [...t.arquivos, { id: s(ev.id), nome: s(ev.nome) || 'arquivo', tipo: s(ev.mime), tamanho: Number(ev.tamanho ?? 0), ...(typeof ev.versao === 'number' && Number.isInteger(ev.versao) && ev.versao > 0 ? { versao: ev.versao } : {}), ...(typeof ev.guardado === 'boolean' ? { guardado: ev.guardado } : {}) }]
       break
     case 'proposta':
       t.propostas = [...t.propostas, { id: s(ev.id), texto: s(ev.texto) }]
@@ -501,11 +504,14 @@ export function arquivosDaConversa(e: EstadoDaConversa): ArquivoComVersao[] {
   const lista = e.turnos.flatMap((t) => t.arquivos).filter((a) => !vistos.has(a.id) && vistos.add(a.id))
   const total = new Map<string, number>()
   for (const a of lista) total.set(a.nome, (total.get(a.nome) ?? 0) + 1)
+  const maior = new Map<string, number>()
+  for (const a of lista) if (a.versao) maior.set(a.nome, Math.max(maior.get(a.nome) ?? 0, a.versao))
   const contados = new Map<string, number>()
   return lista.map((a) => {
-    const versao = (contados.get(a.nome) ?? 0) + 1
+    // A versão do gateway (decidida pela cópia real) vale; evento antigo, sem ela, conta pelo nome.
+    const versao = a.versao ?? (contados.get(a.nome) ?? 0) + 1
     contados.set(a.nome, versao)
-    return { id: a.id, nome: a.nome, versao, de: total.get(a.nome) ?? 1 }
+    return { id: a.id, nome: a.nome, versao, de: Math.max(total.get(a.nome) ?? 1, maior.get(a.nome) ?? 0) }
   })
 }
 

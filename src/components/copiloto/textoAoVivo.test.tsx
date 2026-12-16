@@ -52,6 +52,11 @@ describe('o texto parcial no estado', () => {
     expect(vivo(aplicarEventos(e, [ev(3, 'mensagem', { texto: 'Segundo, pronto.' })]))).toEqual([])
   })
 
+  it('M3: a mensagem com `bloco` substitui o parcial daquele bloco, não o mais antigo', () => {
+    const e = comTurno(parcial(0, 0, 'Primeiro, ainda aberto'), parcial(1, 0, 'Segundo ao vivo'), ev(2, 'mensagem', { texto: 'Segundo.', bloco: 1 }))
+    expect(vivo(e)).toEqual(['Primeiro, ainda aberto'])
+  })
+
   it('o fim do turno limpa o que sobrou; sem turno aberto, o parcial é ignorado', () => {
     const fechado = comTurno(parcial(0, 0, 'sobra'), ev(2, 'fim_turno', { motivo: 'end_turn' }))
     expect(vivo(fechado)).toEqual([])

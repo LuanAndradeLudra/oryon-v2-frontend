@@ -84,7 +84,7 @@ export function LinhaAguarda() {
   return <div className="c5-aguarda c5-entra"><Marca estado="espera" tamanho={14} /><span>Esperando a sua decisão na caixa abaixo</span><IconeC5 nome="chev" className="c5-seta-baixo" /></div>
 }
 
-/** Onda 4, §5: acima disto o gateway guarda só o vínculo do arquivo, não os bytes. */
+/** Onda 4, §5: só para evento antigo, sem `guardado`; o gateway decide pelo teto configurado e pela cópia real. */
 const MAIOR_ARQUIVO_GUARDADO = 10 * 1024 * 1024
 
 function ArquivoGerado({ a, aberto, versao, aoAbrir, aoBaixar }: { a: ArquivoDoCopiloto; aberto: boolean; versao?: { versao: number; de: number }; aoAbrir?: (a: ArquivoDoCopiloto) => void; aoBaixar?: (id: string, nome: string) => Promise<void> }) {
@@ -98,7 +98,7 @@ function ArquivoGerado({ a, aberto, versao, aoAbrir, aoBaixar }: { a: ArquivoDoC
   const info = (
     <>
       <span className="c5-glifo"><IconeC5 nome={GLIFO_DO_ARQUIVO[visor?.tipo ?? 'outro']} tamanho={20} /></span>
-      <span className="c5-txt"><b title={a.nome}>{a.nome}</b><small style={estado === 'erro' ? { color: 'var(--danger)' } : undefined}>{estado === 'erro' ? 'Não consegui baixar' : estado === 'baixando' ? 'Baixando…' : `${visor ? NOME_DO_VISUALIZADOR[visor.tipo] : 'Arquivo gerado'} · ${tamanhoLegivel(a.tamanho)}${versao && versao.de > 1 ? ` · versão ${versao.versao} de ${versao.de}` : ''}`}</small>{a.tamanho > MAIOR_ARQUIVO_GUARDADO && <small className="c5-arq-nota">Passa de 10 MB: não fica guardado para a conversa continuar.</small>}</span>
+      <span className="c5-txt"><b title={a.nome}>{a.nome}</b><small style={estado === 'erro' ? { color: 'var(--danger)' } : undefined}>{estado === 'erro' ? 'Não consegui baixar' : estado === 'baixando' ? 'Baixando…' : `${visor ? NOME_DO_VISUALIZADOR[visor.tipo] : 'Arquivo gerado'} · ${tamanhoLegivel(a.tamanho)}${versao && versao.de > 1 ? ` · versão ${versao.versao} de ${versao.de}` : ''}`}</small>{(a.guardado === false || (a.guardado === undefined && a.tamanho > MAIOR_ARQUIVO_GUARDADO)) && <small className="c5-arq-nota">Este arquivo não fica guardado para a conversa continuar.</small>}</span>
     </>
   )
   return (
