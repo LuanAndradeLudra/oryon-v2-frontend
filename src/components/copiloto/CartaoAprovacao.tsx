@@ -41,7 +41,8 @@ const impedimento = (p: EstadoDaPrevia) => (p.fase === 'erro' ? SEM_PREVIA.erro 
 
 /** Onda 6, §3.5: o plano de mudança que a aprovação executa ou desfaz. A prévia (ou o evento) o traz; sem isso, nada. */
 function refDoPlano(a: AprovacaoNaTela, previas: PreviaDaAcao[]): RefDoPlano | null {
-  return lerRefDoPlano(previas[0]?.plano) ?? a.plano ?? null
+  // O plano pode vir em qualquer prévia do lote, não só na primeira.
+  return previas.map((p) => lerRefDoPlano(p.plano)).find((r) => r !== null) ?? a.plano ?? null
 }
 const PREPARA_EXECUCAO = 'preparar_execucao_do_plano'
 
@@ -196,10 +197,13 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
   const titulo = varias ? `${previas.length} ações para ${a.critica ? 'confirmar' : 'aprovar'}` : lerKit(previas[0]?.kit) ? TITULO_DO_KIT : previas[0]?.titulo ?? padrao.titulo
   const prazo = previa.fase === 'pronta' ? prazoDaPrevia(previas) : null
   // Onda 6, §3.5: executar o plano só com a lista inteira à vista (a prévia traz uma amostra); sem ela, "preparar de novo".
-  const executaPlano = previas[0]?.ferramenta === PREPARA_EXECUCAO
-  const semListaDoPlano = executaPlano && !plano
+  const planosDoLote = previas.filter((p) => p.ferramenta === PREPARA_EXECUCAO).length
+  const executaPlano = planosDoLote > 0
+  // Dois planos no mesmo lote: só um tem lista à vista, então nenhum se aprova.
+  const semListaDoPlano = executaPlano && (!plano || planosDoLote > 1)
   const listaNaoVale = executaPlano && Boolean(plano) && lista !== 'pronto'
-  const desfazDoPlano = plano?.acao === 'desfazer' && previas[0]?.desfazer !== undefined ? lerPreviaDoDesfazer(previas[0].desfazer) : null
+  const desfazer = previas.find((p) => p.desfazer !== undefined)?.desfazer
+  const desfazDoPlano = plano?.acao === 'desfazer' && desfazer !== undefined ? lerPreviaDoDesfazer(desfazer) : null
   const problema = impedimento(previa) ?? (semListaDoPlano && previa.fase === 'pronta' ? SEM_PREVIA.semLista : null)
   // Onda 3, §2.8: o prazo da espera manda; o da prévia (que o gateway renova) só vale no gateway de antes.
   const espera = a.venceEm ? textoDaEspera(a.venceEm, agora) : null

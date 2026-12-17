@@ -158,6 +158,26 @@ describe('o cartão de aprovação do plano', () => {
     expect(aoDecidir).toHaveBeenCalledWith({ aprovar: false, motivo: expect.stringContaining('Prepare a mesma ação de novo') })
   })
 
+  it('plano que veio depois de outra ação no mesmo lote: a lista inteira abre e só com ela se confirma', async () => {
+    api.get.mockResolvedValue({ data: plano() })
+    const campanha = previa({ ferramenta: 'preparar_disparo_de_campanha', titulo: 'Disparar a campanha', efeito: 'Envia a 80 contatos.', plano: undefined, itens: { total: 80, amostra: ['Ana'] } })
+    const aoDecidir = vi.fn(async () => {})
+    render(<CartaoAprovacao a={aprovacao()} previa={pronta([campanha, previa()])} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
+    expect((await screen.findByRole('button', { name: 'Confirmar as 2' }) as HTMLButtonElement).disabled).toBe(true)
+    await screen.findByRole('list', { name: 'Todos os itens do plano' })
+    const b = screen.getByRole('button', { name: 'Confirmar as 2' }) as HTMLButtonElement
+    await waitFor(() => expect(b.disabled).toBe(false), { timeout: 2_000 })
+    fireEvent.click(b)
+    expect(aoDecidir).toHaveBeenCalledWith({ aprovar: true, previa: 'h1' })
+  })
+
+  it('plano num lote sem a referência da lista: não confirma pela amostra', () => {
+    const campanha = previa({ ferramenta: 'preparar_disparo_de_campanha', titulo: 'Disparar a campanha', plano: undefined })
+    render(<CartaoAprovacao a={aprovacao()} previa={pronta([campanha, previa({ plano: undefined })])} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
+    expect(screen.getByRole('alert').textContent).toContain('Não consegui abrir a lista inteira do plano')
+    expect(screen.queryByRole('button', { name: /^Confirmar/ })).toBeNull()
+  })
+
   it('mudou o plano depois da prévia: troca "Confirmar" por "Preparar de novo" e manda o motivo ao Copiloto', async () => {
     api.get.mockResolvedValue({ data: plano() })
     api.patch.mockResolvedValue({ data: plano({ versao: 4, itens: [item(1, { marcado: false })] }) })
