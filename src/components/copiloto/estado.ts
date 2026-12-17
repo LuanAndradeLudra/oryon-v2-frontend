@@ -228,6 +228,10 @@ export interface TurnoNaTela {
   formularios?: FormularioNaTela[]
   /** Onda 5, §3.2: o provedor falhou e o gateway está tentando de novo (nº da tentativa); some quando o trabalho segue. */
   tentando?: number
+  /** Onda 6, §2.4: o turno é de uma tarefa agendada (`turno.rotina`): ninguém pediu, e a sessão só lê. */
+  rotina?: boolean
+  /** Onda 6, §2.4: as propostas que a tarefa deixou para a pessoa aprovar (evento `proposta_de_acao`). */
+  pendencias?: Array<{ seq: number; id: string; acao: string }>
 }
 
 /** `furado`: faltou um pedaço no meio (aviso perdido ou troca de instância): o bloco espera o `mensagem` final. */
@@ -285,6 +289,7 @@ function lerFila(v: unknown): ItemDaFila[] {
 }
 
 const s = (v: unknown) => (typeof v === 'string' ? v : '')
+const ehIdDaPendencia = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
 
 /**
  * Sem o código interno que confirma uma ação crítica (`token`, "ocf.…"): ele não diz nada à pessoa e não
@@ -373,6 +378,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       anexos: Array.isArray(ev.anexos) ? (ev.anexos as Array<{ id?: unknown; nome?: unknown; tamanho?: unknown }>).map((a) => ({ id: String(a.id ?? ''), nome: String(a.nome ?? 'arquivo'), tamanho: Number(a.tamanho ?? 0) })) : [],
       plano: [], itens: [], aprovacoes: [], perguntas: [], propostas: [], conferencia: null, fim: null,
       inicioEm: s(ev.em), fimEm: null,
+      ...(ev.rotina ? { rotina: true } : {}),
     })
     return novo
   }
@@ -494,6 +500,10 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
         automacoes: lerAutomacoes(ev.automacoes), motivo: lerMotivoDaAprovacao(ev.motivo), venceEm: s(ev.venceEm) || null,
         ...(lerRefDoPlano(ev.plano) ? { plano: lerRefDoPlano(ev.plano)! } : {}),
       }]
+      break
+    case 'proposta_de_acao':
+      // Só `{ acao, pendenciaId }`: o resto (o que será feito, o resultado) a tela lê da Pendência, no backend.
+      if (ehIdDaPendencia(ev.pendenciaId) && !t.pendencias?.some((p) => p.id === ev.pendenciaId)) t.pendencias = [...(t.pendencias ?? []), { seq: ev.seq, id: ev.pendenciaId, acao: s(ev.acao).slice(0, 60) }]
       break
     case 'decidido':
       t.aprovacoes = t.aprovacoes.map((a) => (a.acaoId === ev.acaoId ? { ...a, estado: ev.aprovada ? 'aprovada' : 'recusada', ...(ev.naoFeita === true ? { naoFeita: true } : {}) } : a))

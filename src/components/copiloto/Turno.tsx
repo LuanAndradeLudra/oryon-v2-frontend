@@ -32,6 +32,7 @@ import { useAvaliacao } from './useAvaliacao'
 import { textoDoConsumo } from './consumo'
 import { ConversasAntigas, MemoriaDaConversa } from './MemoriaNaConversa'
 import { EntregaRevisadaNaTela, FaixaNaoComecou, PontoDaConversa } from './Continuidade'
+import { PendenciasDaRotina, SeloDaRotina } from './PendenciasDaRotina'
 
 export interface AcoesDoTurno {
   decidir: (acaoId: string, d: DecisaoDaPessoa) => Promise<void>
@@ -222,6 +223,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
     <article className="c5-turno-wrap" aria-label={`Pedido: ${t.pedido}`}>
       <Pedido t={t} versoes={versoes} aoEditar={acoes.editar ? (v) => acoes.editar!(t.seq, v) : undefined} />
       <div className="c5-turno c5-entra">
+        {t.rotina && <SeloDaRotina />}
         {t.ponto && <PontoDaConversa p={t.ponto} />}
         {!t.naoComecou && <Atividade plano={t.plano} trilha={trilha} emAndamento={emAndamento} suaVez={suaVez} inicioEm={t.inicioEm} fimEm={t.fimEm} motivoDoFim={t.fim?.motivo ?? null} aoVivo={ultimo} recusadas={t.aprovacoes.filter((a) => a.estado === 'recusada' && !a.naoFeita).length} />}
         {t.naoComecou && <FaixaNaoComecou n={t.naoComecou} podeTentar={ultimo} aoTentar={() => acoes.repetir(t.pedido, t.anexos.map((x) => x.id).filter(Boolean))} />}
@@ -253,6 +255,8 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
             {t.arquivos.map((a) => <ArquivoGerado key={a.id} a={a} aberto={arquivoAberto === a.id} versao={versoesDosArquivos[a.id]} aoAbrir={acoes.abrirArquivo} aoBaixar={acoes.baixarArquivo} />)}
           </ul>
         )}
+
+        {t.pendencias && <PendenciasDaRotina ids={t.pendencias.map((x) => x.id)} />}
 
         {t.propostas.map((p) => (
           <div key={p.id} className="c5-fim-turno"><IconeC5 nome="conferido" tamanho={14} />Propus para a memória da conta: “{p.texto}”. A gestão decide em Esperando você.</div>

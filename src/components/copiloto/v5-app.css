@@ -282,7 +282,14 @@
 .c5-formulario-aviso { margin:0 0 8px; }
 .c5-formulario-moldura.c5-ao-lado .c5-formulario-aviso { margin:8px 14px; }
 
-/* Onda 6, §3.5: o plano de mudança no cartão. */
+/* Onda 6, §2.4 e §3.5: o selo da tarefa agendada, as propostas dela e o plano de mudança no cartão. */
+.c5-selo-rotina { align-self:flex-start; display:inline-flex; align-items:center; gap:6px; padding:2px 10px; border-radius:999px; background:var(--hover); color:var(--tx); font-size:12px; font-weight:600; }
+.c5-pendencias-rotina { display:flex; flex-direction:column; gap:10px; }
+.c5-pendencia-decidida { flex-direction:column; align-items:stretch; gap:6px; }
+.c5-pendencia-decidida p { margin:0; }
+.c5-pendencia-desfecho { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:14px; color:var(--tx); overflow-wrap:anywhere; }
+.c5-pendencia-desfecho .c5-ic.c5-ok { color:var(--ok); } .c5-pendencia-desfecho .c5-ic.c5-no { color:var(--danger); }
+
 .c5-plano { display:flex; flex-direction:column; gap:8px; min-width:0; }
 .c5-plano-topo { margin:0; font-size:14px; color:var(--tx); }
 .c5-plano-topo b { font-weight:600; }
