@@ -305,6 +305,13 @@ async function chamar<T>(caminho: string, init: RequestInit = {}, textos: Record
   return corpo as T
 }
 
+/** O formulário: o que a pessoa lê quando a chamada do cartão não passa (502: a mudança pode ter sido feita, daí o "confira"). */
+const TEXTO_DO_FORMULARIO: Record<string, string> = {
+  ...TEXTO_DA_RECUSA,
+  ja_enviada: 'Essa mudança já foi enviada. Confira na tela se foi feita.',
+  fora_do_formulario: 'Este formulário não pode fazer essa mudança.',
+}
+
 const json = (corpo: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(corpo) })
 
 export const copilotoApi = {
@@ -341,9 +348,17 @@ export const copilotoApi = {
     ...(extra.quando ? { quando: extra.quando } : {}),
     ...(extra.tarefa ? { tarefa: true, aceitouPct: extra.tarefa.aceitouPct } : {}),
   })),
-  /** Onda 5, §8.1: o cartão do formulário chama uma ferramenta pela rota do gateway (só as que o formulário declarou). */
-  chamarDoFormulario: (id: string, formularioId: string, ferramenta: string, argumentos: Record<string, unknown>) =>
-    chamar<unknown>(`/copiloto/conversas/${id}/formularios/${formularioId}/chamar`, json({ ferramenta, argumentos })),
+  /**
+   * Onda 5, §8.1: o cartão do formulário chama uma ferramenta pela rota do gateway (só as que o formulário declarou).
+   * `chave`: um UUID novo a cada clique em Salvar; o mesmo clique repetido não grava duas vezes (o gateway devolve `repetida: true`).
+   * O corpo vem cru: `lerRespostaDoFormulario` o lê.
+   */
+  chamarDoFormulario: (id: string, formularioId: string, ferramenta: string, argumentos: Record<string, unknown>, chave: string = crypto.randomUUID()) =>
+    chamar<unknown>(`/copiloto/conversas/${id}/formularios/${formularioId}/chamar`, json({ ferramenta, argumentos, chave }), TEXTO_DO_FORMULARIO).catch((e: unknown) => {
+      // 404 e 502 chegam sem código: a frase vem do status.
+      if (e instanceof ErroDoCopiloto && !e.codigo && e.status === 404) throw new ErroDoCopiloto('Este formulário não está mais disponível. Peça o formulário de novo.', 404)
+      throw e
+    }),
   /** Onda 5, §2.1: tira um pedido da fila (204; 409 se ele já saiu). */
   tirarDaFila: (id: string, filaId: string) => chamar<unknown>(`/copiloto/conversas/${id}/fila/${filaId}`, { method: 'DELETE' }),
   /** Onda 5, §2.1: no fim do turno a aba pede o próximo da fila; entre duas abas, só uma ganha. */

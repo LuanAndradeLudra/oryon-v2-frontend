@@ -13,7 +13,7 @@ export function CartaoDoFormulario({ f }: { f: FormularioNaTela }) {
   return (
     <div className="c5-fim-turno c5-formulario" role="status">
       <IconeC5 nome="plano" tamanho={14} />
-      <span>Preparei um formulário para você conferir e salvar{f.recurso ? <>: <bdi>{f.recurso}</bdi></> : ''}. Ele abre aqui assim que a tela dos formulários estiver pronta.</span>
+      <span>Preparei um formulário para você conferir e salvar{f.recurso ? <>: <bdi>{f.recurso}</bdi></> : ''}. Ele abre aqui assim que a tela dos formulários estiver pronta.{f.contaminada && ' Os valores vieram de texto de fora da empresa (mensagem, página ou arquivo): confira cada campo antes de salvar.'}</span>
     </div>
   )
 }

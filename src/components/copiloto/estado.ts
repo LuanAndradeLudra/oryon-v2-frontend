@@ -60,6 +60,12 @@ function lerResultado(v: unknown): ResultadoDoItem[] {
   }).map(({ acao, desfecho, motivo }) => ({ acao, desfecho, motivo }))
 }
 
+/** A resposta da rota `chamar` do formulário, lida como o contrato diz (`repetida`: o mesmo clique, sem mudança nova). */
+export function lerRespostaDoFormulario(corpo: unknown): { resultado: unknown; acaoId: string | null; itens: ResultadoDoItem[]; repetida: boolean } {
+  const c = (corpo ?? {}) as Record<string, unknown>
+  return { resultado: c.resultado ?? null, acaoId: typeof c.acaoId === 'string' ? c.acaoId : null, itens: lerResultado(c.itens), repetida: c.repetida === true }
+}
+
 export interface PerguntaNaTela {
   id: string
   seq: number
@@ -115,6 +121,8 @@ export interface FormularioNaTela {
   tipo: string
   recurso: string
   dados: unknown
+  /** A conversa tinha lido texto de fora quando o formulário abriu: os valores pré-preenchidos podem vir dele. */
+  contaminada: boolean
 }
 
 export interface EtapaDoPlano {
@@ -439,7 +447,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       if (s(ev.texto).trim()) t.ajustes = [...(t.ajustes ?? []), { seq: ev.seq, texto: s(ev.texto) }]
       break
     case 'formulario':
-      if (s(ev.id) && !t.formularios?.some((f) => f.id === s(ev.id))) t.formularios = [...(t.formularios ?? []), { seq: ev.seq, id: s(ev.id), tipo: s(ev.tipoNoCorpo), recurso: s(ev.recurso), dados: ev.dados }]
+      if (s(ev.id) && !t.formularios?.some((f) => f.id === s(ev.id))) t.formularios = [...(t.formularios ?? []), { seq: ev.seq, id: s(ev.id), tipo: s(ev.tipoDoFormulario), recurso: s(ev.recurso), dados: ev.dados, contaminada: ev.contaminada === true }]
       break
     case 'devolvida': {
       // O turno fechado já não espera ninguém: o gateway só devolve com o trabalho em andamento.
