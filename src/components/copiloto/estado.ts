@@ -9,6 +9,7 @@ import { lerConsumo, type ConsumoDoPedido } from './consumo'
 import { textoLegivel } from './leitorDeArtefatos'
 import { lerFiltros, lerPeriodo, limpo } from './fontes'
 import { lerRefDoPlano, type RefDoPlano } from './planos'
+import { lerDocumento, type DocumentoNaTela } from './documentos'
 
 export type ItemDaTrilha =
   | { tipo: 'mensagem'; seq: number; texto: string }
@@ -273,6 +274,8 @@ export interface EstadoDaConversa {
   avaliacoes: Record<number, NotaDaResposta>
   /** Onda 5, §2.1: os pedidos que esperam a vez (o evento `fila` traz a lista inteira a cada mudança). */
   fila: ItemDaFila[]
+  /** Onda 6, §4: os documentos em blocos da conversa, cada um na versão mais nova que a trilha trouxe. */
+  documentos?: DocumentoNaTela[]
 }
 
 export const estadoVazio = (): EstadoDaConversa => ({ ultimoSeq: 0, turnos: [], contaminada: false, encerrada: false, avaliacoes: {}, fila: [] })
@@ -399,6 +402,14 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
     novo.turnos = novo.turnos.map((t) => (t.memorias?.some((m) => m.acao === 'proposta' && m.id === s(ev.id))
       ? { ...t, memorias: t.memorias.map((m) => (m.acao === 'proposta' && m.id === s(ev.id) ? { ...m, decidida } : m)) }
       : t))
+    return novo
+  }
+  // O documento vale pela versão inteira do último evento; a pessoa e o Copiloto mudam só a versão, e o cartão fica no turno em que ele nasceu.
+  if (ev.tipo === 'documento') {
+    const atual = estado.documentos?.find((d) => d.documentoId === ev.documentoId)
+    const d = lerDocumento(ev, atual?.turnoSeq ?? estado.turnos[estado.turnos.length - 1]?.seq ?? 0)
+    if (!d || (atual && d.versao <= atual.versao)) return novo
+    novo.documentos = atual ? (estado.documentos ?? []).map((x) => (x.documentoId === d.documentoId ? d : x)) : [...(estado.documentos ?? []), d]
     return novo
   }
   if (ev.tipo === 'avaliacao') return { ...novo, avaliacoes: { ...estado.avaliacoes, [Number(ev.alvoSeq)]: ev.nota === 'ruim' ? 'ruim' : 'boa' } }
