@@ -438,6 +438,18 @@ export const copilotoApi = {
     }
     return res.blob()
   },
+  /**
+   * Onda 6: o logo da prévia do kit da marca, pelo id (`GET /copiloto/logos/:id`, com o login da pessoa). Só vale imagem
+   * PNG, JPEG ou WebP: o que o gateway mandar com outro tipo é recusado aqui.
+   */
+  logo: async (id: string): Promise<Blob> => {
+    const token = await getAgentToken()
+    const res = await fetch(`${COPILOTO_BASE}/copiloto/logos/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${token}` } })
+    if (!res.ok) throw new ErroDoCopiloto('Não deu para abrir o logo agora.', res.status)
+    const blob = await res.blob()
+    if (!/^image\/(png|jpeg|webp)$/.test(blob.type)) throw new ErroDoCopiloto('O logo não veio como imagem.', 415)
+    return blob
+  },
   /** Tira um anexo antes de enviar (sai também da Anthropic). */
   tirarAnexo: (id: string) => chamar<unknown>(`/copiloto/anexos/${id}`, { method: 'DELETE' }),
   /** Onda 4, §4.2: prepara o acesso, a marca e o perfil da pessoa antes do primeiro pedido (204, sem corpo). */

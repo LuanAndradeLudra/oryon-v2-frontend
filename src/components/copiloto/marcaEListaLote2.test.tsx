@@ -17,10 +17,9 @@ vi.mock('@/hooks/useAccountState', () => ({ useModuleAccess: () => () => true })
 vi.mock('@/services/api', async (original) => ({ ...(await original<object>()), homeApi: { getStats: async () => ({ data: {} }) } }))
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 
-const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 const kit = (extra: Record<string, unknown> = {}) => ({
   antes: { cores: { primaria: '#111111', secundaria: '#222222', destaque: '#333333' }, fonte: 'Inter', logo: { tipo: 'image/png', tamanho: 2048 } },
-  depois: { cores: { primaria: '#0d9488', secundaria: '#f8fafc', destaque: '#f59e0b' }, fonte: 'Poppins', logo: { tipo: 'image/png', tamanho: 4096, base64: PNG } },
+  depois: { cores: { primaria: '#0d9488', secundaria: '#f8fafc', destaque: '#f59e0b' }, fonte: 'Poppins', logo: { id: 'lg1', tipo: 'image/png', tamanho: 4096 } },
   coresDaPagina: [{ hex: '#0d9488', uso: 'botão' }, { hex: '#f59e0b', uso: 'título' }],
   endereco: 'https://exemplo.com.br', dominioDaConta: true, ...extra,
 })
@@ -48,25 +47,7 @@ describe('o cartão da marca', () => {
     expect(container.textContent).not.toContain('Primária #111111') // e o que ele mostra não repete
   })
 
-  it('o logo é <img> com data:image/png e mais nada; sem script, sem HTML', () => {
-    const { container } = cartao(kit())
-    const imgs = container.querySelectorAll('img')
-    expect(imgs).toHaveLength(1)
-    expect(imgs[0].getAttribute('src')).toBe(`data:image/png;base64,${PNG}`)
-    expect(container.querySelector('svg image, object, embed, iframe, script')).toBeNull()
-  })
-
-  it('SVG, WebP, base64 torto e tipo desconhecido não viram imagem', () => {
-    for (const logo of [{ tipo: 'image/svg+xml', tamanho: 10, base64: PNG }, { tipo: 'image/webp', tamanho: 10, base64: PNG }, { tipo: 'image/png', tamanho: 10, base64: '"><script>x</script>' }, { tipo: 'text/html', tamanho: 10, base64: PNG }]) {
-      const { container, unmount } = cartao(kit({ depois: { ...kit().depois, logo } }))
-      expect(container.querySelector('img')).toBeNull()
-      unmount()
-    }
-  })
-
-  it('JPEG também vale', () => {
-    expect(lerKit(kit({ depois: { ...kit().depois, logo: { tipo: 'image/jpeg', tamanho: 5, base64: PNG } } }))!.depois.logo!.src).toBe(`data:image/jpeg;base64,${PNG}`)
-  })
+  // O logo por id, com a busca no gateway, está em logoDoKit.test.tsx.
 
   it('domínio que não é o da conta avisa com o texto da prévia; o da conta não avisa; sem site, avisa de outro jeito', () => {
     const { container, unmount } = cartao(kit({ dominioDaConta: false }), [{ rotulo: 'Atenção', valor: 'A página (outra.com) não é do site da empresa (exemplo.com.br): confira.' }])
