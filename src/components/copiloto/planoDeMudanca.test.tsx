@@ -5,7 +5,7 @@ import { CartaoAprovacao } from './CartaoAprovacao'
 import { aplicarEventos, estadoVazio, type AprovacaoNaTela } from './estado'
 import { AndamentoDoPlano, ListaDoPlano, PlanoParaAprovar, PreviaDoDesfazerNaTela, type ListaVista } from './PlanoDeMudanca'
 import { lerPlano, lerPreviaDoDesfazer, lerRefDoPlano, limpo, nomeDoItem, origemDoValor, pedidoDeDesfazer } from './planos'
-import type { EstadoDaPrevia } from './previas'
+import { lerPreviaParaAprovar, type EstadoDaPrevia } from './previas'
 
 /**
  * Onda 6, §3.5: o cartão do plano de mudança. A lista inteira (não a amostra), marcar e desmarcar com a versão, a
@@ -289,6 +289,53 @@ describe('a prévia do desfazer', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Desfazer mesmo assim: Criar produto: Consulta' }))
     fireEvent.click(screen.getByRole('button', { name: 'Preparar de novo com este item' }))
     expect(aoDecidir).toHaveBeenCalledWith({ aprovar: false, motivo: expect.stringContaining(`itens i-004 do plano ${ID}`) })
+  })
+})
+
+describe('o corpo da prévia como o backend o manda (plano e desfazer inteiros)', () => {
+  const critica: AprovacaoNaTela = { acaoId: 'a9', seq: 4, nome: 'confirmar_acao', entrada: {}, risco: 'high', classe: 'comum', critica: true, contaminada: false, semOrigem: [], estado: 'aberta', automacoes: null, motivo: null }
+  const base = { titulo: 'Plano de mudança', efeito: 'Mudanças na configuração. Dá para desfazer por 30 dias.', alvo: 'Configuração da empresa', campos: [], mudancas: [], texto: null, semVolta: false, expiraEm: null }
+  const corpo = (previa: Record<string, unknown>) => ({ previas: [{ ...base, ...previa }], completa: true, hash: 'h-do-backend' })
+  const armado = async (nome: string) => {
+    const b = await screen.findByRole('button', { name: nome }) as HTMLButtonElement
+    await waitFor(() => expect(b.disabled).toBe(false), { timeout: 2_000 })
+    return b
+  }
+
+  it('executar: o `plano {id, versao, acao}` atravessa a leitura, a lista inteira abre e a aprovação leva o hash', async () => {
+    api.get.mockResolvedValue({ data: plano() })
+    const previa = lerPreviaParaAprovar(corpo({ ferramenta: 'preparar_execucao_do_plano', itens: { total: 60, amostra: ['Criar etiqueta: Etiqueta 1'] }, plano: { id: ID, versao: 3, acao: 'executar' } }))
+    expect(previa.fase).toBe('pronta')
+    const aoDecidir = vi.fn(async () => {})
+    render(<CartaoAprovacao a={critica} previa={previa} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
+    const lista = await screen.findByRole('list', { name: 'Todos os itens do plano' })
+    expect(within(lista).getAllByRole('listitem')).toHaveLength(60)
+    expect(api.get).toHaveBeenCalledWith(`/copiloto/planos/${ID}`)
+    fireEvent.click(await armado('Confirmar'))
+    expect(aoDecidir).toHaveBeenCalledWith({ aprovar: true, previa: 'h-do-backend' })
+  })
+
+  it('desfazer: o `desfazer {itens}` do backend (sem totais) chega ao cartão e a aprovação leva o hash', async () => {
+    const previa = lerPreviaParaAprovar(corpo({
+      ferramenta: 'preparar_desfazer_plano', itens: { total: 2, amostra: [] }, plano: { id: ID, versao: 3, acao: 'desfazer' },
+      desfazer: { itens: [
+        { chave: 'i-001', titulo: 'Criar etiqueta', acao: 'sai', motivo: null, usos: 0, conflito: false, cadastro: 'Urgente' },
+        { chave: 'i-002', titulo: 'Editar etiqueta', acao: 'volta', motivo: null, usos: 0, conflito: false, cadastro: 'Retorno' },
+      ] },
+    }))
+    expect(previa.fase).toBe('pronta')
+    const aoDecidir = vi.fn(async () => {})
+    render(<CartaoAprovacao a={critica} previa={previa} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
+    expect(within(screen.getByRole('list', { name: 'Sai de uso' })).getAllByRole('listitem')).toHaveLength(1)
+    expect(within(screen.getByRole('list', { name: 'Volta ao que era' })).getAllByRole('listitem')).toHaveLength(1)
+    fireEvent.click(await armado('Confirmar'))
+    expect(aoDecidir).toHaveBeenCalledWith({ aprovar: true, previa: 'h-do-backend' })
+  })
+
+  it('executar sem `plano` na prévia (formato antigo): não confirma pela amostra', () => {
+    const previa = lerPreviaParaAprovar(corpo({ ferramenta: 'preparar_execucao_do_plano', itens: { total: 60, amostra: ['Criar etiqueta: Etiqueta 1'] } }))
+    render(<CartaoAprovacao a={critica} previa={previa} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: 'Confirmar' })).toBeNull()
   })
 })
 
