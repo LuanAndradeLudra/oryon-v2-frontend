@@ -66,7 +66,7 @@ describe('a chamada do cartão do formulário (onda 5, lote 2)', () => {
   })
 
   it('os erros do gateway viram frases da tela, sem termo técnico', async () => {
-    const falha = (status: number, corpo: Record<string, unknown>) => { gatewayFalso(() => ({ status, corpo })); return copilotoApi.chamarDoFormulario('c1', 'fm1', 'salvar_etiqueta', {}).catch((e: unknown) => e as ErroDoCopiloto) }
+    const falha = (status: number, corpo: Record<string, unknown>) => { gatewayFalso(() => ({ status, corpo })); return copilotoApi.chamarDoFormulario('c1', 'fm1', 'salvar_etiqueta', {}).then(() => { throw new Error("não falhou") }, (e: unknown) => e as ErroDoCopiloto) }
     expect((await falha(409, { codigo: 'ja_enviada', error: 'x' })).message).toMatch(/já foi enviada\. Confira/)
     expect((await falha(403, { codigo: 'fora_do_formulario', error: 'ferramenta interna preparar_x' })).message).toBe('Este formulário não pode fazer essa mudança.')
     expect((await falha(404, { error: 'Formulário não encontrado.' })).message).toMatch(/não está mais disponível/)
