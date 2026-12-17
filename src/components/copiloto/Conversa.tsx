@@ -6,7 +6,7 @@
 // ação dizendo o que fazer de diferente. A folha do artefato fica ao lado (ou por cima, quando estreito);
 // os arquivos gerados (PDF, HTML, imagem) abrem na mesma folha, um de cada vez.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { useCobrancaOculta } from '@/hooks/useCobrancaOculta'
@@ -22,6 +22,8 @@ import { IndicadorDaFranquia, PilulaDoModo, PilulaDoNivel } from './Controles'
 import { aquecerCopiloto } from './aquecer'
 import { acoesAbertas, arquivosDaConversa, conversaEmMarkdown, esperandoVoce, separarResposta, turnoDaMensagem } from './estado'
 import { FolhaDoArquivo, FolhaDoArtefato } from './Artefatos'
+import type { TrechoDoPedido } from './FolhaDoDocumento'
+import type { DocumentoNaTela } from './documentos'
 import { baixarBlob, cacheDeArquivos, type ArquivoDoCopiloto } from './arquivosGerados'
 import { artefatosDaConversa, NOME_DO_TIPO, type Artefato } from './leitorDeArtefatos'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
@@ -39,6 +41,9 @@ import { avisar } from './avisos'
 import { apagarRascunhos, gravarRascunho, lerRascunho } from './rascunhos'
 import './v5.css'
 import './v5-app.css'
+
+// Onda 6, §4: a folha do documento traz os gráficos (recharts); só carrega quando a pessoa abre um documento.
+const FolhaDoDocumento = lazy(() => import('./FolhaDoDocumento'))
 
 /**
  * Depois do aceite (ou de um "ainda trabalhando" num pedido da fila), a fila espera o turno aparecer na
@@ -464,15 +469,18 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   // O arquivo gerado aberto na folha (vale só para a conversa em que foi aberto). Abrir ou fechar um
   // artefato pela mão tira o arquivo; um artefato novo ao vivo passa por cima dele.
   const [arquivoAberto, setArquivoAberto] = useState<{ conversa: string | null; arquivo: ArquivoDoCopiloto } | null>(null)
-  const escolher = (alvo: { chave: string; seq: number } | null) => { setEscolha({ alvo, ate: novoAoVivo?.seq ?? -1 }); setArquivoAberto(null) }
+  // O documento em blocos aberto na folha (onda 6, §4): um de cada vez, como o artefato e o arquivo.
+  const [documentoAberto, setDocumentoAberto] = useState<{ conversa: string | null; documentoId: string } | null>(null)
+  const escolher = (alvo: { chave: string; seq: number } | null) => { setEscolha({ alvo, ate: novoAoVivo?.seq ?? -1 }); setArquivoAberto(null); setDocumentoAberto(null) }
   const grupoAberto = mostrado ? artefatos.find((g) => g.chave === mostrado.chave) ?? null : null
   const indiceAberto = grupoAberto ? Math.max(0, grupoAberto.versoes.findIndex((v) => v.seq === mostrado?.seq)) : 0
   const arquivoNaFolha = !grupoAberto && arquivoAberto?.conversa === conversaId ? arquivoAberto.arquivo : null
+  const documentoNaFolha = !grupoAberto && documentoAberto?.conversa === conversaId ? c.estado.documentos?.find((d) => d.documentoId === documentoAberto.documentoId) ?? null : null
   // Um download por arquivo nesta conversa: abrir e baixar usam o mesmo blob.
   const arquivos = useMemo(() => cacheDeArquivos((id) => (conversaId ? copilotoApi.baixarArquivo(conversaId, id) : Promise.reject(new Error('Sem conversa')))), [conversaId])
   const largo = useMediaQuery('(min-width: 1024px)')
   const flutuante = Boolean(compacto) || !largo
-  const algoNaFolha = Boolean(grupoAberto || arquivoNaFolha)
+  const algoNaFolha = Boolean(grupoAberto || arquivoNaFolha || documentoNaFolha)
   const folhaAoLado = algoNaFolha && !flutuante
   useEffect(() => { aoMudarFolha?.(folhaAoLado) }, [folhaAoLado, aoMudarFolha])
   useEffect(() => { if (!algoNaFolha) setFolhaCheia(false) }, [algoNaFolha])
@@ -483,6 +491,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       if (folhaCheia) { setFolhaCheia(false); return }
       setEscolha({ alvo: null, ate: novoAoVivo?.seq ?? -1 })
       setArquivoAberto(null)
+      setDocumentoAberto(null)
     }
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
@@ -519,6 +528,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       baixarBlob(await arquivos.obter(id), nome)
     },
     abrirArquivo: (a) => { escolher(null); setArquivoAberto({ conversa: conversaId, arquivo: a }) },
+    abrirDocumento: (d: DocumentoNaTela) => { escolher(null); setDocumentoAberto({ conversa: conversaId, documentoId: d.documentoId }) },
     chamarDoFormulario: conversaId ? (formularioId, ferramenta, argumentos, chave) => copilotoApi.chamarDoFormulario(conversaId, formularioId, ferramenta, argumentos, chave) : undefined,
     versaoDoArtefato: (a) => (artefatos.find((g) => g.chave === a.chave)?.versoes.findIndex((v) => v.seq === a.seq) ?? 0) + 1,
     editar: conversaId && !ocupado && aoRamificar ? async (seq, novo) => {
@@ -534,6 +544,19 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     ramificar: conversaId && aoRamificar ? async (seq) => {
       try { const nova = await copilotoApi.ramificar(conversaId, seq); avisar('Conversa ramificada daqui'); aoRamificar(nova.id) } catch { avisar('Não deu para ramificar agora', 'fechar', true) }
     } : undefined,
+  }
+
+  // Onda 6, §4: "Pedir mudança neste trecho" é um pedido normal, com o trecho nas opções (o gateway parte da versão de agora).
+  const pedirMudancaNoTrecho = async (texto: string, trecho: TrechoDoPedido): Promise<string | null> => {
+    if (!conversaId) return 'Abra a conversa deste documento para pedir a mudança.'
+    try {
+      const aceito = await pedirComChave(conversaId, texto, { trecho })
+      if (aceito.fila) setNaFilaAgora((l) => [...l, { id: aceito.fila!.id, texto, criadoEm: '' }])
+      else setFilaEsperando({ texto, turnosAntes: nTurnos })
+      return null
+    } catch (e) {
+      return e instanceof ErroDoCopiloto ? e.message : 'Não deu para enviar o pedido. Tente de novo.'
+    }
   }
 
   // Cartão aberto antes da onda 3 (sem `venceEm` no evento): vale o prazo que o GET da conversa trouxe ao abrir.
@@ -659,7 +682,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
               const ultimo = i === c.estado.turnos.length - 1
               const v = conversaId ? versoes.find((x) => x.seq === t.seq) : undefined
               const navegacao = v ? { atual: v.atual, total: v.ids.length, aoIr: (i: number) => { if (v.ids[i]) aoMudarConversa(v.ids[i]) } } : undefined
-              return <Turno key={t.seq} t={t} ultimo={ultimo} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} artefatoAberto={mostrado} arquivoAberto={arquivoNaFolha?.id ?? null} encaixado={ultimo && Boolean(pendente)} versoes={navegacao} previas={previas} versoesDosArquivos={versoesDosArquivos} />
+              return <Turno key={t.seq} t={t} documentos={c.estado.documentos} documentoAberto={documentoNaFolha?.documentoId ?? null} ultimo={ultimo} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} artefatoAberto={mostrado} arquivoAberto={arquivoNaFolha?.id ?? null} encaixado={ultimo && Boolean(pendente)} versoes={navegacao} previas={previas} versoesDosArquivos={versoesDosArquivos} />
             })}
             {conversaId && !c.conectado && c.estado.turnos.length === 0 && <EsqueletoDaConversa />}
             {conversaId && c.caiu && <div className="c5-faixa" role="status"><Marca estado="vivo" tamanho={16} /><span>Reconectando… o que eu já fiz continua salvo.</span></div>}
@@ -699,6 +722,20 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
           cheia={folhaCheia}
           aoLarguraTotal={() => setFolhaCheia((x) => !x)}
         />
+      ) : documentoNaFolha && conversaId && !arquivoNaFolha ? (
+        <Suspense fallback={null}>
+          <FolhaDoDocumento
+            key={documentoNaFolha.documentoId}
+            doc={documentoNaFolha}
+            conversaId={conversaId}
+            ocupado={c.trabalhando}
+            aoPedirMudanca={pedirMudancaNoTrecho}
+            aoFechar={() => setDocumentoAberto(null)}
+            flutuante={flutuante}
+            cheia={folhaCheia}
+            aoLarguraTotal={() => setFolhaCheia((x) => !x)}
+          />
+        </Suspense>
       ) : arquivoNaFolha && (
         <FolhaDoArquivo
           key={arquivoNaFolha.id}

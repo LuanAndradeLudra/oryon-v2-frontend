@@ -22,6 +22,8 @@ import { FontesDoTurno } from './SeloDeFonte'
 import type { EstadoDaPrevia } from './previas'
 import { TextoRico } from './TextoRico'
 import { CartaoDeArtefato, MontandoArtefato } from './Artefatos'
+import { CartaoDoDocumento } from './CartaoDoDocumento'
+import type { DocumentoNaTela } from './documentos'
 import { segmentosDaMensagem, textoLegivel, type Artefato } from './leitorDeArtefatos'
 import { tamanhoLegivel } from './anexosNaCaixa'
 import { GLIFO_DO_ARQUIVO, NOME_DO_VISUALIZADOR, visualizadorDoArquivo, type ArquivoDoCopiloto } from './arquivosGerados'
@@ -48,6 +50,8 @@ export interface AcoesDoTurno {
   baixarArquivo?: (id: string, nome: string) => Promise<void>
   /** Abre o arquivo gerado na folha ao lado (só os que têm visualizador: PDF, HTML, imagem). */
   abrirArquivo?: (a: ArquivoDoCopiloto) => void
+  /** Onda 6, §4: abre o documento em blocos na folha ao lado. */
+  abrirDocumento?: (d: DocumentoNaTela) => void
   /** Visual v5: editar o pedido e começar uma nova versão da conversa daqui. */
   editar?: (seq: number, texto: string) => void
   /** Visual v5: abrir uma conversa nova com tudo até este turno. */
@@ -180,7 +184,7 @@ function Pedido({ t, aoEditar, versoes }: { t: TurnoNaTela; aoEditar?: (texto: s
   )
 }
 
-export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, encaixado = false, versoes, previas = {}, versoesDosArquivos = {} }: {
+export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, documentos, documentoAberto = null, encaixado = false, versoes, previas = {}, versoesDosArquivos = {} }: {
   t: TurnoNaTela
   /** Onda 4, §5: a versão de cada arquivo da conversa, pelo id ("versão 2 de 3"). */
   versoesDosArquivos?: Record<string, { versao: number; de: number }>
@@ -188,6 +192,9 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   artefatoAberto?: { chave: string; seq: number } | null
   /** O id do arquivo gerado que está aberto na folha. */
   arquivoAberto?: string | null
+  /** Onda 6, §4: os documentos em blocos da conversa (cada cartão fica no turno em que o documento nasceu) e o que está aberto na folha. */
+  documentos?: DocumentoNaTela[]
+  documentoAberto?: string | null
   compacto?: boolean
   ultimo: boolean
   aoVivoDesde: number
@@ -245,6 +252,8 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
           const a = sg.artefato
           return <CartaoDeArtefato key={chave} a={a} versao={acoes.versaoDoArtefato(a)} aberto={artefatoAberto?.chave === a.chave && artefatoAberto.seq === a.seq} aoAbrir={() => acoes.abrirArtefato(a)} />
         }))}
+
+        {documentos?.filter((d) => d.turnoSeq === t.seq).map((d) => <CartaoDoDocumento key={d.documentoId} d={d} aberto={documentoAberto === d.documentoId} aoAbrir={() => acoes.abrirDocumento?.(d)} />)}
 
         {aoVivo.length > 0 && <TextoAoVivo blocos={aoVivo} />}
         {emAndamento && t.tentando !== undefined && <div role="status" className="c5-fim-turno"><Marca estado="vivo" tamanho={14} />Tentando de novo…</div>}

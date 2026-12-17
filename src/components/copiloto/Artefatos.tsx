@@ -83,7 +83,7 @@ export function Indicadores({ itens }: { itens: Indicador[]; compacto?: boolean 
   )
 }
 
-function baixar(nome: string, conteudo: string, tipo: string) {
+export function baixar(nome: string, conteudo: string, tipo: string) {
   const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }))
   const link = document.createElement('a')
   link.href = url
@@ -118,7 +118,7 @@ function TabelaDeDados({ linhas }: { linhas: string[][] }) {
 }
 
 /** A folha ao lado (ou por cima): o topo com glifo, título e ações, e o corpo. Artefato e arquivo usam a mesma. */
-function MolduraDaFolha({ rotulo, glifo, titulo, subtitulo, meio, acoes, topoExtra, rotuloFechar, aoFechar, flutuante, cheia, aoLarguraTotal, children }: {
+export function MolduraDaFolha({ rotulo, glifo, titulo, subtitulo, meio, acoes, topoExtra, rotuloFechar, aoFechar, flutuante, cheia, aoLarguraTotal, children }: {
   rotulo: string
   glifo: NomeDoIcone
   titulo: string
