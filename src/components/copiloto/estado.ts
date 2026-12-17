@@ -6,13 +6,16 @@
 
 import { TEXTO_PARCIAL, lerAutomacoes, lerMotivoDaAprovacao, type AutomacoesDaEscrita, type EscopoDaMemoria, type TipoDeMemoria, type EventoDaTrilha, type FaltaDeOrigem, type ItemDaFila, type MotivoDaAprovacao, type NotaDaResposta, type PerguntaDoCopiloto } from './api'
 import { lerConsumo, type ConsumoDoPedido } from './consumo'
-import { textoLegivel } from './leitorDeArtefatos'
+import { semCercas } from './blocos/segmentos'
+import { mensagemEmTexto } from './blocos/texto'
+import { lerBlocos, type BlocoGravado } from './blocos/tipos'
 import { lerFiltros, lerPeriodo, limpo } from './fontes'
 import { lerRefDoPlano, type RefDoPlano } from './planos'
 import { lerDocumento, type DocumentoNaTela } from './documentos'
 
 export type ItemDaTrilha =
-  | { tipo: 'mensagem'; seq: number; texto: string }
+  /** `blocos`: os blocos visuais que o gateway validou, pela posição da cerca no `texto`. */
+  | { tipo: 'mensagem'; seq: number; texto: string; blocos?: BlocoGravado[] }
   | { tipo: 'etapa'; seq: number; id: string; nome?: string; texto: string; icone: string; menor: boolean; fonte: string | null; erro: boolean }
   | { tipo: 'passo'; seq: number; texto: string }
   | { tipo: 'aviso'; seq: number; texto: string }
@@ -432,7 +435,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       if (s(ev.texto).trim()) {
         // Onda 2, §8: a reescrita da conferência substitui a resposta anterior, e a anterior sai da tela.
         const substituida = typeof ev.substitui === 'number' ? ev.substitui : null
-        t.itens = [...t.itens.filter((x) => x.tipo !== 'mensagem' || x.seq !== substituida), { tipo: 'mensagem', seq: ev.seq, texto: s(ev.texto) }]
+        t.itens = [...t.itens.filter((x) => x.tipo !== 'mensagem' || x.seq !== substituida), { tipo: 'mensagem', seq: ev.seq, texto: s(ev.texto), ...(Array.isArray(ev.blocos) ? { blocos: lerBlocos(ev.blocos, s(ev.texto).length) } : {}) }]
         t.conferencia = null // texto novo ainda não foi conferido
         // A mensagem gravada vale no lugar do texto ao vivo do bloco que ela fechou (o `bloco` do evento; sem ele, o mais antigo aberto).
         t.parcial = semOBloco(t.parcial, ev.bloco)
@@ -580,12 +583,14 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
 
 export const aplicarEventos = (estado: EstadoDaConversa, evs: EventoDaTrilha[]) => evs.reduce(aplicarEvento, estado)
 
+export interface MensagemDaResposta { seq: number; texto: string; blocos?: BlocoGravado[] }
+
 /**
  * A resposta do turno e a trilha antes dela. As mensagens antes de uma ferramenta são andamento
  * ("Vou olhar as campanhas") e ficam na trilha; a resposta é o que veio depois da última ferramenta.
  * Depois de uma revisão (conferência de origem), a resposta antiga sai da tela e a trilha diz que foi refeita.
  */
-export function separarResposta(t: TurnoNaTela): { trilha: ItemDaTrilha[]; resposta: Array<{ seq: number; texto: string }> } {
+export function separarResposta(t: TurnoNaTela): { trilha: ItemDaTrilha[]; resposta: MensagemDaResposta[] } {
   let corte = 0
   t.itens.forEach((x, i) => { if (x.tipo === 'revisao') corte = i + 1 })
   const antesDaRevisao = t.itens.slice(0, corte).filter((x) => x.tipo !== 'mensagem')
@@ -599,7 +604,11 @@ export function separarResposta(t: TurnoNaTela): { trilha: ItemDaTrilha[]; respo
   const resposta = depoisDaAvaliacao.length ? depoisDaAvaliacao : finais
   const andamento = finais.filter((m) => !resposta.includes(m))
   const trilha = [...antesDaRevisao, ...itens.slice(0, ultimaEtapa + 1), ...andamento, ...itens.slice(ultimaEtapa + 1).filter((x) => x.tipo !== 'mensagem')]
-  return { trilha, resposta: resposta.map((m) => ({ seq: m.seq, texto: m.texto })) }
+  return {
+    // O bloco é da resposta: na trilha, a mensagem de andamento sai só com o texto.
+    trilha: trilha.map((x) => (x.tipo === 'mensagem' ? { ...x, texto: semCercas(x.texto) } : x)),
+    resposta: resposta.map((m) => ({ seq: m.seq, texto: m.texto, ...(m.blocos ? { blocos: m.blocos } : {}) })),
+  }
 }
 
 /** "De onde vieram os dados": as consultas do turno, sem repetir. */
@@ -763,7 +772,7 @@ export function conversaEmMarkdown(e: EstadoDaConversa, titulo: string | null, a
   for (const t of e.turnos) {
     const { resposta } = separarResposta(t)
     partes.push('', `## ${t.pedido}`, '')
-    partes.push(resposta.length ? resposta.map((m) => textoLegivel(m.texto)).join('\n\n') : '_(sem resposta)_')
+    partes.push(resposta.length ? resposta.map(mensagemEmTexto).join('\n\n') : '_(sem resposta)_')
   }
   return partes.join('\n') + '\n'
 }

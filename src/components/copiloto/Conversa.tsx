@@ -41,6 +41,7 @@ import { avisar } from './avisos'
 import { apagarRascunhos, gravarRascunho, lerRascunho } from './rascunhos'
 import './v5.css'
 import './v5-app.css'
+import './blocos/blocos.css'
 
 // Onda 6, §4: a folha do documento traz os gráficos (recharts); só carrega quando a pessoa abre um documento.
 const FolhaDoDocumento = lazy(() => import('./FolhaDoDocumento'))
@@ -543,6 +544,13 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     // `avancado`: o pedido sai com a chave da análise aprofundada, que usa o nível Avançado (o Desfazer do plano só existe nele).
     repetir: (pedido, anexosDoPedido, opcoes) => { if (!anexosDoPedido || !(ocupado || enviandoAgora.current)) void enviar(pedido, undefined, anexosDoPedido, undefined, opcoes?.avancado) },
     cartaoAberto: Boolean(pendente),
+    // O texto do botão é do modelo e vai como fala da pessoa. Se ele leu conteúdo de fora (paciente, página), a pessoa lê antes
+    // de enviar. Com uma decisão aberta, o envio viraria a resposta dela (`enviar`): os botões esperam.
+    pedirDoBloco: pendente || loteSaindo || c.estado.encerrada ? undefined : (pedido) => {
+      if (!c.estado.contaminada) { void enviar(pedido); return }
+      setTexto((atual) => (atual.trim() ? `${atual.trimEnd()}\n${pedido}` : pedido))
+      avisar('O pedido está na caixa. Confira e envie.')
+    },
     // Clicar no cartão só abre (fechar é pelo X ou Esc).
     abrirArtefato: (a) => escolher({ chave: a.chave, seq: a.seq }),
     baixarArquivo: async (id, nome) => {

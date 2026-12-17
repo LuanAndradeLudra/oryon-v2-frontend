@@ -24,7 +24,10 @@ import { TextoRico } from './TextoRico'
 import { CartaoDeArtefato, MontandoArtefato } from './Artefatos'
 import { CartaoDoDocumento } from './CartaoDoDocumento'
 import type { DocumentoNaTela } from './documentos'
-import { segmentosDaMensagem, textoLegivel, type Artefato } from './leitorDeArtefatos'
+import type { Artefato } from './leitorDeArtefatos'
+import { BlocoNaResposta, PlantaDoBloco } from './blocos/Blocos'
+import { segmentosAoVivo, segmentosDaResposta } from './blocos/segmentos'
+import { mensagemEmTexto } from './blocos/texto'
 import { tamanhoLegivel } from './anexosNaCaixa'
 import { GLIFO_DO_ARQUIVO, NOME_DO_VISUALIZADOR, visualizadorDoArquivo, type ArquivoDoCopiloto } from './arquivosGerados'
 import { IconeC5 } from './IconesDoCopiloto'
@@ -47,6 +50,8 @@ export interface AcoesDoTurno {
   repetir: (pedido: string, anexos?: string[], opcoes?: { avancado?: boolean }) => void
   /** Há decisão aberta na conversa (cartão ou pergunta): um pedido novo viraria resposta a ela. */
   cartaoAberto?: boolean
+  /** O botão de um bloco de ações: manda o pedido, ou o deixa na caixa para a pessoa ler antes. */
+  pedirDoBloco?: (pedido: string) => void
   abrirArtefato: (a: Artefato) => void
   versaoDoArtefato: (a: Artefato) => number
   baixarArquivo?: (id: string, nome: string) => Promise<void>
@@ -86,9 +91,11 @@ const ESPERA_DO_CONFERINDO_MS = 600
 function TextoAoVivo({ blocos }: { blocos: Array<{ bloco: number; texto: string }> }) {
   return (
     <>
-      {blocos.map((b) => segmentosDaMensagem(b.texto, 0).map((sg, i) => (
-        // O cartão do artefato só aparece com a mensagem gravada; até lá, "montando".
-        sg.tipo === 'texto' ? <TextoRico key={`${b.bloco}-${i}`} texto={sg.texto} /> : <MontandoArtefato key={`${b.bloco}-${i}`} />
+      {blocos.map((b) => segmentosAoVivo(b.texto).map((sg, i) => (
+        // O cartão do artefato e o bloco só aparecem com a mensagem gravada; até lá, "montando".
+        sg.tipo === 'texto' ? <TextoRico key={`${b.bloco}-${i}`} texto={sg.texto} />
+          : sg.tipo === 'montando_bloco' ? <PlantaDoBloco key={`${b.bloco}-${i}`} visual={sg.visual} />
+            : <MontandoArtefato key={`${b.bloco}-${i}`} />
       )))}
     </>
   )
@@ -219,7 +226,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   const seqAvaliado = ultimaResposta?.seq ?? 0
   const avaliacao = useAvaliacao(avaliacoes[seqAvaliado], (nota, detalhe) => acoes.avaliar(seqAvaliado, nota, detalhe))
   const copiar = () => {
-    const texto = resposta.map((m) => textoLegivel(m.texto)).join('\n\n').trim()
+    const texto = resposta.map(mensagemEmTexto).join('\n\n').trim()
     navigator.clipboard?.writeText(texto).then(() => avisar('Copiado'), () => {})
   }
   const aoVivo = textoAoVivo(t)
@@ -247,10 +254,11 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
           .map((a) => <CartaoAprovacao key={a.acaoId} a={a} previa={previas[a.acaoId]} aoBuscarPrevia={() => acoes.buscarPrevia?.(a.acaoId)} aoDecidir={(d) => acoes.decidir(a.acaoId, d)} aoPedir={(pedido) => acoes.repetir(pedido, undefined, { avancado: true })} desfazerBloqueado={acoes.cartaoAberto} />)}
         {mostrarAguarda && <LinhaAguarda />}
 
-        {resposta.map((m) => segmentosDaMensagem(m.texto, m.seq).map((sg, i) => {
+        {resposta.map((m) => segmentosDaResposta(m.texto, m.seq, m.blocos).map((sg, i) => {
           const chave = `${m.seq}-${i}`
           if (sg.tipo === 'texto') return <TextoRico key={chave} texto={sg.texto} className={m.seq >= aoVivoDesde ? 'c5-texto-novo' : undefined} />
-          if (sg.tipo === 'montando') return <MontandoArtefato key={chave} />
+          if (sg.tipo === 'bloco') return <BlocoNaResposta key={chave} b={sg.bloco} conferir={sg.conferir} aoPedir={acoes.pedirDoBloco} />
+          if (sg.tipo !== 'artefato') return <MontandoArtefato key={chave} />
           const a = sg.artefato
           return <CartaoDeArtefato key={chave} a={a} versao={acoes.versaoDoArtefato(a)} aberto={artefatoAberto?.chave === a.chave && artefatoAberto.seq === a.seq} aoAbrir={() => acoes.abrirArtefato(a)} />
         }))}

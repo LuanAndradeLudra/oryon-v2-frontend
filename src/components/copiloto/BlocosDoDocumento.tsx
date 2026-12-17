@@ -5,9 +5,10 @@
 // gráfico que quebra mostra o aviso e os números em tabela. Todo texto do documento vai num <bdi> (pode ser de fora).
 // Os gráficos são do recharts; cada um só é montado quando chega perto da tela (um documento tem até 200 blocos).
 
-import { Component, cloneElement, createContext, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { cloneElement, createContext, useContext, type ReactElement, type ReactNode } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { cn } from '@/lib/utils'
+import { Contem, useChegou } from './desenhoSeguro'
 import { IconeC5 } from './IconesDoCopiloto'
 import {
   colunaEmReais, DIAS_DA_SEMANA, EXPLICACAO_DO_SELO, NOME_DO_SELO, numeroEmPortugues, valorCurto, valorEmTexto, variacaoEmTexto,
@@ -35,34 +36,6 @@ interface ModoDeDesenho {
 }
 const Modo = createContext<ModoDeDesenho>({ paleta: PALETA_DA_TELA, papel: false })
 export const ModoDoDocumento = Modo.Provider
-
-// ── Para não montar 200 gráficos de uma vez ─────────────────────────────────
-
-function useChegou(forcar: boolean): [(el: HTMLElement | null) => void, boolean] {
-  const [chegou, setChegou] = useState(forcar || typeof IntersectionObserver === 'undefined')
-  const [el, setEl] = useState<HTMLElement | null>(null)
-  useEffect(() => {
-    if (chegou || !el) return
-    // Um navegador que não sabe observar (ou um que falha ao criar o observador) mostra o gráfico de uma vez.
-    let o: IntersectionObserver
-    try {
-      o = new IntersectionObserver((vistos) => { if (vistos.some((v) => v.isIntersecting)) setChegou(true) }, { rootMargin: '400px 0px' })
-      o.observe(el)
-    } catch {
-      setChegou(true)
-      return
-    }
-    return () => o.disconnect()
-  }, [chegou, el])
-  return [setEl, chegou]
-}
-
-/** Um gráfico que quebra não leva o documento junto: mostra o aviso e os números. */
-class Contem extends Component<{ children: ReactNode; reserva: ReactNode }, { quebrou: boolean }> {
-  state = { quebrou: false }
-  static getDerivedStateFromError() { return { quebrou: true } }
-  render() { return this.state.quebrou ? this.props.reserva : this.props.children }
-}
 
 // ── Peças comuns ─────────────────────────────────────────────────────────────
 
@@ -106,7 +79,7 @@ function Numeros({ colunas, linhas }: { colunas: string[]; linhas: Array<Array<s
 }
 
 /** O gráfico no tamanho certo: com largura fixa no PDF; na tela, do tamanho do lugar (e já com um tamanho para o primeiro desenho). */
-function Quadro({ altura, children }: { altura: number; children: ReactElement<{ width?: number; height?: number }> }) {
+export function Quadro({ altura, children }: { altura: number; children: ReactElement<{ width?: number; height?: number }> }) {
   const { largura, papel } = useContext(Modo)
   if (largura) return <div className="c5-doc-grafico" style={{ width: largura, height: altura }}>{cloneElement(children, { width: largura, height: altura })}</div>
   return (
