@@ -115,8 +115,9 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   // Quem aquece é a pessoa daquela empresa: trocar de empresa ou de login tem o próprio intervalo.
   const pessoa = user?.id ? `${user.tenantId ?? ''}:${user.id}` : null
   const cobrancaOculta = useCobrancaOculta()
-  // Relida a cada minuto e no fim de cada pedido (o consumo dele já conta).
-  const franquia = useFranquia(c.estado.turnos.filter((t) => t.fim).length)
+  // Relida a cada minuto e no fim de cada pedido que termina ao vivo (o consumo dele já conta): os turnos da trilha
+  // antiga, lidos ao abrir a conversa, não pedem uma leitura cada um.
+  const franquia = useFranquia(c.estado.turnos.filter((t) => t.fim && t.seq >= c.aoVivoDesde).length)
   // Onda 5, §2.4: o rascunho desta conversa volta; ele fica só neste navegador e sai no logout e na troca de empresa.
   const [texto, setTexto] = useState(() => lerRascunho(pessoa, conversaId))
   const pessoaAntes = useRef(pessoa)

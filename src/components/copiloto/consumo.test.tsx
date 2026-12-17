@@ -83,6 +83,17 @@ describe('na conversa', () => {
     expect(await screen.findByText('Este pedido usou menos de 0,1% da franquia do mês')).toBeTruthy()
   })
 
+  it('onda 6, F4: abrir uma conversa com 20 turnos antigos lê a franquia uma vez; só o fim de turno ao vivo a relê', async () => {
+    const g = abrir()
+    const antigo = { em: '2026-01-01T10:00:00.000Z' }
+    const turnos = Array.from({ length: 20 }, (_, i): Array<[string, Record<string, unknown>]> => [['turno', { pedido: `Pedido ${i}`, ...antigo }], ['fim_turno', { motivo: 'end_turn', ...antigo }]]).flat()
+    await g.emitir(...turnos)
+    expect(await screen.findByText('Pedido 19')).toBeTruthy()
+    expect(g.de('GET', '/franquia')).toHaveLength(1)
+    await g.emitir(['turno', { pedido: 'Agora' }], ['fim_turno', { motivo: 'end_turn' }])
+    await vi.waitFor(() => expect(g.de('GET', '/franquia')).toHaveLength(2))
+  })
+
   it('no Avançado, com pouco restando, avisa antes de enviar', async () => {
     abrir()
     expect(await screen.findByText('Pedidos assim costumam usar cerca de 1,3% da franquia; restam 4%.')).toBeTruthy()
