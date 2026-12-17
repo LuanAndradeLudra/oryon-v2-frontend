@@ -74,3 +74,8 @@ export function destinoDaFonte(f: FonteComTela): { href: string; semFiltro: stri
   const q = new URLSearchParams(aplicados)
   return { href: q.size ? `${f.tela}?${q.toString()}` : f.tela, semFiltro: entradas.filter(([k]) => !le.includes(k)).map(([, v]) => v) }
 }
+
+/** Os códigos que a conferência do turno trouxe ("F1", "F2"…); nulo: a conferência ainda não chegou. */
+export function codigosDasFontes(fontes: FonteDaConferencia[] | undefined): ReadonlySet<string> | null {
+  return fontes ? new Set(fontes.flatMap((f) => (f.codigo && CODIGO.test(f.codigo) ? [`F${Number(f.codigo.slice(1))}`] : []))) : null
+}

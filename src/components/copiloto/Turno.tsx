@@ -17,7 +17,7 @@ import { CartaoPerguntas, type RespostaDoCartao } from './CartaoPerguntas'
 import { separarResposta, textoAoVivo, textoDoRebaixamento, type TurnoNaTela } from './estado'
 import { OrigemDosNumeros } from './Origem'
 import { CartaoDoFormulario } from './Formulario'
-import { fontesPorCodigo } from './fontes'
+import { codigosDasFontes, fontesPorCodigo } from './fontes'
 import { FontesDoTurno } from './SeloDeFonte'
 import type { EstadoDaPrevia } from './previas'
 import { TextoRico } from './TextoRico'
@@ -216,7 +216,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   const mostrarAguarda = encaixado && (perguntaAberta || abertas.length > 0)
 
   return (
-    <FontesDoTurno.Provider value={fontesPorCodigo(t.conferencia?.fontes)}>
+    <FontesDoTurno.Provider value={{ porCodigo: fontesPorCodigo(t.conferencia?.fontes), conhecidos: codigosDasFontes(t.conferencia?.fontes) }}>
     <article className="c5-turno-wrap" aria-label={`Pedido: ${t.pedido}`}>
       <Pedido t={t} versoes={versoes} aoEditar={acoes.editar ? (v) => acoes.editar!(t.seq, v) : undefined} />
       <div className="c5-turno c5-entra">

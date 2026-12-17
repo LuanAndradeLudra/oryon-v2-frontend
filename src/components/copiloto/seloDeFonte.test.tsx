@@ -39,10 +39,24 @@ describe('o selo de fonte', () => {
     expect(selo.getAttribute('title')).toContain('abre sem filtro; filtre por whatsapp')
   })
 
-  it('código que não existe no turno fica sem link; sem conferência ainda, também', () => {
-    mostrar(turno('Veja [F7].', [negocios]))
+  it('código que a conferência não tem sai do texto; com a conferência ainda por vir, fica só o rótulo, sem link', () => {
+    mostrar(turno('Veja [F7] aqui.', [negocios]))
+    expect(screen.queryByText('F7')).toBeNull()
+    expect(document.body.textContent).not.toContain('[F7]')
+    expect(document.body.textContent).toContain('Veja  aqui.')
+  })
+
+  it('sem conferência ainda (texto recém-escrito), o selo aparece sem link', () => {
+    mostrar(turno('Veja [F7].', null))
     expect(screen.queryByRole('link', { name: /F7/ })).toBeNull()
     expect(screen.getByText('F7').tagName).toBe('SUP')
+  })
+
+  it('fonte da conferência sem tela continua selo, sem link; "F03" vale por F3', () => {
+    mostrar(turno('Dois [F2] e [F03].', [{ ...relatorio, tela: null }, { ...negocios, codigo: 'F3' }]))
+    expect(screen.getByText('F2').tagName).toBe('SUP')
+    expect(screen.queryByRole('link', { name: /F2/ })).toBeNull()
+    expect(screen.getByRole('link', { name: /Abrir a fonte F03/ })).toBeTruthy()
   })
 
   it('a rota da fonte é do app: endereço de fora, com esquema ou barra dupla, não vira link', () => {
