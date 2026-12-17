@@ -129,6 +129,8 @@ export interface FormularioNaTela {
   ferramentas: string[]
   /** A conversa tinha lido texto de fora quando o formulário abriu: os valores pré-preenchidos podem vir dele. */
   contaminada: boolean
+  /** O formulário veio de uma cópia da conversa (edição, ramo): fica à vista, mas só abre na conversa original. */
+  encerrado: boolean
 }
 
 export interface EtapaDoPlano {
@@ -474,7 +476,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       if (s(ev.texto).trim()) t.ajustes = [...(t.ajustes ?? []), { seq: ev.seq, texto: s(ev.texto) }]
       break
     case 'formulario':
-      if (s(ev.id) && !t.formularios?.some((f) => f.id === s(ev.id))) t.formularios = [...(t.formularios ?? []), { seq: ev.seq, id: s(ev.id), tipo: s(ev.tipoDoFormulario), recurso: s(ev.recurso), dados: ev.dados, ferramentas: Array.isArray(ev.ferramentas) ? ev.ferramentas.filter((n): n is string => typeof n === 'string') : [], contaminada: ev.contaminada === true }]
+      if (s(ev.id) && !t.formularios?.some((f) => f.id === s(ev.id))) t.formularios = [...(t.formularios ?? []), { seq: ev.seq, id: s(ev.id), tipo: s(ev.tipoDoFormulario), recurso: s(ev.recurso), dados: ev.dados, ferramentas: Array.isArray(ev.ferramentas) ? ev.ferramentas.filter((n): n is string => typeof n === 'string') : [], contaminada: ev.contaminada === true, encerrado: ev.encerrado === true }]
       break
     case 'devolvida': {
       // O turno fechado já não espera ninguém: o gateway só devolve com o trabalho em andamento.

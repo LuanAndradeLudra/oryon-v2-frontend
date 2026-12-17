@@ -44,9 +44,20 @@ export function esquecerPacoteDosCartoes() {
 }
 
 export function CartaoDoFormulario({ f, chamar }: { f: FormularioNaTela; chamar?: ChamarDoFormulario }) {
+  if (f.encerrado) return <FormularioEncerrado />
   const inicial = chamar && (FORMULARIOS_NO_QUADRO as readonly string[]).includes(f.tipo) ? resultadoInicial(f.dados, f.ferramentas) : null
   if (!chamar || !inicial) return <PreviaDoFormulario f={f} />
   return <QuadroDoFormulario f={f} chamar={chamar} inicial={inicial} />
+}
+
+/** Cópia da conversa (editar um pedido, ramificar): o formulário fica à vista, mas quem o recebe é a conversa original. */
+function FormularioEncerrado() {
+  return (
+    <div className="c5-fim-turno c5-formulario" role="status">
+      <IconeC5 nome="plano" tamanho={14} />
+      <span>Este formulário ficou na conversa original.</span>
+    </div>
+  )
 }
 
 function PreviaDoFormulario({ f }: { f: FormularioNaTela }) {
