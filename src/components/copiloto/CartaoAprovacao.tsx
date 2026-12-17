@@ -189,6 +189,7 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
         {!varias && previas[0] && <p className="c5-efeito"><bdi>{previas[0].efeito}</bdi></p>}
         <p className="c5-nada-feito">Nada foi feito ainda.{!espera && prazo !== null && ` Vale até ${hora(prazo)}.`}</p>
       </div>
+      {a.devolvida && <Alerta>{a.devolvida}</Alerta>}
       <p role="status" className="sr-only">{previa.fase === 'carregando' ? 'Buscando os detalhes da ação' : previa.fase === 'pronta' ? 'Detalhes da ação prontos para conferir' : ''}</p>
       {previa.fase === 'carregando' && <Esqueleto />}
       {previa.fase === 'pronta' && <AvisoDaReleitura p={previa} verbo={a.critica ? 'confirmar' : 'aprovar'} />}

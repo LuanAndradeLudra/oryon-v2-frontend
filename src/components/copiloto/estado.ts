@@ -39,6 +39,8 @@ export interface AprovacaoNaTela {
   resultado?: ResultadoDoItem[] | null
   /** O arquivo não subiu e a ação não saiu (`decidido.naoFeita`): não foi a pessoa que recusou. */
   naoFeita?: boolean
+  /** Onda 5 (evento `devolvida`): a decisão não chegou ao trabalho e o cartão voltou a ficar aberto; o texto é do gateway. */
+  devolvida?: string
 }
 
 /** Um item do resultado da ação aprovada (onda 3, §9.3); no lote, os feitos vêm juntos ("48 itens"). */
@@ -70,6 +72,8 @@ export interface PerguntaNaTela {
   respondida: { resumo: string; acao: string } | null
   /** Onda 3, §2.1: até quando a espera vale (nulo: o gateway não mandou). */
   venceEm?: string | null
+  /** Onda 5 (evento `devolvida`): a resposta não chegou ao trabalho e a pergunta voltou a ficar aberta. */
+  devolvida?: string
 }
 
 /** O evento `memoria` (onda 3, §3.3): o que a conversa gravou ou tirou, ou o cartão que espera a pessoa. */
@@ -307,6 +311,9 @@ function lerEntrega(ev: EventoDaTrilha): EntregaRevisada | null {
   return { volta: ev.volta, resultado: ev.resultado as EntregaRevisada['resultado'], pendencias: pendencias.slice(0, MAIS_PONTOS) }
 }
 
+/** Frase da tela para quando o `devolvida` vem sem o texto (o gateway manda o texto; isto é só a rede de segurança). */
+const DEVOLVIDA_SEM_TEXTO = 'Não consegui levar a sua decisão ao trabalho. Decida de novo.'
+
 /** Frase da tela para quando o evento vem sem o texto (o gateway manda o texto; isto é só a rede de segurança). */
 const NAO_COMECOU_SEM_TEXTO = 'Não consegui começar este pedido. Tente de novo.'
 
@@ -434,6 +441,14 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
     case 'formulario':
       if (s(ev.id) && !t.formularios?.some((f) => f.id === s(ev.id))) t.formularios = [...(t.formularios ?? []), { seq: ev.seq, id: s(ev.id), tipo: s(ev.tipoNoCorpo), recurso: s(ev.recurso), dados: ev.dados }]
       break
+    case 'devolvida': {
+      // O turno fechado já não espera ninguém: o gateway só devolve com o trabalho em andamento.
+      if (t.fim) break
+      const texto = s(ev.texto).trim() || DEVOLVIDA_SEM_TEXTO
+      if (s(ev.acaoId)) t.aprovacoes = t.aprovacoes.map((a) => (a.acaoId === ev.acaoId ? { ...a, estado: 'aberta', devolvida: texto, resultado: null, naoFeita: undefined } : a))
+      else if (s(ev.perguntaId)) t.perguntas = t.perguntas.map((p) => (p.id === ev.perguntaId ? { ...p, respondida: null, devolvida: texto } : p))
+      break
+    }
     case 'tentando':
       t.tentando = Number.isInteger(ev.tentativa) ? Number(ev.tentativa) : 1
       break

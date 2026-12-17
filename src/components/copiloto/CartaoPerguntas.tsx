@@ -21,6 +21,9 @@ export interface RespostaDoCartao {
 const tituloDaPergunta = (p: PerguntaNaTela) =>
   p.entendi.length > 0 ? 'O que entendi' : p.rodada ? `Entrevista · rodada ${p.rodada.n}${p.rodada.nome ? `: ${p.rodada.nome}` : ''}` : 'Antes de começar'
 
+/** Onda 5: a resposta não chegou ao trabalho e a pergunta voltou (evento `devolvida`). */
+const Devolvida = ({ texto }: { texto?: string }) => (texto ? <div className="c5-alerta-d"><IconeC5 nome="espera" /><span>{texto}</span></div> : null)
+
 export function CartaoPerguntas({ p, aoResponder }: { p: PerguntaNaTela; aoResponder: (r: RespostaDoCartao) => Promise<void> }) {
   const titulo = tituloDaPergunta(p)
   const espera = p.venceEm && !p.respondida ? prazoDaEspera(p.venceEm) : null
@@ -54,6 +57,7 @@ export function CartaoPerguntas({ p, aoResponder }: { p: PerguntaNaTela; aoRespo
           <h4>Antes de montar, confira se é isso</h4>
           {p.motivo && <p className="c5-efeito">{p.motivo}</p>}
         </div>
+        <Devolvida texto={p.devolvida} />
         <ul className="c5-entendi-l">{p.entendi.map((x, i) => <li key={i}>{x}</li>)}</ul>
         {corrigindo ? (
           <>
@@ -98,6 +102,7 @@ export function CartaoPerguntas({ p, aoResponder }: { p: PerguntaNaTela; aoRespo
         <h4>{q.pergunta}{q.varias ? ' (pode marcar mais de uma)' : ''}</h4>
         {p.motivo && atual === 0 && <p className="c5-efeito">{p.motivo}</p>}
       </div>
+      <Devolvida texto={p.devolvida} />
       <div key={atual} className="c5-escolhas c5-entra" role={q.varias ? 'group' : 'radiogroup'} aria-label={q.pergunta}>
         {q.opcoes.map((o, k) => (
           <button key={k} type="button" className="c5-escolha" role={q.varias ? 'checkbox' : 'radio'} aria-checked={escolhas[atual].includes(k)} onClick={() => escolher(k)}>
