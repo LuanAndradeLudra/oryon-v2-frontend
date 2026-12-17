@@ -45,7 +45,7 @@ describe('o selo de fonte', () => {
   })
 
   it('/pipelines/<id> vale como /pipelines, e responsavelId vira `resp` (o id que a página de funis lê)', () => {
-    const f = fontesPorCodigo([{ ...negocios, tela: '/pipelines/9b1c2d3e', filtros: { responsavelId: 'u-1', etapaId: 'e-1' } }]).F1
+    const f = fontesPorCodigo([{ ...negocios, periodo: null, tela: '/pipelines/9b1c2d3e', filtros: { responsavelId: 'u-1', etapaId: 'e-1' } }]).F1
     const d = destinoDaFonte(f)
     expect(d.href).toBe('/pipelines/9b1c2d3e?resp=u-1')
     expect(d.semFiltro).toEqual(['etapa'])
