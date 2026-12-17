@@ -70,6 +70,10 @@ export interface PreviaDaAcao {
   regras?: Array<{ texto: string; respeitada: true }> | null
   /** Onda 5, §5.4: só na aprovação de `preparar_kit_da_marca` (lido por `lerKit`; vem de uma página de fora). */
   kit?: unknown
+  /** Onda 6, §3.5: o plano de mudança que a aprovação executa ou desfaz (lido por `lerRefDoPlano`; ausente no backend de antes). */
+  plano?: unknown
+  /** Onda 6, §3.4: a prévia do desfazer, item a item (lida por `lerPreviaDoDesfazer`; ausente no backend de antes). */
+  desfazer?: unknown
 }
 
 /** Aprovar exige o hash da prévia que a pessoa viu; recusar, não. */

@@ -281,3 +281,39 @@
 .c5-formulario-moldura.c5-ao-lado iframe { flex:1; min-height:0; height:auto; }
 .c5-formulario-aviso { margin:0 0 8px; }
 .c5-formulario-moldura.c5-ao-lado .c5-formulario-aviso { margin:8px 14px; }
+
+/* Onda 6, §3.5: o plano de mudança no cartão. */
+.c5-plano { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.c5-plano-topo { margin:0; font-size:14px; color:var(--tx); }
+.c5-plano-topo b { font-weight:600; }
+.c5-plano-erro-n { color:var(--danger); font-weight:600; }
+.c5-plano-ajuda { margin:0; font-size:13px; color:var(--tx2); }
+.c5-plano-resumo { margin:0; font-size:13px; color:var(--tx2); }
+.c5-plano-itens { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:6px; max-height:420px; overflow:auto; }
+.c5-plano-item { display:flex; flex-direction:column; gap:4px; padding:8px 10px; border:1px solid var(--borda); border-radius:var(--r-md); background:var(--raise); min-width:0; overflow-wrap:anywhere; }
+.c5-plano-fora { border-style:dashed; }
+.c5-plano-linha { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
+.c5-plano-marca { display:flex; align-items:flex-start; gap:8px; font-size:13px; color:var(--tx); cursor:pointer; min-width:0; }
+.c5-plano-marca input { margin-top:3px; flex-shrink:0; accent-color:var(--brand); }
+.c5-plano-valid { flex-shrink:0; font-size:11px; font-weight:600; line-height:16px; padding:0 8px; border-radius:999px; border:1px solid currentColor; }
+.c5-plano-ok { color:var(--ok); } .c5-plano-aviso { color:var(--warn); } .c5-plano-erro { color:var(--danger); }
+.c5-plano-msgs { margin:0; padding:0 0 0 18px; font-size:13px; }
+.c5-plano-m-ok { color:var(--tx2); } .c5-plano-m-aviso { color:var(--warn); } .c5-plano-m-erro { color:var(--danger); }
+.c5-plano-depende { font-size:12px; color:var(--tx2); }
+.c5-plano-valores { margin:0; }
+.c5-plano-valor { color:var(--tx); white-space:pre-wrap; }
+.c5-plano-origem { display:block; font-size:12px; color:var(--tx2); }
+.c5-plano-olhe { color:var(--warn); }
+.c5-plano-resultado { display:flex; flex-wrap:wrap; gap:2px 10px; font-size:13px; color:var(--tx2); }
+.c5-plano-estado { font-weight:600; color:var(--tx); }
+.c5-plano-e-feito, .c5-plano-e-ja_existia { color:var(--ok); }
+.c5-plano-e-falhou, .c5-plano-e-conflito, .c5-plano-e-nao_feito { color:var(--danger); }
+.c5-plano-desfeito { color:var(--tx2); }
+.c5-barra-plano { height:6px; border-radius:999px; background:var(--hover); overflow:hidden; }
+.c5-barra-plano i { display:block; height:100%; background:var(--brand); transition:width .25s linear; }
+.c5-plano-desfazer { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.c5-plano-desfazer small { font-size:12px; color:var(--tx2); }
+.c5-plano-grupo { display:flex; flex-direction:column; gap:4px; }
+.c5-plano-grupo h5 { margin:0; font-size:14px; font-weight:600; color:var(--tx); }
+.c5-plano-grupo > small { font-size:12px; color:var(--tx2); }
+.c5-plano-n { font-weight:400; color:var(--tx2); }

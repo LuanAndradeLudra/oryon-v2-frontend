@@ -8,6 +8,7 @@ import { TEXTO_PARCIAL, lerAutomacoes, lerMotivoDaAprovacao, type AutomacoesDaEs
 import { lerConsumo, type ConsumoDoPedido } from './consumo'
 import { textoLegivel } from './leitorDeArtefatos'
 import { lerFiltros, lerPeriodo, limpo } from './fontes'
+import { lerRefDoPlano, type RefDoPlano } from './planos'
 
 export type ItemDaTrilha =
   | { tipo: 'mensagem'; seq: number; texto: string }
@@ -41,6 +42,8 @@ export interface AprovacaoNaTela {
   naoFeita?: boolean
   /** Onda 5 (evento `devolvida`): a decisão não chegou ao trabalho e o cartão voltou a ficar aberto; o texto é do gateway. */
   devolvida?: string
+  /** Onda 6, §3.5: o plano de mudança que a aprovação executa ou desfaz (o evento o traz quando o gateway o sabe). */
+  plano?: RefDoPlano
 }
 
 /** Um item do resultado da ação aprovada (onda 3, §9.3); no lote, os feitos vêm juntos ("48 itens"). */
@@ -489,6 +492,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
         acaoId: s(ev.acaoId), seq: ev.seq, nome: s(ev.nome), entrada: semCodigoInterno(ev.entrada ?? {}) as Record<string, unknown>, risco: s(ev.risco), classe: s(ev.classe),
         critica: Boolean(ev.critica), contaminada: Boolean(ev.contaminada), semOrigem: (ev.semOrigem as FaltaDeOrigem[] | undefined) ?? [], estado: 'aberta',
         automacoes: lerAutomacoes(ev.automacoes), motivo: lerMotivoDaAprovacao(ev.motivo), venceEm: s(ev.venceEm) || null,
+        ...(lerRefDoPlano(ev.plano) ? { plano: lerRefDoPlano(ev.plano)! } : {}),
       }]
       break
     case 'decidido':
