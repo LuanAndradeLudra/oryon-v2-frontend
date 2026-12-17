@@ -1,25 +1,28 @@
 // ─── O cartão da marca (onda 5, §5.4) ────────────────────────────────────────
 //
 // Na aprovação de `preparar_kit_da_marca`, a prévia traz `kit { antes, depois, coresDaPagina, endereco, dominioDaConta }`.
-// Aqui as cores viram amostras (antes → depois), a fonte aparece pelo nome e o logo novo aparece SÓ como imagem PNG ou
-// JPEG num `data:` URL: nunca SVG, nunca HTML. Tudo vem de uma página de fora: valida o formato e tira caractere invisível.
+// Aqui as cores viram amostras (antes → depois), a fonte aparece pelo nome e o logo novo aparece SÓ como imagem PNG,
+// JPEG ou WebP: nunca SVG, nunca HTML. A prévia traz só o id do logo; a imagem é buscada no gateway com o login da
+// pessoa. Tudo vem de uma página de fora: valida o formato e tira caractere invisível.
 
+import { useEffect, useState } from 'react'
+import { copilotoApi } from './api'
 import { IconeC5 } from './IconesDoCopiloto'
 import { limpo } from './fontes'
 
 export const TITULO_DO_KIT = 'Encontrei estas cores, fonte e logo — uso e guardo?'
 
 const HEX = /^#[0-9a-f]{6}$/i
-const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
-/** O logo que o backend aceita chega em até 500 KB; em base64 passa de 680 mil caracteres. */
-const MAIOR_BASE64 = 900_000
-const TIPOS_DE_IMAGEM: Record<string, 'png' | 'jpeg'> = { 'image/png': 'png', png: 'png', 'image/jpeg': 'jpeg', jpeg: 'jpeg', jpg: 'jpeg' }
+/** O id do logo vira parte do endereço: só letras, números, hífen e sublinhado. */
+const ID_DO_LOGO = /^[A-Za-z0-9_-]{1,80}$/
+const TIPOS_DE_IMAGEM: Record<string, 'png' | 'jpeg' | 'webp'> = { 'image/png': 'png', png: 'png', 'image/jpeg': 'jpeg', jpeg: 'jpeg', jpg: 'jpeg', 'image/webp': 'webp', webp: 'webp' }
 const MAIS_CORES = 12
 
 interface LadoLido {
   cores: { primaria: string; secundaria: string; destaque: string } | null
   fonte: string | null
-  logo: { tipo: string; tamanho: number; src: string | null } | null
+  /** `id`: nulo quando o logo não pode virar imagem (formato que não vale ou id torto). */
+  logo: { tipo: string; tamanho: number; id: string | null } | null
 }
 export interface KitLido {
   antes: LadoLido
@@ -39,9 +42,8 @@ function lado(v: unknown): LadoLido {
     ? { primaria: texto(c.primaria), secundaria: texto(c.secundaria), destaque: texto(c.destaque) } : null
   const tipo = texto(l.tipo, 40).toLowerCase()
   const imagem = TIPOS_DE_IMAGEM[tipo]
-  const b64 = typeof l.base64 === 'string' ? l.base64 : ''
-  const src = imagem && b64.length > 0 && b64.length <= MAIOR_BASE64 && BASE64.test(b64) ? `data:image/${imagem};base64,${b64}` : null
-  return { cores, fonte: texto(o.fonte) || null, logo: tipo ? { tipo, tamanho: Number(l.tamanho) > 0 ? Number(l.tamanho) : 0, src } : null }
+  const id = typeof l.id === 'string' && ID_DO_LOGO.test(l.id) ? l.id : null
+  return { cores, fonte: texto(o.fonte) || null, logo: tipo ? { tipo, tamanho: Number(l.tamanho) > 0 ? Number(l.tamanho) : 0, id: imagem ? id : null } : null }
 }
 
 /** O kit como o contrato diz; sem os dois lados, nulo (a prévia cai no formato comum). */
@@ -71,12 +73,31 @@ function Amostra({ hex, rotulo }: { hex: string; rotulo?: string }) {
 const KB = (b: number) => `${Math.max(1, Math.round(b / 1024))} KB`
 const nomeDoTipo = (t: string) => (TIPOS_DE_IMAGEM[t] ? TIPOS_DE_IMAGEM[t].toUpperCase() : t.replace('image/', '').replace('+xml', '').toUpperCase())
 
+/** O logo novo como imagem: busca com o login da pessoa (o `<img src>` não leva credencial) e solta o endereço ao sair. */
+function ImagemDoLogo({ id }: { id: string }) {
+  const [src, setSrc] = useState<string | null>(null)
+  useEffect(() => {
+    let vivo = true
+    let url: string | null = null
+    copilotoApi.logo(id).then((blob) => {
+      if (!vivo) return
+      url = URL.createObjectURL(blob)
+      setSrc(url)
+    }).catch(() => undefined)
+    return () => {
+      vivo = false
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [id])
+  return src ? <img src={src} alt="Logo encontrado" style={{ maxHeight: 48, maxWidth: 160, objectFit: 'contain', background: '#fff', borderRadius: 4, border: '1px solid var(--bd, rgba(128,128,128,.4))' }} /> : null
+}
+
 function LogoDoLado({ l, novo }: { l: LadoLido['logo']; novo: boolean }) {
-  if (!l) return <span>Sem logo</span>
+  if (!l) return <span>{novo ? 'sem logo novo' : 'Sem logo'}</span>
   const resumo = `${nomeDoTipo(l.tipo)}${l.tamanho ? ` · ${KB(l.tamanho)}` : ''}`
-  // Só PNG e JPEG viram imagem, e só o logo novo traz os bytes; o resto é só o nome do tipo.
-  return novo && l.src
-    ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><img src={l.src} alt="Logo encontrado" style={{ maxHeight: 48, maxWidth: 160, objectFit: 'contain', background: '#fff', borderRadius: 4, border: '1px solid var(--bd, rgba(128,128,128,.4))' }} /><small>{resumo}</small></span>
+  // Só PNG, JPEG e WebP viram imagem, e só a do logo novo; o resto é só o nome do tipo.
+  return novo && l.id
+    ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><ImagemDoLogo id={l.id} /><small>{resumo}</small></span>
     : <span>{resumo}</span>
 }
 

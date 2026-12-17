@@ -22,6 +22,8 @@ import { FontesDoTurno } from './SeloDeFonte'
 import type { EstadoDaPrevia } from './previas'
 import { TextoRico } from './TextoRico'
 import { CartaoDeArtefato, MontandoArtefato } from './Artefatos'
+import { CartaoDoDocumento } from './CartaoDoDocumento'
+import type { DocumentoNaTela } from './documentos'
 import { segmentosDaMensagem, textoLegivel, type Artefato } from './leitorDeArtefatos'
 import { tamanhoLegivel } from './anexosNaCaixa'
 import { GLIFO_DO_ARQUIVO, NOME_DO_VISUALIZADOR, visualizadorDoArquivo, type ArquivoDoCopiloto } from './arquivosGerados'
@@ -32,6 +34,7 @@ import { useAvaliacao } from './useAvaliacao'
 import { textoDoConsumo } from './consumo'
 import { ConversasAntigas, MemoriaDaConversa } from './MemoriaNaConversa'
 import { EntregaRevisadaNaTela, FaixaNaoComecou, PontoDaConversa } from './Continuidade'
+import { PendenciasDaRotina, SeloDaRotina } from './PendenciasDaRotina'
 
 export interface AcoesDoTurno {
   decidir: (acaoId: string, d: DecisaoDaPessoa) => Promise<void>
@@ -47,6 +50,8 @@ export interface AcoesDoTurno {
   baixarArquivo?: (id: string, nome: string) => Promise<void>
   /** Abre o arquivo gerado na folha ao lado (só os que têm visualizador: PDF, HTML, imagem). */
   abrirArquivo?: (a: ArquivoDoCopiloto) => void
+  /** Onda 6, §4: abre o documento em blocos na folha ao lado. */
+  abrirDocumento?: (d: DocumentoNaTela) => void
   /** Visual v5: editar o pedido e começar uma nova versão da conversa daqui. */
   editar?: (seq: number, texto: string) => void
   /** Visual v5: abrir uma conversa nova com tudo até este turno. */
@@ -179,7 +184,7 @@ function Pedido({ t, aoEditar, versoes }: { t: TurnoNaTela; aoEditar?: (texto: s
   )
 }
 
-export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, encaixado = false, versoes, previas = {}, versoesDosArquivos = {} }: {
+export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, documentos, documentoAberto = null, encaixado = false, versoes, previas = {}, versoesDosArquivos = {} }: {
   t: TurnoNaTela
   /** Onda 4, §5: a versão de cada arquivo da conversa, pelo id ("versão 2 de 3"). */
   versoesDosArquivos?: Record<string, { versao: number; de: number }>
@@ -187,6 +192,9 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   artefatoAberto?: { chave: string; seq: number } | null
   /** O id do arquivo gerado que está aberto na folha. */
   arquivoAberto?: string | null
+  /** Onda 6, §4: os documentos em blocos da conversa (cada cartão fica no turno em que o documento nasceu) e o que está aberto na folha. */
+  documentos?: DocumentoNaTela[]
+  documentoAberto?: string | null
   compacto?: boolean
   ultimo: boolean
   aoVivoDesde: number
@@ -222,6 +230,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
     <article className="c5-turno-wrap" aria-label={`Pedido: ${t.pedido}`}>
       <Pedido t={t} versoes={versoes} aoEditar={acoes.editar ? (v) => acoes.editar!(t.seq, v) : undefined} />
       <div className="c5-turno c5-entra">
+        {t.rotina && <SeloDaRotina />}
         {t.ponto && <PontoDaConversa p={t.ponto} />}
         {!t.naoComecou && <Atividade plano={t.plano} trilha={trilha} emAndamento={emAndamento} suaVez={suaVez} inicioEm={t.inicioEm} fimEm={t.fimEm} motivoDoFim={t.fim?.motivo ?? null} aoVivo={ultimo} recusadas={t.aprovacoes.filter((a) => a.estado === 'recusada' && !a.naoFeita).length} />}
         {t.naoComecou && <FaixaNaoComecou n={t.naoComecou} podeTentar={ultimo} aoTentar={() => acoes.repetir(t.pedido, t.anexos.map((x) => x.id).filter(Boolean))} />}
@@ -233,7 +242,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
         {!encaixado && usarLote && <RevisaoEmLote abertas={emLote} previas={previas} escolhas={escolhasDoLote} aoEscolher={(m) => setEscolhasDoLote((e) => ({ ...e, ...m }))} aoBuscarPrevia={(id) => acoes.buscarPrevia?.(id)} aoDecidir={acoes.decidir} />}
         {t.aprovacoes
           .filter((a) => a.estado !== 'aberta' || (!encaixado && !(usarLote && !a.critica)))
-          .map((a) => <CartaoAprovacao key={a.acaoId} a={a} previa={previas[a.acaoId]} aoBuscarPrevia={() => acoes.buscarPrevia?.(a.acaoId)} aoDecidir={(d) => acoes.decidir(a.acaoId, d)} />)}
+          .map((a) => <CartaoAprovacao key={a.acaoId} a={a} previa={previas[a.acaoId]} aoBuscarPrevia={() => acoes.buscarPrevia?.(a.acaoId)} aoDecidir={(d) => acoes.decidir(a.acaoId, d)} aoPedir={(pedido) => acoes.repetir(pedido)} />)}
         {mostrarAguarda && <LinhaAguarda />}
 
         {resposta.map((m) => segmentosDaMensagem(m.texto, m.seq).map((sg, i) => {
@@ -244,6 +253,8 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
           return <CartaoDeArtefato key={chave} a={a} versao={acoes.versaoDoArtefato(a)} aberto={artefatoAberto?.chave === a.chave && artefatoAberto.seq === a.seq} aoAbrir={() => acoes.abrirArtefato(a)} />
         }))}
 
+        {documentos?.filter((d) => d.turnoSeq === t.seq).map((d) => <CartaoDoDocumento key={d.documentoId} d={d} aberto={documentoAberto === d.documentoId} aoAbrir={() => acoes.abrirDocumento?.(d)} />)}
+
         {aoVivo.length > 0 && <TextoAoVivo blocos={aoVivo} />}
         {emAndamento && t.tentando !== undefined && <div role="status" className="c5-fim-turno"><Marca estado="vivo" tamanho={14} />Tentando de novo…</div>}
         {conferindo && <div role="status" className="c5-fim-turno"><Marca estado="vivo" tamanho={14} />Conferindo os valores…</div>}
@@ -253,6 +264,8 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
             {t.arquivos.map((a) => <ArquivoGerado key={a.id} a={a} aberto={arquivoAberto === a.id} versao={versoesDosArquivos[a.id]} aoAbrir={acoes.abrirArquivo} aoBaixar={acoes.baixarArquivo} />)}
           </ul>
         )}
+
+        {t.pendencias && <PendenciasDaRotina ids={t.pendencias.map((x) => x.id)} />}
 
         {t.propostas.map((p) => (
           <div key={p.id} className="c5-fim-turno"><IconeC5 nome="conferido" tamanho={14} />Propus para a memória da conta: “{p.texto}”. A gestão decide em Esperando você.</div>

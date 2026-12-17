@@ -70,6 +70,10 @@ export interface PreviaDaAcao {
   regras?: Array<{ texto: string; respeitada: true }> | null
   /** Onda 5, §5.4: só na aprovação de `preparar_kit_da_marca` (lido por `lerKit`; vem de uma página de fora). */
   kit?: unknown
+  /** Onda 6, §3.5: o plano de mudança que a aprovação executa ou desfaz (lido por `lerRefDoPlano`; ausente no backend de antes). */
+  plano?: unknown
+  /** Onda 6, §3.4: a prévia do desfazer, item a item (lida por `lerPreviaDoDesfazer`; ausente no backend de antes). */
+  desfazer?: unknown
 }
 
 /** Aprovar exige o hash da prévia que a pessoa viu; recusar, não. */
@@ -113,6 +117,8 @@ export interface ExtrasDoPedido {
   quando?: 'agora'
   /** Onda 5, §4: o pedido vira uma tarefa; `aceitouPct` é o teto que a pessoa viu e aceitou (sem ele, 400). */
   tarefa?: { aceitouPct: number }
+  /** Onda 6, §4: o pedido é sobre um trecho de um documento (o gateway responde com uma versão nova, a partir da base). */
+  trecho?: { documentoId: string; blocoId: string }
 }
 
 /** O que o gateway responde a um pedido: começou (`classe`, `agente`) ou entrou na fila, atrás de outro (onda 5, §2.1). */
@@ -254,12 +260,15 @@ export class ErroDoCopiloto extends Error {
   readonly id?: string
   /** Em `custo_mudou` (onda 5, §4): o teto da tarefa de agora, em % da franquia. */
   readonly tarefaPct?: number
-  constructor(message: string, status: number, codigo?: string, id?: string, tarefaPct?: number) {
+  /** Em `versao_mudou` (onda 6, §4): a versão do documento de agora. */
+  readonly versao?: number
+  constructor(message: string, status: number, codigo?: string, id?: string, tarefaPct?: number, versao?: number) {
     super(message)
     this.status = status
     this.codigo = codigo
     this.id = id
     this.tarefaPct = tarefaPct
+    this.versao = versao
   }
 }
 
@@ -299,10 +308,10 @@ async function chamar<T>(caminho: string, init: RequestInit = {}, textos: Record
   } catch {
     throw new ErroDoCopiloto('Não consegui falar com o Copiloto. Confira a conexão e tente de novo.', 0)
   }
-  const corpo = (await res.json().catch(() => ({}))) as { error?: string; codigo?: string; id?: unknown; tarefaPct?: unknown }
+  const corpo = (await res.json().catch(() => ({}))) as { error?: string; codigo?: string; id?: unknown; tarefaPct?: unknown; versao?: unknown }
   if (!res.ok) {
     const pct = typeof corpo.tarefaPct === 'number' && Number.isFinite(corpo.tarefaPct) && corpo.tarefaPct > 0 ? corpo.tarefaPct : undefined
-    throw new ErroDoCopiloto(textos[corpo.codigo ?? ''] ?? corpo.error ?? 'O Copiloto não respondeu como esperado.', res.status, corpo.codigo, typeof corpo.id === 'string' ? corpo.id : undefined, pct)
+    throw new ErroDoCopiloto(textos[corpo.codigo ?? ''] ?? corpo.error ?? 'O Copiloto não respondeu como esperado.', res.status, corpo.codigo, typeof corpo.id === 'string' ? corpo.id : undefined, pct, typeof corpo.versao === 'number' && Number.isInteger(corpo.versao) ? corpo.versao : undefined)
   }
   return corpo as T
 }
@@ -359,7 +368,14 @@ export const copilotoApi = {
     ...(extra.anexos?.length ? { anexos: extra.anexos } : {}),
     ...(extra.quando ? { quando: extra.quando } : {}),
     ...(extra.tarefa ? { tarefa: true, aceitouPct: extra.tarefa.aceitouPct } : {}),
+    ...(extra.trecho ? { trecho: { documentoId: extra.trecho.documentoId, blocoId: extra.trecho.blocoId } } : {}),
   })),
+  /** Onda 6, §4: o documento (a versão mais nova, ou a `versao` pedida) e a lista de versões. O corpo vem cru: `lerRespostaDoDocumento` o lê. */
+  documento: (conversaId: string, documentoId: string, versao?: number) =>
+    chamar<unknown>(`/copiloto/conversas/${conversaId}/documentos/${documentoId}${versao ? `?versao=${versao}` : ''}`),
+  /** Onda 6, §4: salva um bloco com a versão que a pessoa viu. 409 `versao_mudou` (com `versao`): o documento mudou. O corpo vem cru. */
+  editarBlocoDoDocumento: (conversaId: string, documentoId: string, blocoId: string, conteudo: unknown, versao: number) =>
+    chamar<unknown>(`/copiloto/conversas/${conversaId}/documentos/${documentoId}/blocos/${blocoId}`, { method: 'PUT', body: JSON.stringify({ conteudo, versao }) }),
   /**
    * Onda 5, §8.1: o cartão do formulário chama uma ferramenta pela rota do gateway (só as que o formulário declarou).
    * `chave`: um UUID novo a cada clique em Salvar; o mesmo clique repetido não grava duas vezes (o gateway devolve `repetida: true`).
@@ -421,6 +437,18 @@ export const copilotoApi = {
       throw new ErroDoCopiloto(corpo.error ?? 'Não deu para baixar agora.', res.status)
     }
     return res.blob()
+  },
+  /**
+   * Onda 6: o logo da prévia do kit da marca, pelo id (`GET /copiloto/logos/:id`, com o login da pessoa). Só vale imagem
+   * PNG, JPEG ou WebP: o que o gateway mandar com outro tipo é recusado aqui.
+   */
+  logo: async (id: string): Promise<Blob> => {
+    const token = await getAgentToken()
+    const res = await fetch(`${COPILOTO_BASE}/copiloto/logos/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${token}` } })
+    if (!res.ok) throw new ErroDoCopiloto('Não deu para abrir o logo agora.', res.status)
+    const blob = await res.blob()
+    if (!/^image\/(png|jpeg|webp)$/.test(blob.type)) throw new ErroDoCopiloto('O logo não veio como imagem.', 415)
+    return blob
   },
   /** Tira um anexo antes de enviar (sai também da Anthropic). */
   tirarAnexo: (id: string) => chamar<unknown>(`/copiloto/anexos/${id}`, { method: 'DELETE' }),

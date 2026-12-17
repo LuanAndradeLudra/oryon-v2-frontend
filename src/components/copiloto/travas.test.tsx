@@ -95,6 +95,42 @@ describe('Garantido pelo sistema, na Memória', () => {
     await waitFor(() => expect(backend.put).toHaveBeenCalledWith('/regras-da-empresa', { semDisparo: [], descontoMaximoPct: 12.5 }))
   })
 
+  it('onda 6, F3: "Até o fim do dia" grava 24:00 numa janela que não é de dia inteiro, e o campo Até some', async () => {
+    abrir(true, { semDisparo: [], descontoMaximoPct: null })
+    backend.put.mockImplementation(async (_url: string, corpo: unknown) => ({ data: corpo }))
+    const b = await bloco()
+    fireEvent.click(await within(b).findByRole('button', { name: 'Mudar' }))
+    fireEvent.click(within(b).getByRole('button', { name: 'Adicionar horário' }))
+    const linha = within(b).getByRole('group', { name: /Horário sem disparo/ })
+    fireEvent.change(within(linha).getByLabelText('De'), { target: { value: '18:00' } })
+    fireEvent.click(within(linha).getByLabelText('Até o fim do dia'))
+    expect(within(linha).queryByLabelText('Até')).toBeNull()
+    fireEvent.click(within(b).getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(backend.put).toHaveBeenCalledWith('/regras-da-empresa', { semDisparo: [{ dia: 5, de: '18:00', ate: '24:00' }], descontoMaximoPct: null }))
+  })
+
+  it('onda 6, F3: o limite é de 50 horários; na 50ª o botão de acrescentar some', async () => {
+    abrir(true, { semDisparo: Array.from({ length: 49 }, () => ({ dia: 1, de: '08:00', ate: '12:00' })), descontoMaximoPct: null })
+    const b = await bloco()
+    fireEvent.click(await within(b).findByRole('button', { name: 'Mudar' }))
+    fireEvent.click(within(b).getByRole('button', { name: 'Adicionar horário' }))
+    expect(within(b).getAllByRole('group', { name: /Horário sem disparo/ })).toHaveLength(50)
+    expect(within(b).queryByRole('button', { name: 'Adicionar horário' })).toBeNull()
+    expect(b.textContent).toContain('50 horários')
+  })
+
+  it('onda 6, F3: 400 sem texto em português vira mensagem nossa; com texto em português, o do backend', async () => {
+    abrir(true, { semDisparo: [], descontoMaximoPct: 10 })
+    backend.put.mockRejectedValueOnce({ response: { status: 400, data: { message: ['semDisparo.0.ate must match /^(...)$/ regular expression'] } } })
+    const b = await bloco()
+    fireEvent.click(await within(b).findByRole('button', { name: 'Mudar' }))
+    fireEvent.click(within(b).getByRole('button', { name: 'Salvar' }))
+    expect(await within(b).findByText(/Algum horário ou o desconto não vale/)).toBeTruthy()
+    backend.put.mockRejectedValueOnce({ response: { status: 400, data: { message: 'Os horários não podem se repetir.' } } })
+    fireEvent.click(within(b).getByRole('button', { name: 'Salvar' }))
+    expect(await within(b).findByText('Os horários não podem se repetir.')).toBeTruthy()
+  })
+
   it('sem conseguir ler, diz isso e não inventa regra', async () => {
     backend.get.mockRejectedValue(new Error('rede'))
     gatewayFalso((c) => (c.caminho === '/memoria' ? { corpo: memoria(true) } : { corpo: {} }))

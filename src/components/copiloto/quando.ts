@@ -1,5 +1,7 @@
 // ─── Datas na tela do Copiloto, sempre no horário de Brasília ────────────────
 
+import { useEffect, useState } from 'react'
+
 const PARTES = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
 function partes(iso: string | number): Record<string, string> | null {
@@ -41,4 +43,24 @@ export function prazoDaEspera(venceEm: string, agora = Date.now()): string | nul
   const as = `às ${Number(f.hour)}h${f.minute === '00' ? '' : f.minute}`
   const quando = dias === 0 ? 'hoje' : dias === 1 ? 'amanhã' : dias < 7 ? f.weekday.replace('-feira', '') : `${f.day}/${f.month}`
   return `vale até ${quando} ${as}`
+}
+
+/**
+ * A frase inteira da espera no cartão. Vencido, diz que nada será feito (a ação não sai sozinha); antes disso, até quando vale.
+ * Nulo quando a data não vale.
+ */
+export function textoDaEspera(venceEm: string, agora = Date.now()): string | null {
+  const prazo = prazoDaEspera(venceEm, agora)
+  if (prazo === null) return null
+  return prazo === 'o prazo venceu' ? 'O prazo venceu: nada será feito' : `Esperando você · ${prazo}`
+}
+
+/** O relógio da tela, relido a cada minuto: o cartão aberto vira "venceu" e "hoje" sem precisar de nova renderização de fora. */
+export function useAgora(passoMs = 60_000): number {
+  const [agora, setAgora] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setAgora(Date.now()), passoMs)
+    return () => clearInterval(id)
+  }, [passoMs])
+  return agora
 }

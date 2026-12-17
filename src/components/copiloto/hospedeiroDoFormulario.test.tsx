@@ -199,6 +199,25 @@ describe('hospedeiro do formulário: o quadro na tela', () => {
     expect(g.de('GET', '/cartoes')).toHaveLength(1)
   })
 
+  it('onda 6, F5: versão nova do pacote que o gateway diz estar igual (304): pergunta com o ETag guardado e usa o guardado', async () => {
+    gatewayFalso((c) => (c.caminho === '/cartoes' ? { corpo: PACOTE } : undefined))
+    const comGateway = globalThis.fetch
+    const pedidos: Array<string | undefined> = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
+      if (!String(url).endsWith('/copiloto/cartoes')) return comGateway(url, init)
+      const etag = (init.headers as Record<string, string> | undefined)?.['If-None-Match']
+      pedidos.push(etag)
+      return etag ? new Response(null, { status: 304 }) : comGateway(url, init)
+    }))
+    const um = montarNaTela(formulario())
+    await quadro()
+    um.unmount()
+    montarNaTela(formulario({ id: 'fm2', recurso: 'ui://oryon/outra/cartoes.html' }))
+    await waitFor(() => expect(pedidos).toHaveLength(2))
+    expect(pedidos).toEqual([undefined, `"${PACOTE.uri}"`])
+    expect((await quadro()).getAttribute('srcdoc')).toContain('/* cartão */')
+  })
+
   it('só a janela do quadro conversa com o hospedeiro; a chamada vai à rota do formulário', async () => {
     gatewayFalso((c) => (c.caminho === '/cartoes' ? { corpo: PACOTE } : undefined))
     const chamar = vi.fn(async () => ({ resultado: { content: [], structuredContent: { resposta: 'Salvei.' }, isError: false } }))

@@ -8,6 +8,8 @@ import { TEXTO_PARCIAL, lerAutomacoes, lerMotivoDaAprovacao, type AutomacoesDaEs
 import { lerConsumo, type ConsumoDoPedido } from './consumo'
 import { textoLegivel } from './leitorDeArtefatos'
 import { lerFiltros, lerPeriodo, limpo } from './fontes'
+import { lerRefDoPlano, type RefDoPlano } from './planos'
+import { lerDocumento, type DocumentoNaTela } from './documentos'
 
 export type ItemDaTrilha =
   | { tipo: 'mensagem'; seq: number; texto: string }
@@ -41,6 +43,8 @@ export interface AprovacaoNaTela {
   naoFeita?: boolean
   /** Onda 5 (evento `devolvida`): a decisão não chegou ao trabalho e o cartão voltou a ficar aberto; o texto é do gateway. */
   devolvida?: string
+  /** Onda 6, §3.5: o plano de mudança que a aprovação executa ou desfaz (o evento o traz quando o gateway o sabe). */
+  plano?: RefDoPlano
 }
 
 /** Um item do resultado da ação aprovada (onda 3, §9.3); no lote, os feitos vêm juntos ("48 itens"). */
@@ -225,6 +229,10 @@ export interface TurnoNaTela {
   formularios?: FormularioNaTela[]
   /** Onda 5, §3.2: o provedor falhou e o gateway está tentando de novo (nº da tentativa); some quando o trabalho segue. */
   tentando?: number
+  /** Onda 6, §2.4: o turno é de uma tarefa agendada (`turno.rotina`): ninguém pediu, e a sessão só lê. */
+  rotina?: boolean
+  /** Onda 6, §2.4: as propostas que a tarefa deixou para a pessoa aprovar (evento `proposta_de_acao`). */
+  pendencias?: Array<{ seq: number; id: string; acao: string }>
 }
 
 /** `furado`: faltou um pedaço no meio (aviso perdido ou troca de instância): o bloco espera o `mensagem` final. */
@@ -266,6 +274,8 @@ export interface EstadoDaConversa {
   avaliacoes: Record<number, NotaDaResposta>
   /** Onda 5, §2.1: os pedidos que esperam a vez (o evento `fila` traz a lista inteira a cada mudança). */
   fila: ItemDaFila[]
+  /** Onda 6, §4: os documentos em blocos da conversa, cada um na versão mais nova que a trilha trouxe. */
+  documentos?: DocumentoNaTela[]
 }
 
 export const estadoVazio = (): EstadoDaConversa => ({ ultimoSeq: 0, turnos: [], contaminada: false, encerrada: false, avaliacoes: {}, fila: [] })
@@ -282,6 +292,7 @@ function lerFila(v: unknown): ItemDaFila[] {
 }
 
 const s = (v: unknown) => (typeof v === 'string' ? v : '')
+const ehIdDaPendencia = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
 
 /**
  * Sem o código interno que confirma uma ação crítica (`token`, "ocf.…"): ele não diz nada à pessoa e não
@@ -370,6 +381,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       anexos: Array.isArray(ev.anexos) ? (ev.anexos as Array<{ id?: unknown; nome?: unknown; tamanho?: unknown }>).map((a) => ({ id: String(a.id ?? ''), nome: String(a.nome ?? 'arquivo'), tamanho: Number(a.tamanho ?? 0) })) : [],
       plano: [], itens: [], aprovacoes: [], perguntas: [], propostas: [], conferencia: null, fim: null,
       inicioEm: s(ev.em), fimEm: null,
+      ...(ev.rotina ? { rotina: true } : {}),
     })
     return novo
   }
@@ -390,6 +402,14 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
     novo.turnos = novo.turnos.map((t) => (t.memorias?.some((m) => m.acao === 'proposta' && m.id === s(ev.id))
       ? { ...t, memorias: t.memorias.map((m) => (m.acao === 'proposta' && m.id === s(ev.id) ? { ...m, decidida } : m)) }
       : t))
+    return novo
+  }
+  // O documento vale pela versão inteira do último evento; a pessoa e o Copiloto mudam só a versão, e o cartão fica no turno em que ele nasceu.
+  if (ev.tipo === 'documento') {
+    const atual = estado.documentos?.find((d) => d.documentoId === ev.documentoId)
+    const d = lerDocumento(ev, atual?.turnoSeq ?? estado.turnos[estado.turnos.length - 1]?.seq ?? 0)
+    if (!d || (atual && d.versao <= atual.versao)) return novo
+    novo.documentos = atual ? (estado.documentos ?? []).map((x) => (x.documentoId === d.documentoId ? d : x)) : [...(estado.documentos ?? []), d]
     return novo
   }
   if (ev.tipo === 'avaliacao') return { ...novo, avaliacoes: { ...estado.avaliacoes, [Number(ev.alvoSeq)]: ev.nota === 'ruim' ? 'ruim' : 'boa' } }
@@ -489,7 +509,12 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
         acaoId: s(ev.acaoId), seq: ev.seq, nome: s(ev.nome), entrada: semCodigoInterno(ev.entrada ?? {}) as Record<string, unknown>, risco: s(ev.risco), classe: s(ev.classe),
         critica: Boolean(ev.critica), contaminada: Boolean(ev.contaminada), semOrigem: (ev.semOrigem as FaltaDeOrigem[] | undefined) ?? [], estado: 'aberta',
         automacoes: lerAutomacoes(ev.automacoes), motivo: lerMotivoDaAprovacao(ev.motivo), venceEm: s(ev.venceEm) || null,
+        ...(lerRefDoPlano(ev.plano) ? { plano: lerRefDoPlano(ev.plano)! } : {}),
       }]
+      break
+    case 'proposta_de_acao':
+      // Só `{ acao, pendenciaId }`: o resto (o que será feito, o resultado) a tela lê da Pendência, no backend.
+      if (ehIdDaPendencia(ev.pendenciaId) && !t.pendencias?.some((p) => p.id === ev.pendenciaId)) t.pendencias = [...(t.pendencias ?? []), { seq: ev.seq, id: ev.pendenciaId, acao: s(ev.acao).slice(0, 60) }]
       break
     case 'decidido':
       t.aprovacoes = t.aprovacoes.map((a) => (a.acaoId === ev.acaoId ? { ...a, estado: ev.aprovada ? 'aprovada' : 'recusada', ...(ev.naoFeita === true ? { naoFeita: true } : {}) } : a))
