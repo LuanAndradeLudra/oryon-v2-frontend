@@ -18,7 +18,7 @@ import { AutomacoesDaAcao, automacoesPedemCuidado, DetalhesDaPrevia, ListaDePrev
 import { AndamentoDoPlano, PlanoParaAprovar, PreviaDoDesfazerNaTela, type ListaVista } from './PlanoDeMudanca'
 import { guardarRefDoPlano, lerPreviaDoDesfazer, lerRefDoPlano, motivoDoMesmoAssim, MOTIVO_DO_PLANO_MUDOU, refGuardadaDoPlano, type RefDoPlano } from './planos'
 import { prazoDaPrevia, type EstadoDaPrevia } from './previas'
-import { hora, prazoDaEspera } from './quando'
+import { hora, textoDaEspera, useAgora } from './quando'
 
 const FIM: Record<AprovacaoNaTela['estado'], string> = {
   aberta: '',
@@ -177,6 +177,7 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
   const [enviando, setEnviando] = useState<'principal' | 'recusar' | null>(null)
   const [lista, setLista] = useState<ListaVista>('carregando')
   const cartao = useRef<HTMLElement>(null)
+  const agora = useAgora()
   const armado = useBotaoArmado(previa.fase === 'pronta' ? `${a.acaoId} ${previa.hash}` : null, cartao)
   const plano = refDoPlano(a, previa.fase === 'pronta' || previa.fase === 'incompleta' ? previa.previas : [])
   const planoGuardar = plano?.id
@@ -201,14 +202,14 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
   const desfazDoPlano = plano?.acao === 'desfazer' && previas[0]?.desfazer !== undefined ? lerPreviaDoDesfazer(previas[0].desfazer) : null
   const problema = impedimento(previa) ?? (semListaDoPlano && previa.fase === 'pronta' ? SEM_PREVIA.semLista : null)
   // Onda 3, §2.8: o prazo da espera manda; o da prévia (que o gateway renova) só vale no gateway de antes.
-  const espera = a.venceEm ? prazoDaEspera(a.venceEm) : null
+  const espera = a.venceEm ? textoDaEspera(a.venceEm, agora) : null
   const risco = a.risco && a.risco !== 'low' ? ` · risco ${RISCO_EM_PORTUGUES[a.risco] ?? a.risco}` : ''
   // A prévia é mais nova que o evento: só sem ela (conversa antiga, ou ainda carregando) valem as do evento.
   const automacoesDoEvento = previas.some((p) => p.automacoes !== undefined) ? null : a.automacoes
   return (
     <section ref={cartao} tabIndex={-1} aria-label={`${a.critica ? 'Confirmação' : 'Aprovação'}: ${titulo}`} aria-busy={previa.fase === 'carregando'} className={cn('c5-decisao c5-com-previa', a.critica && 'c5-critica')}>
       <div>
-        <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>{a.critica ? 'Ação crítica · precisa da sua confirmação' : 'Precisa da sua aprovação'}{risco}</span>{espera && <span className="c5-passo">Esperando você · {espera}</span>}</div>
+        <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>{a.critica ? 'Ação crítica · precisa da sua confirmação' : 'Precisa da sua aprovação'}{risco}</span>{espera && <span className="c5-passo">{espera}</span>}</div>
         <h4><bdi>{titulo}</bdi></h4>
         {!varias && previas[0] && <p className="c5-efeito"><bdi>{previas[0].efeito}</bdi></p>}
         <p className="c5-nada-feito">Nada foi feito ainda.{!espera && prazo !== null && ` Vale até ${hora(prazo)}.`}</p>
@@ -282,6 +283,7 @@ export function RevisaoEmLote({ abertas, previas, escolhas, aoEscolher, aoBuscar
   aoEnviar?: (enviando: boolean) => void
 }) {
   const [enviando, setEnviando] = useState(false)
+  const agora = useAgora()
   const secao = useRef<HTMLElement>(null)
   // As que já esperavam na primeira renderização e não pedem cuidado entram marcadas; as que chegam depois, desmarcadas.
   const iniciais = useRef<Set<string> | null>(null)
@@ -298,6 +300,9 @@ export function RevisaoEmLote({ abertas, previas, escolhas, aoEscolher, aoBuscar
     return { a, previa, hash: previa.fase === 'pronta' && (escolhas[a.acaoId] ?? padrao(a)) ? previa.hash : null }
   })
   const marcadas = itens.filter((x) => x.hash).length
+  // O lote vale até o primeiro prazo que vence.
+  const menorPrazo = abertas.reduce<string | null>((m, a) => (a.venceEm && Number.isFinite(Date.parse(a.venceEm)) && (m === null || Date.parse(a.venceEm) < Date.parse(m)) ? a.venceEm : m), null)
+  const espera = menorPrazo ? textoDaEspera(menorPrazo, agora) : null
   const buscando = itens.some((x) => x.previa.fase === 'carregando')
   const armado = useBotaoArmado(buscando ? null : itens.map(({ a, previa }) => `${a.acaoId} ${previa.fase === 'pronta' ? previa.hash : '-'}`).join(' '), secao)
   const enviar = async () => {
@@ -309,7 +314,7 @@ export function RevisaoEmLote({ abertas, previas, escolhas, aoEscolher, aoBuscar
   return (
     <section ref={secao} tabIndex={-1} aria-label="Revisão em lote" aria-busy={buscando} className="c5-decisao c5-com-previa">
       <div>
-        <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>Precisa da sua aprovação</span></div>
+        <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>Precisa da sua aprovação</span>{espera && <span className="c5-passo">{espera}</span>}</div>
         <h4>{abertas.length} mudanças esperam a sua aprovação</h4>
         <p className="c5-efeito">Nada foi feito ainda. Desmarque o que não deve acontecer.</p>
       </div>
