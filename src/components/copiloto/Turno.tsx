@@ -26,6 +26,8 @@ import { CartaoDoDocumento } from './CartaoDoDocumento'
 import type { DocumentoNaTela } from './documentos'
 import type { Artefato } from './leitorDeArtefatos'
 import { BlocoNaResposta, PlantaDoBloco } from './blocos/Blocos'
+import { Desenho } from './blocos/Desenho'
+import { useDesenhosDaConversa } from './blocos/desenhos'
 import { segmentosAoVivo, segmentosDaResposta } from './blocos/segmentos'
 import { mensagemEmTexto } from './blocos/texto'
 import { tamanhoLegivel } from './anexosNaCaixa'
@@ -230,6 +232,9 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
     navigator.clipboard?.writeText(texto).then(() => avisar('Copiado'), () => {})
   }
   const aoVivo = textoAoVivo(t)
+  // O desenho que o texto não posicionou entra depois da resposta.
+  const postos = new Set(resposta.flatMap((m) => m.blocos?.flatMap((b) => (b.bloco?.tipo === 'desenho' ? [b.bloco.id] : [])) ?? []))
+  const soltos = useDesenhosDaConversa().lista.filter((d) => d.turnoSeq === t.seq && !postos.has(d.id))
   // O texto já está escrito e falta a conferência dos números (ela fecha com o evento `conferencia` ou o fim do turno).
   const conferindo = useDepoisDe(emAndamento && !suaVez && resposta.length > 0 && aoVivo.length === 0 && !t.conferencia, ESPERA_DO_CONFERINDO_MS)
   const mostrarAguarda = encaixado && (perguntaAberta || abertas.length > 0)
@@ -262,6 +267,8 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
           const a = sg.artefato
           return <CartaoDeArtefato key={chave} a={a} versao={acoes.versaoDoArtefato(a)} aberto={artefatoAberto?.chave === a.chave && artefatoAberto.seq === a.seq} aoAbrir={() => acoes.abrirArtefato(a)} />
         }))}
+
+        {(resposta.length > 0 || t.fim) && soltos.map((d) => <Desenho key={d.id} id={d.id} />)}
 
         {documentos?.filter((d) => d.turnoSeq === t.seq).map((d) => <CartaoDoDocumento key={d.documentoId} d={d} aberto={documentoAberto === d.documentoId} aoAbrir={() => acoes.abrirDocumento?.(d)} />)}
 

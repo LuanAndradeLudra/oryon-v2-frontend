@@ -16,7 +16,11 @@ export const MAX_PEDIDO = 2000
 
 export interface CorpoDaGeracao {
   versao: typeof VERSAO_DA_GERACAO
-  pedido: string
+  pedido?: string
+  /** No lugar do pedido: o desenho que o agente pediu numa conversa; o gateway já tem o pedido dele. */
+  desenho?: { conversaId: string; id: string }
+  /** Com `desenho`: escreve de novo o que já está pronto. */
+  refazer?: boolean
   codigoAtual?: string
   selecionado?: string
   catalogo: CatalogoDoGateway

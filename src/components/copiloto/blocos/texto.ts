@@ -64,6 +64,7 @@ export function textoDoBloco(b: BlocoDoChat, leituras: ReadonlyArray<ResultadoDa
       const nome = new Map(b.nos.map((n) => [n.id, n.rotulo]))
       return com(b.ligacoes.map((l) => `- ${nome.get(l.de)} → ${l.rotulo ? `(${l.rotulo}) ` : ''}${nome.get(l.para)}`))
     }
+    case 'desenho': return '(Desenho na conversa do Copiloto.)'
     case 'acoes': return ['Posso fazer:', ...b.itens.map((i) => `- ${i.rotulo}`)].join('\n')
   }
 }

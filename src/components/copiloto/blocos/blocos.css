@@ -141,6 +141,20 @@
 .c5-bl-planta-n > div { grid-template-columns:repeat(4, minmax(0,1fr)); }
 .c5-bl-planta-n > div i { height:34px; }
 
+/* Desenho escrito */
+.c5-bl-etiqueta { padding:1px 8px; border:1px solid var(--borda2); border-radius:999px; font-size:12px; color:var(--tx3); white-space:nowrap; }
+.c5-bl-caixa { background:none; }
+.c5-bl-desenho > .c5-bl-det { margin-top:8px; }
+.c5-bl-pe { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin-top:10px; padding-top:8px; border-top:1px solid var(--borda); }
+.c5-bl-desenhando p { display:flex; align-items:center; gap:8px; margin:0 0 12px; font-size:13px; color:var(--tx2); font-variant-numeric:tabular-nums; }
+.c5-bl-desenhando p::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--brand); animation:c5-bl-pulsa 1.4s ease-in-out infinite; }
+.c5-bl-desenhando > div { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; min-height:240px; }
+.c5-bl-desenhando > div > span { display:flex; flex-direction:column; justify-content:space-evenly; gap:10px; padding:10px; border-radius:var(--r-md); background:var(--bg); }
+.c5-bl-desenhando i { display:block; height:32px; border-radius:var(--r-sm); background:var(--hover); animation:c5-bl-pulsa 1.4s ease-in-out infinite; }
+.c5-bl-codigo { display:flex; flex-direction:column; width:min(760px, calc(100% - 32px)); max-height:80vh; }
+.c5-bl-codigo header { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 16px; border-bottom:1px solid var(--menu-borda); font-size:14px; }
+.c5-bl-codigo pre { flex:1; min-height:0; margin:0; padding:14px 16px; overflow:auto; font:12px/1.55 ui-monospace, Consolas, monospace; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--tx2); }
+
 @container c5 (max-width:560px) {
   .c5-bl-numeros { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
   .c5-bl-n:nth-child(odd) { padding-left:0; border-left:0; }
@@ -169,5 +183,5 @@
   .c5-bl-mais { width:36px; height:32px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .c5-bl, .c5-bl-alerta, .c5-bl-acoes, .c5-bl-trilho > span, .c5-bl-espera, .c5-bl-planta i { animation:none; }
+  .c5-bl, .c5-bl-alerta, .c5-bl-acoes, .c5-bl-trilho > span, .c5-bl-espera, .c5-bl-planta i, .c5-bl-desenhando i, .c5-bl-desenhando p::before { animation:none; }
 }

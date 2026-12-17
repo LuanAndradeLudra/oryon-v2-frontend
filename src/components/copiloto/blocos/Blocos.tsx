@@ -12,6 +12,9 @@ import { MenuC5 } from '../Camada'
 import { Contem, useChegou } from '../desenhoSeguro'
 import { destinoDaFonte } from '../fontes'
 import { FontesDoTurno, SeloDeFonte } from '../SeloDeFonte'
+import { codigoDoBloco } from './codigoDoBloco'
+import { Desenho as DesenhoEscrito } from './Desenho'
+import { FixarNoDashboard } from './FixarNoDashboard'
 import { Fluxo } from './Fluxo'
 import { useLeituras, type EstadoDaLeitura, type PedidoDaLeitura, type ResultadoDaLeitura } from './ponte'
 import { baseEscrita, estimativaEscrita, origemDaLeitura, textoDoBloco, valorDe, valorDoBloco, valorEscrito, variacaoDe } from './texto'
@@ -24,12 +27,14 @@ const lidos = (estados: ReadonlyArray<EstadoDaLeitura | null>): Array<ResultadoD
 
 const copiar = (texto: string) => void navigator.clipboard?.writeText(texto).then(() => avisar('Copiado'), () => {})
 
-/** "⋯": ver de onde veio (a tela da fonte; a métrica lida na hora mora no Dashboard) e copiar em texto. */
-function MenuDoBloco({ titulo, fontes, daPonte, texto }: { titulo: string; fontes: string[]; daPonte: boolean; texto: string }) {
+/** "⋯": ver de onde veio (a tela da fonte; a métrica lida na hora mora no Dashboard), fixar a métrica e copiar em texto. */
+function MenuDoBloco({ b, titulo, fontes, daPonte, texto }: { b: BlocoDoChat; titulo: string; fontes: string[]; daPonte: boolean; texto: string }) {
   const [aberto, setAberto] = useState(false)
+  const [painel, setPainel] = useState<string | null>(null)
   const ancora = useRef<HTMLButtonElement>(null)
   const { porCodigo } = useContext(FontesDoTurno)
   const fonte = fontes.map((f) => porCodigo[f]).find(Boolean)
+  const codigo = codigoDoBloco(b)
   const destino = fonte ? destinoDaFonte(fonte).href : daPonte ? '/dashboard' : null
   return (
     <>
@@ -38,6 +43,7 @@ function MenuDoBloco({ titulo, fontes, daPonte, texto }: { titulo: string; fonte
       </button>
       <MenuC5 aberto={aberto} aoFechar={() => setAberto(false)} ancora={ancora} lado="baixo" alinhar="direita" largura={200} rotulo={`Ações de ${titulo}`}>
         {destino && <Link role="menuitem" className="c5-opcao c5-uma" to={destino} onClick={() => setAberto(false)}><span className="c5-txt"><span className="c5-nm">Ver os dados</span></span></Link>}
+        {codigo && <FixarNoDashboard titulo={titulo} codigo={codigo} doMenu={{ painel, aoFixar: (p) => { setPainel(p); setAberto(false) } }} />}
         <button type="button" role="menuitem" className="c5-opcao c5-uma" onClick={() => { copiar(texto); setAberto(false) }}><span className="c5-txt"><span className="c5-nm">Copiar</span></span></button>
       </MenuC5>
     </>
@@ -65,7 +71,7 @@ function Moldura({ b, titulo, sub, fontes = [], fontesNoMenu = fontes, daPonte =
           {sub && <p><bdi>{sub}</bdi></p>}
         </div>
         {fontes.map((f) => <SeloDeFonte key={f} codigo={f} />)}
-        <MenuDoBloco titulo={titulo} fontes={fontesNoMenu} daPonte={daPonte} texto={texto} />
+        <MenuDoBloco b={b} titulo={titulo} fontes={fontesNoMenu} daPonte={daPonte} texto={texto} />
       </div>
       {children}
     </figure>
@@ -327,6 +333,7 @@ function Desenho({ b, aoPedir }: { b: BlocoDoChat; aoPedir?: (pedido: string) =>
     case 'plano': return <Plano b={b} />
     case 'fluxo': return <Moldura b={b} titulo={b.titulo} texto={textoDoBloco(b)}><Fluxo b={b} /><Ressalva b={b} /></Moldura>
     case 'acoes': return <Acoes b={b} aoPedir={aoPedir} />
+    case 'desenho': return <DesenhoEscrito id={b.id} />
   }
 }
 

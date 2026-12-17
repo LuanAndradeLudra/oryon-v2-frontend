@@ -5,6 +5,8 @@
 // desfazer descarta as versões à frente, como num editor.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lerPaineis } from '../armazenamento'
+import { MAX_PAINEIS } from '../tela'
 
 export interface VersaoEscrita {
   id: string
@@ -62,6 +64,9 @@ export function lerEscritos(dono: string | null | undefined): PainelEscrito[] {
   }
 }
 
+/** Outra parte do app gravou nesta aba (o `storage` do navegador só avisa as outras abas). */
+const MUDOU_FORA = 'oryon:escritos'
+
 /** Grava; sem espaço, tenta de novo com menos versões. Falso = ficou só nesta aba. */
 function gravar(dono: string | null | undefined, paineis: PainelEscrito[]): boolean {
   const tentar = (ps: PainelEscrito[]) => {
@@ -94,6 +99,21 @@ export function naVersao(p: PainelEscrito, indice: number): PainelEscrito {
 export const podeDesfazer = (p: PainelEscrito) => p.atual < p.versoes.length
 export const podeRefazer = (p: PainelEscrito) => p.atual > 0
 
+/**
+ * "Fixar no Dashboard" da conversa do Copiloto: um painel novo com o código pronto. Sem lugar (o teto é o dos painéis
+ * montáveis e escritos juntos) ou sem espaço no navegador, nada muda.
+ */
+export function fixarEscrito(dono: string, titulo: string, codigo: string): { ok: true; painel: string } | { ok: false; motivo: 'cheio' | 'sem_espaco' } {
+  const paineis = lerEscritos(dono)
+  if (paineis.length + lerPaineis(dono).paineis.length >= MAX_PAINEIS) return { ok: false, motivo: 'cheio' }
+  const marca = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+  const vazio = novoPainelEscrito(`p-${marca}`, titulo.slice(0, 60), dono)
+  const novo = comVersao(vazio, { id: `v-${marca}`, em: Date.now(), pedido: 'Fixado da conversa com o Copiloto', codigo, resumo: '', alertas: [], origem: 'gateway' })
+  if (!gravar(dono, [...paineis, novo])) return { ok: false, motivo: 'sem_espaco' }
+  window.dispatchEvent(new Event(MUDOU_FORA))
+  return { ok: true, painel: novo.painel }
+}
+
 // ─── O gancho ────────────────────────────────────────────────────────────────
 
 export interface Escritos {
@@ -117,6 +137,18 @@ export function useEscritos(dono: string | null | undefined): Escritos {
     donoLido.current = dono
     atual.current = lerEscritos(dono)
     setPaineis(atual.current)
+  }, [dono])
+
+  // O painel fixado pela conversa, ou por outra aba, entra aqui: sem reler, a próxima gravação o apagaria.
+  useEffect(() => {
+    const reler = (e: Event) => {
+      if (e instanceof StorageEvent && e.key !== chaveDosEscritos(dono)) return
+      atual.current = lerEscritos(dono)
+      setPaineis(atual.current)
+    }
+    window.addEventListener(MUDOU_FORA, reler)
+    window.addEventListener('storage', reler)
+    return () => { window.removeEventListener(MUDOU_FORA, reler); window.removeEventListener('storage', reler) }
   }, [dono])
 
   const trocar = useCallback((novos: PainelEscrito[]) => {

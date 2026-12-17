@@ -20,7 +20,14 @@ export function novoCanal(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-export function montarDocumento({ codigo, canal, tema }: { codigo: string; canal: string; tema: TemaDaCaixa }): string {
+/**
+ * Os valores já conferidos pelo gateway que o desenho usa pela posição (`window.oryonConferidos`): quem escreveu o código só
+ * viu o nome deles. Só leitura, e sem como fechar a etiqueta do script.
+ */
+const scriptDosConferidos = (conferidos: readonly unknown[]): string =>
+  `<script>Object.defineProperty(window, 'oryonConferidos', { value: Object.freeze(${JSON.stringify(conferidos).replace(/</g, '\\u003c')}), writable: false, configurable: false })</script>`
+
+export function montarDocumento({ codigo, canal, tema, conferidos }: { codigo: string; canal: string; tema: TemaDaCaixa; conferidos?: readonly unknown[] }): string {
   if (!/^[0-9a-f]{8,64}$/.test(canal)) throw new Error('canal inválido')
   return [
     '<!doctype html>',
@@ -31,6 +38,7 @@ export function montarDocumento({ codigo, canal, tema }: { codigo: string; canal
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<style>${KIT_CSS}</style>`,
     `<script>${KIT_JS}</script>`,
+    ...(conferidos?.length ? [scriptDosConferidos(conferidos)] : []),
     '</head>',
     `<body><div id="oryon-raiz">${codigo}</div></body>`,
     '</html>',

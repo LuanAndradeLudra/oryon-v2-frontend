@@ -6,6 +6,7 @@
 
 import { TEXTO_PARCIAL, lerAutomacoes, lerMotivoDaAprovacao, type AutomacoesDaEscrita, type EscopoDaMemoria, type TipoDeMemoria, type EventoDaTrilha, type FaltaDeOrigem, type ItemDaFila, type MotivoDaAprovacao, type NotaDaResposta, type PerguntaDoCopiloto } from './api'
 import { lerConsumo, type ConsumoDoPedido } from './consumo'
+import { aplicarDesenho, type DesenhoNaTela } from './blocos/desenhos'
 import { semCercas } from './blocos/segmentos'
 import { mensagemEmTexto } from './blocos/texto'
 import { lerBlocos, type BlocoGravado } from './blocos/tipos'
@@ -283,6 +284,8 @@ export interface EstadoDaConversa {
   fila: ItemDaFila[]
   /** Onda 6, §4: os documentos em blocos da conversa, cada um na versão mais nova que a trilha trouxe. */
   documentos?: DocumentoNaTela[]
+  /** Os desenhos escritos da conversa, cada um com a última escrita. */
+  desenhos?: DesenhoNaTela[]
 }
 
 export const estadoVazio = (): EstadoDaConversa => ({ ultimoSeq: 0, turnos: [], contaminada: false, encerrada: false, avaliacoes: {}, fila: [] })
@@ -412,6 +415,10 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
     novo.turnos = novo.turnos.map((t) => (t.memorias?.some((m) => m.acao === 'proposta' && m.id === s(ev.id))
       ? { ...t, memorias: t.memorias.map((m) => (m.acao === 'proposta' && m.id === s(ev.id) ? { ...m, decidida } : m)) }
       : t))
+    return novo
+  }
+  if (ev.tipo === 'desenho' || ev.tipo === 'desenho_pronto' || ev.tipo === 'desenho_falhou') {
+    novo.desenhos = aplicarDesenho(estado.desenhos ?? [], ev, estado.turnos[estado.turnos.length - 1]?.seq ?? 0)
     return novo
   }
   // O documento vale pela versão inteira do último evento; a pessoa e o Copiloto mudam só a versão, e o cartão fica no turno em que ele nasceu.

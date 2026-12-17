@@ -14,7 +14,8 @@ export type TipoDoChat = (typeof TIPOS_DO_CHAT)[number]
 export type Medida = { valor: number } | { num: number; den: number }
 export type Sentido = 'sobe' | 'desce'
 
-export interface Periodo { de: string; ate: string }
+/** `rolante`: o período relativo do pedido ("30d"), só para o painel do Dashboard, que anda com o calendário. */
+export interface Periodo { de: string; ate: string; rolante?: 'hoje' | '7d' | '30d' | '90d' | 'mes' | 'mes_anterior' }
 export interface LeituraDeValor { metrica: string; periodo: Periodo; comparar?: true }
 export interface LeituraDeSerie extends LeituraDeValor { por: 'dia' | 'semana' | 'mes' }
 export interface LeituraDeDistribuicao { metrica: string; periodo: Periodo; por: 'dia_da_semana' | 'hora' | 'etapa' | 'unidade' }
@@ -43,7 +44,9 @@ export type BlocoDoChat =
   | { tipo: 'plano'; titulo: string; sub?: string; etapas: Array<{ quando?: string; titulo: string; linha?: string; agora?: true; estimativa?: Estimativa }>; semFonte?: true }
   | { tipo: 'fluxo'; titulo: string; nos: Array<{ id: string; rotulo: string; forma: 'inicio' | 'passo' | 'decisao' | 'fim' }>; ligacoes: Array<{ de: string; para: string; rotulo?: string }>; semFonte?: true }
   | { tipo: 'acoes'; itens: Array<{ rotulo: string; pedido: string }> }
-export type BlocoDoTipo<T extends TipoDoChat> = Extract<BlocoDoChat, { tipo: T }>
+  /** O lugar de um desenho escrito (`desenhos.ts`). */
+  | { tipo: 'desenho'; id: string }
+export type BlocoDoTipo<T extends BlocoDoChat['tipo']> = Extract<BlocoDoChat, { tipo: T }>
 
 /** Onde a cerca está no texto da mensagem e o que fazer com ela: desenhar, mostrar em texto com o aviso, ou sumir. */
 export interface BlocoGravado {
@@ -74,7 +77,7 @@ export function lerBlocos(v: unknown, tamanho: number): BlocoGravado[] {
   let de = 0
   for (const x of v as Array<(Partial<BlocoGravado> & { motivos?: unknown }) | null>) {
     if (!x || !Number.isInteger(x.inicio) || !Number.isInteger(x.fim) || x.inicio! < de || x.fim! <= x.inicio! || x.fim! > tamanho) continue
-    const conhecido = (x.estado === 'ok' || x.estado === 'texto') && x.bloco && TIPOS_DO_CHAT.includes(x.bloco.tipo)
+    const conhecido = (x.estado === 'ok' || x.estado === 'texto') && x.bloco && (x.bloco.tipo === 'desenho' || TIPOS_DO_CHAT.includes(x.bloco.tipo))
     const semComparar = x.estado === 'texto' && Array.isArray(x.motivos) && x.motivos.length > 0 && x.motivos.every((m) => SEM_COMPARAR.includes(String(m)))
     out.push(conhecido ? { inicio: x.inicio!, fim: x.fim!, estado: x.estado!, bloco: x.bloco, ...(semComparar ? { semComparar } : {}) } : { inicio: x.inicio!, fim: x.fim!, estado: 'invalido' })
     de = x.fim!

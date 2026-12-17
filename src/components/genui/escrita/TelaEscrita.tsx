@@ -33,15 +33,19 @@ interface Props {
   titulo: string
   /** Pede ao Copiloto que corrija o erro que a tela deu ao abrir. */
   aoCorrigir?: (erro: string) => void
+  /** No desenho do chat: os valores conferidos que o código usa (`window.oryonConferidos`). */
+  conferidos?: readonly unknown[]
 }
 
-export function TelaEscrita({ codigo, leitor, titulo, aoCorrigir }: Props) {
+export function TelaEscrita({ codigo, leitor, titulo, aoCorrigir, conferidos }: Props) {
   const ref = useRef<HTMLIFrameElement>(null)
   const tema = useTemaDoApp()
   // O tema entra no documento só na criação; depois vai por mensagem (sem recarregar nem reler).
   const temaInicial = useRef(tema)
   const canal = useMemo(() => novoCanal(), [codigo]) // eslint-disable-line react-hooks/exhaustive-deps
-  const srcDoc = useMemo(() => montarDocumento({ codigo, canal, tema: temaInicial.current }), [codigo, canal])
+  // Como o tema: entram na criação do documento, que só muda com o código.
+  const [dados] = useState(conferidos)
+  const srcDoc = useMemo(() => montarDocumento({ codigo, canal, tema: temaInicial.current, conferidos: dados }), [codigo, canal, dados])
   const [altura, setAltura] = useState(160)
   const [erro, setErro] = useState<string | null>(null)
   const [bloqueios, setBloqueios] = useState(0)

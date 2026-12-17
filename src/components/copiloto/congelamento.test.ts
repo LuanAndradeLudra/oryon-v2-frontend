@@ -26,6 +26,8 @@ function rodarComPrazo<T>(corpo: string, dados: unknown, prazoMs: number): Promi
       },
       bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', logLevel: 'silent',
       alias: { '@': path.join(workerData.raiz, 'src') },
+      // Só carregam quando há desenho escrito (CSS e o kit da caixa isolada): ficam fora do pacote.
+      external: ['./CaixaDoDesenho', '@/components/genui/*'],
       define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{"MODE":"test"}' },
     }).then((r) => {
       const modulo = { exports: {} }
@@ -169,5 +171,32 @@ describe('a aba não congela no fim de respostas longas', () => {
       if (Date.now() - t0 > 100) throw new Error('cercas sem fecho custaram ' + (Date.now() - t0) + ' ms')
       return n`, null, 3_000)
     expect(r).toBeGreaterThan(0)
+  }, 60_000)
+
+  it('a cerca `bloco` cortada em qualquer ponto não trava nem mostra o JSON, e cercas sem fecho ficam no prazo', async () => {
+    const cerca = ['```bloco', JSON.stringify({ tipo: 'numeros', itens: [{ rotulo: 'Agendamentos', valor: 213, fonte: 'F1' }] }), '```'].join('\n')
+    const r = await rodarComPrazo<{ comJson: string[]; fim: string }>(`
+      const antes = 'Foram 213 agendamentos.\\n\\n'
+      const texto = antes + dados + '\\n\\nQuer ver por semana?'
+      const acoes = { decidir: async () => {}, responder: async () => {}, avaliar: async () => {}, repetir() {}, abrirArtefato() {}, versaoDoArtefato: () => 1 }
+      const desenhar = (evs) => {
+        let e = m.estadoVazio()
+        for (const ev of evs) e = m.aplicarEvento(e, ev)
+        return m.renderToString(m.h(m.MemoryRouter, null, e.turnos.map((t) => m.h(m.Turno, { key: t.seq, t, ultimo: true, aoVivoDesde: 0, avaliacoes: {}, acoes }))))
+      }
+      const turno = { seq: 1, em: '2026-12-17T12:00:00Z', tipo: 'turno', agente: 'avancado', pedido: 'E agora?', anexos: [] }
+      const comJson = []
+      let fim = ''
+      for (let ate = antes.length; ate <= texto.length; ate++) {
+        fim = desenhar([turno, { seq: 0, tipo: 'texto_parcial', em: '', bloco: 0, de: 0, texto: texto.slice(0, ate) }])
+        if (/tipo&quot;|rotulo&quot;/.test(fim)) comJson.push(texto.slice(0, ate).slice(-30))
+      }
+      const cercas = 'x\\n\`\`\`bloco\\n{'.repeat(14000).slice(0, 200000)
+      const t0 = Date.now()
+      desenhar([turno, { seq: 0, tipo: 'texto_parcial', em: '', bloco: 0, de: 0, texto: cercas }])
+      if (Date.now() - t0 > 3000) throw new Error('cercas sem fecho custaram ' + (Date.now() - t0) + ' ms')
+      return { comJson, fim }`, cerca, 15_000)
+    expect(r.comJson).toEqual([])
+    expect(r.fim).toContain('Quer ver por semana?')
   }, 60_000)
 })
