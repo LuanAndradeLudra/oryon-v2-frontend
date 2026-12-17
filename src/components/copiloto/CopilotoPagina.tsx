@@ -76,7 +76,16 @@ function useConversasRecentes() {
       .finally(() => setCarregandoMais(false))
   }, [l.proximo, carregandoMais])
   const remover = useCallback((id: string) => setL((e) => ({ ...e, primeira: e.primeira?.filter((c) => c.id !== id) ?? null, depois: e.depois.filter((c) => c.id !== id) })), [])
-  const lista = useMemo(() => (l.primeira ? [...l.primeira, ...l.depois] : null), [l])
+  // O ramo nasce sem título próprio e herda o da original (que o gateway ainda não copiou): sem isso, aparece "Conversa sem pedido".
+  const lista = useMemo(() => {
+    if (!l.primeira) return null
+    const todas = [...l.primeira, ...l.depois]
+    return todas.map((c) => {
+      if (c.titulo || c.origem?.tipo !== 'ramo') return c
+      const titulo = todas.find((o) => o.id === c.origem!.id)?.titulo ?? null
+      return titulo ? { ...c, titulo } : c
+    })
+  }, [l])
   // Onda 5, §4: a lista anda sozinha. O gateway avisa cada mudança de estado das conversas da pessoa
   // (`conversa { id, estado, esperando, tarefa }`); uma conversa que a lista ainda não tem pede a lista de novo.
   const conhecidas = useRef(new Set<string>())
