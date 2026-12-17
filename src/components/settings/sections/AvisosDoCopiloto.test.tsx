@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { AvisosDoCopiloto } from './AvisosDoCopiloto'
-import { quandoCurto, resumoDosLigados, type AvisosDaPessoa } from './textosDosAvisos'
+import { custoTipicoLegivel, quandoCurto, resumoDosLigados, type AvisosDaPessoa } from './textosDosAvisos'
 
 const { get, put } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
 vi.mock('@/services/api', () => ({ api: { get, put } }))
@@ -76,5 +76,87 @@ describe('Avisos "terminei" e "preciso de você" (onda 5, §3.3)', () => {
     expect(bloco.textContent).toContain('O Copiloto espera sua decisão')
     expect(bloco.textContent).toContain('você não está com a conversa aberta')
     expect(screen.getByText(/Ligue ou desligue em Notificações/)).toBeTruthy()
+  })
+})
+
+describe('Tarefas agendadas com IA (onda 6, §2.4)', () => {
+  const tarefa = (tipo: 'revisao_semanal' | 'fechamento_mes' | 'saude_agente', titulo: string, extra: Partial<AvisosDaPessoa['avisos'][number]> = {}) => ({
+    tipo,
+    titulo,
+    quando: 'Roda no dia e na hora escolhidos, só se houver novidade.',
+    ativa: false,
+    parametros: tipo === 'fechamento_mes' ? { hora: '08:00' } : { diaDaSemana: tipo === 'saude_agente' ? 4 : 1, hora: '08:00' },
+    proximaEm: null,
+    modo: 'm3' as const,
+    custoTipicoCentavos: tipo === 'fechamento_mes' ? { min: 56, max: 63 } : { min: 9, max: 30 },
+    ...extra,
+  })
+  const COM_TAREFAS: AvisosDaPessoa = {
+    ...BASE,
+    avisos: [...BASE.avisos, tarefa('revisao_semanal', 'Revisão semanal'), tarefa('fechamento_mes', 'Fechamento do mês'), tarefa('saude_agente', 'Saúde do agente de IA')],
+  }
+
+  beforeEach(() => {
+    get.mockReset()
+    put.mockReset()
+  })
+
+  it('mostra os três modelos num grupo à parte, com o custo típico em % da franquia (nunca em dinheiro)', async () => {
+    get.mockResolvedValue({ data: COM_TAREFAS })
+    render(<AvisosDoCopiloto />)
+    const grupo = await screen.findByTestId('tarefas-agendadas')
+    for (const nome of ['Revisão semanal', 'Fechamento do mês', 'Saúde do agente de IA']) expect(within(grupo).getByText(nome)).toBeTruthy()
+    expect(within(grupo).getByText(/Ele só lê\. O que ele propõe mudar espera a sua aprovação/)).toBeTruthy()
+    expect(screen.getByTestId('custo-revisao_semanal').textContent).toBe('Cada execução com novidade usa 0,5% a 1,5% da franquia do mês. Sem novidade, não usa nada.')
+    expect(screen.getByTestId('custo-fechamento_mes').textContent).toContain('2,8% a 3,2% da franquia do mês')
+    expect(grupo.textContent).not.toMatch(/US\$|R\$|centavo/i)
+    // Os avisos sem IA seguem fora do grupo.
+    expect(within(grupo).queryByText('Higiene da conta')).toBeNull()
+    expect(screen.getByText('Higiene da conta')).toBeTruthy()
+  })
+
+  it('o backend pode mandar o custo já em %; vale o dele', async () => {
+    get.mockResolvedValue({ data: { ...COM_TAREFAS, avisos: [tarefa('revisao_semanal', 'Revisão semanal', { custoTipicoPct: { min: 0.8, max: 2 } })] } })
+    render(<AvisosDoCopiloto />)
+    expect((await screen.findByTestId('custo-revisao_semanal')).textContent).toContain('0,8% a 2% da franquia do mês')
+  })
+
+  it('ligar salva na hora; ligada, deixa escolher o dia e a hora de Brasília, e salva os dois', async () => {
+    get.mockResolvedValue({ data: COM_TAREFAS })
+    const ligada = { ...COM_TAREFAS, avisos: COM_TAREFAS.avisos.map((a) => (a.tipo === 'revisao_semanal' ? { ...a, ativa: true, proximaEm: '2026-12-21T11:00:00.000Z' } : a)) }
+    put.mockResolvedValueOnce({ data: ligada })
+    render(<AvisosDoCopiloto />)
+    fireEvent.click(await screen.findByLabelText('Ligar o aviso Revisão semanal'))
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/copiloto/avisos/revisao_semanal', { ativa: true }))
+    expect(await screen.findByText('Próxima execução: seg, 21/12 às 08:00.')).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('Dia da semana'), { target: { value: '3' } })
+    fireEvent.change(screen.getByLabelText('Hora (horário de Brasília)'), { target: { value: '09:30' } })
+    put.mockResolvedValueOnce({ data: ligada })
+    fireEvent.click(screen.getByText('Salvar'))
+    await waitFor(() => expect(put).toHaveBeenLastCalledWith('/copiloto/avisos/revisao_semanal', { parametros: { diaDaSemana: 3, hora: '09:30' } }))
+  })
+
+  it('hora fora das 07:00 às 20:59 não salva e avisa', async () => {
+    get.mockResolvedValue({ data: { ...COM_TAREFAS, avisos: [tarefa('saude_agente', 'Saúde do agente de IA', { ativa: true })] } })
+    render(<AvisosDoCopiloto />)
+    fireEvent.change(await screen.findByLabelText('Hora (horário de Brasília)'), { target: { value: '06:30' } })
+    expect((screen.getByText('A hora vai das 07:00 às 20:59.')).getAttribute('role')).toBe('alert')
+    expect((screen.getByText('Salvar').closest('button') as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Hora (horário de Brasília)'), { target: { value: '20:59' } })
+    expect((screen.getByText('Salvar').closest('button') as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('o fechamento do mês roda no dia 1: sem escolha de dia da semana', async () => {
+    get.mockResolvedValue({ data: { ...COM_TAREFAS, avisos: [tarefa('fechamento_mes', 'Fechamento do mês', { ativa: true })] } })
+    render(<AvisosDoCopiloto />)
+    expect(await screen.findByText('Roda no dia 1 de cada mês (ou no primeiro dia útil).')).toBeTruthy()
+    expect(screen.queryByLabelText('Dia da semana')).toBeNull()
+  })
+
+  it('textos', () => {
+    expect(custoTipicoLegivel({ custoTipicoCentavos: { min: 0, max: 20 } })).toBe('até 1% da franquia do mês')
+    expect(custoTipicoLegivel({ custoTipicoCentavos: { min: 20, max: 20 } })).toBe('cerca de 1% da franquia do mês')
+    expect(custoTipicoLegivel({ custoTipicoCentavos: null })).toBeNull()
   })
 })
