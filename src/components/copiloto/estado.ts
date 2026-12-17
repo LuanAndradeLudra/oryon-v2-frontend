@@ -457,6 +457,10 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       else if (s(ev.perguntaId)) t.perguntas = t.perguntas.map((p) => (p.id === ev.perguntaId ? { ...p, respondida: null, devolvida: texto } : p))
       break
     }
+    case 'marca_extraida':
+      // Só `{ id, tipo }`: o logo fica guardado no gateway e a prévia da aprovação o traz. Aqui, uma linha na trilha.
+      t.itens = [...t.itens, { tipo: 'passo', seq: ev.seq, texto: 'Li a marca do site' }]
+      break
     case 'tentando':
       t.tentando = Number.isInteger(ev.tentativa) ? Number(ev.tentativa) : 1
       break
