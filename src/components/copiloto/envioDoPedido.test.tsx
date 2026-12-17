@@ -139,95 +139,60 @@ describe('quando o gateway recusa o envio', () => {
     expect(caixa().value).toBe('Oi')
   })
 
-  it('o pedido que estava na fila não se perde nem fica tentando sozinho: volta à fila e sai no "Tentar de novo"', async () => {
+  it('um pedido recusado com a conversa trabalhando não se perde: o texto fica na caixa e o "Tentar de novo" repete a MESMA chave', async () => {
     const g = comPedidos([{ status: 202 }, { status: 429, corpo: { error: 'x', codigo: 'muitos_pedidos' } }])
     render(<Pagina inicial="c1" />)
     pedir('Primeiro')
     await g.emitir(['turno', { pedido: 'Primeiro' }])
     pedir('Segundo')
-    expect(await screen.findByRole('button', { name: 'Tirar da fila: Segundo' })).toBeTruthy()
-    await g.emitir(['mensagem', { texto: 'Pronto.' }], ['fim_turno', { motivo: 'end_turn' }])
     expect(await screen.findByText(/pedidos demais em andamento/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Tirar da fila: Segundo' })).toBeTruthy()
-    expect(g.de('POST', '/pedidos')).toHaveLength(2)
-    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    expect(caixa().value).toBe('Segundo')
+    fireEvent.keyDown(caixa(), { key: 'Enter' })
     await waitFor(() => expect(g.de('POST', '/pedidos')).toHaveLength(3))
     const pedidos = g.de('POST', '/pedidos')
     expect(pedidos[2].corpo.texto).toBe('Segundo')
     expect(pedidos[2].corpo.chave).toBe(pedidos[1].corpo.chave)
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Tirar da fila: Segundo' })).toBeNull())
   })
 })
 
-/** Um gateway que, como o de verdade, recusa um segundo trabalho enquanto o primeiro não acaba. */
-function gatewayDeUmTrabalhoPorVez() {
-  const estado = { trabalhando: false, segurar: null as Promise<void> | null }
-  const g = gatewayFalso(async (c) => {
-    if (c.metodo === 'POST' && c.caminho.endsWith('/pedidos')) {
-      if (estado.segurar) await estado.segurar
-      if (estado.trabalhando) return { status: 409, corpo: { error: 'x', codigo: 'ja_trabalhando' } }
-      estado.trabalhando = true
-      return { status: 202 }
-    }
-    if (c.metodo === 'POST' && c.caminho === '/conversas') return { status: 201, corpo: { id: 'nova-1', nivel: 'auto' } }
-    if (c.metodo === 'GET' && c.caminho.endsWith('/versoes')) return { corpo: { versoes: [] } }
-    return { corpo: { modo: 'perguntar', nivel: 'auto' } }
-  })
-  const terminar = async () => {
-    estado.trabalhando = false
-    await g.emitir(['mensagem', { texto: 'Pronto.' }], ['fim_turno', { motivo: 'end_turn' }])
-  }
-  return { g, estado, terminar }
-}
-
 describe('a fila de pedidos', () => {
-  it('conversa nova: o segundo pedido espera o turno do primeiro aparecer, sem bater no gateway ocupado', async () => {
+  it('conversa nova: o segundo pedido espera o primeiro sair e então vai ao servidor, que o põe na fila', async () => {
     let soltar = () => {}
-    const { g, estado, terminar } = gatewayDeUmTrabalhoPorVez()
-    estado.segurar = new Promise<void>((r) => { soltar = r })
+    const segurar = new Promise<void>((r) => { soltar = r })
+    let n = 0
+    const g = gatewayFalso(async (c) => {
+      if (c.metodo === 'POST' && c.caminho.endsWith('/pedidos')) {
+        n += 1
+        if (n === 1) await segurar
+        return n === 1 ? { status: 202 } : { status: 202, corpo: { fila: { id: 'f1', posicao: 1 } } }
+      }
+      if (c.metodo === 'POST' && c.caminho === '/conversas') return { status: 201, corpo: { id: 'nova-1', nivel: 'auto' } }
+      if (c.metodo === 'GET' && c.caminho.endsWith('/versoes')) return { corpo: { versoes: [] } }
+      return { corpo: { modo: 'perguntar', nivel: 'auto' } }
+    })
     render(<Pagina inicial={null} />)
     pedir('Primeiro')
     pedir('Segundo')
     expect(await screen.findByRole('button', { name: 'Tirar da fila: Segundo' })).toBeTruthy()
-    await act(async () => { estado.segurar = null; soltar() })
-    await g.emitir(['turno', { pedido: 'Primeiro' }])
     expect(g.de('POST', '/pedidos')).toHaveLength(1)
-    await terminar()
+    await act(async () => { soltar() })
     await waitFor(() => expect(g.de('POST', '/pedidos')).toHaveLength(2))
     expect(g.de('POST', '/pedidos')[1].corpo.texto).toBe('Segundo')
     expect(screen.queryByText(/Ainda estou trabalhando/)).toBeNull()
   })
 
-  it('"ainda trabalhando" num pedido da fila não para a fila: ele espera e sai sozinho, sem erro', async () => {
+  it('gateway antigo ("ainda trabalhando"): o pedido espera na fila da tela e sai quando o turno acaba, sem erro', async () => {
     const g = comPedidos([{ status: 202 }, { status: 409, corpo: { error: 'x', codigo: 'ja_trabalhando' } }])
     render(<Pagina inicial="c1" />)
     pedir('Primeiro')
     await g.emitir(['turno', { pedido: 'Primeiro' }])
     pedir('Segundo')
-    await g.emitir(['mensagem', { texto: 'Pronto.' }], ['fim_turno', { motivo: 'end_turn' }])
-    await waitFor(() => expect(g.de('POST', '/pedidos')).toHaveLength(2))
+    expect(await screen.findByRole('button', { name: 'Tirar da fila: Segundo' })).toBeTruthy()
     expect(screen.queryByText(/Ainda estou trabalhando/)).toBeNull()
-    expect(screen.getByRole('button', { name: 'Tirar da fila: Segundo' })).toBeTruthy()
-    await waitFor(() => expect(g.de('POST', '/pedidos')).toHaveLength(3), { timeout: 5_000 })
-    expect(g.de('POST', '/pedidos')[2].corpo.texto).toBe('Segundo')
-  })
-
-  it('a fila parada continua com "Tentar de novo" depois que o erro some', async () => {
-    const g = comPedidos([{ status: 202 }, { status: 429, corpo: { error: 'x', codigo: 'muitos_pedidos' } }])
-    render(<Pagina inicial="c1" />)
-    pedir('Primeiro')
-    await g.emitir(['turno', { pedido: 'Primeiro' }])
-    pedir('Segundo')
     await g.emitir(['mensagem', { texto: 'Pronto.' }], ['fim_turno', { motivo: 'end_turn' }])
-    expect(await screen.findByText(/pedidos demais em andamento/)).toBeTruthy()
-    // Um pedido de outra aba abre um turno que pede aprovação; decidir limpa o erro.
-    await g.emitir(['turno', { pedido: 'De outra aba' }], ['aprovacao', { acaoId: 'a1', nome: 'salvar_etiqueta', entrada: {}, risco: 'low', critica: false }])
-    fireEvent.click(await screen.findByRole('button', { name: 'Recusar' }))
-    await waitFor(() => expect(screen.queryByText(/pedidos demais em andamento/)).toBeNull())
-    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
-    await g.emitir(['fim_turno', { motivo: 'end_turn' }])
     await waitFor(() => expect(g.de('POST', '/pedidos')).toHaveLength(3))
     expect(g.de('POST', '/pedidos')[2].corpo.texto).toBe('Segundo')
+    expect(g.de('POST', '/pedidos')[2].corpo.chave).toBe(g.de('POST', '/pedidos')[1].corpo.chave)
   })
 
   it('o aceite de um pedido se perdeu e a pessoa já escreveu outro: o turno que chega não apaga os extras do novo', async () => {
@@ -243,21 +208,6 @@ describe('a fila de pedidos', () => {
     await waitFor(() => expect(screen.queryByText(/Não consegui falar com o Copiloto/)).toBeNull())
     expect(caixa().value).toBe('Segundo')
     expect(screen.getByRole('button', { name: 'Desligar Análise aprofundada' })).toBeTruthy()
-  })
-
-  it('o aceite de um pedido da fila se perdeu: sai da fila só ele, não os de texto igual', async () => {
-    const g = comPedidos([{ status: 202 }, 'rede'])
-    render(<Pagina inicial="c1" />)
-    pedir('Primeiro')
-    await g.emitir(['turno', { pedido: 'Primeiro' }])
-    pedir('Repetido')
-    pedir('Repetido')
-    expect(await screen.findAllByRole('button', { name: 'Tirar da fila: Repetido' })).toHaveLength(2)
-    await g.emitir(['mensagem', { texto: 'Pronto.' }], ['fim_turno', { motivo: 'end_turn' }])
-    await screen.findByText(/Não consegui falar com o Copiloto/)
-    await g.emitir(['turno', { pedido: 'Repetido' }])
-    await waitFor(() => expect(screen.queryByText(/Não consegui falar com o Copiloto/)).toBeNull())
-    expect(screen.getAllByRole('button', { name: 'Tirar da fila: Repetido' })).toHaveLength(1)
   })
 })
 

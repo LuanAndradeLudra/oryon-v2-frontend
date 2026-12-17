@@ -288,6 +288,11 @@ function SoAdminNoSetup({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
+function RedirecionaParaCopilot() {
+  const { search } = useLocation()
+  return <Navigate to={`/copilot${search}`} replace />
+}
+
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   // A equipe de suporte da Oryon só usa a fila (o app da empresa responde 403 para ela).
@@ -461,6 +466,8 @@ function AnimatedRoutes() {
           <Route path="/settings/:section" element={
             <ProtectedRoute><SettingsPage /></ProtectedRoute>
           } />
+          {/* O link dos avisos do Copiloto (sino e push) é /copiloto?conversa=<id> (onda 5, §3.1). */}
+          <Route path="/copiloto" element={<RedirecionaParaCopilot />} />
           <Route path="/copilot" element={
             <ProtectedRoute><RotaPorPapel><CopilotPage /></RotaPorPapel></ProtectedRoute>
           } />

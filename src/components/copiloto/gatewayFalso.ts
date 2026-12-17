@@ -18,10 +18,15 @@ export function gatewayFalso(responder: (c: Chamada) => Resposta | Promise<Respo
   const chamadas: Chamada[] = []
   const codificar = new TextEncoder()
   let trilha: ReadableStreamDefaultController<Uint8Array> | null = null
+  let lista: ReadableStreamDefaultController<Uint8Array> | null = null
+  let navegador: ReadableStreamDefaultController<Uint8Array> | null = null
   let seq = 0
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const endereco = new URL(url)
     const caminho = endereco.pathname.replace('/copiloto', '')
+    // A lista ao vivo (`/eventos`) e o quadro do navegador são trilhas à parte da trilha da conversa.
+    if (caminho === '/eventos') return new Response(new ReadableStream<Uint8Array>({ start: (c) => { lista = c } }))
+    if (caminho.endsWith('/navegador/ao-vivo')) return new Response(new ReadableStream<Uint8Array>({ start: (c) => { navegador = c } }))
     if (caminho.endsWith('/eventos')) return new Response(new ReadableStream<Uint8Array>({ start: (c) => { trilha = c } }))
     const c: Chamada = { metodo: init.method ?? 'GET', caminho, corpo: typeof init.body === 'string' ? JSON.parse(init.body) : {}, consulta: Object.fromEntries(endereco.searchParams) }
     chamadas.push(c)
@@ -41,6 +46,30 @@ export function gatewayFalso(responder: (c: Chamada) => Resposta | Promise<Respo
           seq += 1
           trilha!.enqueue(codificar.encode(`id: ${seq}\nevent: ${tipo}\ndata: ${JSON.stringify({ seq, em: new Date().toISOString(), ...dados })}\n\n`))
         }
+        await new Promise((r) => setTimeout(r, 0))
+      })
+    },
+    /** Evento da trilha que não é gravado e chega sem `id:` nem `seq` (a fila, por exemplo). */
+    emitirSemSeq: async (tipo: string, dados: Record<string, unknown> = {}) => {
+      await vi.waitFor(() => { if (!trilha) throw new Error('a tela ainda não abriu a trilha') })
+      await act(async () => {
+        trilha!.enqueue(codificar.encode(`event: ${tipo}\ndata: ${JSON.stringify(dados)}\n\n`))
+        await new Promise((r) => setTimeout(r, 0))
+      })
+    },
+    /** A lista ao vivo da pessoa (`GET /copiloto/eventos`). */
+    emitirNaLista: async (tipo: string, dados: Record<string, unknown> = {}) => {
+      await vi.waitFor(() => { if (!lista) throw new Error('a tela ainda não abriu a lista ao vivo') })
+      await act(async () => {
+        lista!.enqueue(codificar.encode(`event: ${tipo}\ndata: ${JSON.stringify(dados)}\n\n`))
+        await new Promise((r) => setTimeout(r, 0))
+      })
+    },
+    /** Um quadro do navegador (`.../navegador/ao-vivo`). */
+    emitirNoNavegador: async (tipo: string, dados: Record<string, unknown> = {}) => {
+      await vi.waitFor(() => { if (!navegador) throw new Error('a tela ainda não abriu o quadro ao vivo') })
+      await act(async () => {
+        navegador!.enqueue(codificar.encode(`event: ${tipo}\ndata: ${JSON.stringify(dados)}\n\n`))
         await new Promise((r) => setTimeout(r, 0))
       })
     },

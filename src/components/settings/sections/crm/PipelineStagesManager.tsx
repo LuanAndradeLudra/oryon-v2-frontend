@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Plus, Pencil, Trash2, GripVertical, Trophy, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { ConfirmModal } from '@/components/ui/Modal'
+import { BotaoArquivar, SecaoDeArquivados } from '@/components/settings/arquivar/Arquivar'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { PipelineStageModal } from '@/components/settings/modals/PipelineStageModal'
 import { useToast } from '@/hooks/useToast'
@@ -213,6 +214,7 @@ export function PipelineStagesManager({ pipeline, onChanged }: PipelineStagesMan
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
+                    <BotaoArquivar tipo="etapa_do_funil" alvo={{ id: stage.id, funilId: pipeline.id }} nome={stage.label} aoFeito={onChanged} />
                     {deleteBlockedReason ? (
                       <Tooltip content={deleteBlockedReason} side="top">
                         <button
@@ -238,6 +240,8 @@ export function PipelineStagesManager({ pipeline, onChanged }: PipelineStagesMan
           </ul>
         )}
       </div>
+
+      {canManage && <SecaoDeArquivados<PipelineStage> tipo="etapa_do_funil" funilId={pipeline.id} nomeDe={(s) => s.label} idDe={(s) => s.id} recarregarLista={onChanged} versao={stages.length} />}
 
       <PipelineStageModal
         open={modalOpen}

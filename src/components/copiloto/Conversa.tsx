@@ -12,7 +12,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useCobrancaOculta } from '@/hooks/useCobrancaOculta'
 import { homeApi } from '@/services/api'
 import { cn } from '@/lib/utils'
-import { copilotoApi, ErroDoCopiloto, type ExtrasDoPedido, type ModoDaConversa, type NivelDaConversa } from './api'
+import { copilotoApi, ErroDoCopiloto, type ExtrasDoPedido, type ItemDaFila, type ModoDaConversa, type NivelDaConversa, type PedidoAceito } from './api'
 import { CaixaDePedido, type ModosDoPedido, type PedidoNaFila } from './CaixaDePedido'
 import { TAREFAS_PRONTAS, type Mencao } from './comandos'
 import { lerPadroes } from './padroes'
@@ -25,7 +25,9 @@ import { FolhaDoArquivo, FolhaDoArtefato } from './Artefatos'
 import { baixarBlob, cacheDeArquivos, type ArquivoDoCopiloto } from './arquivosGerados'
 import { artefatosDaConversa, NOME_DO_TIPO, type Artefato } from './leitorDeArtefatos'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
-import { Turno, type AcoesDoTurno } from './Turno'
+import { PEDIDO_DE_RETOMAR, Turno, type AcoesDoTurno } from './Turno'
+import { ConfirmarTarefa } from './Tarefa'
+import { PainelDoNavegador, usouONavegadorAgora, useNavegadorAoVivo } from './PainelDoNavegador'
 import { usePrevias } from './previas'
 import { avisoAntesDeEnviar, useFranquia } from './consumo'
 import { useConversa } from './useConversa'
@@ -34,6 +36,7 @@ import { CartaoPerguntas } from './CartaoPerguntas'
 import { IconeC5 } from './IconesDoCopiloto'
 import { IconeRamo, Marca } from './Marca'
 import { avisar } from './avisos'
+import { apagarRascunhos, gravarRascunho, lerRascunho } from './rascunhos'
 import './v5.css'
 import './v5-app.css'
 
@@ -43,6 +46,11 @@ import './v5-app.css'
  * deste tempo, e o gateway diz se ainda está ocupado (sem parar a fila nem mostrar erro).
  */
 const ESPERA_DA_FILA_MS = 2_000
+/**
+ * Onda 5, §2.1: no fim do turno, a aba pede o próximo pedido da fila do servidor. O pequeno atraso deixa a
+ * trilha chegar inteira (ao reabrir a conversa ela é relida do começo) e evita pedir no meio de uma sequência de eventos.
+ */
+const ATRASO_DO_PROXIMO_MS = 400
 
 const saudacao = (h: number) => (h >= 5 && h < 12 ? 'Bom dia' : h >= 12 && h < 18 ? 'Boa tarde' : 'Boa noite')
 
@@ -104,7 +112,16 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const cobrancaOculta = useCobrancaOculta()
   // Relida a cada minuto e no fim de cada pedido (o consumo dele já conta).
   const franquia = useFranquia(c.estado.turnos.filter((t) => t.fim).length)
-  const [texto, setTexto] = useState('')
+  // Onda 5, §2.4: o rascunho desta conversa volta; ele fica só neste navegador e sai no logout e na troca de empresa.
+  const [texto, setTexto] = useState(() => lerRascunho(pessoa, conversaId))
+  const pessoaAntes = useRef(pessoa)
+  useEffect(() => {
+    if (pessoaAntes.current === pessoa) return
+    pessoaAntes.current = pessoa
+    apagarRascunhos()
+    setTexto('')
+  }, [pessoa])
+  useEffect(() => { gravarRascunho(pessoa, conversaId, texto) }, [pessoa, conversaId, texto])
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState<ErroDoCopiloto | null>(null)
   const [nivelInicial, setNivelInicial] = useState<NivelDaConversa>(() => lerPadroes().nivel)
@@ -113,7 +130,13 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const rolagem = useRef<HTMLDivElement>(null)
   const colado = useRef(true)
   const [temNovas, setTemNovas] = useState(false)
+  // A fila da tela: o envio que está saindo, e o gateway antigo, que recusa um segundo trabalho (409 `ja_trabalhando`).
+  // A fila de verdade fica no servidor (`c.estado.fila`).
   const [fila, setFila] = useState<PedidoNaFila[]>([])
+  // Pedidos que o servidor aceitou na fila e o evento `fila` ainda não trouxe.
+  const [naFilaAgora, setNaFilaAgora] = useState<ItemDaFila[]>([])
+  // Os que a pessoa tirou e o evento `fila` ainda não confirmou.
+  const [tiradasAgora, setTiradasAgora] = useState<string[]>([])
   // O último envio falhou: a fila espera a pessoa (tentar sozinha repetiria a mesma recusa sem parar).
   const [filaParada, setFilaParada] = useState(false)
   // `texto` nulo: só o tempo libera (o pedido foi recusado, e o turno dele nunca vai aparecer).
@@ -178,6 +201,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     trabalhavaAntes.current = c.trabalhando
   }, [c.trabalhando, aoTerminarTurno])
 
+  // Onda 5, §5.2: a janela do navegador só aparece enquanto há página aberta.
+  const navegador = useNavegadorAoVivo(conversaId, usouONavegadorAgora(c.estado))
   const erroVisivel = erro ?? c.erro
   const ocupado = enviando || c.trabalhando || filaEsperando !== null
   const enviandoAgora = useRef(false)
@@ -212,13 +237,14 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   // Os envios sem aceite. A resposta pode ter se perdido depois de o gateway começar: tentar de novo o
   // MESMO pedido repete a chave; qualquer diferença é outro envio.
   // `filaId`: o item da fila que saiu neste envio (só ele volta à fila e só ele sai dela).
-  const semAceite = useRef(new Map<string, { chave: string; destino: string; texto: string; turnosAntes: number; filaId?: number }>())
-  const pedirComChave = async (destino: string, t: string, extra: ExtrasDoPedido, filaId?: number) => {
+  const semAceite = useRef(new Map<string, { chave: string; destino: string; texto: string; turnosAntes: number; filaId?: number | string }>())
+  const pedirComChave = async (destino: string, t: string, extra: ExtrasDoPedido, filaId?: number | string): Promise<PedidoAceito> => {
     const envio = JSON.stringify([destino, t, extra])
     const tentativa = { ...(semAceite.current.get(envio) ?? { chave: crypto.randomUUID(), destino, texto: t, turnosAntes: nTurnos }), filaId }
     semAceite.current.set(envio, tentativa)
-    await copilotoApi.pedir(destino, t, tentativa.chave, extra)
+    const aceito = await copilotoApi.pedir(destino, t, tentativa.chave, extra)
     semAceite.current.delete(envio)
+    return aceito
   }
   const esvaziarExtras = () => {
     setMencoes([])
@@ -248,7 +274,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const irParaANova = (id: string) => { aoNascer?.(id); aoMudarConversa(id) }
 
   // `anexosDoPedido`: o pedido que volta a ser enviado (o "não começou") leva de novo os arquivos que foram com ele.
-  const enviar = async (pedido = texto, daFila?: PedidoNaFila, anexosDoPedido?: string[]) => {
+  // `tarefa`: o pedido vira uma tarefa, com o teto (%) que a pessoa viu e aceitou (onda 5, §4).
+  const enviar = async (pedido = texto, daFila?: PedidoNaFila, anexosDoPedido?: string[], tarefa?: { aceitouPct: number }) => {
     const t = pedido.trim()
     if (!t) return
     // As decisões do lote já estão saindo: o texto espera na caixa.
@@ -266,7 +293,9 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     }
     // O mesmo texto que está saindo agora (o segundo Enter leu a caixa antes de ela limpar): ignora.
     if (enviandoAgora.current && t === textoEmEnvio.current) return
-    if (ocupado || enviandoAgora.current) {
+    // Um envio já está saindo (a conversa nova ainda nem existe, ou o aceite não voltou): este espera a vez na tela.
+    // Com o trabalho em andamento, o pedido vai ao servidor, que o põe na fila (onda 5, §2.1).
+    if (enviandoAgora.current) {
       setFila((f) => [...f, { id: proximoDaFila.current++, texto: t }])
       if (pedido === texto) setTexto('')
       return
@@ -282,10 +311,11 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     setErro(null)
     setFilaParada(false)
     c.limparErro()
-    const extrasDoEnvio = (x: string) => (anexosDoPedido ? { ...extras(x), anexos: anexosDoPedido } : extras(x))
+    const extrasDoEnvio = (x: string): ExtrasDoPedido => ({ ...(anexosDoPedido ? { ...extras(x), anexos: anexosDoPedido } : extras(x)), ...(tarefa ? { tarefa } : {}) })
     try {
+      let aceito: PedidoAceito
       if (conversaId) {
-        await pedirComChave(conversaId, t, extrasDoEnvio(t), daFila?.id)
+        aceito = await pedirComChave(conversaId, t, extrasDoEnvio(t), daFila?.id)
       } else {
         // Se uma tentativa anterior parou no meio, a conversa já existe: segue dela. A pessoa pode ter mudado
         // o modo ou o nível depois da falha, e a conversa guardou o da tentativa: ajusta de novo os dois.
@@ -294,10 +324,12 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
         const nova = idRecemCriado.current
         if (anterior) await copilotoApi.ajustar(nova, { modo: modoInicial, nivel: nivelInicial })
         else if (modoInicial !== 'perguntar') await copilotoApi.ajustar(nova, { modo: modoInicial })
-        await pedirComChave(nova, t, extrasDoEnvio(t), daFila?.id)
+        aceito = await pedirComChave(nova, t, extrasDoEnvio(t), daFila?.id)
         irParaANova(nova)
       }
-      setFilaEsperando({ texto: t, turnosAntes })
+      // Entrou na fila, atrás de outro trabalho: nenhum turno vai aparecer agora.
+      if (aceito.fila) setNaFilaAgora((l) => [...l, { id: aceito.fila!.id, texto: t, criadoEm: '' }])
+      else setFilaEsperando({ texto: t, turnosAntes })
       // O que está na caixa agora é de outro rascunho: só sai quando o envio foi dele.
       if (!anexosDoPedido) esvaziarExtras()
       irParaOFim(true)
@@ -307,6 +339,11 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       // O gateway ainda trabalha num pedido que a trilha não mostrou: a fila só espera, sem erro.
       if (daFila && e instanceof ErroDoCopiloto && e.codigo === 'ja_trabalhando') {
         setFilaEsperando({ texto: null, turnosAntes })
+        return
+      }
+      // Gateway antigo, que não tem fila: o pedido espera o trabalho acabar na fila da tela, sem erro.
+      if (conversaId && c.trabalhando && e instanceof ErroDoCopiloto && e.codigo === 'ja_trabalhando') {
+        setFila((f) => [...f, { id: proximoDaFila.current++, texto: t, depoisDoTurno: true }])
         return
       }
       else if (limpou) setTexto((atual) => atual || t)
@@ -332,13 +369,70 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     return () => window.clearTimeout(espera)
   }, [filaEsperando, c.estado.turnos])
 
+  const servidorOcupado = c.trabalhando || filaEsperando !== null
   useEffect(() => {
-    if (ocupado || filaParada || !fila.length || c.estado.encerrada) return
+    if (enviando || filaParada || !fila.length || c.estado.encerrada) return
     const [primeiro, ...resto] = fila
+    // O que o gateway antigo recusou só sai quando o trabalho acabar; o resto, assim que o envio em curso terminar.
+    if (primeiro.depoisDoTurno && servidorOcupado) return
     setFila(resto)
     void enviar(primeiro.texto, primeiro)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ocupado, filaParada, fila.length])
+  }, [enviando, servidorOcupado, filaParada, fila.length])
+
+  // O evento `fila` traz a lista inteira: o que o aceite adiantou já não vale.
+  useEffect(() => { setNaFilaAgora([]); setTiradasAgora([]) }, [c.estado.fila])
+  const filaDoServidor = useMemo<PedidoNaFila[]>(() => {
+    const vistos = new Set(c.estado.fila.map((f) => f.id))
+    return [...c.estado.fila, ...naFilaAgora.filter((f) => !vistos.has(f.id))].filter((f) => !tiradasAgora.includes(f.id)).map((f) => ({ id: f.id, texto: f.texto }))
+  }, [c.estado.fila, naFilaAgora, tiradasAgora])
+
+  // Onda 5, §2.1: no fim do turno, qualquer aba da pessoa pede o próximo da fila; o gateway garante que só uma ganha.
+  const pediuProximo = useRef('')
+  useEffect(() => {
+    const primeiro = c.estado.fila[0]
+    if (!conversaId || !primeiro || !c.conectado || servidorOcupado || enviando || c.estado.encerrada) return
+    const marca = `${conversaId}:${primeiro.id}:${c.estado.ultimoSeq}`
+    if (pediuProximo.current === marca) return
+    const espera = window.setTimeout(() => {
+      pediuProximo.current = marca
+      copilotoApi.proximoDaFila(conversaId).catch((e: unknown) => {
+        // Outra aba levou o pedido, ou ele já saiu: normal. O resto a pessoa precisa saber (a fila não anda sozinha).
+        if (e instanceof ErroDoCopiloto && e.status !== 404 && e.codigo !== 'ja_trabalhando') setErro(e)
+      })
+    }, ATRASO_DO_PROXIMO_MS)
+    return () => window.clearTimeout(espera)
+  }, [conversaId, c.estado.fila, c.estado.ultimoSeq, c.estado.encerrada, c.conectado, servidorOcupado, enviando])
+
+  // "Fazer como tarefa" (a caixa) e "Continuar como tarefa" (o limite do pedido): a pessoa confirma o custo antes.
+  const [tarefaPedida, setTarefaPedida] = useState<{ pedido: string; daCaixa: boolean } | null>(null)
+  const comecarTarefa = (aceitouPct: number) => {
+    const alvo = tarefaPedida
+    setTarefaPedida(null)
+    // O pedido da caixa sai com os anexos e as chaves dela; o "continue de onde parou" não leva nada.
+    if (alvo) void enviar(alvo.pedido, undefined, undefined, { aceitouPct })
+  }
+
+  const tirarDaFila = (id: number | string) => {
+    if (typeof id === 'number') { setFila((f) => f.filter((p) => p.id !== id)); return }
+    setTiradasAgora((l) => [...l, id])
+    if (conversaId) copilotoApi.tirarDaFila(conversaId, id).catch((e: unknown) => { if (e instanceof ErroDoCopiloto && e.status === 409) avisar('Esse pedido já saiu da fila', 'fechar', true) })
+  }
+
+  // Onda 5, §2.2: com o trabalho em andamento, o texto vai ao mesmo turno. Só o texto: o ajuste não leva arquivo nem muda o modo.
+  const ajustarAgora = async () => {
+    const t = texto.trim()
+    if (!t || !conversaId || !c.trabalhando || pendente || loteSaindo) return
+    setTexto('')
+    setErro(null)
+    c.limparErro()
+    try {
+      await pedirComChave(conversaId, t, { quando: 'agora' })
+    } catch (e) {
+      setTexto((atual) => atual || t)
+      setErro(e instanceof ErroDoCopiloto ? e : new ErroDoCopiloto('Não deu para enviar o ajuste.', 0))
+    }
+  }
 
   const continuarEmNova = async () => {
     if (!conversaId) return
@@ -401,6 +495,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     },
     buscarPrevia: (acaoId) => void buscarPrevia(acaoId),
     abrirConversa: (id) => { if (id !== conversaId) aoMudarConversa(id) },
+    continuarComoTarefa: () => setTarefaPedida({ pedido: PEDIDO_DE_RETOMAR, daCaixa: false }),
     responder: async (perguntaId, r) => {
       if (!conversaId) return
       try { await copilotoApi.responder(conversaId, perguntaId, r) } catch (e) { if (e instanceof ErroDoCopiloto) setErro(e) }
@@ -448,6 +543,9 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       texto={texto}
       aoMudar={setTexto}
       aoEnviar={() => void enviar()}
+      aoAjustarAgora={conversaId && c.trabalhando && !pendente && !loteSaindo ? () => void ajustarAgora() : undefined}
+      motivoSemAjuste={anexos.length ? 'Um ajuste leva só o texto. Tire os arquivos ou ponha na fila.' : null}
+      aoFazerComoTarefa={!pendente && !loteSaindo && !c.estado.encerrada && (conversaId ? c.nivel : nivelInicial) !== 'rapido' ? () => { if (texto.trim()) setTarefaPedida({ pedido: texto, daCaixa: true }) } : undefined}
       aoFocar={() => aquecerCopiloto(pessoa)}
       aoParar={() => void c.parar()}
       aviso={!pendente ? avisoAntesDeEnviar(franquia, conversaId ? c.nivel : nivelInicial, modos.profunda) : null}
@@ -461,8 +559,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
           : pendente ? 'Ou diga o que fazer de diferente…'
             : ocupado ? 'Escreva o próximo pedido: ele entra na fila'
               : 'Pergunte sobre a operação ou peça uma mudança'}
-      fila={fila}
-      aoTirarDaFila={(id) => setFila((f) => f.filter((p) => p.id !== id))}
+      fila={[...filaDoServidor, ...fila]}
+      aoTirarDaFila={tirarDaFila}
       mencoes={mencoes}
       aoMudarMencoes={setMencoes}
       modos={modos}
@@ -517,6 +615,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     />
   )
 
+  const confirmarTarefa = <ConfirmarTarefa aberta={tarefaPedida !== null} pedido={tarefaPedida?.pedido ?? ''} franquia={franquia} aoConfirmar={comecarTarefa} aoFechar={() => setTarefaPedida(null)} />
+
   // Ainda sem conversa: a marca lenta, a saudação, a caixa no centro, "Agora na conta" e tarefas.
   if (!conversaId && c.estado.turnos.length === 0) {
     const nome = user?.firstName?.trim().split(/\s+/)[0]
@@ -534,6 +634,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
               {TAREFAS_PRONTAS.slice(0, 4).map((t) => <button key={t.comando} type="button" className="c5-tarefa" onClick={() => setTexto(t.texto)} title={t.descricao}>{t.descricao.split(':')[0].replace(/^O que /, 'O que ')}</button>)}
             </div>
           </div>
+          {confirmarTarefa}
         </div>
       </div>
     )
@@ -575,7 +676,9 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
             </div>
           </div>
         )}
+        {navegador.quadro && <PainelDoNavegador quadro={navegador.quadro} aoFechar={navegador.fechar} />}
         <div className="c5-rodape">{caixa}</div>
+        {confirmarTarefa}
       </div>
       {grupoAberto ? (
         <FolhaDoArtefato

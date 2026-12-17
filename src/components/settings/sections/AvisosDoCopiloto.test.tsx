@@ -66,3 +66,15 @@ describe('Avisos do Copiloto (ORY-199)', () => {
     expect(quandoCurto('2026-12-02T17:00:00.000Z')).toBe('qua, 02/12 às 14:00')
   })
 })
+
+describe('Avisos "terminei" e "preciso de você" (onda 5, §3.3)', () => {
+  it('a tela diz quando eles chegam, com o exemplo, e manda ligar em Notificações', async () => {
+    get.mockResolvedValue({ data: BASE })
+    render(<AvisosDoCopiloto />)
+    const bloco = await screen.findByTestId('avisos-da-conversa')
+    expect(bloco.textContent).toContain('O Copiloto terminou')
+    expect(bloco.textContent).toContain('O Copiloto espera sua decisão')
+    expect(bloco.textContent).toContain('você não está com a conversa aberta')
+    expect(screen.getByText(/Ligue ou desligue em Notificações/)).toBeTruthy()
+  })
+})

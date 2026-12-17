@@ -318,6 +318,8 @@ export function prefersReducedMotion(): boolean {
 export function normalizeNotificationLink(link: string): string {
   const t = link.trim()
   if (t.startsWith('/team-chat')) return '/team' + t.slice('/team-chat'.length)
+  // Avisos "terminei" e "preciso de você" do Copiloto (onda 5, §3.1): o link do backend é /copiloto?conversa=<id>; a tela é /copilot.
+  if (/^\/copiloto(\?|$)/.test(t)) return '/copilot' + t.slice('/copiloto'.length)
   const camp = t.match(/^\/campaigns\/([^/?#]+)(\?[^#]*)?$/)
   if (camp) {
     const q = new URLSearchParams(camp[2] ?? '')

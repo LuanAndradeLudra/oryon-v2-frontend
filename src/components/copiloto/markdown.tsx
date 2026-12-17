@@ -3,17 +3,21 @@
 
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
+import { SeloDeFonte } from './SeloDeFonte'
 
 function emLinha(s: string, chave: string): ReactNode[] {
   const partes: ReactNode[] = []
-  const re = /(`[^`]+`|\*\*[^*]+\*\*)/g
+  // Onda 5, §6.3: `[F3]` é a citação da fonte do número.
+  const re = /(`[^`]+`|\*\*[^*]+\*\*|\[F\d{1,3}\])/g
   let ultimo = 0
   let m: RegExpExecArray | null
   let n = 0
   while ((m = re.exec(s))) {
     if (m.index > ultimo) partes.push(s.slice(ultimo, m.index))
     const t = m[0]
-    partes.push(t.startsWith('`')
+    partes.push(t.startsWith('[F')
+      ? <SeloDeFonte key={`${chave}-${n++}`} codigo={t.slice(1, -1)} />
+      : t.startsWith('`')
       ? <code key={`${chave}-${n++}`} className="rounded bg-surface-800 px-1 py-0.5 text-[0.9em] text-surface-100">{t.slice(1, -1)}</code>
       : <strong key={`${chave}-${n++}`} className="font-semibold text-surface-50">{t.slice(2, -2)}</strong>)
     ultimo = m.index + t.length

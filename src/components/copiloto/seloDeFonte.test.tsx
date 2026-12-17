@@ -1,0 +1,67 @@
+import { describe, expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import type { EventoDaTrilha } from './api'
+import { aplicarEventos, estadoVazio } from './estado'
+import { destinoDaFonte, fontesPorCodigo, lerPeriodo } from './fontes'
+import { Turno } from './Turno'
+
+/** Onda 5, §6.3: `[F3]` vira um selo que abre a tela com os filtros na URL; tela que não lê a URL abre sem filtro e o selo diz "filtre por …". */
+
+const EM = '2026-12-15T12:00:00Z'
+let seq = 0
+const ev = (tipo: string, dados: Record<string, unknown> = {}): EventoDaTrilha => ({ seq: ++seq, tipo, em: EM, ...dados })
+const acoes = { decidir: vi.fn(), responder: vi.fn(), avaliar: vi.fn(), repetir: vi.fn(), abrirArtefato: vi.fn(), versaoDoArtefato: () => 1 }
+
+const turno = (texto: string, fontes: unknown[] | null) => {
+  seq = 0
+  const evs = [ev('turno', { pedido: 'Como foi novembro?' }), ev('mensagem', { texto }), ...(fontes ? [ev('conferencia', { conferidos: 2, semFonte: [], fontes })] : []), ev('fim_turno', { motivo: 'end_turn' })]
+  return aplicarEventos(estadoVazio(), evs).turnos[0]
+}
+const mostrar = (t: ReturnType<typeof turno>) => render(<MemoryRouter><Turno t={t} ultimo aoVivoDesde={999} avaliacoes={{}} acoes={acoes} /></MemoryRouter>)
+
+const negocios = { rotulo: 'Negócios', periodo: { de: '2026-11-01', ate: '2026-11-30' }, lidoEm: EM, codigo: 'F1', tela: '/pipelines', filtros: { periodo: '30d', resp: 'ana' } }
+const relatorio = { rotulo: 'Métricas do mês', periodo: null, lidoEm: EM, codigo: 'F2', tela: '/atendimentos', filtros: { canal: 'whatsapp' } }
+
+describe('o selo de fonte', () => {
+  it('[F1] vira um link para a tela, com os filtros que ela lê na URL', () => {
+    mostrar(turno('Foram 402 negócios [F1] no mês.', [negocios]))
+    const selo = screen.getByRole('link', { name: /Abrir a fonte F1/ })
+    expect(selo.textContent).toBe('F1')
+    expect(selo.getAttribute('href')).toBe('/pipelines?periodo=30d&resp=ana')
+    expect(document.body.textContent).not.toContain('[F1]')
+  })
+
+  it('tela que ainda não lê a URL abre sem filtro, e o selo diz "filtre por …"', () => {
+    mostrar(turno('Foram 90 [F2] atendimentos.', [relatorio]))
+    const selo = screen.getByRole('link', { name: /Abrir a fonte F2/ })
+    expect(selo.getAttribute('href')).toBe('/atendimentos')
+    expect(selo.getAttribute('title')).toContain('abre sem filtro; filtre por whatsapp')
+  })
+
+  it('código que não existe no turno fica sem link; sem conferência ainda, também', () => {
+    mostrar(turno('Veja [F7].', [negocios]))
+    expect(screen.queryByRole('link', { name: /F7/ })).toBeNull()
+    expect(screen.getByText('F7').tagName).toBe('SUP')
+  })
+
+  it('a rota da fonte é do app: endereço de fora, com esquema ou barra dupla, não vira link', () => {
+    const f = (tela: string) => fontesPorCodigo([{ rotulo: 'x', periodo: null, lidoEm: EM, codigo: 'F1', tela }])
+    expect(Object.keys(f('https://evil.example/x'))).toEqual([])
+    expect(Object.keys(f('//evil.example'))).toEqual([])
+    expect(Object.keys(f('/pipelines?x=1'))).toEqual([])
+    expect(Object.keys(f('/pipelines'))).toEqual(['F1'])
+  })
+
+  it('o valor do filtro entra codificado na URL e sem caractere de direção', () => {
+    const fontes = fontesPorCodigo(aplicarEventos(estadoVazio(), [ev('turno', { pedido: 'x' }), ev('conferencia', { fontes: [{ ...negocios, filtros: { q: 'a&b=c\u202e#x' } }] })]).turnos[0].conferencia!.fontes)
+    expect(fontes.F1.filtros.q).toBe('a&b=c#x')
+    expect(destinoDaFonte(fontes.F1).href).toBe('/pipelines?q=a%26b%3Dc%23x')
+  })
+
+  it('o período vem como `{ de, ate }` do backend ou como texto do gateway antigo', () => {
+    expect(lerPeriodo({ de: '2026-11-01', ate: '2026-11-30' })).toBe('01/11 a 30/11')
+    expect(lerPeriodo('1 a 30/11')).toBe('1 a 30/11')
+    expect(lerPeriodo(null)).toBeNull()
+  })
+})

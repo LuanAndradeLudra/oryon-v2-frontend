@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { Switch } from '@/components/ui/Switch'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ConfirmModal } from '@/components/ui/Modal'
+import { BotaoArquivar, SecaoDeArquivados } from '@/components/settings/arquivar/Arquivar'
 import { SectionHeader } from '@/components/settings/SectionHeader'
 import { StageModal } from '@/components/settings/modals/StageModal'
 import { useToast } from '@/hooks/useToast'
@@ -177,6 +178,7 @@ export function SituacoesPainel() {
                 {podeGerir && (
                   <span className="flex gap-0.5 opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                     <button type="button" onClick={() => { setEditando(s); setModalAberto(true) }} aria-label={`Editar ${s.label}`} title="Renomear e cor" className="rounded-[6px] p-1.5 text-surface-400 hover:bg-[var(--rowhover)] hover:text-surface-100"><Pencil className="h-3.5 w-3.5" /></button>
+                    <BotaoArquivar tipo="etapa_do_contato" alvo={{ id: s.id }} nome={s.label} aoFeito={refetchStages} />
                     <button type="button" onClick={() => setExcluir(s)} aria-label={`Excluir ${s.label}`} title="Excluir" className="rounded-[6px] p-1.5 text-surface-400 hover:bg-danger/10 hover:text-danger"><Trash2 className="h-3.5 w-3.5" /></button>
                   </span>
                 )}
@@ -185,6 +187,8 @@ export function SituacoesPainel() {
           </ul>
         </>
       )}
+
+      {podeGerir && <SecaoDeArquivados<TenantStage> tipo="etapa_do_contato" nomeDe={(s) => s.label} idDe={(s) => s.id} recarregarLista={refetchStages} versao={stages.length} />}
 
       <StageModal open={modalAberto} onClose={() => setModalAberto(false)} onSave={salvar} editStage={editando} />
       <ConfirmModal

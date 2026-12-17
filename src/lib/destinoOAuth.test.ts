@@ -63,3 +63,30 @@ describe('destino do OAuth guardado na aba', () => {
     expect(tomarDestinoOAuth()).toBeNull()
   })
 })
+
+// Onda 5 do Copiloto (§2.4): depois do login vencido, a tela volta à mesma conversa.
+describe('destino guardado: a conversa do Copiloto', () => {
+  const CONVERSA = '/copilot?conversa=0f7c1c2e-1b11-4f44-9a41-1d7a9b1d2f10'
+  beforeEach(() => {
+    sessionStorage.clear()
+    localStorage.clear()
+  })
+
+  it('volta para a mesma conversa, uma vez, para a mesma pessoa', () => {
+    sessaoDe('u1')
+    guardarDestinoOAuth(CONVERSA)
+    expect(tomarDestinoOAuth()).toBe(CONVERSA)
+    expect(tomarDestinoOAuth()).toBeNull()
+  })
+
+  it('outra pessoa, que entra depois, não cai na conversa da anterior', () => {
+    sessaoDe('u1')
+    guardarDestinoOAuth(CONVERSA)
+    sessaoDe('u2')
+    expect(tomarDestinoOAuth()).toBeNull()
+  })
+
+  it.each(['/copilot', '/copilot?conversa=abc', '/copilot?conversa=0f7c1c2e-1b11-4f44-9a41-1d7a9b1d2f10&x=//evil', '/copilot?aba=pendencias', '//copilot?conversa=0f7c1c2e-1b11-4f44-9a41-1d7a9b1d2f10'])('recusa %s', (c) => {
+    expect(destinoOAuthSeguro(c)).toBe(false)
+  })
+})

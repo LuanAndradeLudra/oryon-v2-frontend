@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ConfirmModal } from '@/components/ui/Modal'
 import { SectionHeader } from '@/components/settings/SectionHeader'
+import { BotaoArquivar, SecaoDeArquivados } from '@/components/settings/arquivar/Arquivar'
 import { CustomFieldModal } from '@/components/settings/modals/CustomFieldModal'
 import { useToast } from '@/hooks/useToast'
 import { customFieldsApi } from '@/services/api'
@@ -122,6 +123,7 @@ export function CustomFieldsManager() {
                   >
                     <Pencil className="w-3.5 h-3.5" />
                   </button>
+                  <BotaoArquivar tipo="campo" alvo={{ id: field.key }} nome={field.label} aoFeito={refetchFieldDefs} />
                   <button
                     onClick={() => setDeleteField(field)}
                     className="p-1.5 rounded-[6px] text-surface-400 hover:text-danger hover:bg-danger/10 transition-all"
@@ -134,6 +136,8 @@ export function CustomFieldsManager() {
           </ul>
         )}
       </div>
+
+      <SecaoDeArquivados<ContactCustomFieldDef> tipo="campo" nomeDe={(f) => f.label} idDe={(f) => f.key} recarregarLista={refetchFieldDefs} versao={fieldDefs.length} />
 
       <CustomFieldModal
         open={modalOpen}
