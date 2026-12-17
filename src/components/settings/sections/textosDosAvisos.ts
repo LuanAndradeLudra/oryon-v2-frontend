@@ -47,7 +47,7 @@ export const EXEMPLOS: Record<TipoDeAviso, string> = {
   higiene: 'Higiene da conta: 7 itens sem uso há 90 dias. 4 etiquetas e 3 etapas de funil.',
   revisao_semanal: 'Revisão da semana: 142 conversas, tempo de resposta 8% pior que na semana anterior. Proponho etiquetar 12 contatos; você aprova.',
   fechamento_mes: 'Fechamento de novembro: 610 conversas e 38 negócios ganhos. Relatório pronto para conferir, com 2 propostas de resposta pronta.',
-  saude_agente: 'Saúde do agente de IA: 31% das conversas foram para a equipe, contra 22% nas 4 semanas anteriores. 12 perguntas sem resposta.',
+  saude_agente: 'Saúde do agente de IA: 31% das conversas foram para a equipe, contra 22% nas 4 semanas anteriores.',
 }
 
 /** Dias que a tela oferece às tarefas semanais (o backend aceita de segunda a sexta). */

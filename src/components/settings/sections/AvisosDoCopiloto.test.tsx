@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { AvisosDoCopiloto } from './AvisosDoCopiloto'
-import { custoTipicoLegivel, quandoCurto, resumoDosLigados, type AvisosDaPessoa } from './textosDosAvisos'
+import { custoTipicoLegivel, EXEMPLOS, quandoCurto, resumoDosLigados, type AvisosDaPessoa } from './textosDosAvisos'
 
 const { get, put } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
 vi.mock('@/services/api', () => ({ api: { get, put } }))
@@ -152,6 +152,20 @@ describe('Tarefas agendadas com IA (onda 6, §2.4)', () => {
     render(<AvisosDoCopiloto />)
     expect(await screen.findByText('Roda no dia 1 de cada mês (ou no primeiro dia útil).')).toBeTruthy()
     expect(screen.queryByLabelText('Dia da semana')).toBeNull()
+  })
+
+  it('a Saúde do agente de IA só fala das transferências para a equipe (decisão D3), no exemplo e na tela', async () => {
+    expect(EXEMPLOS.saude_agente).toContain('foram para a equipe')
+    expect(EXEMPLOS.saude_agente).not.toMatch(/pergunta/i)
+    get.mockResolvedValue({ data: { ...COM_TAREFAS, avisos: [tarefa('saude_agente', 'Saúde do agente de IA', { ativa: true })] } })
+    render(<AvisosDoCopiloto />)
+    await screen.findByLabelText('Hora (horário de Brasília)')
+    expect(document.body.textContent).not.toMatch(/perguntas sem resposta/i)
+  })
+
+  it('o custo em % que o backend manda vale mesmo com o custo em centavos junto; só os centavos usam a franquia padrão', () => {
+    expect(custoTipicoLegivel({ custoTipicoPct: { min: 0.8, max: 2 }, custoTipicoCentavos: { min: 9, max: 30 } })).toBe('0,8% a 2% da franquia do mês')
+    expect(custoTipicoLegivel({ custoTipicoCentavos: { min: 20, max: 40 } })).toBe('1% a 2% da franquia do mês')
   })
 
   it('textos', () => {
