@@ -221,6 +221,31 @@ describe('com a conversa trabalhando', () => {
     expect(g.de('POST', '/fila/proximo')).toHaveLength(1)
   })
 
+  it('429 e 409 passageiros no `fila/proximo`: a aba tenta de novo com espera crescente, uma chamada por vez, sem mostrar erro', async () => {
+    let n = 0
+    const g = comGateway((c) => {
+      if (c.metodo === 'POST' && c.caminho.endsWith('/fila/proximo')) {
+        n++
+        if (n === 1) return { status: 429, corpo: { error: 'x', codigo: 'muitos_pedidos' } }
+        if (n === 2) return { status: 409, corpo: { error: 'x', codigo: 'tarefa_em_andamento' } }
+        return { status: 204 }
+      }
+      return undefined
+    })
+    render(<Pagina />)
+    await g.emitir(['turno', { pedido: 'Primeiro' }])
+    await g.emitirSemSeq('fila', { itens: [{ id: 'f1', texto: 'Segundo', criadoEm: '2026-12-15T12:00:00Z' }] })
+    await g.emitir(['mensagem', { texto: 'Pronto.' }], ['fim_turno', { motivo: 'end_turn' }])
+    await waitFor(() => expect(g.de('POST', '/fila/proximo')).toHaveLength(1))
+    // A segunda tentativa não sai colada na primeira (espera crescente).
+    await act(async () => { await new Promise((r) => setTimeout(r, 700)) })
+    expect(g.de('POST', '/fila/proximo')).toHaveLength(1)
+    await waitFor(() => expect(g.de('POST', '/fila/proximo')).toHaveLength(3), { timeout: 8_000 })
+    await act(async () => { await new Promise((r) => setTimeout(r, 1_500)) })
+    expect(g.de('POST', '/fila/proximo')).toHaveLength(3)
+    expect(screen.queryByRole('alert')).toBeNull()
+  }, 15_000)
+
   it('"tentando de novo" aparece no lugar da falha, discreto', async () => {
     const g = comGateway(() => undefined)
     render(<Pagina />)
