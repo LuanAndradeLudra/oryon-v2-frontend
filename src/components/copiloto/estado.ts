@@ -114,13 +114,15 @@ function lerMemoria(ev: EventoDaTrilha): MemoriaNaConversa | null {
   }
 }
 
-/** O evento `formulario { id, tipo, recurso, dados }`; `dados` fica como veio, para o quadro isolado desenhar. */
+/** O evento `formulario { id, tipoDoFormulario, recurso, dados, ferramentas }`; `dados` fica como veio, para o quadro isolado desenhar. */
 export interface FormularioNaTela {
   seq: number
   id: string
   tipo: string
   recurso: string
   dados: unknown
+  /** As únicas ferramentas que o cartão pode chamar (a lista do gateway). */
+  ferramentas: string[]
   /** A conversa tinha lido texto de fora quando o formulário abriu: os valores pré-preenchidos podem vir dele. */
   contaminada: boolean
 }
@@ -447,7 +449,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       if (s(ev.texto).trim()) t.ajustes = [...(t.ajustes ?? []), { seq: ev.seq, texto: s(ev.texto) }]
       break
     case 'formulario':
-      if (s(ev.id) && !t.formularios?.some((f) => f.id === s(ev.id))) t.formularios = [...(t.formularios ?? []), { seq: ev.seq, id: s(ev.id), tipo: s(ev.tipoDoFormulario), recurso: s(ev.recurso), dados: ev.dados, contaminada: ev.contaminada === true }]
+      if (s(ev.id) && !t.formularios?.some((f) => f.id === s(ev.id))) t.formularios = [...(t.formularios ?? []), { seq: ev.seq, id: s(ev.id), tipo: s(ev.tipoDoFormulario), recurso: s(ev.recurso), dados: ev.dados, ferramentas: Array.isArray(ev.ferramentas) ? ev.ferramentas.filter((n): n is string => typeof n === 'string') : [], contaminada: ev.contaminada === true }]
       break
     case 'devolvida': {
       // O turno fechado já não espera ninguém: o gateway só devolve com o trabalho em andamento.

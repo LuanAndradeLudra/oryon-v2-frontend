@@ -16,7 +16,7 @@ import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
 import { CartaoPerguntas, type RespostaDoCartao } from './CartaoPerguntas'
 import { separarResposta, textoAoVivo, textoDoRebaixamento, type TurnoNaTela } from './estado'
 import { OrigemDosNumeros } from './Origem'
-import { CartaoDoFormulario } from './Formulario'
+import { CartaoDoFormulario, type ChamarDoFormulario } from './Formulario'
 import { codigosDasFontes, fontesPorCodigo } from './fontes'
 import { FontesDoTurno } from './SeloDeFonte'
 import type { EstadoDaPrevia } from './previas'
@@ -55,6 +55,8 @@ export interface AcoesDoTurno {
   abrirConversa?: (id: string) => void
   /** Onda 5, §4: o pedido parou no limite de consultas ou de tempo; a tarefa continua de onde parou, depois de confirmar o custo. */
   continuarComoTarefa?: () => void
+  /** Onda 5, §8.1: a chamada do cartão de um formulário aberto, pela rota do gateway. */
+  chamarDoFormulario?: ChamarDoFormulario
 }
 
 /** Onda 3, §2.8: o pedido do Retomar, depois de uma espera vencida. */
@@ -224,7 +226,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
         {!t.naoComecou && <Atividade plano={t.plano} trilha={trilha} emAndamento={emAndamento} suaVez={suaVez} inicioEm={t.inicioEm} fimEm={t.fimEm} motivoDoFim={t.fim?.motivo ?? null} aoVivo={ultimo} recusadas={t.aprovacoes.filter((a) => a.estado === 'recusada' && !a.naoFeita).length} />}
         {t.naoComecou && <FaixaNaoComecou n={t.naoComecou} podeTentar={ultimo} aoTentar={() => acoes.repetir(t.pedido, t.anexos.map((x) => x.id).filter(Boolean))} />}
         {t.entrega && <EntregaRevisadaNaTela e={t.entrega} emAndamento={emAndamento} />}
-        {t.formularios?.map((f) => <CartaoDoFormulario key={f.id} f={f} />)}
+        {t.formularios?.map((f) => <CartaoDoFormulario key={f.id} f={f} chamar={acoes.chamarDoFormulario} />)}
         {t.ajustes?.map((a) => <div key={a.seq} className="c5-fim-turno c5-ajuste"><IconeC5 nome="enviar" tamanho={14} /><span>Você ajustou no meio do trabalho: “<bdi>{a.texto}</bdi>”</span></div>)}
 
         {t.perguntas.filter((p) => p.respondida || !encaixado).map((p) => <CartaoPerguntas key={p.id} p={p} aoResponder={(r) => acoes.responder(p.id, r)} />)}

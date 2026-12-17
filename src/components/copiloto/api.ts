@@ -316,6 +316,16 @@ const TEXTO_DO_FORMULARIO: Record<string, string> = {
 
 const json = (corpo: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(corpo) })
 
+/** O pacote dos cartões (`GET /copiloto/cartoes`): o HTML único do cartão; o `uri` muda a cada versão. */
+export interface PacoteDosCartoes {
+  uri: string
+  mimeType: string
+  text: string
+}
+const URI_DO_PACOTE = /^ui:\/\/[\w./-]{1,200}$/
+/** O gateway recusa acima de 2 MB; a tela também. */
+const MAX_DO_PACOTE = 2_000_000
+
 export const copilotoApi = {
   /** Uma linha por família de versões; a busca olha o título e os pedidos da pessoa. */
   conversas: ({ cursor, busca }: { cursor?: string | null; busca?: string } = {}) => {
@@ -361,6 +371,27 @@ export const copilotoApi = {
       if (e instanceof ErroDoCopiloto && !e.codigo && e.status === 404) throw new ErroDoCopiloto('Este formulário não está mais disponível. Peça o formulário de novo.', 404)
       throw e
     }),
+  /**
+   * Onda 5, §8.1: o pacote dos cartões dos formulários (`GET /copiloto/cartoes`). `seNaoMudou`: o `uri` do pacote
+   * guardado (o ETag do gateway); 304 volta como 'igual'. O pacote vem do gateway, nunca direto do backend.
+   */
+  cartoes: async (seNaoMudou?: string): Promise<PacoteDosCartoes | 'igual'> => {
+    const token = await getAgentToken()
+    const comEtag = seNaoMudou && URI_DO_PACOTE.test(seNaoMudou) ? { 'If-None-Match': `"${seNaoMudou}"` } : undefined
+    let res: Response
+    try {
+      res = await fetch(`${COPILOTO_BASE}/copiloto/cartoes`, { headers: { Authorization: `Bearer ${token}`, ...comEtag } })
+    } catch {
+      throw new ErroDoCopiloto('Não consegui abrir o formulário. Confira a conexão e tente de novo.', 0)
+    }
+    if (res.status === 304 && comEtag) return 'igual'
+    const corpo = (await res.json().catch(() => ({}))) as Partial<PacoteDosCartoes> & { codigo?: string }
+    if (!res.ok) throw new ErroDoCopiloto(res.status === 402 ? 'O Copiloto não está ativo nesta conta.' : 'Não consegui abrir o formulário agora. Tente de novo em instantes.', res.status, corpo.codigo)
+    if (typeof corpo.uri !== 'string' || !URI_DO_PACOTE.test(corpo.uri) || typeof corpo.text !== 'string' || !corpo.text || corpo.text.length > MAX_DO_PACOTE || !/^text\/html/.test(String(corpo.mimeType))) {
+      throw new ErroDoCopiloto('Não consegui abrir o formulário agora. Tente de novo em instantes.', 502)
+    }
+    return { uri: corpo.uri, mimeType: String(corpo.mimeType), text: corpo.text }
+  },
   /** Onda 5, §2.1: tira um pedido da fila (204; 409 se ele já saiu). */
   tirarDaFila: (id: string, filaId: string) => chamar<unknown>(`/copiloto/conversas/${id}/fila/${filaId}`, { method: 'DELETE' }),
   /** Onda 5, §2.1: no fim do turno a aba pede o próximo da fila; entre duas abas, só uma ganha. */

@@ -519,6 +519,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       baixarBlob(await arquivos.obter(id), nome)
     },
     abrirArquivo: (a) => { escolher(null); setArquivoAberto({ conversa: conversaId, arquivo: a }) },
+    chamarDoFormulario: conversaId ? (formularioId, ferramenta, argumentos, chave) => copilotoApi.chamarDoFormulario(conversaId, formularioId, ferramenta, argumentos, chave) : undefined,
     versaoDoArtefato: (a) => (artefatos.find((g) => g.chave === a.chave)?.versoes.findIndex((v) => v.seq === a.seq) ?? 0) + 1,
     editar: conversaId && !ocupado && aoRamificar ? async (seq, novo) => {
       try {

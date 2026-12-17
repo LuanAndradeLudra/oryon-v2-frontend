@@ -20,10 +20,11 @@ describe('formulário na conversa (parte que não depende da biblioteca)', () =>
     expect(e.turnos[0].fim).toBeNull()
   })
 
-  it('a conversa mostra que há um formulário, com o nome do recurso, sem iframe', () => {
-    const t = aplicarEventos(estadoVazio(), [ev(1, 'turno', { pedido: 'x' }), ev(2, 'formulario', { id: 'fm1', tipoDoFormulario: 'lista', recurso: 'etiquetas', dados: {} })]).turnos[0]
+  it('sem a rota do formulário, a conversa mostra a prévia comum, sem o endereço interno e sem iframe', () => {
+    const t = aplicarEventos(estadoVazio(), [ev(1, 'turno', { pedido: 'x' }), ev(2, 'formulario', { id: 'fm1', tipoDoFormulario: 'lista', recurso: 'ui://oryon/abc/cartoes.html', dados: { formulario: 'lista', valores: {} }, ferramentas: ['salvar_etiqueta'] })]).turnos[0]
+    expect(t.formularios![0].ferramentas).toEqual(['salvar_etiqueta'])
     const { container } = render(<MemoryRouter><Turno t={t} ultimo aoVivoDesde={999} avaliacoes={{}} acoes={acoes} /></MemoryRouter>)
-    expect(screen.getByText(/Preparei um formulário/).textContent).toContain('etiquetas')
+    expect(screen.getByText(/Preparei um formulário/).textContent).not.toContain('ui://')
     expect(container.querySelector('iframe')).toBeNull()
   })
 

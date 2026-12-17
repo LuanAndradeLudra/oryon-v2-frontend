@@ -271,3 +271,13 @@
 .c5-navegador-rod { display:flex; align-items:center; gap:8px; justify-content:space-between; }
 .c5-navegador-end { display:inline-flex; align-items:center; gap:6px; min-width:0; font-size:13px; color:var(--tx2); }
 .c5-navegador-end bdi { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* Onda 5, §8.1: o cartão do formulário num quadro isolado. Na conversa, a altura que o cartão pede (com teto); grande,
+   a mesma moldura vira a folha ao lado só pelo CSS (mudar o quadro de lugar no DOM recarregaria o cartão). */
+.c5-formulario-quadro { display:flex; flex-direction:column; gap:8px; }
+.c5-formulario-moldura { display:flex; flex-direction:column; min-width:0; }
+.c5-formulario-moldura iframe { display:block; width:100%; border:0; background:transparent; color-scheme:normal; }
+.c5-formulario-moldura.c5-ao-lado { position:fixed; top:0; right:0; bottom:0; width:min(560px, 100%); z-index:60; background:var(--bg); border-left:1px solid var(--borda); box-shadow:var(--sombra); }
+.c5-formulario-moldura.c5-ao-lado iframe { flex:1; min-height:0; height:auto; }
+.c5-formulario-aviso { margin:0 0 8px; }
+.c5-formulario-moldura.c5-ao-lado .c5-formulario-aviso { margin:8px 14px; }
