@@ -283,7 +283,7 @@ describe('depois de aprovar: andamento e resultado por item', () => {
   it('o resultado do desfazer: o que ficou por estar em uso, com o número de usos, e o que foi desfeito', async () => {
     api.get.mockResolvedValue({ data: plano({ estado: 'parcialmente_desfeito', itens: [
       item(1, { estado: 'desfeito', resultado: { mensagem: null, objetoId: null, desfazer: { estado: 'desfeito' } } }),
-      item(2, { estado: 'feito', resultado: { mensagem: null, objetoId: null, desfazer: { estado: 'fica', motivo: 'Em uso (3): fica.', usos: 3 } } }),
+      item(2, { estado: 'feito', resultado: { mensagem: null, objetoId: null, desfazer: { estado: 'ficou', motivo: 'Em uso (3): fica.', usos: 3 } } }),
     ] }, 2) })
     render(<AndamentoDoPlano id={ID} />)
     await screen.findByText('Desfeito em parte')
