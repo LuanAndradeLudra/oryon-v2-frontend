@@ -66,13 +66,35 @@ export function fontesPorCodigo(fontes: FonteDaConferencia[] | undefined): Recor
   return mapa
 }
 
-/** O endereço do selo e o que a tela não vai aplicar. */
+/** O nome, em português, de cada filtro que o backend manda. O valor (id, código) nunca vai ao texto. */
+const NOME_DO_FILTRO: Record<string, string> = {
+  status: 'situação', responsavelId: 'responsável', etiquetaId: 'etiqueta', etapaId: 'etapa', etapa: 'etapa',
+  linhaId: 'linha de WhatsApp', contatoId: 'contato', periodoPor: 'período', metricas: 'métricas',
+  comparar: 'comparação', porUnidade: 'unidade', conjunto: 'conjunto de dados',
+}
+
+/** Filtro do backend que a página lê com outro nome, e o valor que ela espera ("none" é "sem responsável"). Só onde o formato foi conferido. */
+const TRADUCAO: Record<string, Record<string, { chave: string; valor?: (v: string) => string }>> = {
+  '/pipelines': { responsavelId: { chave: 'resp', valor: (v) => (v === 'sem_responsavel' ? 'none' : v) } },
+}
+
+/** `/pipelines/<id>` lê os mesmos filtros que `/pipelines`. */
+const telaBase = (tela: string) => (tela.startsWith('/pipelines/') ? '/pipelines' : tela)
+
+/** O endereço do selo e os NOMES dos filtros que a tela não vai aplicar. */
 export function destinoDaFonte(f: FonteComTela): { href: string; semFiltro: string[] } {
-  const le = FILTROS_QUE_A_TELA_LE[f.tela] ?? []
-  const entradas = Object.entries(f.filtros)
-  const aplicados = entradas.filter(([k]) => le.includes(k))
-  const q = new URLSearchParams(aplicados)
-  return { href: q.size ? `${f.tela}?${q.toString()}` : f.tela, semFiltro: entradas.filter(([k]) => !le.includes(k)).map(([, v]) => v) }
+  const base = telaBase(f.tela)
+  const le = FILTROS_QUE_A_TELA_LE[base] ?? []
+  const traduz = TRADUCAO[base] ?? {}
+  const q = new URLSearchParams()
+  const faltam = new Set<string>()
+  for (const [k, v] of Object.entries(f.filtros)) {
+    const t = traduz[k]
+    if (t) q.set(t.chave, t.valor ? t.valor(v) : v)
+    else if (le.includes(k)) q.set(k, v)
+    else if (NOME_DO_FILTRO[k]) faltam.add(NOME_DO_FILTRO[k])
+  }
+  return { href: q.size ? `${f.tela}?${q.toString()}` : f.tela, semFiltro: [...faltam] }
 }
 
 /** Os códigos que a conferência do turno trouxe ("F1", "F2"…); nulo: a conferência ainda não chegou. */

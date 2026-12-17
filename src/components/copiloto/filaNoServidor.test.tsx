@@ -46,6 +46,15 @@ describe('o estado da conversa com a fila, o ajuste e o "tentando"', () => {
     expect(t(ev(2, 'tentando', { tentativa: 2 }), ev(3, 'ferramenta', { id: 'u1', nome: 'x' })).tentando).toBeUndefined()
     expect(t(ev(2, 'tentando', { tentativa: 2 }), ev(3, 'fim_turno', { motivo: 'erro' })).tentando).toBeUndefined()
   })
+
+  it('ferramenta própria COM rótulo vira etapa e tira o "tentando"; sem rótulo continua fora', () => {
+    const t = (...evs: EventoDaTrilha[]) => aplicarEventos(estadoVazio(), [ev(1, 'turno', { pedido: 'A' }), ...evs]).turnos[0]
+    const com = t(ev(2, 'tentando', { tentativa: 2 }), ev(3, 'ferramenta_propria', { id: 'p1', nome: 'abrir_pagina', rotulo: 'Abriu uma página', icone: 'web' }))
+    expect(com.tentando).toBeUndefined()
+    expect(com.itens).toMatchObject([{ tipo: 'etapa', id: 'p1', nome: 'abrir_pagina', texto: 'Abriu uma página', icone: 'web' }])
+    const sem = t(ev(2, 'ferramenta_propria', { id: 'p2', nome: 'atualizar_plano' }))
+    expect(sem.itens).toEqual([])
+  })
 })
 
 describe('o fluxo da trilha', () => {
@@ -211,6 +220,31 @@ describe('com a conversa trabalhando', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 900)) })
     expect(g.de('POST', '/fila/proximo')).toHaveLength(1)
   })
+
+  it('429 e 409 passageiros no `fila/proximo`: a aba tenta de novo com espera crescente, uma chamada por vez, sem mostrar erro', async () => {
+    let n = 0
+    const g = comGateway((c) => {
+      if (c.metodo === 'POST' && c.caminho.endsWith('/fila/proximo')) {
+        n++
+        if (n === 1) return { status: 429, corpo: { error: 'x', codigo: 'muitos_pedidos' } }
+        if (n === 2) return { status: 409, corpo: { error: 'x', codigo: 'tarefa_em_andamento' } }
+        return { status: 204 }
+      }
+      return undefined
+    })
+    render(<Pagina />)
+    await g.emitir(['turno', { pedido: 'Primeiro' }])
+    await g.emitirSemSeq('fila', { itens: [{ id: 'f1', texto: 'Segundo', criadoEm: '2026-12-15T12:00:00Z' }] })
+    await g.emitir(['mensagem', { texto: 'Pronto.' }], ['fim_turno', { motivo: 'end_turn' }])
+    await waitFor(() => expect(g.de('POST', '/fila/proximo')).toHaveLength(1))
+    // A segunda tentativa não sai colada na primeira (espera crescente).
+    await act(async () => { await new Promise((r) => setTimeout(r, 700)) })
+    expect(g.de('POST', '/fila/proximo')).toHaveLength(1)
+    await waitFor(() => expect(g.de('POST', '/fila/proximo')).toHaveLength(3), { timeout: 8_000 })
+    await act(async () => { await new Promise((r) => setTimeout(r, 1_500)) })
+    expect(g.de('POST', '/fila/proximo')).toHaveLength(3)
+    expect(screen.queryByRole('alert')).toBeNull()
+  }, 15_000)
 
   it('"tentando de novo" aparece no lugar da falha, discreto', async () => {
     const g = comGateway(() => undefined)

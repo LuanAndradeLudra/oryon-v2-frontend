@@ -44,6 +44,17 @@ describe('formulário na conversa (parte que não depende da biblioteca)', () =>
   })
 })
 
+describe('formulário copiado para outra conversa (C-I3)', () => {
+  it('`encerrado: true` mostra o cartão sem abrir o quadro, mesmo com a rota para chamar', () => {
+    const t = aplicarEventos(estadoVazio(), [ev(1, 'turno', { pedido: 'x' }), ev(2, 'formulario', { id: 'fm1', tipoDoFormulario: 'lista', recurso: 'ui://oryon/abc/cartoes.html', dados: { formulario: 'lista', valores: {} }, ferramentas: ['salvar_etiqueta'], encerrado: true })]).turnos[0]
+    expect(t.formularios![0].encerrado).toBe(true)
+    const { container } = render(<MemoryRouter><Turno t={t} ultimo aoVivoDesde={999} avaliacoes={{}} acoes={{ ...acoes, chamarDoFormulario: vi.fn() }} /></MemoryRouter>)
+    expect(screen.getByText('Este formulário ficou na conversa original.')).toBeTruthy()
+    expect(container.querySelector('iframe')).toBeNull()
+    expect(screen.queryByText(/Preparei um formulário/)).toBeNull()
+  })
+})
+
 describe('a chamada do cartão do formulário (onda 5, lote 2)', () => {
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 

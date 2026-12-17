@@ -62,4 +62,26 @@ describe('"Arquivados"', () => {
     await waitFor(() => expect(recarregar).toHaveBeenCalled())
     expect(post).toHaveBeenCalledWith('/tags/a/desarquivar')
   })
+
+  const tela = () => render(<SecaoDeArquivados<{ id: string; name: string; archivedAt?: string | null }> tipo="etiqueta" nomeDe={(x) => x.name} idDe={(x) => x.id} recarregarLista={vi.fn()} />)
+
+  it('lê todas as páginas (`hasMore`): o arquivado do fim da lista também aparece', async () => {
+    get.mockImplementation(async (_c: string, o: { params: { page?: number } }) => (o.params.page ?? 1) === 1
+      ? { data: { data: [{ id: 'a', name: 'Antiga' }], hasMore: true } }
+      : { data: { data: [{ id: 'z', name: 'Zebra', archivedAt: '2026-12-01T00:00:00Z' }], hasMore: false } })
+    tela()
+    fireEvent.click(screen.getByRole('button', { name: /Ver arquivados/ }))
+    expect(await screen.findByText('Zebra')).toBeTruthy()
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText(/pode haver mais/)).toBeNull()
+  })
+
+  it('passou do teto de páginas: mostra o que leu e avisa que pode haver mais', async () => {
+    get.mockImplementation(async (_c: string, o: { params: { page?: number } }) => ({ data: { data: [{ id: `x${o.params.page}`, name: `Item ${o.params.page}`, archivedAt: '2026-12-01T00:00:00Z' }], hasMore: true } }))
+    tela()
+    fireEvent.click(screen.getByRole('button', { name: /Ver arquivados/ }))
+    expect(await screen.findByText('Item 1')).toBeTruthy()
+    expect(get).toHaveBeenCalledTimes(10)
+    expect(screen.getByText(/pode haver mais arquivados/)).toBeTruthy()
+  })
 })

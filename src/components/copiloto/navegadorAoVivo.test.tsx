@@ -24,7 +24,7 @@ describe('o painel do navegador', () => {
     await g.emitir(['turno', { pedido: 'Veja o preço no site' }])
     expect(g.chamadas.some((c) => c.caminho.endsWith('/navegador/ao-vivo'))).toBe(false)
     expect(screen.queryByRole('region', { name: /na internet/ })).toBeNull()
-    await g.emitir(['ferramenta', { id: 'u1', nome: 'abrir_pagina', rotulo: 'Abriu uma página' }])
+    await g.emitir(['ferramenta_propria', { id: 'u1', nome: 'abrir_pagina', rotulo: 'Abriu uma página', icone: 'web' }])
     await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: 'https://exemplo.com.br/precos' })
     const janela = await screen.findByRole('region', { name: /na internet/ })
     expect(janela.querySelector('img')?.getAttribute('src')).toBe(`data:image/jpeg;base64,${QUADRO}`)
@@ -34,7 +34,7 @@ describe('o painel do navegador', () => {
   it('"Fechar" fecha a janela', async () => {
     const g = gateway()
     tela()
-    await g.emitir(['turno', { pedido: 'Veja o preço no site' }], ['ferramenta', { id: 'u1', nome: 'abrir_pagina' }])
+    await g.emitir(['turno', { pedido: 'Veja o preço no site' }], ['ferramenta_propria', { id: 'u1', nome: 'abrir_pagina', rotulo: 'Abriu uma página' }])
     await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: 'https://exemplo.com.br' })
     fireEvent.click(await screen.findByRole('button', { name: 'Fechar' }))
     await waitFor(() => expect(screen.queryByRole('region', { name: /na internet/ })).toBeNull())
@@ -43,7 +43,7 @@ describe('o painel do navegador', () => {
   it('some sozinha quando os quadros param (a página fechou)', async () => {
     const g = gateway()
     tela()
-    await g.emitir(['turno', { pedido: 'Veja o preço no site' }], ['ferramenta', { id: 'u1', nome: 'ler_pagina' }])
+    await g.emitir(['turno', { pedido: 'Veja o preço no site' }], ['ferramenta_propria', { id: 'u1', nome: 'ler_pagina', rotulo: 'Leu a página' }])
     await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: 'https://exemplo.com.br' })
     await screen.findByRole('region', { name: /na internet/ })
     await act(async () => { await new Promise((r) => setTimeout(r, 7_500)) })

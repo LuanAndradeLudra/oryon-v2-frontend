@@ -40,10 +40,19 @@ export async function arquivarCadastro(tipo: TipoDeCadastro, alvo: AlvoDoCadastr
   await api.post(`${CAMINHOS[tipo].um(alvo)}/${arquivar ? 'arquivar' : 'desarquivar'}`)
 }
 
-/** Só os arquivados (os seletores e as listas de uso não os trazem). */
-export async function listarArquivados<T extends ComArquivo>(tipo: TipoDeCadastro, funilId?: string): Promise<T[]> {
+/** Quantas páginas de 100 a leitura percorre antes de parar e avisar. */
+const MAX_PAGINAS = 10
+
+/** Só os arquivados (os seletores e as listas de uso não os trazem). A lista vem paginada: lê até `hasMore` acabar, ou até o teto (`cortou`). */
+export async function listarArquivados<T extends ComArquivo>(tipo: TipoDeCadastro, funilId?: string): Promise<{ itens: T[]; cortou: boolean }> {
   const caminho = CAMINHOS[tipo].lista({ funilId })
-  const { data } = await api.get<{ data: T[] } | T[]>(caminho, { params: { incluirArquivados: true, limit: 100 } })
-  const itens = Array.isArray(data) ? data : data?.data
-  return Array.isArray(itens) ? itens.filter(estaArquivado) : []
+  const achados: T[] = []
+  for (let page = 1; page <= MAX_PAGINAS; page++) {
+    const { data } = await api.get<{ data: T[]; hasMore?: boolean } | T[]>(caminho, { params: { incluirArquivados: true, limit: 100, page } })
+    const itens = Array.isArray(data) ? data : data?.data
+    if (Array.isArray(itens)) achados.push(...itens.filter(estaArquivado))
+    // Lista sem paginação (um vetor) ou sem mais páginas: acabou.
+    if (Array.isArray(data) || !data?.hasMore) return { itens: achados, cortou: false }
+  }
+  return { itens: achados, cortou: true }
 }

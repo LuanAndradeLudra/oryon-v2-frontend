@@ -184,7 +184,7 @@ const ESTADO_DO_DESFAZER: Record<string, string> = {
   pedido: 'Desfazer pedido',
   desfazendo: 'Desfazendo',
   desfeito: 'Desfeito',
-  fica: 'Ficou como está',
+  ficou: 'Ficou como está',
   falhou: 'Não deu para desfazer',
   conflito: 'Ficou: mudou depois do plano',
 }

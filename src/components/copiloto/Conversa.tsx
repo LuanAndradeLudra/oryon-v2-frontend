@@ -56,6 +56,11 @@ const ESPERA_DA_FILA_MS = 2_000
  * trilha chegar inteira (ao reabrir a conversa ela é relida do começo) e evita pedir no meio de uma sequência de eventos.
  */
 const ATRASO_DO_PROXIMO_MS = 400
+/** Recusa passageira do `fila/proximo` (muitos pedidos andando, tarefa em andamento): nova tentativa com espera que dobra, até o teto. */
+const ESPERA_DA_NOVA_TENTATIVA_MS = 1000
+const ESPERA_MAXIMA_MS = 30_000
+const MAX_NOVAS_TENTATIVAS = 6
+const recusaPassageira = (e: ErroDoCopiloto) => e.status === 429 || e.codigo === 'tarefa_em_andamento' || e.codigo === 'muitos_pedidos' || e.codigo === 'tente_de_novo'
 
 const saudacao = (h: number) => (h >= 5 && h < 12 ? 'Bom dia' : h >= 12 && h < 18 ? 'Boa tarde' : 'Boa noite')
 
@@ -281,7 +286,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
 
   // `anexosDoPedido`: o pedido que volta a ser enviado (o "não começou") leva de novo os arquivos que foram com ele.
   // `tarefa`: o pedido vira uma tarefa, com o teto (%) que a pessoa viu e aceitou (onda 5, §4).
-  const enviar = async (pedido = texto, daFila?: PedidoNaFila, anexosDoPedido?: string[], tarefa?: { aceitouPct: number }) => {
+  const enviar = async (pedido = texto, daFila?: PedidoNaFila, anexosDoPedido?: string[], tarefa?: { aceitouPct: number }, avancado?: boolean) => {
     const t = pedido.trim()
     if (!t) return
     // As decisões do lote já estão saindo: o texto espera na caixa.
@@ -317,7 +322,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     setErro(null)
     setFilaParada(false)
     c.limparErro()
-    const extrasDoEnvio = (x: string): ExtrasDoPedido => ({ ...(anexosDoPedido ? { ...extras(x), anexos: anexosDoPedido } : extras(x)), ...(tarefa ? { tarefa } : {}) })
+    const extrasDoEnvio = (x: string): ExtrasDoPedido => ({ ...(anexosDoPedido ? { ...extras(x), anexos: anexosDoPedido } : extras(x)), ...(tarefa ? { tarefa } : {}), ...(avancado ? { profunda: true } : {}) })
     try {
       let aceito: PedidoAceito
       if (conversaId) {
@@ -401,20 +406,34 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
 
   // Onda 5, §2.1: no fim do turno, qualquer aba da pessoa pede o próximo da fila; o gateway garante que só uma ganha.
   const pediuProximo = useRef('')
+  // Uma chamada de cada vez; `novasTentativas` conta as esperas seguidas e `rodada` reabre o efeito depois de cada espera.
+  const proximoEmCurso = useRef(false)
+  const novasTentativas = useRef(0)
+  const esperaDaNovaTentativa = useRef<number | undefined>(undefined)
+  const [rodada, setRodada] = useState(0)
+  useEffect(() => () => window.clearTimeout(esperaDaNovaTentativa.current), [])
   useEffect(() => {
     const primeiro = c.estado.fila[0]
-    if (!conversaId || !primeiro || !c.conectado || servidorOcupado || enviando || c.estado.encerrada) return
-    const marca = `${conversaId}:${primeiro.id}:${c.estado.ultimoSeq}`
+    if (!conversaId || !primeiro || !c.conectado || servidorOcupado || enviando || c.estado.encerrada || proximoEmCurso.current) return
+    const marca = `${conversaId}:${primeiro.id}:${c.estado.ultimoSeq}:${rodada}`
     if (pediuProximo.current === marca) return
     const espera = window.setTimeout(() => {
       pediuProximo.current = marca
-      copilotoApi.proximoDaFila(conversaId).catch((e: unknown) => {
+      proximoEmCurso.current = true
+      copilotoApi.proximoDaFila(conversaId).then(() => { novasTentativas.current = 0 }).catch((e: unknown) => {
+        if (e instanceof ErroDoCopiloto && recusaPassageira(e) && novasTentativas.current < MAX_NOVAS_TENTATIVAS) {
+          // A fila não anda sozinha depois da recusa: volta a pedir, com espera maior a cada vez.
+          const ms = Math.min(ESPERA_DA_NOVA_TENTATIVA_MS * 2 ** novasTentativas.current, ESPERA_MAXIMA_MS)
+          novasTentativas.current += 1
+          esperaDaNovaTentativa.current = window.setTimeout(() => setRodada((r) => r + 1), ms)
+          return
+        }
         // Outra aba levou o pedido, ou ele já saiu: normal. O resto a pessoa precisa saber (a fila não anda sozinha).
         if (e instanceof ErroDoCopiloto && e.status !== 404 && e.codigo !== 'ja_trabalhando') setErro(e)
-      })
+      }).finally(() => { proximoEmCurso.current = false })
     }, ATRASO_DO_PROXIMO_MS)
     return () => window.clearTimeout(espera)
-  }, [conversaId, c.estado.fila, c.estado.ultimoSeq, c.estado.encerrada, c.conectado, servidorOcupado, enviando])
+  }, [conversaId, c.estado.fila, c.estado.ultimoSeq, c.estado.encerrada, c.conectado, servidorOcupado, enviando, rodada])
 
   // "Fazer como tarefa" (a caixa) e "Continuar como tarefa" (o limite do pedido): a pessoa confirma o custo antes.
   const [tarefaPedida, setTarefaPedida] = useState<{ pedido: string; daCaixa: boolean; tetoNovoPct?: number } | null>(null)
@@ -521,7 +540,9 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       await copilotoApi.avaliar(conversaId, seq, nota, detalhe)
     },
     // Com `anexosDoPedido` (o "não começou"), um segundo clique enquanto o primeiro sai não vira outro pedido na fila.
-    repetir: (pedido, anexosDoPedido) => { if (!anexosDoPedido || !(ocupado || enviandoAgora.current)) void enviar(pedido, undefined, anexosDoPedido) },
+    // `avancado`: o pedido sai com a chave da análise aprofundada, que usa o nível Avançado (o Desfazer do plano só existe nele).
+    repetir: (pedido, anexosDoPedido, opcoes) => { if (!anexosDoPedido || !(ocupado || enviandoAgora.current)) void enviar(pedido, undefined, anexosDoPedido, undefined, opcoes?.avancado) },
+    cartaoAberto: Boolean(pendente),
     // Clicar no cartão só abre (fechar é pelo X ou Esc).
     abrirArtefato: (a) => escolher({ chave: a.chave, seq: a.seq }),
     baixarArquivo: async (id, nome) => {

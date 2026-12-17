@@ -188,6 +188,8 @@ export interface EstadoDaFranquia {
   avisoPct?: number
   /** Onda 5, §4: até quanto da franquia (%) uma tarefa usa antes de parar. Ausente: a tela não deixa começar a tarefa. */
   tarefaPct?: number
+  /** Quanto tempo (min) uma tarefa trabalha, como o gateway está configurado. Ausente: 13. */
+  tarefaMinutos?: number
 }
 
 export interface PropostaDeMemoria {

@@ -32,11 +32,24 @@ describe('o selo de fonte', () => {
     expect(document.body.textContent).not.toContain('[F1]')
   })
 
-  it('tela que ainda não lê a URL abre sem filtro, e o selo diz "filtre por …"', () => {
-    mostrar(turno('Foram 90 [F2] atendimentos.', [relatorio]))
+  it('tela que ainda não lê a URL abre sem filtro, e o selo diz por qual NOME de filtro procurar, nunca o valor nem o id', () => {
+    const id = '3fa85f64-5717-4562-b3fc-2c963f66afa6'
+    const conversas = { ...relatorio, tela: '/conversations', filtros: { status: 'open', responsavelId: id, etiquetaId: id } }
+    mostrar(turno('Foram 90 [F2] atendimentos.', [conversas]))
     const selo = screen.getByRole('link', { name: /Abrir a fonte F2/ })
-    expect(selo.getAttribute('href')).toBe('/atendimentos')
-    expect(selo.getAttribute('title')).toContain('abre sem filtro; filtre por whatsapp')
+    expect(selo.getAttribute('href')).toBe('/conversations')
+    expect(selo.getAttribute('title')).toContain('abre sem filtro; filtre por situação, responsável, etiqueta')
+    const lido = `${selo.getAttribute('title')} ${selo.getAttribute('aria-label')}`
+    expect(lido).not.toContain('open')
+    expect(lido).not.toContain(id)
+  })
+
+  it('/pipelines/<id> vale como /pipelines, e responsavelId vira `resp` (o id que a página de funis lê)', () => {
+    const f = fontesPorCodigo([{ ...negocios, periodo: null, tela: '/pipelines/9b1c2d3e', filtros: { responsavelId: 'u-1', etapaId: 'e-1' } }]).F1
+    const d = destinoDaFonte(f)
+    expect(d.href).toBe('/pipelines/9b1c2d3e?resp=u-1')
+    expect(d.semFiltro).toEqual(['etapa'])
+    expect(destinoDaFonte({ ...f, filtros: { responsavelId: 'sem_responsavel' } }).href).toBe('/pipelines/9b1c2d3e?resp=none')
   })
 
   it('código que a conferência não tem sai do texto; com a conferência ainda por vir, fica só o rótulo, sem link', () => {

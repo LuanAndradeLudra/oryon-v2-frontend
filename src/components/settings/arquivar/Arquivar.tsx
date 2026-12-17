@@ -63,10 +63,11 @@ export function SecaoDeArquivados<T extends ComArquivo>({ tipo, funilId, nomeDe,
   const [aberta, setAberta] = useState(false)
   const [itens, setItens] = useState<T[] | null>(null)
   const [erro, setErro] = useState(false)
+  const [cortou, setCortou] = useState(false)
   const t = TEXTOS_DO_CADASTRO[tipo]
 
   const ler = useCallback(() => {
-    listarArquivados<T>(tipo, funilId).then((l) => { setItens(l); setErro(false) }).catch(() => { setItens([]); setErro(true) })
+    listarArquivados<T>(tipo, funilId).then((l) => { setItens(l.itens); setCortou(l.cortou); setErro(false) }).catch(() => { setItens([]); setCortou(false); setErro(true) })
   }, [tipo, funilId])
   useEffect(() => { if (aberta) ler() }, [aberta, ler, versao])
 
@@ -101,6 +102,7 @@ export function SecaoDeArquivados<T extends ComArquivo>({ tipo, funilId, nomeDe,
                     ))}
                   </ul>
                 )}
+          {cortou && <p className="mt-2 text-xs text-surface-500">Mostrei os primeiros arquivados; pode haver mais arquivados do que cabe aqui.</p>}
         </div>
       )}
     </div>

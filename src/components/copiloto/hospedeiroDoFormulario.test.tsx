@@ -159,7 +159,7 @@ describe('hospedeiro do formulário: o protocolo', () => {
 })
 
 const PACOTE = { uri: 'ui://oryon/abc123/cartoes.html', mimeType: 'text/html;profile=mcp-app', text: '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8" /><script type="module">/* cartão */</script></head><body><div id="raiz"></div></body></html>' }
-const formulario = (extra: Partial<FormularioNaTela> = {}): FormularioNaTela => ({ seq: 2, id: 'fm1', tipo: 'lista', recurso: PACOTE.uri, dados: DADOS, ferramentas: FERRAMENTAS, contaminada: false, ...extra })
+const formulario = (extra: Partial<FormularioNaTela> = {}): FormularioNaTela => ({ seq: 2, id: 'fm1', tipo: 'lista', recurso: PACOTE.uri, dados: DADOS, ferramentas: FERRAMENTAS, contaminada: false, encerrado: false, ...extra })
 const montarNaTela = (f: FormularioNaTela, chamar = vi.fn()) => render(<div className="c5"><CartaoDoFormulario f={f} chamar={chamar} /></div>)
 const quadro = () => waitFor(() => {
   const el = document.querySelector('iframe')

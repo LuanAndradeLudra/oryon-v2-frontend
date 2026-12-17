@@ -44,7 +44,7 @@ describe('fazer como tarefa', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mais opções do pedido' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: /Fazer como tarefa/ }))
     const dialogo = await screen.findByRole('alertdialog', { name: 'Fazer como tarefa' })
-    expect(dialogo.textContent).toContain('até 30 minutos')
+    expect(dialogo.textContent).toContain('até 13 minutos')
     expect(dialogo.textContent).toContain('1,3%')
     expect(dialogo.textContent).toContain('3%')
     expect(g.de('POST', '/pedidos')).toHaveLength(0) // nada sai antes de a pessoa aceitar
@@ -52,6 +52,16 @@ describe('fazer como tarefa', () => {
     await waitFor(() => expect(g.de('POST', '/pedidos')).toHaveLength(1))
     expect(g.de('POST', '/pedidos')[0].corpo).toMatchObject({ texto: 'Analise todas as conversas de novembro', tarefa: true, aceitouPct: 3 })
     expect(caixa().value).toBe('')
+  })
+
+  it('o tempo da tarefa vem da franquia (`tarefaMinutos`); sem o campo, 13', async () => {
+    comGateway((c) => (c.metodo === 'GET' && c.caminho === '/franquia' ? { corpo: { mes: '2026-12', usadoPct: 40, projecao: '', renova: '', esgotada: false, restantePct: 60, tarefaPct: 3, tarefaMinutos: 20 } } : undefined))
+    render(<Pagina />)
+    fireEvent.change(caixa(), { target: { value: 'Analise todas as conversas de novembro' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Mais opções do pedido' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Fazer como tarefa/ }))
+    const dialogo = await screen.findByRole('alertdialog', { name: 'Fazer como tarefa' })
+    expect(dialogo.textContent).toContain('até 20 minutos')
   })
 
   it('sem o teto da franquia, a tarefa não começa', async () => {

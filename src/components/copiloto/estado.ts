@@ -129,6 +129,8 @@ export interface FormularioNaTela {
   ferramentas: string[]
   /** A conversa tinha lido texto de fora quando o formulário abriu: os valores pré-preenchidos podem vir dele. */
   contaminada: boolean
+  /** O formulário veio de uma cópia da conversa (edição, ramo): fica à vista, mas só abre na conversa original. */
+  encerrado: boolean
 }
 
 export interface EtapaDoPlano {
@@ -366,6 +368,9 @@ function semOBloco(parcial: TurnoNaTela['parcial'], bloco: unknown): TurnoNaTela
 
 const SEGUIU_O_TRABALHO = new Set(['mensagem', 'ferramenta', 'resultado', 'passo', 'plano', 'aprovacao', 'pergunta', 'arquivo', 'fim_turno', 'nao_comecou'])
 
+/** Ferramenta própria do gateway (abrir página, pesquisar…) só é etapa da trilha quando traz rótulo; as outras (`atualizar_plano`) seguem fora. */
+const ehEtapaPropria = (ev: EventoDaTrilha) => ev.tipo === 'ferramenta_propria' && s(ev.rotulo).trim() !== ''
+
 /** Aplica um evento (puro: devolve um estado novo). Evento repetido ou fora de ordem é ignorado. */
 export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): EstadoDaConversa {
   // Sem `seq`: não mexe na ordem da trilha.
@@ -419,7 +424,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
   const t: TurnoNaTela = { ...novo.turnos[i] }
   novo.turnos[i] = t
   // Qualquer sinal de que o trabalho andou desfaz o "tentando de novo".
-  if (t.tentando !== undefined && SEGUIU_O_TRABALHO.has(ev.tipo)) delete t.tentando
+  if (t.tentando !== undefined && (SEGUIU_O_TRABALHO.has(ev.tipo) || ehEtapaPropria(ev))) delete t.tentando
   switch (ev.tipo) {
     case 'mensagem':
       if (s(ev.texto).trim()) {
@@ -431,7 +436,9 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
         t.parcial = semOBloco(t.parcial, ev.bloco)
       }
       break
+    case 'ferramenta_propria':
     case 'ferramenta':
+      if (ev.tipo === 'ferramenta_propria' && !ehEtapaPropria(ev)) break
       t.itens = [...t.itens, {
         tipo: 'etapa', seq: ev.seq, id: s(ev.id), nome: s(ev.nome), texto: s(ev.rotulo) || s(ev.nome).replace(/_/g, ' '), icone: s(ev.icone) || 'dados',
         menor: Boolean(ev.menor), fonte: (ev.fonte as string | null) ?? null, erro: false,
@@ -469,7 +476,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       if (s(ev.texto).trim()) t.ajustes = [...(t.ajustes ?? []), { seq: ev.seq, texto: s(ev.texto) }]
       break
     case 'formulario':
-      if (s(ev.id) && !t.formularios?.some((f) => f.id === s(ev.id))) t.formularios = [...(t.formularios ?? []), { seq: ev.seq, id: s(ev.id), tipo: s(ev.tipoDoFormulario), recurso: s(ev.recurso), dados: ev.dados, ferramentas: Array.isArray(ev.ferramentas) ? ev.ferramentas.filter((n): n is string => typeof n === 'string') : [], contaminada: ev.contaminada === true }]
+      if (s(ev.id) && !t.formularios?.some((f) => f.id === s(ev.id))) t.formularios = [...(t.formularios ?? []), { seq: ev.seq, id: s(ev.id), tipo: s(ev.tipoDoFormulario), recurso: s(ev.recurso), dados: ev.dados, ferramentas: Array.isArray(ev.ferramentas) ? ev.ferramentas.filter((n): n is string => typeof n === 'string') : [], contaminada: ev.contaminada === true, encerrado: ev.encerrado === true }]
       break
     case 'devolvida': {
       // O turno fechado já não espera ninguém: o gateway só devolve com o trabalho em andamento.

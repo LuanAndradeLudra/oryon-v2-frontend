@@ -8,8 +8,8 @@ import type { EstadoDaFranquia } from './api'
 import { ModalC5 } from './Camada'
 import { pctLegivel } from './consumo'
 
-/** Quanto tempo, no máximo, uma tarefa trabalha (o gateway usa `COPILOTO_TAREFA_MINUTOS`, 30). */
-const MINUTOS_DA_TAREFA = 30
+/** Quanto tempo, no máximo, uma tarefa trabalha quando o gateway não diz (o dele é `COPILOTO_TAREFA_MINUTOS`, 13). */
+const MINUTOS_DA_TAREFA = 13
 
 const ehNumero = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
 
@@ -40,7 +40,7 @@ export function ConfirmarTarefa({ aberta, pedido, franquia, tetoNovoPct = null, 
       <div className="c5-corpo">
         <h2>Fazer como tarefa?</h2>
         <p>
-          A tarefa trabalha por mais tempo, até {MINUTOS_DA_TAREFA} minutos, e avisa quando terminar. Só uma por vez.
+          A tarefa trabalha por mais tempo, até {ehNumero(franquia?.tarefaMinutos) ? Math.round(franquia.tarefaMinutos) : MINUTOS_DA_TAREFA} minutos, e avisa quando terminar. Só uma por vez.
           {pedido.trim() && <> Pedido: “<bdi>{pedido.trim().length > 140 ? `${pedido.trim().slice(0, 140)}…` : pedido.trim()}</bdi>”.</>}
         </p>
         {tetoNovoPct !== null && <p role="status"><b>O custo da tarefa mudou desde a última vez.</b> Confirme de novo para começar.</p>}
