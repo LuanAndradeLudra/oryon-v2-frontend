@@ -46,6 +46,15 @@ describe('o estado da conversa com a fila, o ajuste e o "tentando"', () => {
     expect(t(ev(2, 'tentando', { tentativa: 2 }), ev(3, 'ferramenta', { id: 'u1', nome: 'x' })).tentando).toBeUndefined()
     expect(t(ev(2, 'tentando', { tentativa: 2 }), ev(3, 'fim_turno', { motivo: 'erro' })).tentando).toBeUndefined()
   })
+
+  it('ferramenta própria COM rótulo vira etapa e tira o "tentando"; sem rótulo continua fora', () => {
+    const t = (...evs: EventoDaTrilha[]) => aplicarEventos(estadoVazio(), [ev(1, 'turno', { pedido: 'A' }), ...evs]).turnos[0]
+    const com = t(ev(2, 'tentando', { tentativa: 2 }), ev(3, 'ferramenta_propria', { id: 'p1', nome: 'abrir_pagina', rotulo: 'Abriu uma página', icone: 'web' }))
+    expect(com.tentando).toBeUndefined()
+    expect(com.itens).toMatchObject([{ tipo: 'etapa', id: 'p1', nome: 'abrir_pagina', texto: 'Abriu uma página', icone: 'web' }])
+    const sem = t(ev(2, 'ferramenta_propria', { id: 'p2', nome: 'atualizar_plano' }))
+    expect(sem.itens).toEqual([])
+  })
 })
 
 describe('o fluxo da trilha', () => {
