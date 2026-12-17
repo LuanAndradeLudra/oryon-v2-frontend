@@ -286,7 +286,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
 
   // `anexosDoPedido`: o pedido que volta a ser enviado (o "não começou") leva de novo os arquivos que foram com ele.
   // `tarefa`: o pedido vira uma tarefa, com o teto (%) que a pessoa viu e aceitou (onda 5, §4).
-  const enviar = async (pedido = texto, daFila?: PedidoNaFila, anexosDoPedido?: string[], tarefa?: { aceitouPct: number }) => {
+  const enviar = async (pedido = texto, daFila?: PedidoNaFila, anexosDoPedido?: string[], tarefa?: { aceitouPct: number }, avancado?: boolean) => {
     const t = pedido.trim()
     if (!t) return
     // As decisões do lote já estão saindo: o texto espera na caixa.
@@ -322,7 +322,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     setErro(null)
     setFilaParada(false)
     c.limparErro()
-    const extrasDoEnvio = (x: string): ExtrasDoPedido => ({ ...(anexosDoPedido ? { ...extras(x), anexos: anexosDoPedido } : extras(x)), ...(tarefa ? { tarefa } : {}) })
+    const extrasDoEnvio = (x: string): ExtrasDoPedido => ({ ...(anexosDoPedido ? { ...extras(x), anexos: anexosDoPedido } : extras(x)), ...(tarefa ? { tarefa } : {}), ...(avancado ? { profunda: true } : {}) })
     try {
       let aceito: PedidoAceito
       if (conversaId) {
@@ -540,7 +540,9 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       await copilotoApi.avaliar(conversaId, seq, nota, detalhe)
     },
     // Com `anexosDoPedido` (o "não começou"), um segundo clique enquanto o primeiro sai não vira outro pedido na fila.
-    repetir: (pedido, anexosDoPedido) => { if (!anexosDoPedido || !(ocupado || enviandoAgora.current)) void enviar(pedido, undefined, anexosDoPedido) },
+    // `avancado`: o pedido sai com a chave da análise aprofundada, que usa o nível Avançado (o Desfazer do plano só existe nele).
+    repetir: (pedido, anexosDoPedido, opcoes) => { if (!anexosDoPedido || !(ocupado || enviandoAgora.current)) void enviar(pedido, undefined, anexosDoPedido, undefined, opcoes?.avancado) },
+    cartaoAberto: Boolean(pendente),
     // Clicar no cartão só abre (fechar é pelo X ou Esc).
     abrirArtefato: (a) => escolher({ chave: a.chave, seq: a.seq }),
     baixarArquivo: async (id, nome) => {

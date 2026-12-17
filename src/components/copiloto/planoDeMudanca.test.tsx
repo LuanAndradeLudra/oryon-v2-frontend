@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import type { PreviaDaAcao } from './api'
+import { Turno } from './Turno'
 import { CartaoAprovacao } from './CartaoAprovacao'
 import { aplicarEventos, estadoVazio, type AprovacaoNaTela } from './estado'
 import { AndamentoDoPlano, ListaDoPlano, PlanoParaAprovar, PreviaDoDesfazerNaTela, type ListaVista } from './PlanoDeMudanca'
@@ -257,6 +259,17 @@ describe('depois de aprovar: andamento e resultado por item', () => {
     expect(screen.getByText(/A prévia do que sai, fica e volta aparece na conversa/)).toBeTruthy()
   })
 
+  it('"Desfazer o plano" fica desligado enquanto há outro cartão aberto, e diz por quê', async () => {
+    api.get.mockResolvedValue({ data: plano({ estado: 'executado', desfazerAte: '2027-01-16T15:00:00Z', itens: [item(1, { estado: 'feito' })] }, 1) })
+    const aoPedir = vi.fn()
+    render(<AndamentoDoPlano id={ID} aoPedir={aoPedir} bloqueado />)
+    const botao = await screen.findByRole('button', { name: 'Desfazer o plano' }) as HTMLButtonElement
+    expect(botao.disabled).toBe(true)
+    expect(screen.getByText(/Decida o cartão aberto antes de pedir para desfazer/)).toBeTruthy()
+    fireEvent.click(botao)
+    expect(aoPedir).not.toHaveBeenCalled()
+  })
+
   it('passou dos 30 dias: não oferece desfazer e diz até quando valia', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2027-02-01T15:00:00Z'))
@@ -368,6 +381,32 @@ describe('a trilha da conversa', () => {
     ])
     expect(e.turnos[0].aprovacoes[0].plano).toEqual({ id: ID, versao: 3, acao: 'executar' })
     expect(e.turnos[0].aprovacoes[1].plano).toBeUndefined()
+  })
+})
+
+describe('o Desfazer na conversa', () => {
+  const evs = (...extra: Array<Record<string, unknown>>) => aplicarEventos(estadoVazio(), [
+    { seq: 1, tipo: 'turno', em: '', pedido: 'Crie as etiquetas' },
+    { seq: 2, tipo: 'aprovacao', em: '', acaoId: 'a1', nome: 'confirmar_acao', critica: true, risco: 'high', entrada: {}, plano: { id: ID, versao: 3, acao: 'executar' } },
+    { seq: 3, tipo: 'decidido', em: '', acaoId: 'a1', aprovada: true },
+    ...extra.map((x, i) => ({ seq: 4 + i, em: '', ...x })),
+  ] as never)
+  const acoes = (extra: Record<string, unknown> = {}) => ({ decidir: vi.fn(), responder: vi.fn(), avaliar: vi.fn(), repetir: vi.fn(), abrirArtefato: vi.fn(), versaoDoArtefato: () => 1, ...extra })
+  beforeEach(() => { api.get.mockResolvedValue({ data: plano({ estado: 'executado', desfazerAte: '2099-01-16T15:00:00Z', itens: [item(1, { estado: 'feito' })] }, 1) }) })
+  const botao = async () => {
+    return await screen.findByRole('button', { name: 'Desfazer o plano' }) as HTMLButtonElement
+  }
+
+  it('o pedido vai ao Avançado (análise aprofundada), que tem a ferramenta de desfazer', async () => {
+    const a = acoes()
+    render(<MemoryRouter><Turno t={evs().turnos[0]} ultimo aoVivoDesde={999} avaliacoes={{}} acoes={a} /></MemoryRouter>)
+    fireEvent.click(await botao())
+    expect(a.repetir).toHaveBeenCalledWith(pedidoDeDesfazer(ID, []), undefined, { avancado: true })
+  })
+
+  it('com outro cartão aberto na conversa, o botão fica desligado', async () => {
+    render(<MemoryRouter><Turno t={evs().turnos[0]} ultimo aoVivoDesde={999} avaliacoes={{}} acoes={acoes({ cartaoAberto: true })} /></MemoryRouter>)
+    expect((await botao()).disabled).toBe(true)
   })
 })
 

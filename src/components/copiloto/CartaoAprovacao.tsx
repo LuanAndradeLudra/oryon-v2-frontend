@@ -143,7 +143,7 @@ function ResultadoDosItens({ itens }: { itens: ResultadoDoItem[] }) {
 }
 
 /** A linha que fica depois de decidida (abre os detalhes: a prévia que a pessoa viu ou, reaberta, o registro). */
-function Decidida({ a, previa, aoPedir }: { a: AprovacaoNaTela; previa: EstadoDaPrevia; aoPedir?: (pedido: string) => void }) {
+function Decidida({ a, previa, aoPedir, desfazerBloqueado }: { a: AprovacaoNaTela; previa: EstadoDaPrevia; aoPedir?: (pedido: string) => void; desfazerBloqueado?: boolean }) {
   const [aberta, setAberta] = useState(false)
   // A que não saiu por causa do arquivo também mostra o resultado (Não feita: motivo), não "Recusada".
   const resultado = (a.estado === 'aprovada' || a.naoFeita) && a.resultado?.length ? a.resultado : null
@@ -160,13 +160,13 @@ function Decidida({ a, previa, aoPedir }: { a: AprovacaoNaTela; previa: EstadoDa
         {temDetalhes && <button type="button" className="c5-lnk" aria-expanded={aberta} onClick={() => setAberta((x) => !x)}>{aberta ? 'Ocultar' : 'Ver'}</button>}
       </div>
       {resultado && resultado.length > 1 && !plano && <ResultadoDosItens itens={resultado} />}
-      {plano && <AndamentoDoPlano id={plano.id} acao={plano.acao} aoPedir={aoPedir} />}
+      {plano && <AndamentoDoPlano id={plano.id} acao={plano.acao} aoPedir={aoPedir} bloqueado={desfazerBloqueado} />}
       {aberta && <div className="c5-registro">{vistas.length > 1 ? <ListaDePrevias previas={vistas} /> : vistas.length ? <DetalhesDaPrevia p={vistas[0]} /> : <Registro a={a} />}</div>}
     </section>
   )
 }
 
-export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDecidir, aoPedir }: {
+export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDecidir, aoPedir, desfazerBloqueado }: {
   a: AprovacaoNaTela
   /** Sem ela (ainda não chegou), o cartão espera. */
   previa?: EstadoDaPrevia
@@ -174,6 +174,8 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
   aoDecidir: (d: DecisaoDaPessoa) => Promise<void>
   /** Manda um pedido ao Copiloto (o Desfazer do plano executado). */
   aoPedir?: (pedido: string) => void
+  /** Há outro cartão aberto na conversa: o Desfazer do plano espera. */
+  desfazerBloqueado?: boolean
 }) {
   const [enviando, setEnviando] = useState<'principal' | 'recusar' | null>(null)
   const [lista, setLista] = useState<ListaVista>('carregando')
@@ -183,7 +185,7 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
   const plano = refDoPlano(a, previa.fase === 'pronta' || previa.fase === 'incompleta' ? previa.previas : [])
   const planoGuardar = plano?.id
   useEffect(() => { if (plano && a.estado === 'aberta') guardarRefDoPlano(a.acaoId, plano) }, [a.acaoId, a.estado, planoGuardar]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (a.estado !== 'aberta') return <Decidida a={a} previa={previa} aoPedir={aoPedir} />
+  if (a.estado !== 'aberta') return <Decidida a={a} previa={previa} aoPedir={aoPedir} desfazerBloqueado={desfazerBloqueado} />
 
   const decidir = async (botao: 'principal' | 'recusar', d: DecisaoDaPessoa) => {
     setEnviando(botao)

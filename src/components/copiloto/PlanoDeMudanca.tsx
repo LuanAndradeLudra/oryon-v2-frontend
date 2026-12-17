@@ -239,7 +239,7 @@ function ResumoDoResultado({ plano }: { plano: PlanoNaTela }) {
  * O que aconteceu depois da aprovação: o andamento, o resultado de cada item e o Desfazer (30 dias). `aoPedir` manda um
  * pedido ao Copiloto, que prepara o desfazer e mostra a prévia como aprovação, na conversa.
  */
-export function AndamentoDoPlano({ id, acao = 'executar', aoPedir }: { id: string; acao?: 'executar' | 'desfazer'; aoPedir?: (pedido: string) => void }) {
+export function AndamentoDoPlano({ id, acao = 'executar', aoPedir, bloqueado = false }: { id: string; acao?: 'executar' | 'desfazer'; aoPedir?: (pedido: string) => void; /** Há outro cartão aberto na conversa: o pedido viraria recusa dele, então o Desfazer espera. */ bloqueado?: boolean }) {
   const { plano, erro, recarregar, semComecar } = usePlano(id, true, acao === 'desfazer' ? 'desfazer' : 'rascunho')
   const [escolhidos, setEscolhidos] = useState<ReadonlySet<string>>(new Set())
   const [pedido, setPedido] = useState(false)
@@ -262,10 +262,10 @@ export function AndamentoDoPlano({ id, acao = 'executar', aoPedir }: { id: strin
       <ListaDoPlano plano={plano} modo="resultado" escolhidos={podeDesfazer && aoPedir ? escolhidos : undefined} aoEscolher={podeDesfazer && aoPedir ? escolher : undefined} />
       {podeDesfazer && aoPedir && (
         <div className="c5-plano-desfazer">
-          <button type="button" className="c5-bt-sec" disabled={pedido} onClick={() => { setPedido(true); aoPedir(pedidoDeDesfazer(plano.id, chaves)) }}>
+          <button type="button" className="c5-bt-sec" disabled={pedido || bloqueado} onClick={() => { setPedido(true); aoPedir(pedidoDeDesfazer(plano.id, chaves)) }}>
             {chaves.length ? `Desfazer ${quantos(chaves.length, 'item', 'itens')}` : 'Desfazer o plano'}
           </button>
-          <small>{pedido ? 'Pedi ao Copiloto. A prévia do que sai, fica e volta aparece na conversa para você conferir.' : `Dá para desfazer até ${diaEHora(plano.desfazerAte!)}. Nada é apagado.`}</small>
+          <small>{pedido ? 'Pedi ao Copiloto. A prévia do que sai, fica e volta aparece na conversa para você conferir.' : bloqueado ? 'Decida o cartão aberto antes de pedir para desfazer.' : `Dá para desfazer até ${diaEHora(plano.desfazerAte!)}. Nada é apagado.`}</small>
         </div>
       )}
       {!podeDesfazer && plano.desfazerAte && (plano.estado === 'executado' || plano.estado === 'executado_com_falhas' || plano.estado === 'parcialmente_desfeito') && Date.parse(plano.desfazerAte) <= Date.now() && (
