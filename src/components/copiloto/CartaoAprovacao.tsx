@@ -13,6 +13,7 @@ import type { DecisaoDaPessoa } from './api'
 import { acoesRegistradas, camposLegiveis, RISCO_EM_PORTUGUES, tituloDaAprovacao, tituloDoRegistro, type AprovacaoNaTela, type ResultadoDoItem } from './estado'
 import { IconeC5 } from './IconesDoCopiloto'
 import { Marca } from './Marca'
+import { lerKit, TITULO_DO_KIT } from './KitDaMarca'
 import { AutomacoesDaAcao, automacoesPedemCuidado, DetalhesDaPrevia, ListaDePrevias, Valor } from './Previa'
 import { prazoDaPrevia, type EstadoDaPrevia } from './previas'
 import { hora, prazoDaEspera } from './quando'
@@ -173,7 +174,7 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
   const previas = previa.fase === 'pronta' || previa.fase === 'incompleta' ? previa.previas : []
   const varias = previas.length > 1
   const padrao = tituloDaAprovacao(a)
-  const titulo = varias ? `${previas.length} ações para ${a.critica ? 'confirmar' : 'aprovar'}` : previas[0]?.titulo ?? padrao.titulo
+  const titulo = varias ? `${previas.length} ações para ${a.critica ? 'confirmar' : 'aprovar'}` : lerKit(previas[0]?.kit) ? TITULO_DO_KIT : previas[0]?.titulo ?? padrao.titulo
   const prazo = previa.fase === 'pronta' ? prazoDaPrevia(previas) : null
   const problema = impedimento(previa)
   // Onda 3, §2.8: o prazo da espera manda; o da prévia (que o gateway renova) só vale no gateway de antes.

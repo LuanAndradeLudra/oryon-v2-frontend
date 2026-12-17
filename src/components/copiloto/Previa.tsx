@@ -7,6 +7,7 @@
 import { Fragment, useState } from 'react'
 import type { AutomacoesDaEscrita, PreviaDaAcao } from './api'
 import { IconeC5 } from './IconesDoCopiloto'
+import { KitDaMarca, lerKit } from './KitDaMarca'
 
 /** Um valor; a cor (#RRGGBB) ganha a amostra ao lado. */
 export function Valor({ valor }: { valor: string }) {
@@ -112,16 +113,25 @@ export function AutomacoesDaAcao({ automacoes }: { automacoes: AutomacoesDaEscri
   )
 }
 
+/** O que o cartão da marca já mostra em amostras: sai da lista comum para não repetir. */
+const ROTULOS_DO_KIT = new Set(['Cores', 'Fonte', 'Logo'])
+const ATENCAO = 'Atenção'
+
 export function DetalhesDaPrevia({ p }: { p: PreviaDaAcao }) {
-  const temLinhas = Boolean(p.alvo || p.itens || p.campos.length || p.mudancas.length)
+  const kit = lerKit(p.kit)
+  const atencao = p.campos.find((c) => c.rotulo === ATENCAO)?.valor ?? ''
+  const campos = kit ? p.campos.filter((c) => c.rotulo !== ATENCAO) : p.campos
+  const mudancas = kit ? p.mudancas.filter((m) => !ROTULOS_DO_KIT.has(m.rotulo)) : p.mudancas
+  const temLinhas = Boolean(p.alvo || p.itens || campos.length || mudancas.length)
   return (
     <>
+      {kit && <KitDaMarca kit={kit} atencao={atencao} />}
       {temLinhas && (
         <dl className="c5-detalhes">
           {p.alvo && <div className="c5-det"><dt>Em quem ou em quê</dt><dd><bdi>{p.alvo}</bdi></dd></div>}
           {p.itens && <Itens itens={p.itens} />}
-          {p.campos.map((c, i) => <div key={i} className={emBloco(c.rotulo, c.valor) ? 'c5-det c5-det-longo' : 'c5-det'}><dt><bdi>{c.rotulo}</bdi></dt><dd><Valor valor={c.valor} /></dd></div>)}
-          {p.mudancas.map((m, i) => <Mudanca key={i} m={m} />)}
+          {campos.map((c, i) => <div key={i} className={emBloco(c.rotulo, c.valor) ? 'c5-det c5-det-longo' : 'c5-det'}><dt><bdi>{c.rotulo}</bdi></dt><dd><Valor valor={c.valor} /></dd></div>)}
+          {mudancas.map((m, i) => <Mudanca key={i} m={m} />)}
         </dl>
       )}
       {p.texto && <div className="c5-texto-previa"><small>Texto completo</small><p dir="auto">{p.texto}</p></div>}

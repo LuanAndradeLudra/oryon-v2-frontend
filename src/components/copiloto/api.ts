@@ -68,6 +68,8 @@ export interface PreviaDaAcao {
   automacoes?: AutomacoesDaEscrita | null
   /** Onda 3, §8: as regras da empresa que a ação respeita ("Respeita: sem disparo às sextas"); entram no hash. */
   regras?: Array<{ texto: string; respeitada: true }> | null
+  /** Onda 5, §5.4: só na aprovação de `preparar_kit_da_marca` (lido por `lerKit`; vem de uma página de fora). */
+  kit?: unknown
 }
 
 /** Aprovar exige o hash da prévia que a pessoa viu; recusar, não. */
