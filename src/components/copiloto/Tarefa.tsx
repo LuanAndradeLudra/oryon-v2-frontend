@@ -14,23 +14,26 @@ const MINUTOS_DA_TAREFA = 30
 const ehNumero = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
 
 /** O que a confirmação mostra; `tetoPct` nulo: o gateway não disse o teto, e a tarefa não começa sem ele. */
-export function resumoDaTarefa(f: EstadoDaFranquia | null): { tetoPct: number | null; tipicoPct: number | null; restantePct: number | null } {
+export function resumoDaTarefa(f: EstadoDaFranquia | null, tetoNovoPct?: number | null): { tetoPct: number | null; tipicoPct: number | null; restantePct: number | null } {
   return {
-    tetoPct: ehNumero(f?.tarefaPct) ? f.tarefaPct : null,
+    // O teto que o gateway acabou de dizer (409 `custo_mudou`) vale mais que o da franquia lida antes.
+    tetoPct: ehNumero(tetoNovoPct) ? tetoNovoPct : ehNumero(f?.tarefaPct) ? f.tarefaPct : null,
     tipicoPct: ehNumero(f?.tipicoPct?.analise) ? f.tipicoPct.analise : null,
     restantePct: typeof f?.restantePct === 'number' ? f.restantePct : null,
   }
 }
 
-export function ConfirmarTarefa({ aberta, pedido, franquia, aoConfirmar, aoFechar }: {
+export function ConfirmarTarefa({ aberta, pedido, franquia, tetoNovoPct = null, aoConfirmar, aoFechar }: {
   aberta: boolean
   /** O texto que vai virar tarefa (a caixa ou o "continue de onde parou"). */
   pedido: string
   franquia: EstadoDaFranquia | null
+  /** O custo mudou entre a confirmação e o pedido: o teto novo, que a pessoa precisa confirmar de novo. */
+  tetoNovoPct?: number | null
   aoConfirmar: (aceitouPct: number) => void
   aoFechar: () => void
 }) {
-  const { tetoPct, tipicoPct, restantePct } = resumoDaTarefa(franquia)
+  const { tetoPct, tipicoPct, restantePct } = resumoDaTarefa(franquia, tetoNovoPct)
   const passaDoQueResta = tetoPct !== null && restantePct !== null && tetoPct > restantePct
   return (
     <ModalC5 aberto={aberta} aoFechar={aoFechar} rotulo="Fazer como tarefa" tipo="confirma">
@@ -40,6 +43,7 @@ export function ConfirmarTarefa({ aberta, pedido, franquia, aoConfirmar, aoFecha
           A tarefa trabalha por mais tempo, até {MINUTOS_DA_TAREFA} minutos, e avisa quando terminar. Só uma por vez.
           {pedido.trim() && <> Pedido: “<bdi>{pedido.trim().length > 140 ? `${pedido.trim().slice(0, 140)}…` : pedido.trim()}</bdi>”.</>}
         </p>
+        {tetoNovoPct !== null && <p role="status"><b>O custo da tarefa mudou desde a última vez.</b> Confirme de novo para começar.</p>}
         {tetoPct !== null ? (
           <p>
             {tipicoPct !== null && <>Uma análise costuma usar cerca de {pctLegivel(tipicoPct)} da franquia do mês. </>}

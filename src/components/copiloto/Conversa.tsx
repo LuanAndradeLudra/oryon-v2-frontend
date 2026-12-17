@@ -336,6 +336,12 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     } catch (e) {
       // Não enviou: o texto volta para onde estava (a fila ou a caixa), para a pessoa não perder o que escreveu.
       if (daFila) setFila((f) => [daFila, ...f])
+      // O custo da tarefa mudou desde que a pessoa o viu: mostra o valor novo e pede a confirmação de novo (sem erro solto).
+      if (tarefa && e instanceof ErroDoCopiloto && e.codigo === 'custo_mudou' && e.tarefaPct !== undefined) {
+        if (limpou) setTexto((atual) => atual || t)
+        setTarefaPedida({ pedido: t, daCaixa: limpou, tetoNovoPct: e.tarefaPct })
+        return
+      }
       // O gateway ainda trabalha num pedido que a trilha não mostrou: a fila só espera, sem erro.
       if (daFila && e instanceof ErroDoCopiloto && e.codigo === 'ja_trabalhando') {
         setFilaEsperando({ texto: null, turnosAntes })
@@ -405,7 +411,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   }, [conversaId, c.estado.fila, c.estado.ultimoSeq, c.estado.encerrada, c.conectado, servidorOcupado, enviando])
 
   // "Fazer como tarefa" (a caixa) e "Continuar como tarefa" (o limite do pedido): a pessoa confirma o custo antes.
-  const [tarefaPedida, setTarefaPedida] = useState<{ pedido: string; daCaixa: boolean } | null>(null)
+  const [tarefaPedida, setTarefaPedida] = useState<{ pedido: string; daCaixa: boolean; tetoNovoPct?: number } | null>(null)
   const comecarTarefa = (aceitouPct: number) => {
     const alvo = tarefaPedida
     setTarefaPedida(null)
@@ -615,7 +621,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     />
   )
 
-  const confirmarTarefa = <ConfirmarTarefa aberta={tarefaPedida !== null} pedido={tarefaPedida?.pedido ?? ''} franquia={franquia} aoConfirmar={comecarTarefa} aoFechar={() => setTarefaPedida(null)} />
+  const confirmarTarefa = <ConfirmarTarefa aberta={tarefaPedida !== null} pedido={tarefaPedida?.pedido ?? ''} franquia={franquia} tetoNovoPct={tarefaPedida?.tetoNovoPct ?? null} aoConfirmar={comecarTarefa} aoFechar={() => setTarefaPedida(null)} />
 
   // Ainda sem conversa: a marca lenta, a saudação, a caixa no centro, "Agora na conta" e tarefas.
   if (!conversaId && c.estado.turnos.length === 0) {

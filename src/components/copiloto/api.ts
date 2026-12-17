@@ -250,11 +250,14 @@ export class ErroDoCopiloto extends Error {
   readonly codigo?: string
   /** Em `ja_existe` (memória): o item ativo do mesmo assunto. */
   readonly id?: string
-  constructor(message: string, status: number, codigo?: string, id?: string) {
+  /** Em `custo_mudou` (onda 5, §4): o teto da tarefa de agora, em % da franquia. */
+  readonly tarefaPct?: number
+  constructor(message: string, status: number, codigo?: string, id?: string, tarefaPct?: number) {
     super(message)
     this.status = status
     this.codigo = codigo
     this.id = id
+    this.tarefaPct = tarefaPct
   }
 }
 
@@ -270,6 +273,7 @@ const TEXTO_DA_RECUSA: Record<string, string> = {
   decida_o_cartao: 'Decida o cartão aberto ou cancele antes de ajustar.',
   ajuste_sem_anexo: 'Um ajuste leva só o texto: sem arquivo e sem mudar o modo. Ponha na fila ou tire o arquivo.',
   tarefa_em_andamento: 'Você já tem uma tarefa em andamento. Espere ela terminar para começar outra.',
+  trabalho_parando: 'O trabalho está parando. Espere ele terminar e mande de novo.',
 }
 
 /** Na decisão, não há o que enviar de novo: o cartão continua esperando, e a pessoa decide outra vez. */
@@ -293,8 +297,11 @@ async function chamar<T>(caminho: string, init: RequestInit = {}, textos: Record
   } catch {
     throw new ErroDoCopiloto('Não consegui falar com o Copiloto. Confira a conexão e tente de novo.', 0)
   }
-  const corpo = (await res.json().catch(() => ({}))) as { error?: string; codigo?: string; id?: unknown }
-  if (!res.ok) throw new ErroDoCopiloto(textos[corpo.codigo ?? ''] ?? corpo.error ?? 'O Copiloto não respondeu como esperado.', res.status, corpo.codigo, typeof corpo.id === 'string' ? corpo.id : undefined)
+  const corpo = (await res.json().catch(() => ({}))) as { error?: string; codigo?: string; id?: unknown; tarefaPct?: unknown }
+  if (!res.ok) {
+    const pct = typeof corpo.tarefaPct === 'number' && Number.isFinite(corpo.tarefaPct) && corpo.tarefaPct > 0 ? corpo.tarefaPct : undefined
+    throw new ErroDoCopiloto(textos[corpo.codigo ?? ''] ?? corpo.error ?? 'O Copiloto não respondeu como esperado.', res.status, corpo.codigo, typeof corpo.id === 'string' ? corpo.id : undefined, pct)
+  }
   return corpo as T
 }
 
