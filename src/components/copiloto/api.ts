@@ -1,3 +1,4 @@
+import { criarLeitorDeFrames, TIPO_FRAMES } from './framesNavegador'
 // ─── Cliente do gateway do Copiloto (ORY-198) ────────────────────────────────
 //
 // O Copiloto roda num processo próprio do agent-server (`npm run copiloto:start`), com as rotas em
@@ -348,7 +349,18 @@ export interface CampoManual {
   fonte: number
   limite: number
 }
+export interface FaixaNavegador {
+  imagem: string
+  largura: number
+  altura: number
+  inicio: number
+  fim: number
+  y: number
+  topo: number
+  rodape: number
+}
 export interface GuiasDoNavegador {
+  faixa?: FaixaNavegador
   campo?: CampoManual
   ativa: number
   voltar: boolean
@@ -556,6 +568,7 @@ function acompanharSse(
   desde: number,
   aoChegar: (ev: EventoDaTrilha) => void,
   aoMudarConexao?: (conectado: boolean) => void,
+  video = false,
 ): () => void {
   let ultimo = desde
   let parado = false
@@ -571,7 +584,7 @@ function acompanharSse(
         const token = await getAgentToken()
         ultimoByte = Date.now()
         const res = await fetch(`${COPILOTO_BASE}${endereco(ultimo)}`, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { Authorization: `Bearer ${token}`, ...(video ? { Accept: TIPO_FRAMES } : {}) },
           signal: esta.signal,
         })
         if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
@@ -579,12 +592,14 @@ function acompanharSse(
         aoMudarConexao?.(true)
         espera = 1_000
         const leitor = res.body.getReader()
+        const frames = video && res.headers?.get('content-type')?.startsWith(TIPO_FRAMES) ? criarLeitorDeFrames(aoChegar) : null
         const dec = new TextDecoder()
         let buf = ''
         for (;;) {
           const { value, done } = await leitor.read()
           if (done) break
           ultimoByte = Date.now()
+          if (frames) { frames(value); continue }
           buf += dec.decode(value, { stream: true })
           let i = buf.indexOf('\n\n')
           while (i !== -1) {
@@ -627,7 +642,7 @@ export const acompanharTrilha = (
 /** Onda 5, §5.2: o quadro do navegador da conversa (um JPEG reduzido por segundo, só enquanto há página aberta; nada é gravado). */
 // `painelAberto` falso: a pessoa fechou o painel e ficou só a linha; o Copiloto não desacelera para mostrar o cursor.
 export const acompanharNavegador = (conversaId: string, aoChegar: (ev: EventoDaTrilha) => void, aoMudarConexao?: (conectado: boolean) => void, painelAberto = true) =>
-  acompanharSse(() => `/copiloto/conversas/${conversaId}/navegador/ao-vivo${painelAberto ? '' : '?painel=fechado'}`, 0, aoChegar, aoMudarConexao)
+  acompanharSse(() => `/copiloto/conversas/${conversaId}/navegador/ao-vivo${painelAberto ? '' : '?painel=fechado'}`, 0, aoChegar, aoMudarConexao, true)
 
 /** Onda 5, §4: a lista ao vivo da pessoa (`conversa { id, estado, esperando, tarefa }` a cada mudança). */
 export const acompanharLista = (aoChegar: (ev: EventoDaTrilha) => void, aoMudarConexao?: (conectado: boolean) => void) =>

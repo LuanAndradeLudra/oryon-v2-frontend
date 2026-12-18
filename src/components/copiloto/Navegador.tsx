@@ -1,3 +1,4 @@
+import { rolagemLocal } from './rolagemLocal'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Check, Compass, Copy, Globe, LoaderCircle, Minus, Plus, RotateCw, Search, X } from 'lucide-react-original'
 import { copilotoApi, type CampoManual, type GuiasDoNavegador } from './api'
@@ -45,6 +46,8 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
   const ordem = useRef(0)
   const [campo, editarCampo] = useState<CampoManual | null>(null)
   const indicador = useRef<HTMLSpanElement>(null)
+  const camada = useRef<HTMLDivElement>(null)
+  const local = useRef<ReturnType<typeof rolagemLocal> | null>(null)
   const img = useRef<HTMLImageElement>(null)
   const canal = useRef<ReturnType<typeof criarCanal> | null>(null)
   useEffect(() => {
@@ -54,23 +57,43 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
   }, [conversaId])
   useEffect(() => {
     if (!quadro?.video) return
-    let frame = 0, pico = 0
+    const imagem = img.current
+    if (!imagem) return
+    let frame = 0, pico = 0, y: number | undefined, fim = 0
     const tempos: number[] = []
-    const parar = quadro.video.assinar((src, n) => {
-      cancelAnimationFrame(frame)
+    let recente: { src: string; n: number; y?: number } | null = null
+    function atualizar() {
+      if (indicador.current && canal.current) indicador.current.title = canal.current.diagnostico() +
+        ' · pico de ' + pico + ' quadros/s' + (local.current?.diagnostico() ?? '')
+    }
+    const exibido = () => {
+      local.current?.quadro(y)
+      const agora = performance.now()
+      tempos.push(agora)
+      while (tempos.length && tempos[0] < agora - 1000) tempos.shift()
+      pico = Math.max(pico, tempos.length)
+      atualizar()
+      window.clearTimeout(fim)
+      fim = window.setTimeout(atualizar, 900)
+    }
+    imagem.addEventListener('load', exibido)
+    const parar = quadro.video.assinar((src, n, pos) => {
+      recente = { src, n, y: pos }
+      if (frame) return
       frame = requestAnimationFrame(() => {
-        if (img.current && img.current.src !== src) img.current.src = src
-        canal.current?.confirmar(n)
-        if (indicador.current && canal.current) {
-          const agora = performance.now()
-          tempos.push(agora)
-          while (tempos.length && tempos[0] < agora - 1000) tempos.shift()
-          pico = Math.max(pico, tempos.length)
-          indicador.current.title = canal.current.diagnostico() + ' · pico de ' + pico + ' quadros/s'
-        }
+        frame = 0
+        const ultimo = recente!
+        y = ultimo.y
+        if (imagem.src !== ultimo.src) imagem.src = ultimo.src
+        canal.current?.confirmar(ultimo.n)
       })
     })
-    return () => { parar(); cancelAnimationFrame(frame) }
+    return () => {
+      parar()
+      cancelAnimationFrame(frame)
+      window.clearTimeout(fim)
+      imagem.removeEventListener('load', exibido)
+    }
   }, [quadro])
   const guias = estado.guias.length ? estado.guias : [nova]
   const ativa = guias.find((g) => g.id === estado.ativa) ?? guias[0]
@@ -132,6 +155,7 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       if (width < 1 || height < 1) return
       const fator = Math.min(1440 / width, 1080 / height, 100 / zoom)
       editarCampo(null)
+      local.current?.limpar()
       pendente = { largura: Math.max(320, Math.round(width * fator)), altura: Math.max(240, Math.round(height * fator)) }
       agendar()
     })
@@ -166,13 +190,14 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
     const c = canal.current
     if (!el || !c || !podeUsar) return
     const guia = estado.ativa
+    if (conversaId && camada.current && img.current) local.current = rolagemLocal(camada.current, img.current, conversaId, guia, url)
     let vivo = true, delta = 0, rolando = 0, movendo = 0, roda = 0, movimento = 0
     let posicao: ReturnType<typeof pontoNaImagem> = null
     let alvo: ReturnType<typeof pontoNaImagem> = null
     const ponto = (e: { clientX: number; clientY: number }) => img.current && pontoNaImagem(img.current, e.clientX, e.clientY)
     function mover() {
       movimento = 0
-      if (!vivo || !posicao || movendo >= 2) return
+      if (!vivo || !posicao || movendo >= 3) return
       const atual = posicao
       posicao = null
       movendo++
@@ -182,18 +207,18 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       })
     }
     function apontar(e: MouseEvent) {
-      if (e.target instanceof HTMLInputElement) return
+      if (e.target instanceof HTMLInputElement || rolando || delta) return
       posicao = ponto(e)
       if (!movimento) movimento = window.setTimeout(mover, c!.conectado() ? 30 : 100)
     }
     function rolar() {
       roda = 0
-      if (!vivo || !delta || !alvo || rolando >= (c!.conectado() ? 4 : 1)) return
+      if (!vivo || !delta || !alvo || rolando >= (c!.conectado() ? 7 : 1)) return
       const passo = Math.max(-1600, Math.min(1600, delta))
       delta -= passo
       rolando++
       void c!.enviar('rolar', { guia, ...alvo, delta: passo }).catch(() => {
-        if (vivo) delta = 0
+        if (vivo) { delta = 0; local.current?.limpar() }
       }).finally(() => {
         rolando--
         if (vivo && delta && !roda) roda = requestAnimationFrame(rolar)
@@ -204,9 +229,14 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       if (!p) return
       editarCampo(null)
       alvo = p
-      if (delta * pixels < 0) delta = 0
-      delta += pixels
-      if (!roda) roda = requestAnimationFrame(rolar)
+      posicao = null
+      const passo = pixels * p.altura / el!.clientHeight
+      delta += passo
+      local.current?.rolar(passo, p.y)
+      if (!roda) {
+        rolar()
+        roda = requestAnimationFrame(rolar)
+      }
     }
     function girar(e: WheelEvent) {
       if (e.ctrlKey || !e.deltaY) return
@@ -225,6 +255,7 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       const p = ponto(e)
       if (!p) return
       posicao = null
+      local.current?.limpar()
       const n = ++ordem.current
       avisar('')
       void c!.enviar('clicar', { guia, ...p, endereco: url }).then(r => {
@@ -242,6 +273,8 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
     el.addEventListener('touchmove', toque)
     return () => {
       vivo = false
+      local.current?.fechar()
+      local.current = null
       cancelAnimationFrame(roda)
       window.clearTimeout(movimento)
       el.removeEventListener('click', clicar)
@@ -304,7 +337,8 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       {erro && <div className="nv-erro" role="alert">{erro}{botao('Dispensar aviso', <X />, () => avisar(''))}</div>}
       <div ref={area} className="nv-area">
         {quadro?.dominio ? <div className="c5-nav-tela" data-manual={podeUsar}>
-          <img ref={img} src={quadro.src} alt="Página que o Copiloto está lendo" draggable={false} />
+          <img ref={img} decoding="async" src={quadro.src} alt="Página que o Copiloto está lendo" draggable={false} />
+          <div ref={camada} className="nv-rolagem" aria-hidden="true" />
           {campo && canal.current && <Edicao key={campo.id} campo={campo} guia={estado.ativa} endereco={url} canal={canal.current} sair={() => editarCampo(null)} avisar={avisar} />}
           {children}
         </div> : <div className="nv-inicio">

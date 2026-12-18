@@ -61,3 +61,6 @@
 }
 
 .nv-campo { position:absolute; z-index:2; box-sizing:border-box; min-height:24px; background:var(--raise); color:var(--tx); border:1px solid var(--brand); border-radius:6px; padding:0 8px; outline:none; }
+
+.nv-rolagem { position:absolute; inset:0; visibility:hidden; pointer-events:none; overflow:hidden; contain:strict; }
+.nv-rolagem img { position:absolute; top:0; left:0; width:100%; will-change:transform; }
