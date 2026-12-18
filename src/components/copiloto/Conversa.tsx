@@ -33,7 +33,7 @@ import { artefatosDaConversa, NOME_DO_TIPO, type Artefato } from './leitorDeArte
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { PEDIDO_DE_RETOMAR, Turno, type AcoesDoTurno } from './Turno'
 import { ConfirmarTarefa } from './Tarefa'
-import { PainelDoNavegador, usouONavegadorAgora, useNavegadorAoVivo } from './PainelDoNavegador'
+import { LinhaDoNavegador, PainelDoNavegador, usouONavegadorAgora, useNavegadorAoVivo } from './PainelDoNavegador'
 import { usePrevias } from './previas'
 import { avisoAntesDeEnviar, useFranquia } from './consumo'
 import { useConversa } from './useConversa'
@@ -517,7 +517,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const arquivos = useMemo(() => cacheDeArquivos((id) => (conversaId ? copilotoApi.baixarArquivo(conversaId, id) : Promise.reject(new Error('Sem conversa')))), [conversaId])
   const largo = useMediaQuery('(min-width: 1024px)')
   const flutuante = Boolean(compacto) || !largo
-  const algoNaFolha = Boolean(grupoAberto || arquivoNaFolha || documentoNaFolha)
+  // O navegador ao vivo passa na frente enquanto a página está aberta; fechado, volta o que estava no painel.
+  const algoNaFolha = Boolean(navegador.aberto || grupoAberto || arquivoNaFolha || documentoNaFolha)
   const folhaAoLado = algoNaFolha && !flutuante
   useEffect(() => { aoMudarFolha?.(folhaAoLado) }, [folhaAoLado, aoMudarFolha])
   useEffect(() => { if (!algoNaFolha) setFolhaCheia(false) }, [algoNaFolha])
@@ -526,13 +527,14 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || document.querySelector('.c5-camada [role="menu"], .c5-camada [role="dialog"]')) return
       if (folhaCheia) { setFolhaCheia(false); return }
+      if (navegador.aberto) { navegador.fechar(); return }
       setEscolha({ alvo: null, ate: novoAoVivo?.seq ?? -1 })
       setArquivoAberto(null)
       setDocumentoAberto(null)
     }
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
-  }, [algoNaFolha, novoAoVivo, folhaCheia])
+  }, [algoNaFolha, novoAoVivo, folhaCheia, navegador])
 
   const acoes: AcoesDoTurno = {
     decidir: async (acaoId, d) => {
@@ -753,13 +755,15 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
             </div>
           </div>
         )}
-        {navegador.quadro && <PainelDoNavegador quadro={navegador.quadro} aoFechar={navegador.fechar} />}
+        {navegador.quadro && <LinhaDoNavegador quadro={navegador.quadro} aberto={navegador.aberto} aoAbrir={navegador.abrir} />}
         <div className="c5-rodape">{caixa}</div>
         {confirmarTarefa}
         <AnunciosDaConversa estado={c.estado} aoVivoDesde={c.aoVivoDesde} />
       </div>
       {/* Fechar o painel anima: ele continua na tela por um instante enquanto a conversa volta a ocupar o espaço. */}
-      <ComSaida chave={grupoAberto ? `a:${grupoAberto.chave}` : documentoNaFolha && conversaId && !arquivoNaFolha ? `d:${documentoNaFolha.documentoId}` : arquivoNaFolha ? `f:${arquivoNaFolha.id}` : null}>{grupoAberto ? (
+      <ComSaida chave={navegador.aberto ? 'n:navegador' : grupoAberto ? `a:${grupoAberto.chave}` : documentoNaFolha && conversaId && !arquivoNaFolha ? `d:${documentoNaFolha.documentoId}` : arquivoNaFolha ? `f:${arquivoNaFolha.id}` : null}>{navegador.aberto && navegador.quadro ? (
+        <PainelDoNavegador quadro={navegador.quadro} aoFechar={navegador.fechar} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
+      ) : grupoAberto ? (
         <FolhaDoArtefato
           key={grupoAberto.chave}
           versoes={grupoAberto.versoes}

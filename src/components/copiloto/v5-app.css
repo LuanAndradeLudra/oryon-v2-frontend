@@ -401,3 +401,10 @@
 .c5-papel-cabecalho { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 0 12px; margin-bottom:8px; }
 .c5-papel-rodape { padding:8px 0 0; font-size:11px; color:#4B5563; }
 .c5-papel .c5-tabela-wrap { overflow:visible; }
+
+/* Navegador ao vivo no painel lateral (18/12): a imagem ocupa a largura do painel; na conversa fica só a linha. */
+.c5-folha-nav { flex:1; min-height:0; overflow:auto; padding:12px 16px 16px; display:flex; flex-direction:column; gap:10px; }
+.c5-folha-nav img { display:block; width:100%; height:auto; border:1px solid var(--borda); border-radius:var(--r-md); background:var(--hover); pointer-events:none; user-select:none; }
+.c5-linha-nav { display:flex; align-items:center; gap:6px; width:min(100%, 640px); margin:0 auto 8px; min-height:32px; padding:0 10px; border-radius:var(--r-md); font-size:13px; color:var(--tx2); }
+.c5-linha-nav:hover { background:var(--hover); color:var(--tx); }
+.c5-linha-nav strong { color:var(--tx); font-weight:600; }

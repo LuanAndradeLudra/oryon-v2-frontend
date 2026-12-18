@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'react'
 import { acompanharNavegador } from './api'
 import type { EstadoDaConversa } from './estado'
 import { limpo } from './fontes'
+import { MolduraDaFolha } from './Artefatos'
 import { IconeC5 } from './IconesDoCopiloto'
 
 /** As ferramentas do Copiloto que abrem ou usam uma página (onda 5, §5.2). */
@@ -89,6 +90,8 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean) {
       if (ev.tipo !== 'quadro') return
       const q = lerQuadro(ev)
       if (!q) return
+      // O primeiro quadro de uma navegação abre o painel sozinho, mesmo que a pessoa tenha fechado o da anterior.
+      if (!ultimoQuadro.current) setFechado(false)
       ultimoQuadro.current = Date.now()
       setQuadro(q)
     })
@@ -99,23 +102,57 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean) {
     return () => { parar(); window.clearInterval(vigia); setQuadro(null) }
   }, [conversaId, ativo])
 
-  return { quadro: fechado ? null : quadro, fechar: () => setFechado(true) }
+  // `quadro`: o mais novo, enquanto a página está aberta (a linha na conversa); `aberto`: o painel lateral.
+  return { quadro, aberto: Boolean(quadro) && !fechado, fechar: () => setFechado(true), abrir: () => setFechado(false) }
 }
 
-export function PainelDoNavegador({ quadro, aoFechar }: { quadro: QuadroDoNavegador; aoFechar: () => void }) {
+/**
+ * O navegador ao vivo no painel lateral (pedido do João, 18/12), o mesmo dos relatórios: ajustável ao lado da
+ * conversa e por cima dela no celular, como o navegador do Claude Code. Continua só imagem.
+ */
+export function PainelDoNavegador({ quadro, aoFechar, flutuante, cheia, aoLarguraTotal }: {
+  quadro: QuadroDoNavegador
+  aoFechar: () => void
+  flutuante?: boolean
+  cheia?: boolean
+  aoLarguraTotal?: () => void
+}) {
   return (
-    <section className="c5-navegador" aria-label="O que o Copiloto está vendo na internet">
-      {/* Só a imagem de uma página de fora: nada nela é clicável nem arrastável (M3). */}
-      <img src={quadro.src} alt="Página que o Copiloto está lendo" width={320} draggable={false} />
-      <div className="c5-navegador-rod">
-        <span className="c5-navegador-end" title={quadro.endereco}>
-          <IconeC5 nome="externo" tamanho={14} />
-          <span className="c5-selo-externo">Site externo</span>
-          {/* Só o começo do nome encolhe com reticências: o domínio aparece sempre inteiro. */}
-          {quadro.dominio ? <bdi className="c5-navegador-nome" dir="ltr"><span className="c5-navegador-antes">{quadro.antes}</span><strong>{quadro.dominio}</strong></bdi> : <bdi>Página aberta</bdi>}
-        </span>
-        <button type="button" className="c5-bt-sec" onClick={aoFechar}>Fechar</button>
+    <MolduraDaFolha
+      rotulo="O que o Copiloto está vendo na internet"
+      glifo="externo"
+      titulo="Navegador ao vivo"
+      subtitulo={quadro.dominio || 'Página aberta'}
+      acoes={null}
+      rotuloFechar="Fechar"
+      aoFechar={aoFechar}
+      flutuante={flutuante}
+      cheia={cheia}
+      aoLarguraTotal={aoLarguraTotal}
+    >
+      <div className="c5-folha-nav">
+        <div className="c5-navegador-rod">
+          <span className="c5-navegador-end" data-endereco title={quadro.endereco}>
+            <span className="c5-selo-externo">Site externo</span>
+            {/* Só o começo do nome encolhe com reticências: o domínio aparece sempre inteiro. */}
+            {quadro.dominio ? <bdi className="c5-navegador-nome" dir="ltr"><span className="c5-navegador-antes">{quadro.antes}</span><strong>{quadro.dominio}</strong></bdi> : <bdi>Página aberta</bdi>}
+          </span>
+        </div>
+        {/* Só a imagem de uma página de fora: nada nela é clicável nem arrastável (M3). */}
+        <img src={quadro.src} alt="Página que o Copiloto está lendo" draggable={false} />
       </div>
-    </section>
+    </MolduraDaFolha>
+  )
+}
+
+/** Na conversa, só a linha: reabre o painel quando a pessoa o fechou. */
+export function LinhaDoNavegador({ quadro, aberto, aoAbrir }: { quadro: QuadroDoNavegador; aberto: boolean; aoAbrir: () => void }) {
+  return (
+    <button type="button" className="c5-linha-nav" aria-expanded={aberto} onClick={aoAbrir}>
+      <IconeC5 nome="externo" tamanho={14} />
+      <span>Navegador ao vivo</span>
+      <span aria-hidden>·</span>
+      <bdi dir="ltr"><strong>{quadro.dominio || 'página aberta'}</strong></bdi>
+    </button>
   )
 }

@@ -29,7 +29,9 @@ describe('o painel do navegador', () => {
     const janela = await screen.findByRole('region', { name: /na internet/ })
     expect(janela.querySelector('img')?.getAttribute('src')).toBe(`data:image/jpeg;base64,${QUADRO}`)
     expect(janela.querySelector('strong')?.textContent).toBe('exemplo.com.br')
-    expect(janela.querySelector('[title]')?.getAttribute('title')).toBe('https://exemplo.com.br/precos')
+    expect(janela.querySelector('[data-endereco]')?.getAttribute('title')).toBe('https://exemplo.com.br/precos')
+    // Na conversa fica só a linha com o domínio (18/12: o quadro mora no painel lateral).
+    expect(screen.getByRole('button', { name: /Navegador ao vivo/ }).textContent).toContain('exemplo.com.br')
   })
 
   it('o domínio vem em destaque, com o selo "Site externo", e nada na imagem é clicável (M3)', async () => {
@@ -46,7 +48,7 @@ describe('o painel do navegador', () => {
     expect(img.getAttribute('draggable')).toBe('false')
     expect(img.closest('a, button, [role=button], [tabindex]')).toBeNull()
     expect(janela.querySelectorAll('a')).toHaveLength(0)
-    expect(within(janela).getAllByRole('button').map((b) => b.textContent)).toEqual(['Fechar'])
+    expect(within(janela).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Fechar'])
   })
 
   it('"Fechar" fecha a janela', async () => {
@@ -56,6 +58,9 @@ describe('o painel do navegador', () => {
     await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: 'https://exemplo.com.br' })
     fireEvent.click(await screen.findByRole('button', { name: 'Fechar' }))
     await waitFor(() => expect(screen.queryByRole('region', { name: /na internet/ })).toBeNull())
+    // A linha da conversa reabre o painel com o quadro mais recente.
+    fireEvent.click(screen.getByRole('button', { name: /Navegador ao vivo/ }))
+    expect(await screen.findByRole('region', { name: /na internet/ })).toBeTruthy()
   })
 
   it('some sozinha quando os quadros param (a página fechou)', async () => {
