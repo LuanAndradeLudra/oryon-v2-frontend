@@ -46,6 +46,29 @@ describe('a conversa a partir da trilha', () => {
     expect(separarResposta(e.turnos[0]).resposta.map((r) => r.texto)).toEqual(['O faturamento não está nos dados que consultei.'])
   })
 
+  it('depois da avaliação do arquivo, só a mensagem que veio depois dela é a entrega; a de antes vai para a trilha (C1, 17/12)', () => {
+    seq = 0
+    const e = aplicarEventos(estadoVazio(), [
+      ev('turno', { pedido: 'Monte o relatório em PDF.' }),
+      ev('ferramenta', { id: 'u1', nome: 'bash', rotulo: 'Gerou o arquivo', icone: 'arquivo' }),
+      ev('resultado', { usoId: 'u1', erro: false }),
+      ev('mensagem', { texto: 'Refiz o relatório. O que mudou: os destaques.' }),
+      ev('revisao_da_entrega', { volta: 1, resultado: 'passou', pendencias: [] }),
+      ev('mensagem', { texto: 'O relatório está pronto, com 4 páginas.' }),
+    ])
+    const { trilha, resposta } = separarResposta(e.turnos[0])
+    expect(resposta.map((r) => r.texto)).toEqual(['O relatório está pronto, com 4 páginas.'])
+    expect(trilha.filter((x) => x.tipo === 'mensagem')).toHaveLength(1)
+    // Sem mensagem depois da avaliação, a resposta é a de antes dela.
+    seq = 0
+    const s = aplicarEventos(estadoVazio(), [
+      ev('turno', { pedido: 'Monte o relatório em PDF.' }),
+      ev('mensagem', { texto: 'O relatório está pronto.' }),
+      ev('revisao_da_entrega', { volta: 1, resultado: 'passou', pendencias: [] }),
+    ])
+    expect(separarResposta(s.turnos[0]).resposta.map((r) => r.texto)).toEqual(['O relatório está pronto.'])
+  })
+
   it('aprovação: aberta, decidida e, no fim do turno, a que ficou sem decisão expira', () => {
     seq = 0
     const aprov = (acaoId: string) => ev('aprovacao', { acaoId, nome: 'salvar_etiqueta', entrada: { nome: 'VIP' }, risco: 'low', critica: false, contaminada: false, semOrigem: [] })

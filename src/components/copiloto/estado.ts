@@ -221,6 +221,8 @@ export interface TurnoNaTela {
   ponto?: PontoDaConversa
   /** Onda 4, §7.1: a última revisão do arquivo deste pedido. */
   entrega?: EntregaRevisada
+  /** O `seq` da última avaliação do arquivo: a mensagem antes dela, se houver outra depois, é andamento (17/12). */
+  entregaSeq?: number
   /** Onda 4, §4.2: o pedido não chegou a começar. */
   naoComecou?: NaoComecou
   /** Onda 4, §4.1: o texto que está sendo escrito, por bloco (não é gravado; o `mensagem` o substitui). */
@@ -495,7 +497,10 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       break
     case 'revisao_da_entrega': {
       const entrega = lerEntrega(ev)
-      if (entrega) t.entrega = entrega
+      if (entrega) {
+        t.entrega = entrega
+        t.entregaSeq = ev.seq
+      }
       break
     }
     case 'nao_comecou':
@@ -586,8 +591,13 @@ export function separarResposta(t: TurnoNaTela): { trilha: ItemDaTrilha[]; respo
   const itens = t.itens.slice(corte)
   let ultimaEtapa = -1
   itens.forEach((x, i) => { if (x.tipo === 'etapa') ultimaEtapa = i })
-  const resposta = itens.slice(ultimaEtapa + 1).filter((x): x is Extract<ItemDaTrilha, { tipo: 'mensagem' }> => x.tipo === 'mensagem')
-  const trilha = [...antesDaRevisao, ...itens.slice(0, ultimaEtapa + 1), ...itens.slice(ultimaEtapa + 1).filter((x) => x.tipo !== 'mensagem')]
+  const finais = itens.slice(ultimaEtapa + 1).filter((x): x is Extract<ItemDaTrilha, { tipo: 'mensagem' }> => x.tipo === 'mensagem')
+  // Depois da avaliação do arquivo (rubrica), só o que veio depois dela é a entrega: no C1 de 17/12 a resposta saiu em
+  // duas, uma contando "o que mudou" e outra a entrega. As de antes vão para a trilha, como andamento.
+  const depoisDaAvaliacao = t.entregaSeq === undefined ? [] : finais.filter((m) => m.seq > t.entregaSeq!)
+  const resposta = depoisDaAvaliacao.length ? depoisDaAvaliacao : finais
+  const andamento = finais.filter((m) => !resposta.includes(m))
+  const trilha = [...antesDaRevisao, ...itens.slice(0, ultimaEtapa + 1), ...andamento, ...itens.slice(ultimaEtapa + 1).filter((x) => x.tipo !== 'mensagem')]
   return { trilha, resposta: resposta.map((m) => ({ seq: m.seq, texto: m.texto })) }
 }
 
