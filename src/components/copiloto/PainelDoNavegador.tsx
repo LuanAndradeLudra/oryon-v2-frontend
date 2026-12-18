@@ -4,6 +4,9 @@
 // janela. O quadro chega do gateway só para a dona da conversa (um JPEG reduzido por segundo, sem gravar nada) e só
 // existe enquanto há página aberta: a janela some sozinha quando os quadros param. "Fechar" fecha a janela, não o
 // que o Copiloto está fazendo; quando a página fecha, a janela volta ao normal e a próxima página a abre de novo.
+// M3 da auditoria ofensiva: o quadro é só uma imagem de uma página de fora, que pode imitar a Oryon ou um login. O
+// domínio de verdade vem em destaque (o começo do nome não engana), com o selo "Site externo", e nada na imagem é
+// clicável nem arrastável.
 
 import { useEffect, useRef, useState } from 'react'
 import { acompanharNavegador } from './api'
@@ -26,13 +29,43 @@ export interface QuadroDoNavegador {
   src: string
   /** O endereço da página, só o que cabe mostrar (sem caractere invisível). */
   endereco: string
+  /** O nome do site partido em dois: o começo ("app.oryon.com.br.") e o domínio que manda nele ("entrar-agora.com"). */
+  antes: string
+  dominio: string
+}
+
+/** Os sufixos de dois níveis mais comuns: o domínio registrável fica com três partes ("clinica.com.br"). */
+const SUFIXOS_DE_DOIS_NIVEIS = new Set([
+  'com.br', 'gov.br', 'org.br', 'net.br', 'edu.br', 'art.br', 'med.br', 'adv.br', 'eng.br', 'ind.br', 'inf.br', 'blog.br', 'coop.br',
+  'co.uk', 'org.uk', 'gov.uk', 'ac.uk', 'com.au', 'net.au', 'org.au', 'gov.au', 'com.ar', 'com.mx', 'com.pt', 'co.jp', 'co.nz', 'com.co',
+])
+/** Quanto do endereço é lido para achar o nome: o gateway manda até 500; o nome do site cabe sempre nisso. */
+const ENDERECO_LIDO = 500
+
+/**
+ * O domínio que manda no nome (item 6 da revisão): as duas últimas partes, ou três quando as duas últimas são um
+ * sufixo da lista ("clinica.com.br"). Fora da lista, nada de adivinhar: "app.oryon.com.br.ag" é de "br.ag".
+ */
+export function partesDoNome(endereco: string): { antes: string; dominio: string } {
+  let host = ''
+  try {
+    host = new URL(endereco).hostname.toLowerCase().replace(/\.$/, '')
+  } catch {
+    return { antes: '', dominio: '' }
+  }
+  const partes = host.split('.')
+  const tres = partes.length >= 3 && SUFIXOS_DE_DOIS_NIVEIS.has(partes.slice(-2).join('.'))
+  const dominio = partes.slice(tres ? -3 : -2).join('.')
+  return { antes: host.slice(0, host.length - dominio.length), dominio }
 }
 
 /** O quadro como o gateway manda (`imagem` em base64 e o `endereco`); o que vier fora disso não vira imagem. */
 export function lerQuadro(ev: Record<string, unknown>): QuadroDoNavegador | null {
   const { imagem, endereco } = ev
   if (typeof imagem !== 'string' || imagem.length === 0 || imagem.length > MAIOR_QUADRO || !BASE64.test(imagem)) return null
-  return { src: `data:image/jpeg;base64,${imagem}`, endereco: typeof endereco === 'string' ? limpo(endereco, 200) : '' }
+  // O nome sai do endereço inteiro, e não do cortado: o corte faria "….app.oryon.com.br.evil.com" parecer da Oryon.
+  const inteiro = typeof endereco === 'string' ? limpo(endereco, ENDERECO_LIDO) : ''
+  return { src: `data:image/jpeg;base64,${imagem}`, endereco: inteiro, ...partesDoNome(inteiro) }
 }
 
 /** A conversa usou o navegador no último pedido, e ele ainda está andando ou terminou há pouco. */
@@ -72,9 +105,15 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean) {
 export function PainelDoNavegador({ quadro, aoFechar }: { quadro: QuadroDoNavegador; aoFechar: () => void }) {
   return (
     <section className="c5-navegador" aria-label="O que o Copiloto está vendo na internet">
-      <img src={quadro.src} alt="Página que o Copiloto está lendo" width={320} />
+      {/* Só a imagem de uma página de fora: nada nela é clicável nem arrastável (M3). */}
+      <img src={quadro.src} alt="Página que o Copiloto está lendo" width={320} draggable={false} />
       <div className="c5-navegador-rod">
-        <span className="c5-navegador-end" title={quadro.endereco}><IconeC5 nome="externo" tamanho={14} /><bdi>{quadro.endereco || 'Página aberta'}</bdi></span>
+        <span className="c5-navegador-end" title={quadro.endereco}>
+          <IconeC5 nome="externo" tamanho={14} />
+          <span className="c5-selo-externo">Site externo</span>
+          {/* Só o começo do nome encolhe com reticências: o domínio aparece sempre inteiro. */}
+          {quadro.dominio ? <bdi className="c5-navegador-nome" dir="ltr"><span className="c5-navegador-antes">{quadro.antes}</span><strong>{quadro.dominio}</strong></bdi> : <bdi>Página aberta</bdi>}
+        </span>
         <button type="button" className="c5-bt-sec" onClick={aoFechar}>Fechar</button>
       </div>
     </section>
