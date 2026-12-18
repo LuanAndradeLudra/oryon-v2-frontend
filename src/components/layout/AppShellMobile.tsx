@@ -1,6 +1,7 @@
-﻿import type { ReactNode } from 'react'
+﻿import type { ReactNode, Ref } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { BottomTabBar } from './BottomTabBar'
+import { VoltarDoCopiloto } from './PassagemDoCopiloto'
 
 /**
  * Mobile shell â€” layout vertical com conteudo crescendo + tab bar fixa no
@@ -11,7 +12,11 @@ import { BottomTabBar } from './BottomTabBar'
  * a BottomTabBar e' escondida para dar mais espaco vertical ao chat. O usuario
  * volta para a lista pelo botao "voltar" do ChatHeader, que limpa o ?id=.
  */
-export function AppShellMobile({ children }: { children: ReactNode }) {
+export function AppShellMobile({ children, conteudoRef, voltaDoCopiloto }: {
+  children: ReactNode
+  conteudoRef?: Ref<HTMLDivElement>
+  voltaDoCopiloto?: string
+}) {
   const location = useLocation()
   const [searchParams] = useSearchParams()
   const isChatFullscreen =
@@ -23,8 +28,15 @@ export function AppShellMobile({ children }: { children: ReactNode }) {
     // para fora da area visivel. dvh acompanha o resize quando a barra
     // colapsa/expande.
     <div className="flex flex-col h-[100dvh] w-screen overflow-hidden bg-surface-950">
-      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">{children}</div>
-      {!isChatFullscreen && <BottomTabBar />}
+      {voltaDoCopiloto && (
+        <div className="shrink-0 border-b border-surface-700 px-2">
+          <VoltarDoCopiloto para={voltaDoCopiloto} movel />
+        </div>
+      )}
+      <div ref={conteudoRef} tabIndex={-1} className="flex-1 min-h-0 flex flex-col overflow-hidden outline-none">
+        {children}
+      </div>
+      {!isChatFullscreen && !voltaDoCopiloto && <BottomTabBar />}
     </div>
   )
 }

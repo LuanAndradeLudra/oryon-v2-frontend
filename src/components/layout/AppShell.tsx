@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { NavSidebar } from './NavSidebar'
 import { AppShellMobile } from './AppShellMobile'
@@ -7,15 +7,34 @@ import { useIsMobile } from '@/hooks/useIsMobile'
 import { OuvinteDoTempoReal } from './OuvinteDoTempoReal'
 import { registrarTela } from '@/lib/atividadeRecente'
 import { areaDaRota } from '@/components/support/supportModel'
+import { PassagemDoCopiloto, VoltarDoCopiloto } from './PassagemDoCopiloto'
+import { useTelaDoCopiloto } from './telaDoCopiloto'
+import { cn } from '@/lib/utils'
 
 // Fase 5 da auditoria de UI do Copiloto: o painel fixo à direita, que empurra o conteúdo.
 const CopilotoPainel = lazy(() => import('@/components/copiloto/CopilotoPagina').then((m) => ({ default: m.CopilotoPainel })))
 
 function ShellLayout({ children }: { children: ReactNode }) {
   const isMobile = useIsMobile()
+  // Copiloto em tela própria (vem do épico ORY-225, 06/12): sem a lateral do app, com a passagem que
+  // nasce do clique e a volta para a tela de origem.
+  const { noCopiloto, passagem, voltarPara } = useTelaDoCopiloto(isMobile)
+  const conteudo = useRef<HTMLDivElement>(null)
+  const antes = useRef(noCopiloto)
+  // O link clicado some com a troca do shell: sem isto, o teclado recomeça do topo da página.
+  useEffect(() => {
+    if (antes.current === noCopiloto) return
+    antes.current = noCopiloto
+    if (!document.activeElement || document.activeElement === document.body) conteudo.current?.focus({ preventScroll: true })
+  }, [noCopiloto])
 
   if (isMobile) {
-    return <AppShellMobile>{children}</AppShellMobile>
+    return (
+      <AppShellMobile conteudoRef={conteudo} voltaDoCopiloto={noCopiloto ? voltarPara : undefined}>
+        {children}
+        <PassagemDoCopiloto passagem={passagem} />
+      </AppShellMobile>
+    )
   }
 
   // SCRUM-1100 (Leva 2): o "canvas flutuante" saiu — sidebar e conteúdo
@@ -26,7 +45,7 @@ function ShellLayout({ children }: { children: ReactNode }) {
   // mais como moldura em volta de um cartão de conteúdo (`--color-shell`
   // deixou de servir a essa função).
   return (
-    <div className="workspace-shell flex h-screen w-screen overflow-hidden">
+    <div className={cn('workspace-shell flex h-screen w-screen overflow-hidden', noCopiloto && 'no-copiloto')}>
       {/* Navegação por teclado: pula os 15+ itens da sidebar direto ao conteúdo */}
       <a
         href="#main-content"
@@ -34,11 +53,12 @@ function ShellLayout({ children }: { children: ReactNode }) {
       >
         Ir para o conteúdo principal
       </a>
-      <NavSidebar />
+      {noCopiloto ? <VoltarDoCopiloto para={voltarPara} /> : <NavSidebar />}
       {/* Sem barra superior (06/12/2026): busca, notificações e conta ficam na lateral, e cada
           página traz o próprio cabeçalho. div (não <main>): as páginas declaram o <main> interno. */}
-      <div id="main-content" className="flex flex-1 min-w-0 overflow-hidden bg-surface-950">{children}</div>
+      <div id="main-content" ref={conteudo} tabIndex={-1} className="outline-none flex flex-1 min-w-0 overflow-hidden bg-surface-950">{children}</div>
       <Suspense fallback={null}><CopilotoPainel /></Suspense>
+      <PassagemDoCopiloto passagem={passagem} />
     </div>
   )
 }

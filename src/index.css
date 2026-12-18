@@ -2537,3 +2537,78 @@ svg.w-5:not([data-landing-root] *) { width: 20px; height: 20px; }
 }
 .cop-pulsar { animation: cop-pulsar 2s var(--cop-ease) infinite; }
 @media (prefers-reduced-motion: reduce) { .cop-pulsar { animation: none !important; } }
+
+/* Trazido do épico ORY-225 (prévia/ORY-225-visual-novo) em 18/12: o mesmo bloco, com reserva para os tokens
+   --foco e --color-hover, que esta base ainda não tem. */
+/* O ponto da órbita (PassagemDoCopiloto) pinta com --foco: aqui é o teal da marca. Sai ao juntar o ORY-225. */
+.passagem-entrar, .passagem-sair { --foco: var(--color-brand-500); }
+/* ── Copiloto em tela própria ────────────────────────────────────────────────
+ * Entrar: um círculo no tom do Copiloto cresce de onde a pessoa clicou, a órbita dá meia volta e o
+ * véu some sobre a tela pronta. Sair: o caminho inverso. Tempos espelhados em telaDoCopiloto.ts. */
+.passagem-copiloto {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  color: var(--color-surface-50);
+  background: var(--color-surface-950);
+}
+.passagem-entrar .passagem-copiloto { animation: passagem-abre 420ms cubic-bezier(.5, 0, .3, 1) both, passagem-some 260ms ease-out 420ms both; }
+.passagem-sair .passagem-copiloto { animation: passagem-fecha 420ms cubic-bezier(.65, 0, .35, 1) 60ms both; }
+.passagem-copiloto svg { animation: passagem-marca 620ms cubic-bezier(.23, 1, .32, 1) both; }
+.passagem-sair svg { animation-direction: reverse; animation-duration: 260ms; }
+.passagem-orbita { transform-origin: 12px 12px; animation: passagem-gira 680ms cubic-bezier(.23, 1, .32, 1) both; }
+/* O anel acompanha a borda do círculo (mesmo raio, mesma curva): é ele que se vê no tema escuro. */
+.passagem-anel {
+  position: fixed;
+  left: var(--px);
+  top: var(--py);
+  z-index: 91;
+  /* Desenhado pequeno e ampliado 5×: a mesma luz sem uma textura do tamanho de várias telas. */
+  width: 50vmax;
+  height: 50vmax;
+  margin: -25vmax 0 0 -25vmax;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, transparent 90%, color-mix(in srgb, var(--foco, var(--color-brand-500)) 22%, transparent) 97%, color-mix(in srgb, var(--foco, var(--color-brand-500)) 80%, transparent) 99.4%, transparent 100%);
+  pointer-events: none;
+}
+.passagem-entrar .passagem-anel { animation: passagem-anel 420ms cubic-bezier(.5, 0, .3, 1) both; }
+.passagem-sair .passagem-anel { animation: passagem-anel 420ms cubic-bezier(.65, 0, .35, 1) 60ms reverse both; }
+@keyframes passagem-anel { from { transform: scale(0); opacity: 1; } 70% { opacity: .8; } to { transform: scale(5); opacity: 0; } }
+@keyframes passagem-abre { from { clip-path: circle(0 at var(--px) var(--py)); } to { clip-path: circle(125vmax at var(--px) var(--py)); } }
+@keyframes passagem-fecha { from { clip-path: circle(125vmax at var(--px) var(--py)); } to { clip-path: circle(0 at var(--px) var(--py)); } }
+@keyframes passagem-some { to { opacity: 0; } }
+@keyframes passagem-marca { from { opacity: 0; transform: scale(.7); } 40% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes passagem-gira { from { transform: rotate(-200deg); } to { transform: none; } }
+
+/* A volta mora no topo da barra do Copiloto; com a barra recolhida, vira só a seta. */
+.volta-do-copiloto {
+  position: absolute;
+  top: 10px;
+  left: 8px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 244px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  color: var(--color-surface-400);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.volta-do-copiloto:hover { background: var(--color-hover, color-mix(in srgb, var(--color-surface-50) 8%, transparent)); color: var(--color-surface-50); }
+.no-copiloto .c5-barra { padding-top: 46px; }
+.no-copiloto:has(.c5-barra-recolhida) .volta-do-copiloto { width: 36px; }
+.no-copiloto:has(.c5-barra-recolhida) .volta-do-copiloto span { display: none; }
+.no-copiloto .c5-barra-recolhida .c5-cab,
+.no-copiloto .c5-barra-recolhida .c5-com-folha-cheia .c5-folha-topo { padding-left: 52px; }
+/* Nesta faixa a barra do Copiloto some com a folha aberta (v5.css): a volta vira só a seta. */
+@media (min-width: 1024px) and (max-width: 1439px) {
+  .no-copiloto:has(.c5-com-folha) .volta-do-copiloto { width: 36px; }
+  .no-copiloto:has(.c5-com-folha) .volta-do-copiloto span { display: none; }
+  .no-copiloto .c5-com-folha .c5-cab,
+  .no-copiloto .c5-com-folha .c5-com-folha-cheia .c5-folha-topo { padding-left: 52px; }
+}
