@@ -13,7 +13,6 @@ import { cn } from '@/lib/utils'
 import { passoDoCatalogo } from '@/services/jornadas/catalogo'
 import type { ApoioDoEditor, CanalDaJornada, Catalogo, LimitesDoPlano, ObjetivoDaReceita, PropostaDaIa, Receita, SegmentoDaReceita, TipoDePorta } from '@/services/jornadas/tipos'
 import { canaisDoDesenho, ROTULO_DO_CANAL } from '@/services/jornadas/canais'
-import { CATALOGO_EXEMPLO } from '@/services/jornadas/catalogo'
 import { IconeDoCatalogo, Selo } from './comum'
 import { useCarregar } from './apoio'
 import { IconeDoPasso } from './editor/IconeDoPasso'
@@ -71,10 +70,11 @@ export function GaleriaDeReceitas({ compacta = false }: { compacta?: boolean }) 
   const [canal, setCanal] = useState<CanalDaJornada | ''>('')
 
   const ordenadas = useMemo(() => [...(receitas ?? [])].sort((a, b) => ORDEM_DO_SEGMENTO[a.segment] - ORDEM_DO_SEGMENTO[b.segment]), [receitas])
-  // Catálogo da API (fallback: exemplo local, até o GET /catalog responder).
-  const catalogoDosCanais = catalogo ?? CATALOGO_EXEMPLO
-  const canaisDe = useMemo(() => new Map((receitas ?? []).map((r) => [r.id, canaisDoDesenho(r.version, catalogoDosCanais)])), [receitas, catalogoDosCanais])
-  const visiveis = ordenadas.filter((r) => (filtro === 'todas' || r.segment === filtro) && (!objetivo || r.goal === objetivo) && (!canal || canaisDe.get(r.id)?.includes(canal)))
+  const canaisDe = useMemo(() => {
+    if (!catalogo) return new Map<string, CanalDaJornada[]>()
+    return new Map((receitas ?? []).map((r) => [r.id, canaisDoDesenho(r.version, catalogo)]))
+  }, [receitas, catalogo])
+  const visiveis = ordenadas.filter((r) => (filtro === 'todas' || r.segment === filtro) && (!objetivo || r.goal === objetivo) && (!canal || !catalogo || canaisDe.get(r.id)?.includes(canal)))
   const opcoes = [
     { value: 'todas' as Filtro, label: 'Todas', count: ordenadas.length },
     ...SEGMENTOS.map((s) => ({ value: s.id as Filtro, label: s.rotulo, count: ordenadas.filter((r) => r.segment === s.id).length })).filter((o) => o.count > 0),
