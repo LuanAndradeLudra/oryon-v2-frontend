@@ -17,7 +17,8 @@ function Painel({ aoMudar, aoSoltar }: { aoMudar: (l: number | null) => void; ao
     </div>
   )
 }
-const medir = (largura: number, direita = 1440) => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: largura, right: direita, left: direita - largura, top: 0, bottom: 800, height: 800, x: 0, y: 0, toJSON: () => ({}) } as DOMRect)
+const caixa = (largura: number, direita: number) => ({ width: largura, right: direita, left: direita - largura, top: 0, bottom: 800, height: 800, x: 0, y: 0, toJSON: () => ({}) } as DOMRect)
+const medir = (largura: number, direita = 1440) => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) { return this.classList.contains('c5-conversa') ? caixa(1440, 1440) : caixa(largura, direita) })
 
 describe('a borda que muda a largura', () => {
   it('setas alargam e estreitam (Shift dá passo maior); Home e End vão aos limites; Enter volta ao padrão', () => {
@@ -71,10 +72,11 @@ describe('a borda que muda a largura', () => {
 })
 
 describe('a folha do artefato', () => {
+  // A conversa inteira tem 1440 px: o painel pode ir até 75% dela.
   const moldura = (extra: { flutuante?: boolean; cheia?: boolean } = {}) => render(
-    <MolduraDaFolha rotulo="Arquivo: relatorio.pdf" glifo="relatorio" titulo="relatorio.pdf" subtitulo="PDF" acoes={null} rotuloFechar="Fechar" aoFechar={() => {}} {...extra}>
+    <div className="c5-conversa"><MolduraDaFolha rotulo="Arquivo: relatorio.pdf" glifo="relatorio" titulo="relatorio.pdf" subtitulo="PDF" acoes={null} rotuloFechar="Fechar" aoFechar={() => {}} {...extra}>
       <p>corpo</p>
-    </MolduraDaFolha>,
+    </MolduraDaFolha></div>,
   )
 
   it('ao lado da conversa tem a borda; a largura escolhida volta da próxima vez', () => {

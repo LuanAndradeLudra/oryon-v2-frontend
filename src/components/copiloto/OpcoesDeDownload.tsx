@@ -73,7 +73,7 @@ export function OpcoesDeDownload({ titulo, sub, markdown, aoFechar, aoPdf, plani
       {planilhas.map((p, i) => (
         <button key={i} type="button" role="menuitem" className="c5-opcao c5-uma" onClick={() => { p.aoBaixar(); aoFechar() }}>
           <span className="c5-ico"><IconeC5 nome="planilha" tamanho={16} /></span>
-          <span className="c5-txt"><span className="c5-nm">Planilha <span className="c5-ext">.csv</span>{planilhas.length > 1 && <>: <bdi>{p.rotulo}</bdi></>}</span></span>
+          <span className="c5-txt"><span className="c5-nm">Planilha <span className="c5-ext">(.csv)</span>{(planilhas.length > 1 || !/^Tabela \d+$/.test(p.rotulo)) && <>: <bdi>{p.rotulo}</bdi></>}</span></span>
         </button>
       ))}
     </>

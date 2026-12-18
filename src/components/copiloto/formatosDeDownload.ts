@@ -6,7 +6,9 @@
 
 import { createElement } from 'react'
 import { textoLegivel } from './leitorDeArtefatos'
-import { DIAS_DA_SEMANA, valorEmTexto, type DocumentoNaTela, type Valor } from './documentos'
+import { DIAS_DA_SEMANA, valorEmTexto, type DocumentoNaTela } from './documentos'
+
+type Valor = number | null
 
 export type Formato = 'pdf' | 'word' | 'html' | 'markdown' | 'texto'
 

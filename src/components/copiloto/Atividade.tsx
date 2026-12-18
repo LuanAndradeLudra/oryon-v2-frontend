@@ -55,11 +55,12 @@ function emBlocos(linhas: LinhaDaTrilha[]): BlocoDaLista[] {
 }
 /** Só o que leu entra no agrupamento; o que mudou algo ("Pediu para: salvar etiqueta") fica à vista, sempre. */
 const LEITURA = /^(Consultou|Viu|Leu|Abriu|Buscou|Procurou|Tentou abrir|Pesquisou|Conferiu)\b/i
+const textoDe = (x: ItemDaTrilha) => ('texto' in x ? x.texto : '')
 const semVerbo = (t: string) => t.replace(/^(Consultou|Viu|Leu|Abriu|Buscou)\s+(o |a |os |as )?/i, '')
 function LinhaDeConsultas({ linhas }: { linhas: LinhaDaTrilha[] }) {
   const [aberta, setAberta] = useState(false)
   const total = linhas.reduce((a, l) => a + l.vezes, 0)
-  const nomes = linhas.map((l) => `${semVerbo(l.item.texto)}${l.vezes > 1 ? ` ×${l.vezes}` : ''}`)
+  const nomes = linhas.map((l) => `${semVerbo(textoDe(l.item))}${l.vezes > 1 ? ` ×${l.vezes}` : ''}`)
   const resumo = nomes.length > 3 ? `${nomes.slice(0, 3).join(', ')} e mais ${nomes.length - 3}` : nomes.join(', ')
   return (
     <li className="c5-feito c5-consultas">
@@ -67,7 +68,7 @@ function LinhaDeConsultas({ linhas }: { linhas: LinhaDaTrilha[] }) {
       <span>
         <button type="button" className="c5-consultas-bt" aria-expanded={aberta} onClick={() => setAberta(!aberta)}>{total} consultas</button>
         <span className="c5-fonte"> · {resumo}</span>
-        {aberta && <ul>{linhas.map((l) => <li key={l.item.seq}>{l.item.texto}{l.vezes > 1 ? ` ×${l.vezes}` : ''}</li>)}</ul>}
+        {aberta && <ul>{linhas.map((l) => <li key={l.item.seq}>{textoDe(l.item)}{l.vezes > 1 ? ` ×${l.vezes}` : ''}</li>)}</ul>}
       </span>
     </li>
   )
