@@ -1,3 +1,4 @@
+import { pontoNaImagem } from './canalNavegador'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -19,6 +20,15 @@ const tela = () => render(<MemoryRouter><Conversa conversaId="c1" aoMudarConvers
 const gateway = () => gatewayFalso((c) => (c.metodo === 'GET' && c.caminho.endsWith('/versoes') ? { corpo: { versoes: [] } } : { corpo: { modo: 'perguntar', nivel: 'auto' } }))
 
 describe('o painel do navegador', () => {
+  it('ignora margens e corrige a posição com o painel mais largo ou mais alto que o quadro', () => {
+    const img = { naturalWidth: 640, naturalHeight: 480, getBoundingClientRect: () => ({ width: 1280, height: 480, left: 100, top: 10 }) } as HTMLImageElement
+    expect(pontoNaImagem(img, 200, 20)).toBeNull()
+    expect(pontoNaImagem(img, 580, 250)).toEqual({ largura: 640, altura: 480, x: 0.25, y: 0.5 })
+    Object.defineProperty(img, 'naturalHeight', { value: 120 })
+    expect(pontoNaImagem(img, 200, 20)).toBeNull()
+    expect(pontoNaImagem(img, 420, 250)).toMatchObject({ x: 0.25, y: 0.5 })
+  })
+
   it('separa pesquisa de endereço e descarta protocolos e credenciais inadequados', () => {
     expect(destinoDaBarra(' exemplo.com.br/a ')).toBe('https://exemplo.com.br/a')
     expect(destinoDaBarra('café e chá')).toBe('https://www.google.com/search?q=caf%C3%A9%20e%20ch%C3%A1')

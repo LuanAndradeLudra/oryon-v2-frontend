@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Check, Compass, Copy, Globe, LoaderCircle, Minus
 import { copilotoApi, type GuiasDoNavegador } from './api'
 import { MolduraDaFolha } from './Artefatos'
 import type { QuadroDoNavegador } from './PainelDoNavegador'
+import { criarCanal, pontoNaImagem } from './canalNavegador'
 import './navegador.css'
 
 const vazio: GuiasDoNavegador = { ativa: 0, voltar: false, avancar: false, guias: [] }
@@ -42,7 +43,17 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
   const area = useRef<HTMLDivElement>(null)
   const atual = useRef<HTMLButtonElement>(null)
   const ordem = useRef(0)
-  const arrasto = useRef<number | null>(null)
+  const img = useRef<HTMLImageElement>(null)
+  const canal = useRef<ReturnType<typeof criarCanal> | null>(null)
+  useEffect(() => {
+    if (!conversaId) return
+    const c = canal.current = criarCanal(conversaId)
+    return () => { c.fechar(); canal.current = null }
+  }, [conversaId])
+  useEffect(() => {
+    if (!quadro?.video) return
+    return quadro.video.assinar(src => { if (img.current) img.current.src = src })
+  }, [quadro])
   const guias = estado.guias.length ? estado.guias : [nova]
   const ativa = guias.find((g) => g.id === estado.ativa) ?? guias[0]
   const url = quadro?.endereco ?? ''
@@ -74,17 +85,38 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
     const el = area.current
     if (!el || !conversaId || !estado.ativa || ocupado || typeof ResizeObserver === 'undefined') return
     let timer: ReturnType<typeof setTimeout>
+    let ultimo = 0, vivo = true, enviando = false
+    let pendente: { largura: number; altura: number } | null = null
+    async function ajustar() {
+      if (enviando || !pendente || !vivo || !canal.current) return
+      enviando = true
+      ultimo = Date.now()
+      const proximo = pendente
+      pendente = null
+      try {
+        await canal.current.enviar('tamanho', { guia: estado.ativa, ...proximo })
+      } catch {
+        if (!pendente && vivo) pendente = proximo
+        ultimo = Date.now() + 900
+      } finally {
+        enviando = false
+        if (pendente && vivo) agendar()
+      }
+    }
+    function agendar() {
+      clearTimeout(timer)
+      timer = setTimeout(ajustar, Math.max(0, ultimo + 65 - Date.now()))
+    }
     const observer = new ResizeObserver(([entrada]) => {
       clearTimeout(timer)
       const { width, height } = entrada.contentRect
       if (width < 1 || height < 1) return
       const fator = Math.min(1440 / width, 1080 / height, 100 / zoom)
-      timer = setTimeout(() => {
-        void copilotoApi.controlarNavegador(conversaId, 'tamanho', { guia: estado.ativa, largura: Math.round(width * fator), altura: Math.round(height * fator) }).catch(() => undefined)
-      }, 220)
+      pendente = { largura: Math.max(320, Math.round(width * fator)), altura: Math.max(240, Math.round(height * fator)) }
+      agendar()
     })
     observer.observe(el)
-    return () => { observer.disconnect(); clearTimeout(timer) }
+    return () => { vivo = false; observer.disconnect(); clearTimeout(timer) }
   }, [conversaId, estado.ativa, zoom, ocupado])
 
   const executar = async (acao: string, dados: Record<string, unknown> = {}) => {
@@ -109,46 +141,90 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       avisar(e instanceof Error ? e.message : 'Não foi possível navegar. Tente novamente.')
     } finally { if (ordem.current === n) carregar(false) }
   }
-  const rolagem = useRef(0)
-  const timerRoda = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => {
     const el = area.current
-    if (!el || !conversaId || !podeUsar) return
-    const girar = (e: WheelEvent) => {
+    const c = canal.current
+    if (!el || !c || !podeUsar) return
+    const guia = estado.ativa
+    let vivo = true, delta = 0, rolando = 0, movendo = 0, roda = 0, movimento = 0
+    let posicao: ReturnType<typeof pontoNaImagem> = null
+    let alvo: ReturnType<typeof pontoNaImagem> = null
+    const ponto = (e: { clientX: number; clientY: number }) => img.current && pontoNaImagem(img.current, e.clientX, e.clientY)
+    function mover() {
+      movimento = 0
+      if (!vivo || !posicao || movendo >= 2) return
+      const atual = posicao
+      posicao = null
+      movendo++
+      void c!.enviar('mover', { guia, ...atual }).catch(() => {}).finally(() => {
+        movendo--
+        if (vivo && posicao && !movimento) movimento = window.setTimeout(mover, 25)
+      })
+    }
+    function apontar(e: MouseEvent) {
+      posicao = ponto(e)
+      if (!movimento) movimento = window.setTimeout(mover, c!.conectado() ? 30 : 100)
+    }
+    function rolar() {
+      roda = 0
+      if (!vivo || !delta || !alvo || rolando >= (c!.conectado() ? 4 : 1)) return
+      const passo = Math.max(-1600, Math.min(1600, delta))
+      delta -= passo
+      rolando++
+      void c!.enviar('rolar', { guia, ...alvo, delta: passo }).catch(() => {
+        if (vivo) delta = 0
+      }).finally(() => {
+        rolando--
+        if (vivo && delta && !roda) roda = requestAnimationFrame(rolar)
+      })
+    }
+    function acumular(e: MouseEvent | Touch, pixels: number) {
+      const p = ponto(e)
+      if (!p) return
+      alvo = p
+      if (delta * pixels < 0) delta = 0
+      delta += pixels
+      if (!roda) roda = requestAnimationFrame(rolar)
+    }
+    function girar(e: WheelEvent) {
       if (e.ctrlKey || !e.deltaY) return
       e.preventDefault()
-      rolar(e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1))
+      acumular(e, e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el!.clientHeight : 1))
     }
-    function rolar(pixels: number) {
-      rolagem.current += pixels
-      if (timerRoda.current) return
-      timerRoda.current = setTimeout(() => {
-        const delta = rolagem.current
-        rolagem.current = 0
-        timerRoda.current = undefined
-        void copilotoApi.controlarNavegador(conversaId!, 'rolar', { guia: estado.ativa, delta }).catch(() => avisar('Não consegui rolar a página.'))
-      }, 90)
+    let y: number | undefined
+    function toque(e: TouchEvent) {
+      const t = e.touches[0]
+      if (e.type === 'touchmove' && t && y !== undefined) acumular(t, y - t.clientY)
+      y = t?.clientY
     }
-    const toque = (e: TouchEvent) => {
-      const y = e.touches[0]?.clientY
-      if (arrasto.current !== null && y !== undefined) rolar(arrasto.current - y)
-      arrasto.current = y ?? null
+    function clicar(e: MouseEvent) {
+      const p = ponto(e)
+      if (!p) return
+      posicao = null
+      const n = ++ordem.current
+      avisar('')
+      void c!.enviar('clicar', { guia, ...p, endereco: url }).then(r => {
+        if (vivo && ordem.current === n && r?.guias) setEstado(r)
+      }, erro => {
+        if (vivo && ordem.current === n) avisar(erro.message)
+      })
     }
-    const soltar = () => { arrasto.current = null }
+    el.addEventListener('click', clicar)
+    el.addEventListener('mousemove', apontar)
     el.addEventListener('wheel', girar, { passive: false })
     el.addEventListener('touchstart', toque)
     el.addEventListener('touchmove', toque)
-    el.addEventListener('touchend', soltar)
     return () => {
+      vivo = false
+      cancelAnimationFrame(roda)
+      window.clearTimeout(movimento)
+      el.removeEventListener('click', clicar)
+      el.removeEventListener('mousemove', apontar)
       el.removeEventListener('wheel', girar)
       el.removeEventListener('touchstart', toque)
       el.removeEventListener('touchmove', toque)
-      el.removeEventListener('touchend', soltar)
-      clearTimeout(timerRoda.current)
-      timerRoda.current = undefined
-      rolagem.current = 0
     }
-  }, [conversaId, estado.ativa, podeUsar])
+  }, [conversaId, estado.ativa, podeUsar, url])
 
   const botao = (nome: string, icone: ReactNode, acao: () => void, desativado = false) => (
     <button className="nv-bt" type="button" title={nome} aria-label={nome} onClick={acao} disabled={desativado}>{icone}</button>
@@ -201,12 +277,8 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       {carregando && <div className="nv-progresso" role="progressbar" aria-label="Carregando página" />}
       {erro && <div className="nv-erro" role="alert">{erro}{botao('Dispensar aviso', <X />, () => avisar(''))}</div>}
       <div ref={area} className="nv-area">
-        {quadro?.dominio ? <div className="c5-nav-tela" data-manual={podeUsar} onClick={(e) => {
-          if (!podeUsar) return
-          const r = e.currentTarget.getBoundingClientRect()
-          void executar('clicar', { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, endereco: quadro.endereco })
-        }}>
-          <img src={quadro.src} alt="Página que o Copiloto está lendo" draggable={false} />
+        {quadro?.dominio ? <div className="c5-nav-tela" data-manual={podeUsar}>
+          <img ref={img} src={quadro.src} alt="Página que o Copiloto está lendo" draggable={false} />
           {children}
         </div> : <div className="nv-inicio">
           <div className="nv-astro"><Compass size={38} strokeWidth={1.45} /></div>

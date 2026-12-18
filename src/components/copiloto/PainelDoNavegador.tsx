@@ -19,6 +19,7 @@ const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
 export interface QuadroDoNavegador {
   /** Pronto para `<img src>`: só JPEG em base64, nunca um endereço. */
   src: string
+  video?: { assinar: (fn: (src: string) => void) => () => void }
   /** O endereço da página, só o que cabe mostrar (sem caractere invisível). */
   endereco: string
   /** O nome do site partido em dois: o começo ("app.oryon.com.br.") e o domínio que manda nele ("entrar-agora.com"). */
@@ -31,8 +32,8 @@ const SUFIXOS_DE_DOIS_NIVEIS = new Set([
   'com.br', 'gov.br', 'org.br', 'net.br', 'edu.br', 'art.br', 'med.br', 'adv.br', 'eng.br', 'ind.br', 'inf.br', 'blog.br', 'coop.br',
   'co.uk', 'org.uk', 'gov.uk', 'ac.uk', 'com.au', 'net.au', 'org.au', 'gov.au', 'com.ar', 'com.mx', 'com.pt', 'co.jp', 'co.nz', 'com.co',
 ])
-/** Quanto do endereço é lido para achar o nome: o gateway manda até 500; o nome do site cabe sempre nisso. */
-const ENDERECO_LIDO = 500
+/** Quanto do endereço é lido para achar o nome: o gateway manda até 2000; o nome do site cabe sempre nisso. */
+const ENDERECO_LIDO = 2000
 
 /**
  * O domínio que manda no nome (item 6 da revisão): as duas últimas partes, ou três quando as duas últimas são um
@@ -118,6 +119,14 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
       setLegenda(null)
     }
     if (!chave) return
+    // Atualizar só a imagem entre navegações, sem renderizar o histórico do chat a cada quadro.
+    let pagina: string | undefined, imagem = ''
+    let mostrar: ((src: string) => void) | undefined
+    const video = { assinar(fn: (src: string) => void) {
+      mostrar = fn
+      fn(imagem)
+      return () => { if (mostrar === fn) mostrar = undefined }
+    } }
     const parar = acompanharNavegador(chave, (ev) => {
       if (ev.tipo === 'ponteiro') {
         const p = lerPonteiro(ev, ++contagem.current)
@@ -135,11 +144,17 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
       // O primeiro quadro de uma navegação abre o painel sozinho, mesmo que a pessoa tenha fechado o da anterior.
       if (!ultimoQuadro.current) setFechado(false)
       ultimoQuadro.current = Date.now()
-      setQuadro(q)
+      if (imagem === q.src && pagina === q.endereco) return
+      imagem = q.src
+      if (pagina === q.endereco && mostrar) mostrar(imagem)
+      else {
+        pagina = q.endereco
+        setQuadro({ ...q, video })
+      }
     }, undefined, !fechado)
     // Sem quadro novo por um tempo, a página fechou.
     const vigia = window.setInterval(() => {
-      if (ultimoQuadro.current && Date.now() - ultimoQuadro.current > SEM_QUADRO_MS) { ultimoQuadro.current = 0; setQuadro(null); setFechado(false); setPonteiro(null); setLegenda(null) }
+      if (ultimoQuadro.current && Date.now() - ultimoQuadro.current > SEM_QUADRO_MS) { pagina = undefined; ultimoQuadro.current = 0; setQuadro(null); setFechado(false); setPonteiro(null); setLegenda(null) }
     }, 1_000)
     return () => { parar(); window.clearInterval(vigia) }
     // O painel fechado reconecta avisando o gateway: sem ninguém olhando o painel, o Copiloto não faz pausas.

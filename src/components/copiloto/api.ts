@@ -419,6 +419,7 @@ export const copilotoApi = {
   },
   /** Onda 5, §2.1: tira um pedido da fila (204; 409 se ele já saiu). */
   tirarDaFila: (id: string, filaId: string) => chamar<unknown>(`/copiloto/conversas/${id}/fila/${filaId}`, { method: 'DELETE' }),
+  canalNavegador: (id: string) => chamar<{ ingresso: string }>(`/copiloto/conversas/${id}/navegador/canal`, { method: 'POST' }),
   controlarNavegador: (id: string, acao: string, dados: Record<string, unknown> = {}) => chamar<GuiasDoNavegador>(`/copiloto/conversas/${id}/navegador/controle`, json({ acao, ...dados })),
   /** A pessoa abre um site pela barra de endereço do painel, sem a IA (18/12). */
   abrirNoNavegador: (id: string, endereco: string) => chamar<{ endereco: string; titulo: string }>(`/copiloto/conversas/${id}/navegador/abrir`, json({ endereco })),
