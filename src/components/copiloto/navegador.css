@@ -59,3 +59,5 @@
   .nv-inicio input { font-size:12px; }
   .nv-rodape .c5-navegador-end { max-width:calc(100% - 110px); }
 }
+
+.nv-campo { position:absolute; z-index:2; box-sizing:border-box; min-height:24px; background:var(--raise); color:var(--tx); border:1px solid var(--brand); border-radius:6px; padding:0 8px; outline:none; }

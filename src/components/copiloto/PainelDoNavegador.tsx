@@ -19,7 +19,7 @@ const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
 export interface QuadroDoNavegador {
   /** Pronto para `<img src>`: só JPEG em base64, nunca um endereço. */
   src: string
-  video?: { assinar: (fn: (src: string) => void) => () => void }
+  video?: { assinar: (fn: (src: string, n: number) => void) => () => void }
   /** O endereço da página, só o que cabe mostrar (sem caractere invisível). */
   endereco: string
   /** O nome do site partido em dois: o começo ("app.oryon.com.br.") e o domínio que manda nele ("entrar-agora.com"). */
@@ -120,11 +120,11 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
     }
     if (!chave) return
     // Atualizar só a imagem entre navegações, sem renderizar o histórico do chat a cada quadro.
-    let pagina: string | undefined, imagem = ''
-    let mostrar: ((src: string) => void) | undefined
-    const video = { assinar(fn: (src: string) => void) {
+    let pagina: string | undefined, imagem = '', numero = 0
+    let mostrar: ((src: string, n: number) => void) | undefined
+    const video = { assinar(fn: (src: string, n: number) => void) {
       mostrar = fn
-      fn(imagem)
+      fn(imagem, numero)
       return () => { if (mostrar === fn) mostrar = undefined }
     } }
     const parar = acompanharNavegador(chave, (ev) => {
@@ -144,9 +144,9 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
       // O primeiro quadro de uma navegação abre o painel sozinho, mesmo que a pessoa tenha fechado o da anterior.
       if (!ultimoQuadro.current) setFechado(false)
       ultimoQuadro.current = Date.now()
-      if (imagem === q.src && pagina === q.endereco) return
+      numero = typeof ev.quadroId === 'number' ? ev.quadroId : 0
       imagem = q.src
-      if (pagina === q.endereco && mostrar) mostrar(imagem)
+      if (pagina === q.endereco && mostrar) mostrar(imagem, numero)
       else {
         pagina = q.endereco
         setQuadro({ ...q, video })

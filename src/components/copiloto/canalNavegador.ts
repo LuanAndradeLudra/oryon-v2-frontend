@@ -6,6 +6,7 @@ type Pedido = { ok: (r: GuiasDoNavegador) => void; falha: (erro: Error) => void;
 // Só comandos e confirmações. O vídeo segue em conexão separada para não atrasar o mouse.
 export function criarCanal(id: string) {
   let canal: WebSocket | undefined
+  let tempo = 0
   let seq = 0, tentativa = 0, timer = 0, fechado = false
   const pendentes = new Map<number, Pedido>()
   const tentar = () => {
@@ -44,7 +45,7 @@ export function criarCanal(id: string) {
     const socket = canal
     // Nunca reenviar cliques já transmitidos. Durante a reconexão usar o controle HTTP.
     if (!socket || socket.readyState !== WebSocket.OPEN) return copilotoApi.controlarNavegador(id, acao, dados)
-    const n = ++seq
+    const n = ++seq, inicio = performance.now()
     return new Promise((ok, falha) => {
       socket.send(JSON.stringify({ ...dados, acao, seq: n }))
       const timer = window.setTimeout(() => {
@@ -52,11 +53,18 @@ export function criarCanal(id: string) {
         falha(new Error('O navegador demorou para responder.'))
         socket.close()
       }, 15000)
-      pendentes.set(n, { ok, falha, timer })
+      pendentes.set(n, { ok: r => {
+        if (acao === 'mover' || acao === 'rolar' || acao === 'clicar') tempo = Math.round(performance.now() - inicio)
+        ok(r)
+      }, falha, timer })
     })
   }
   return {
     enviar,
+    confirmar(quadroId: number) {
+      if (quadroId > 0 && canal?.readyState === 1) canal.send(JSON.stringify({ quadroId }))
+    },
+    diagnostico: () => canal?.readyState === 1 ? 'WebSocket' + (tempo ? ' · último comando em ' + tempo + ' ms' : '') : 'HTTP',
     conectado: () => canal?.readyState === 1,
     fechar() { fechado = true; window.clearTimeout(timer); canal?.close() },
   }

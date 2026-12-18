@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Check, Compass, Copy, Globe, LoaderCircle, Minus, Plus, RotateCw, Search, X } from 'lucide-react-original'
-import { copilotoApi, type GuiasDoNavegador } from './api'
+import { copilotoApi, type CampoManual, type GuiasDoNavegador } from './api'
 import { MolduraDaFolha } from './Artefatos'
 import type { QuadroDoNavegador } from './PainelDoNavegador'
 import { criarCanal, pontoNaImagem } from './canalNavegador'
@@ -43,6 +43,8 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
   const area = useRef<HTMLDivElement>(null)
   const atual = useRef<HTMLButtonElement>(null)
   const ordem = useRef(0)
+  const [campo, editarCampo] = useState<CampoManual | null>(null)
+  const indicador = useRef<HTMLSpanElement>(null)
   const img = useRef<HTMLImageElement>(null)
   const canal = useRef<ReturnType<typeof criarCanal> | null>(null)
   useEffect(() => {
@@ -52,7 +54,23 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
   }, [conversaId])
   useEffect(() => {
     if (!quadro?.video) return
-    return quadro.video.assinar(src => { if (img.current) img.current.src = src })
+    let frame = 0, pico = 0
+    const tempos: number[] = []
+    const parar = quadro.video.assinar((src, n) => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        if (img.current && img.current.src !== src) img.current.src = src
+        canal.current?.confirmar(n)
+        if (indicador.current && canal.current) {
+          const agora = performance.now()
+          tempos.push(agora)
+          while (tempos.length && tempos[0] < agora - 1000) tempos.shift()
+          pico = Math.max(pico, tempos.length)
+          indicador.current.title = canal.current.diagnostico() + ' · pico de ' + pico + ' quadros/s'
+        }
+      })
+    })
+    return () => { parar(); cancelAnimationFrame(frame) }
   }, [quadro])
   const guias = estado.guias.length ? estado.guias : [nova]
   const ativa = guias.find((g) => g.id === estado.ativa) ?? guias[0]
@@ -60,6 +78,7 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
   const endereco = site(url) ? url : site(ativa.endereco) ? ativa.endereco : ''
   const bloqueado = !conversaId || ocupado || carregando
   const podeUsar = !bloqueado && !!estado.ativa && !!quadro?.dominio
+  useEffect(() => { editarCampo(null) }, [url, estado.ativa, podeUsar])
   const foco = () => { barra.current?.focus(); barra.current?.select() }
 
   useEffect(() => {
@@ -112,6 +131,7 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       const { width, height } = entrada.contentRect
       if (width < 1 || height < 1) return
       const fator = Math.min(1440 / width, 1080 / height, 100 / zoom)
+      editarCampo(null)
       pendente = { largura: Math.max(320, Math.round(width * fator)), altura: Math.max(240, Math.round(height * fator)) }
       agendar()
     })
@@ -162,6 +182,7 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       })
     }
     function apontar(e: MouseEvent) {
+      if (e.target instanceof HTMLInputElement) return
       posicao = ponto(e)
       if (!movimento) movimento = window.setTimeout(mover, c!.conectado() ? 30 : 100)
     }
@@ -181,6 +202,7 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
     function acumular(e: MouseEvent | Touch, pixels: number) {
       const p = ponto(e)
       if (!p) return
+      editarCampo(null)
       alvo = p
       if (delta * pixels < 0) delta = 0
       delta += pixels
@@ -198,13 +220,17 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       y = t?.clientY
     }
     function clicar(e: MouseEvent) {
+      if (e.target instanceof HTMLInputElement) return
+      editarCampo(null)
       const p = ponto(e)
       if (!p) return
       posicao = null
       const n = ++ordem.current
       avisar('')
       void c!.enviar('clicar', { guia, ...p, endereco: url }).then(r => {
-        if (vivo && ordem.current === n && r?.guias) setEstado(r)
+        if (!vivo || ordem.current !== n) return
+        if (r?.campo) editarCampo(r.campo)
+        else if (r?.guias) setEstado(r)
       }, erro => {
         if (vivo && ordem.current === n) avisar(erro.message)
       })
@@ -279,6 +305,7 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       <div ref={area} className="nv-area">
         {quadro?.dominio ? <div className="c5-nav-tela" data-manual={podeUsar}>
           <img ref={img} src={quadro.src} alt="Página que o Copiloto está lendo" draggable={false} />
+          {campo && canal.current && <Edicao key={campo.id} campo={campo} guia={estado.ativa} endereco={url} canal={canal.current} sair={() => editarCampo(null)} avisar={avisar} />}
           {children}
         </div> : <div className="nv-inicio">
           <div className="nv-astro"><Compass size={38} strokeWidth={1.45} /></div>
@@ -297,7 +324,7 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
           <span className="c5-selo-externo">Site externo</span>
           <bdi className="c5-navegador-nome" dir="ltr"><span className="c5-navegador-antes">{quadro.antes}</span><strong>{quadro.dominio}</strong></bdi>
         </span> : <span className="nv-externo"><Globe size={14}/> Navegador do Copiloto</span>}
-        <span className="nv-status" aria-live="polite">{ocupado ? legenda || 'Copiloto navegando' : carregando ? 'Carregando…' : quadro?.dominio ? 'Ao vivo' : ''}</span>
+        <span ref={indicador} className="nv-status" aria-live="polite">{ocupado ? legenda || 'Copiloto navegando' : carregando ? 'Carregando…' : quadro?.dominio ? 'Ao vivo' : ''}</span>
         {quadro?.dominio && <span className="nv-zoom">
           {botao('Diminuir zoom', <Minus />, () => ampliar(zoom - 10), bloqueado || zoom <= 70)}
           <button type="button" title="Restaurar zoom" onClick={() => ampliar(100)}>{zoom}%</button>
@@ -306,4 +333,38 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       </footer>
     </div>
   </MolduraDaFolha>
+}
+
+// A digitação acontece no próprio Chrome. Envia o texto consolidado, sem aguardar uma ida e volta por tecla.
+function Edicao({ campo, guia, endereco, canal, sair, avisar }: {
+  campo: CampoManual; guia: number; endereco: string; canal: ReturnType<typeof criarCanal>
+  sair: () => void; avisar: (texto: string) => void
+}) {
+  const timer = useRef<number | undefined>(undefined)
+  const enviado = useRef(campo.valor)
+  const enviar = (valor: string, buscar = false) => {
+    window.clearTimeout(timer.current)
+    if (!buscar && enviado.current === valor) return
+    enviado.current = valor
+    void canal.enviar('digitar', { guia, endereco, campo: campo.id, valor, buscar }).catch(() =>
+      avisar(buscar ? 'O site não permite esta pesquisa pelo painel.' : 'O campo mudou. Clique nele para editar de novo.'))
+  }
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  return <input autoFocus className="nv-campo" aria-label={campo.pesquisa ? 'Pesquisar no site' : 'Texto no site'}
+    autoComplete="off" spellCheck={false} defaultValue={campo.valor} maxLength={Math.min(1000, campo.limite)}
+    style={{ left: campo.x * 100 + '%', top: campo.y * 100 + '%', width: campo.largura * 100 + '%',
+      height: campo.altura * 100 + '%', fontSize: Math.min(24, Math.max(14, campo.fonte)) }}
+    onFocus={e => e.target.select()}
+    onChange={e => {
+      const valor = e.currentTarget.value
+      window.clearTimeout(timer.current)
+      timer.current = window.setTimeout(() => enviar(valor), 150)
+    }}
+    onBlur={e => { enviar(e.currentTarget.value); sair() }}
+    onKeyDown={e => {
+      e.stopPropagation()
+      if (e.nativeEvent.isComposing) return
+      if (e.key === 'Escape') { e.preventDefault(); sair() }
+      if (e.key === 'Enter') { e.preventDefault(); enviar(e.currentTarget.value, campo.pesquisa); sair() }
+    }} />
 }

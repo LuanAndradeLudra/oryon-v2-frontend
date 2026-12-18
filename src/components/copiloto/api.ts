@@ -337,7 +337,19 @@ const URI_DO_PACOTE = /^ui:\/\/[\w./-]{1,200}$/
 /** O gateway recusa acima de 2 MB; a tela também. */
 const MAX_DO_PACOTE = 2_000_000
 
+export interface CampoManual {
+  id: string
+  x: number
+  y: number
+  largura: number
+  altura: number
+  valor: string
+  pesquisa: boolean
+  fonte: number
+  limite: number
+}
 export interface GuiasDoNavegador {
+  campo?: CampoManual
   ativa: number
   voltar: boolean
   avancar: boolean
