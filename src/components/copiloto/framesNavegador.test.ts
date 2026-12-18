@@ -1,6 +1,6 @@
+import { medirDeslocamento } from './rolagemInterna'
 import { describe, it, expect, vi } from 'vitest'
 import { criarLeitorDeFrames } from './framesNavegador'
-import { deslocar } from './rolagemLocal'
 
 describe('vídeo do navegador', () => {
   it('junta pedaços arbitrários sem confundir a posição de dois JPEGs', () => {
@@ -27,10 +27,21 @@ describe('vídeo do navegador', () => {
     const ler = criarLeitorDeFrames(vi.fn())
     expect(() => ler(new Uint8Array([0, 0, 0, 4, 255, 255, 255, 255]))).toThrow()
   })
-  it('respeita o começo e o fim da faixa local inclusive ao inverter o sentido', () => {
-    const f = { largura: 800, altura: 600, inicio: 100, fim: 1800, y: 700, topo: 50, rodape: 0, imagem: '' }
-    expect(deslocar(f, 700, -1400)).toBe(100)
-    expect(deslocar(f, 100, 230)).toBe(330)
-    expect(deslocar(f, 330, 2000)).toBe(1200)
+})
+
+describe('rolagem dentro de aplicativos', () => {
+  const tela = (y: number) => Uint8Array.from({ length: 32 * 600 }, (_, i) => {
+    const p = i < 32 * 60 || i >= 32 * 570 ? i : i + y * 32
+    return Math.floor((1 + Math.sin(p * 9.713 + p * p)) * 120)
+  })
+  it('mede os dois sentidos e preserva barras imóveis', () => {
+    const a = tela(0), b = tela(210)
+    expect(medirDeslocamento(a, b, 1)).toEqual({ delta: 210, topo: 60, rodape: 30 })
+    expect(medirDeslocamento(b, a, -1)).toEqual({ delta: -210, topo: 60, rodape: 30 })
+  })
+  it('mantém o vídeo quando não há correspondência ou o sentido mudou', () => {
+    expect(medirDeslocamento(tela(0), tela(0), 1)).toBeUndefined()
+    expect(medirDeslocamento(tela(0), tela(89), -1)).toBeUndefined()
+    expect(medirDeslocamento(tela(0), tela(800), 1)).toBeUndefined()
   })
 })

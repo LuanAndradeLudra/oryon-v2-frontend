@@ -48,7 +48,9 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
   const indicador = useRef<HTMLSpanElement>(null)
   const camada = useRef<HTMLDivElement>(null)
   const local = useRef<ReturnType<typeof rolagemLocal> | null>(null)
-  const img = useRef<HTMLImageElement>(null)
+  const img = useRef<HTMLCanvasElement>(null)
+  const reserva = useRef<HTMLImageElement>(null)
+  const usarCanvas = typeof createImageBitmap === 'function' && !!quadro?.video
   const canal = useRef<ReturnType<typeof criarCanal> | null>(null)
   useEffect(() => {
     if (!conversaId) return
@@ -58,16 +60,22 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
   useEffect(() => {
     if (!quadro?.video) return
     const imagem = img.current
-    if (!imagem) return
-    let frame = 0, pico = 0, y: number | undefined, fim = 0
+    if (!imagem) return quadro.video.assinar((src, n) => {
+      if (reserva.current) reserva.current.src = src
+      canal.current?.confirmar(n)
+    })
+    const ctx = imagem.getContext('2d', { alpha: false })
+    if (!ctx) return
+    let frame = 0, pico = 0, fim = 0, vivo = true, decodificando = false
+    let pronto: ImageBitmap | undefined
     const tempos: number[] = []
-    let recente: { src: string; n: number; y?: number } | null = null
+    let recente: { src: string; jpeg?: Blob } | null = null
     function atualizar() {
       if (indicador.current && canal.current) indicador.current.title = canal.current.diagnostico() +
         ' · pico de ' + pico + ' quadros/s' + (local.current?.diagnostico() ?? '')
     }
     const exibido = () => {
-      local.current?.quadro(y)
+      local.current?.quadro()
       const agora = performance.now()
       tempos.push(agora)
       while (tempos.length && tempos[0] < agora - 1000) tempos.shift()
@@ -76,23 +84,52 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       window.clearTimeout(fim)
       fim = window.setTimeout(atualizar, 900)
     }
-    imagem.addEventListener('load', exibido)
-    const parar = quadro.video.assinar((src, n, pos) => {
-      recente = { src, n, y: pos }
-      if (frame) return
-      frame = requestAnimationFrame(() => {
-        frame = 0
-        const ultimo = recente!
-        y = ultimo.y
-        if (imagem.src !== ultimo.src) imagem.src = ultimo.src
-        canal.current?.confirmar(ultimo.n)
-      })
+    // Só apresentar JPEGs inteiros. O canvas conserva o último quadro até a
+    // escrita do próximo, inclusive em caso de falha ou descarte na decodificação.
+    async function decodificar() {
+      if (!vivo || !recente || decodificando) return
+      decodificando = true
+      const alvo = recente
+      recente = null
+      try {
+        let blob = alvo.jpeg
+        if (!blob) {
+          const prefixo = 'data:image/jpeg;base64,'
+          if (!alvo.src.startsWith(prefixo)) return
+          const bytes = Uint8Array.from(atob(alvo.src.slice(prefixo.length)), letra => letra.charCodeAt(0))
+          blob = new Blob([bytes], { type: 'image/jpeg' })
+        }
+        const bitmap = await createImageBitmap(blob)
+        if (!vivo) { bitmap.close(); return }
+        pronto?.close()
+        pronto = bitmap
+        if (!frame) frame = requestAnimationFrame(() => {
+          frame = 0
+          const b = pronto!
+          pronto = undefined
+          if (imagem!.width !== b.width || imagem!.height !== b.height) {
+            imagem!.width = b.width
+            imagem!.height = b.height
+            local.current?.limpar()
+          }
+          ctx!.drawImage(b, 0, 0)
+          b.close()
+          exibido()
+        })
+      } catch { /* Manter a tela anterior e aguardar um quadro válido. */ }
+      finally { decodificando = false; if (recente && vivo) void decodificar() }
+    }
+    const parar = quadro.video.assinar((src, n, _pos, jpeg) => {
+      recente = { src, jpeg }
+      canal.current?.confirmar(n)
+      void decodificar()
     })
     return () => {
+      vivo = false
+      pronto?.close()
       parar()
       cancelAnimationFrame(frame)
       window.clearTimeout(fim)
-      imagem.removeEventListener('load', exibido)
     }
   }, [quadro])
   const guias = estado.guias.length ? estado.guias : [nova]
@@ -190,11 +227,14 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
     const c = canal.current
     if (!el || !c || !podeUsar) return
     const guia = estado.ativa
-    if (conversaId && camada.current && img.current) local.current = rolagemLocal(camada.current, img.current, conversaId, guia, url)
+    if (conversaId && camada.current && img.current) local.current = rolagemLocal(camada.current, img.current)
     let vivo = true, delta = 0, rolando = 0, movendo = 0, roda = 0, movimento = 0
     let posicao: ReturnType<typeof pontoNaImagem> = null
     let alvo: ReturnType<typeof pontoNaImagem> = null
-    const ponto = (e: { clientX: number; clientY: number }) => img.current && pontoNaImagem(img.current, e.clientX, e.clientY)
+    const ponto = (e: { clientX: number; clientY: number }) => {
+      const tela = img.current ?? reserva.current
+      return tela && pontoNaImagem(tela, e.clientX, e.clientY)
+    }
     function mover() {
       movimento = 0
       if (!vivo || !posicao || movendo >= 3) return
@@ -232,7 +272,7 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       posicao = null
       const passo = pixels * p.altura / el!.clientHeight
       delta += passo
-      local.current?.rolar(passo, p.y)
+      local.current?.rolar(passo)
       if (!roda) {
         rolar()
         roda = requestAnimationFrame(rolar)
@@ -337,7 +377,8 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       {erro && <div className="nv-erro" role="alert">{erro}{botao('Dispensar aviso', <X />, () => avisar(''))}</div>}
       <div ref={area} className="nv-area">
         {quadro?.dominio ? <div className="c5-nav-tela" data-manual={podeUsar}>
-          <img ref={img} decoding="async" src={quadro.src} alt="Página que o Copiloto está lendo" draggable={false} />
+          {usarCanvas ? <canvas ref={img} className="nv-video" role="img" aria-label="Página que o Copiloto está lendo" />
+            : <img ref={reserva} src={quadro.src} alt="Página que o Copiloto está lendo" draggable={false} />}
           <div ref={camada} className="nv-rolagem" aria-hidden="true" />
           {campo && canal.current && <Edicao key={campo.id} campo={campo} guia={estado.ativa} endereco={url} canal={canal.current} sair={() => editarCampo(null)} avisar={avisar} />}
           {children}

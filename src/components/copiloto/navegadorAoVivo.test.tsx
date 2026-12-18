@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { Conversa } from './Conversa'
-import { destinoDaBarra } from './Navegador'
+import { destinoDaBarra, Navegador } from './Navegador'
 import { gatewayFalso } from './gatewayFalso'
 import { lerPonteiro, lerQuadro } from './PainelDoNavegador'
 
@@ -20,6 +20,32 @@ const tela = () => render(<MemoryRouter><Conversa conversaId="c1" aoMudarConvers
 const gateway = () => gatewayFalso((c) => (c.metodo === 'GET' && c.caminho.endsWith('/versoes') ? { corpo: { versoes: [] } } : { corpo: { modo: 'perguntar', nivel: 'auto' } }))
 
 describe('o painel do navegador', () => {
+  it('mantém o último desenho visível se um JPEG falha e retoma no próximo', async () => {
+    const drawImage = vi.fn(), close = vi.fn()
+    const ctx = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D)
+    const decodificar = vi.fn().mockResolvedValue({ width: 640, height: 480, close })
+    vi.stubGlobal('createImageBitmap', decodificar)
+    let enviar!: (src: string, n: number, y?: number, jpeg?: Blob) => void
+    const video = { assinar(fn: typeof enviar) { enviar = fn; return () => {} } }
+    const q = { src: '', antes: '', dominio: 'exemplo.com', endereco: 'https://exemplo.com/', video }
+    try {
+      const { container } = render(<Navegador quadro={q} aoFechar={() => {}}>{null}</Navegador>)
+      const imagem = container.querySelector('canvas')!
+      const jpeg = new Blob(['jpeg'], { type: 'image/jpeg' })
+      enviar('', 1, 0, jpeg)
+      await waitFor(() => expect(drawImage).toHaveBeenCalledTimes(1))
+      decodificar.mockRejectedValueOnce(new Error('jpeg incompleto'))
+      await act(async () => enviar('', 2, 0, jpeg))
+      expect(imagem.width).toBe(640)
+      expect(imagem.height).toBe(480)
+      expect(drawImage).toHaveBeenCalledTimes(1)
+      enviar('', 3, 0, jpeg)
+      await waitFor(() => expect(drawImage).toHaveBeenCalledTimes(2))
+      expect(container.querySelector('canvas')).toBe(imagem)
+      expect(close).toHaveBeenCalledTimes(2)
+    } finally { ctx.mockRestore() }
+  })
+
   it('ignora margens e corrige a posição com o painel mais largo ou mais alto que o quadro', () => {
     const img = { naturalWidth: 640, naturalHeight: 480, getBoundingClientRect: () => ({ width: 1280, height: 480, left: 100, top: 10 }) } as HTMLImageElement
     expect(pontoNaImagem(img, 200, 20)).toBeNull()

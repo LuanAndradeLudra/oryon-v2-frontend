@@ -31,7 +31,7 @@
 .nv-end input::placeholder { color:var(--tx3); }
 .nv-area { position:relative; flex:1; min-height:0; display:grid; place-items:center; background:var(--bg); overflow:hidden; }
 .nv-area .c5-nav-tela { position:absolute; inset:0; touch-action:none; }
-.nv-area img { object-fit:contain; display:block; width:100%; height:100%; pointer-events:none; user-select:none; }
+.nv-area img, .nv-video { object-fit:contain; display:block; width:100%; height:100%; pointer-events:none; user-select:none; }
 .nv-area [data-manual=true] { cursor:default; }
 .nv-inicio { width:min(88%,460px); text-align:center; padding-bottom:clamp(0px,8vh,85px); }
 .nv-astro { width:70px; aspect-ratio:1; border-radius:22px; background:linear-gradient(145deg,color-mix(in srgb,var(--brand) 17%,var(--bg)),var(--raise)); display:grid; place-items:center; margin:0 auto; color:var(--brand); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brand) 14%,transparent); }
@@ -63,4 +63,5 @@
 .nv-campo { position:absolute; z-index:2; box-sizing:border-box; min-height:24px; background:var(--raise); color:var(--tx); border:1px solid var(--brand); border-radius:6px; padding:0 8px; outline:none; }
 
 .nv-rolagem { position:absolute; inset:0; visibility:hidden; pointer-events:none; overflow:hidden; contain:strict; }
-.nv-rolagem img { position:absolute; top:0; left:0; width:100%; will-change:transform; }
+
+.nv-rolagem canvas { position:absolute; top:0; left:0; width:100%; height:200%; will-change:transform; }

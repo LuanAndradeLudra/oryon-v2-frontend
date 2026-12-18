@@ -19,7 +19,7 @@ const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
 export interface QuadroDoNavegador {
   /** Só JPEG em memória, nunca um endereço vindo da página. */
   src: string
-  video?: { assinar: (fn: (src: string, n: number, y?: number) => void) => () => void }
+  video?: { assinar: (fn: (src: string, n: number, y?: number, jpeg?: Blob) => void) => () => void }
   /** O endereço da página, só o que cabe mostrar (sem caractere invisível). */
   endereco: string
   /** O nome do site partido em dois: o começo ("app.oryon.com.br.") e o domínio que manda nele ("entrar-agora.com"). */
@@ -125,12 +125,12 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
     if (!chave) return
     // Atualizar só a imagem entre navegações, sem renderizar o histórico do chat a cada quadro.
     let pagina: string | undefined, imagem = '', numero = 0
-    let y: number | undefined
+    let jpeg: Blob | undefined, y: number | undefined
     const blobs: string[] = []
-    let mostrar: ((src: string, n: number, y?: number) => void) | undefined
-    const video = { assinar(fn: (src: string, n: number, y?: number) => void) {
+    let mostrar: ((src: string, n: number, y?: number, jpeg?: Blob) => void) | undefined
+    const video = { assinar(fn: (src: string, n: number, y?: number, jpeg?: Blob) => void) {
       mostrar = fn
-      fn(imagem, numero, y)
+      fn(imagem, numero, y, jpeg)
       return () => { if (mostrar === fn) mostrar = undefined }
     } }
     const parar = acompanharNavegador(chave, (ev) => {
@@ -152,12 +152,13 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
       ultimoQuadro.current = Date.now()
       numero = typeof ev.quadroId === 'number' ? ev.quadroId : 0
       y = typeof ev.scrollY === 'number' ? ev.scrollY : undefined
+      jpeg = ev.jpeg instanceof Blob ? ev.jpeg : undefined
       imagem = q.src
       if (imagem.startsWith('blob:')) {
         blobs.push(imagem)
         if (blobs.length > 4) URL.revokeObjectURL(blobs.shift()!)
       }
-      if (pagina === q.endereco && mostrar) mostrar(imagem, numero, y)
+      if (pagina === q.endereco && mostrar) mostrar(imagem, numero, y, jpeg)
       else {
         pagina = q.endereco
         setQuadro({ ...q, video })
