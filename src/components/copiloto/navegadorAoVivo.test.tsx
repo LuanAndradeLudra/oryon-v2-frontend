@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router-dom'
 import { Conversa } from './Conversa'
 import { gatewayFalso } from './gatewayFalso'
-import { lerQuadro } from './PainelDoNavegador'
+import { lerPonteiro, lerQuadro } from './PainelDoNavegador'
 
 /** Onda 5, §5.2: o quadro ao vivo, o endereço atual e "Fechar"; só enquanto há página aberta. */
 
@@ -49,6 +49,36 @@ describe('o painel do navegador', () => {
     expect(img.closest('a, button, [role=button], [tabindex]')).toBeNull()
     expect(janela.querySelectorAll('a')).toHaveLength(0)
     expect(within(janela).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Fechar'])
+  })
+
+  it('fase 1 ao vivo: o cursor vai ao item, com contorno e pulso, e a legenda diz o que o Copiloto faz; nada disso é clicável', async () => {
+    const g = gateway()
+    tela()
+    await g.emitir(['turno', { pedido: 'Entre em Notícias' }], ['ferramenta_propria', { id: 'u1', nome: 'clicar', rotulo: 'Clicou' }])
+    await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: 'https://exemplo.com.br' })
+    const janela = await screen.findByRole('region', { name: /na internet/ })
+    // Antes do primeiro clique, o cursor espera escondido.
+    expect(janela.querySelector('.c5-nav-cursor[data-escondido]')).toBeTruthy()
+    await g.emitirNoNavegador('legenda', { texto: 'Clicando em "Notícias"' })
+    await g.emitirNoNavegador('ponteiro', { acao: 'apontar', x: 512, y: 320, largura: 100, altura: 20, tela: { largura: 1024, altura: 640 } })
+    expect(within(janela).getByText('Clicando em "Notícias"')).toBeTruthy()
+    expect(janela.querySelector('.c5-nav-cursor-x')?.getAttribute('style')).toContain('translateX(52.34375%)')
+    expect(janela.querySelector('.c5-nav-cursor-y')?.getAttribute('style')).toContain('translateY(51.5625%)')
+    expect(janela.querySelector('.c5-nav-alvo')?.getAttribute('style')).toContain('left: 50%')
+    expect(janela.querySelector('.c5-nav-clique')).toBeNull()
+    await g.emitirNoNavegador('ponteiro', { acao: 'clicar', x: 512, y: 320, largura: 100, altura: 20, tela: { largura: 1024, altura: 640 } })
+    expect(janela.querySelector('.c5-nav-clique')).toBeTruthy()
+    // O ponteiro estranho não move o cursor.
+    await g.emitirNoNavegador('ponteiro', { acao: 'apontar', x: 'longe', y: 1, largura: 1, altura: 1, tela: { largura: 1024, altura: 640 } })
+    expect(janela.querySelector('.c5-nav-clique')).toBeTruthy()
+    expect(janela.querySelector('.c5-nav-camada')?.getAttribute('aria-hidden')).toBe('true')
+    expect(within(janela).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Fechar'])
+  })
+
+  it('o ponteiro fora da tela fica na borda, e sem a tela do navegador não vira cursor', () => {
+    expect(lerPonteiro({ acao: 'apontar', x: 5_000, y: -50, largura: 10, altura: 10, tela: { largura: 1000, altura: 500 } }, 1)).toMatchObject({ x: 100, y: 0 })
+    expect(lerPonteiro({ acao: 'apontar', x: 1, y: 1, largura: 1, altura: 1 }, 1)).toBeNull()
+    expect(lerPonteiro({ acao: 'arrastar', x: 1, y: 1, largura: 1, altura: 1, tela: { largura: 10, altura: 10 } }, 1)).toBeNull()
   })
 
   it('"Fechar" fecha a janela', async () => {

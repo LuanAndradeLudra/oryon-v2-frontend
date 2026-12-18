@@ -7,6 +7,9 @@
 // M3 da auditoria ofensiva: o quadro é só uma imagem de uma página de fora, que pode imitar a Oryon ou um login. O
 // domínio de verdade vem em destaque (o começo do nome não engana), com o selo "Site externo", e nada na imagem é
 // clicável nem arrastável.
+// Fase 1 do navegador ao vivo (docs/copiloto-v2/NAVEGADOR-AO-VIVO-FASE-1.md): o quadro vira vídeo, e por cima dele o app
+// desenha o cursor do Copiloto, o contorno do item que ele vai clicar e a legenda do que está fazendo. O cursor é só
+// desenho do app (a página não o vê nem o imita); o clique de verdade continua no serviço, com as regras de sempre.
 
 import { useEffect, useRef, useState } from 'react'
 import { acompanharNavegador } from './api'
@@ -69,6 +72,33 @@ export function lerQuadro(ev: Record<string, unknown>): QuadroDoNavegador | null
   return { src: `data:image/jpeg;base64,${imagem}`, endereco: inteiro, ...partesDoNome(inteiro) }
 }
 
+/** O cursor do Copiloto na tela, em % do quadro: o ponto (meio do item) e a caixa do item. `n` muda a cada evento. */
+export interface PonteiroNaTela {
+  acao: 'apontar' | 'clicar'
+  x: number
+  y: number
+  caixa: { x: number; y: number; largura: number; altura: number }
+  n: number
+}
+
+const pct = (v: number, total: number) => Math.min(100, Math.max(0, (v / total) * 100))
+
+/** O ponteiro como o gateway manda (px da tela do navegador); o que vier fora disso não vira cursor. */
+export function lerPonteiro(ev: Record<string, unknown>, n: number): PonteiroNaTela | null {
+  const tela = (ev.tela ?? {}) as Record<string, unknown>
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+  const [x, y, l, a, tl, ta] = [num(ev.x), num(ev.y), num(ev.largura), num(ev.altura), num(tela.largura), num(tela.altura)]
+  if ((ev.acao !== 'apontar' && ev.acao !== 'clicar') || x === null || y === null || l === null || a === null || !tl || !ta || tl <= 0 || ta <= 0) return null
+  // O cursor para um pouco à esquerda e acima do meio, como a ponta de uma seta sobre o texto.
+  const meioX = x + Math.min(l / 2, 24)
+  const meioY = y + a / 2
+  return {
+    acao: ev.acao, n,
+    x: pct(meioX, tl), y: pct(meioY, ta),
+    caixa: { x: pct(x, tl), y: pct(y, ta), largura: pct(Math.max(0, Math.min(l, tl - Math.max(0, x))), tl), altura: pct(Math.max(0, Math.min(a, ta - Math.max(0, y))), ta) },
+  }
+}
+
 /** A conversa usou o navegador no último pedido, e ele ainda está andando ou terminou há pouco. */
 export function usouONavegadorAgora(e: EstadoDaConversa, agora = Date.now()): boolean {
   const t = e.turnos[e.turnos.length - 1]
@@ -81,12 +111,25 @@ export function usouONavegadorAgora(e: EstadoDaConversa, agora = Date.now()): bo
 export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean) {
   const [quadro, setQuadro] = useState<QuadroDoNavegador | null>(null)
   const [fechado, setFechado] = useState(false)
+  const [ponteiro, setPonteiro] = useState<PonteiroNaTela | null>(null)
+  const [legenda, setLegenda] = useState<string | null>(null)
   const ultimoQuadro = useRef(0)
+  const contagem = useRef(0)
 
   useEffect(() => {
     if (!conversaId || !ativo) return
     ultimoQuadro.current = 0
     const parar = acompanharNavegador(conversaId, (ev) => {
+      if (ev.tipo === 'ponteiro') {
+        const p = lerPonteiro(ev, ++contagem.current)
+        if (p) setPonteiro(p)
+        return
+      }
+      if (ev.tipo === 'legenda') {
+        const texto = typeof ev.texto === 'string' ? limpo(ev.texto, 160) : ''
+        if (texto) setLegenda(texto)
+        return
+      }
       if (ev.tipo !== 'quadro') return
       const q = lerQuadro(ev)
       if (!q) return
@@ -97,21 +140,23 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean) {
     })
     // Sem quadro novo por um tempo, a página fechou.
     const vigia = window.setInterval(() => {
-      if (ultimoQuadro.current && Date.now() - ultimoQuadro.current > SEM_QUADRO_MS) { ultimoQuadro.current = 0; setQuadro(null); setFechado(false) }
+      if (ultimoQuadro.current && Date.now() - ultimoQuadro.current > SEM_QUADRO_MS) { ultimoQuadro.current = 0; setQuadro(null); setFechado(false); setPonteiro(null); setLegenda(null) }
     }, 1_000)
-    return () => { parar(); window.clearInterval(vigia); setQuadro(null) }
+    return () => { parar(); window.clearInterval(vigia); setQuadro(null); setPonteiro(null); setLegenda(null) }
   }, [conversaId, ativo])
 
   // `quadro`: o mais novo, enquanto a página está aberta (a linha na conversa); `aberto`: o painel lateral.
-  return { quadro, aberto: Boolean(quadro) && !fechado, fechar: () => setFechado(true), abrir: () => setFechado(false) }
+  return { quadro, ponteiro, legenda, aberto: Boolean(quadro) && !fechado, fechar: () => setFechado(true), abrir: () => setFechado(false) }
 }
 
 /**
  * O navegador ao vivo no painel lateral (pedido do João, 18/12), o mesmo dos relatórios: ajustável ao lado da
  * conversa e por cima dela no celular, como o navegador do Claude Code. Continua só imagem.
  */
-export function PainelDoNavegador({ quadro, aoFechar, flutuante, cheia, aoLarguraTotal }: {
+export function PainelDoNavegador({ quadro, ponteiro = null, legenda = null, aoFechar, flutuante, cheia, aoLarguraTotal }: {
   quadro: QuadroDoNavegador
+  ponteiro?: PonteiroNaTela | null
+  legenda?: string | null
   aoFechar: () => void
   flutuante?: boolean
   cheia?: boolean
@@ -139,9 +184,46 @@ export function PainelDoNavegador({ quadro, aoFechar, flutuante, cheia, aoLargur
           </span>
         </div>
         {/* Só a imagem de uma página de fora: nada nela é clicável nem arrastável (M3). */}
-        <img src={quadro.src} alt="Página que o Copiloto está lendo" draggable={false} />
+        <div className="c5-nav-tela">
+          <img src={quadro.src} alt="Página que o Copiloto está lendo" draggable={false} />
+          <CursorDoCopiloto ponteiro={ponteiro} />
+        </div>
+        {legenda && <p className="c5-nav-legenda" aria-live="polite"><bdi>{legenda}</bdi></p>}
       </div>
     </MolduraDaFolha>
+  )
+}
+
+/**
+ * O cursor do Copiloto por cima do quadro: duas camadas, uma anda no eixo X e a outra no Y, com acelerações diferentes,
+ * e o caminho sai curvo, como o de uma mão. Ao apontar, o item ganha um contorno; ao clicar, um pulso. Só desenho.
+ */
+function CursorDoCopiloto({ ponteiro }: { ponteiro: PonteiroNaTela | null }) {
+  // Antes do primeiro clique, o cursor espera escondido no meio da tela: o primeiro movimento já sai de algum lugar.
+  if (!ponteiro) {
+    return (
+      <div className="c5-nav-camada" aria-hidden>
+        <div className="c5-nav-cursor-x" style={{ transform: 'translateX(50%)' }}>
+          <div className="c5-nav-cursor-y" style={{ transform: 'translateY(60%)' }}><span className="c5-nav-cursor" data-escondido /></div>
+        </div>
+      </div>
+    )
+  }
+  const { caixa } = ponteiro
+  return (
+    <div className="c5-nav-camada" aria-hidden>
+      {ponteiro.acao === 'apontar' && (
+        <span key={`alvo-${ponteiro.n}`} className="c5-nav-alvo" style={{ left: `${caixa.x}%`, top: `${caixa.y}%`, width: `${caixa.largura}%`, height: `${caixa.altura}%` }} />
+      )}
+      <div className="c5-nav-cursor-x" style={{ transform: `translateX(${ponteiro.x}%)` }}>
+        <div className="c5-nav-cursor-y" style={{ transform: `translateY(${ponteiro.y}%)` }}>
+          <span className="c5-nav-cursor" data-acao={ponteiro.acao}>
+            <svg width="18" height="18" viewBox="0 0 18 18"><path d="M2 1.5 L2 15 L5.6 11.6 L8.1 16.6 L10.4 15.5 L8 10.6 L13 10.6 Z" fill="#111" stroke="#fff" strokeWidth="1.3" strokeLinejoin="round" /></svg>
+            {ponteiro.acao === 'clicar' && <span key={`clique-${ponteiro.n}`} className="c5-nav-clique" />}
+          </span>
+        </div>
+      </div>
+    </div>
   )
 }
 

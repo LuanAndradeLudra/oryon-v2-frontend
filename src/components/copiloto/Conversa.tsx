@@ -762,7 +762,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       </div>
       {/* Fechar o painel anima: ele continua na tela por um instante enquanto a conversa volta a ocupar o espaço. */}
       <ComSaida chave={navegador.aberto ? 'n:navegador' : grupoAberto ? `a:${grupoAberto.chave}` : documentoNaFolha && conversaId && !arquivoNaFolha ? `d:${documentoNaFolha.documentoId}` : arquivoNaFolha ? `f:${arquivoNaFolha.id}` : null}>{navegador.aberto && navegador.quadro ? (
-        <PainelDoNavegador quadro={navegador.quadro} aoFechar={navegador.fechar} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
+        <PainelDoNavegador quadro={navegador.quadro} ponteiro={navegador.ponteiro} legenda={navegador.legenda} aoFechar={navegador.fechar} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
       ) : grupoAberto ? (
         <FolhaDoArtefato
           key={grupoAberto.chave}

@@ -494,7 +494,8 @@ export const copilotoApi = {
 /** Evento da trilha que não é gravado: não tem `seq` e não entra no `Last-Event-ID`. */
 export const TEXTO_PARCIAL = 'texto_parcial'
 /** Eventos que o gateway pode mandar sem `seq` (onda 5: a fila e a lista ao vivo). Com `seq`, valem como os gravados. */
-const SEM_SEQ_POSSIVEL = new Set(['fila', 'conversa', 'quadro'])
+// `ponteiro` e `legenda`: o cursor e a legenda do navegador ao vivo (fase 1), que também não são gravados.
+const SEM_SEQ_POSSIVEL = new Set(['fila', 'conversa', 'quadro', 'ponteiro', 'legenda'])
 
 /** Separa um bloco SSE ("id: 3\nevent: x\ndata: {...}") no evento da trilha. Comentário (o pulso) não é evento. */
 export function lerBlocoSse(bloco: string): EventoDaTrilha | null {
