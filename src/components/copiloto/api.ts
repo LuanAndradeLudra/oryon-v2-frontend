@@ -412,6 +412,8 @@ export const copilotoApi = {
   },
   /** Onda 5, §2.1: tira um pedido da fila (204; 409 se ele já saiu). */
   tirarDaFila: (id: string, filaId: string) => chamar<unknown>(`/copiloto/conversas/${id}/fila/${filaId}`, { method: 'DELETE' }),
+  /** "Fechar" no painel do navegador: a página fecha no serviço (204; 409 com o Copiloto trabalhando). */
+  fecharNavegador: (id: string) => chamar<unknown>(`/copiloto/conversas/${id}/navegador/fechar`, { method: 'POST' }),
   /** Onda 5, §2.1: no fim do turno a aba pede o próximo da fila; entre duas abas, só uma ganha. */
   proximoDaFila: (id: string) => chamar<unknown>(`/copiloto/conversas/${id}/fila/proximo`, { method: 'POST' }),
   /** Visual v5: editar um pedido abre uma versão nova da conversa (cópia até antes dele); a tela manda o pedido novo nela. */

@@ -12,7 +12,7 @@
 // desenho do app (a página não o vê nem o imita); o clique de verdade continua no serviço, com as regras de sempre.
 
 import { useEffect, useRef, useState } from 'react'
-import { acompanharNavegador } from './api'
+import { acompanharNavegador, copilotoApi } from './api'
 import type { EstadoDaConversa } from './estado'
 import { limpo } from './fontes'
 import { MolduraDaFolha } from './Artefatos'
@@ -108,7 +108,7 @@ export function usouONavegadorAgora(e: EstadoDaConversa, agora = Date.now()): bo
 }
 
 /** O quadro mais novo, enquanto os quadros chegam e a pessoa não fechou a janela. */
-export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean) {
+export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, copilotoTrabalhando = false) {
   const [quadro, setQuadro] = useState<QuadroDoNavegador | null>(null)
   const [fechado, setFechado] = useState(false)
   const [ponteiro, setPonteiro] = useState<PonteiroNaTela | null>(null)
@@ -117,9 +117,11 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean) {
   const contagem = useRef(0)
   /** A conversa acompanhada: trocar só o painel (aberto ou fechado) reconecta sem apagar o que a tela já mostra. */
   const acompanhada = useRef<string | null>(null)
+  const temPagina = quadro !== null
 
   useEffect(() => {
-    const chave = conversaId && ativo ? conversaId : null
+    // Com página na tela, segue conectado mesmo depois do turno: a página fica até a pessoa fechar (18/12).
+    const chave = conversaId && (ativo || temPagina) ? conversaId : null
     if (acompanhada.current !== chave) {
       acompanhada.current = chave
       ultimoQuadro.current = 0
@@ -127,7 +129,7 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean) {
       setPonteiro(null)
       setLegenda(null)
     }
-    if (!conversaId || !ativo) return
+    if (!chave) return
     const parar = acompanharNavegador(conversaId, (ev) => {
       if (ev.tipo === 'ponteiro') {
         const p = lerPonteiro(ev, ++contagem.current)
@@ -153,10 +155,22 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean) {
     }, 1_000)
     return () => { parar(); window.clearInterval(vigia) }
     // O painel fechado reconecta avisando o gateway: sem ninguém olhando o painel, o Copiloto não faz pausas.
-  }, [conversaId, ativo, fechado])
+  }, [conversaId, ativo, temPagina, fechado])
 
   // `quadro`: o mais novo, enquanto a página está aberta (a linha na conversa); `aberto`: o painel lateral.
-  return { quadro, ponteiro, legenda, aberto: Boolean(quadro) && !fechado, fechar: () => setFechado(true), abrir: () => setFechado(false) }
+  // "Fechar": com o Copiloto parado, a página fecha de verdade no serviço; trabalhando, só o painel some.
+  const fechar = () => {
+    setFechado(true)
+    if (!conversaId || copilotoTrabalhando) return
+    void copilotoApi.fecharNavegador(conversaId).then(() => {
+      ultimoQuadro.current = 0
+      setQuadro(null)
+      setPonteiro(null)
+      setLegenda(null)
+      setFechado(false)
+    }, () => undefined)
+  }
+  return { quadro, ponteiro, legenda, aberto: Boolean(quadro) && !fechado, fechar, abrir: () => setFechado(false) }
 }
 
 /**

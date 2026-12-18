@@ -227,7 +227,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   }, [c.trabalhando, aoTerminarTurno])
 
   // Onda 5, §5.2: a janela do navegador só aparece enquanto há página aberta.
-  const navegador = useNavegadorAoVivo(conversaId, usouONavegadorAgora(c.estado))
+  const turnoDoNavegador = c.estado.turnos[c.estado.turnos.length - 1]
+  const navegador = useNavegadorAoVivo(conversaId, usouONavegadorAgora(c.estado), Boolean(turnoDoNavegador && !turnoDoNavegador.fim))
   const erroVisivel = erro ?? c.erro
   const ocupado = enviando || c.trabalhando || filaEsperando !== null
   const enviandoAgora = useRef(false)
