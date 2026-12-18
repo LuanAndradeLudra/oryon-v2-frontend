@@ -32,6 +32,7 @@ import { AvisosC5, MenuC5 } from './Camada'
 import { IconeC5 } from './IconesDoCopiloto'
 import { FranquiaNaBarra } from './Controles'
 import { Busca } from './Busca'
+import { AlcaDeLargura } from './AlcaDeLargura'
 import { avisar } from './avisos'
 import { aquecerCopiloto } from './aquecer'
 import './v5.css'
@@ -459,33 +460,28 @@ const larguraGuardada = () => {
   }
 }
 
-/** Computador: o painel fixo à direita, dentro do layout do app (a borda esquerda arrasta). */
+/** Computador: o painel fixo à direita, dentro do layout do app (a borda esquerda arrasta; setas no teclado). */
 export function CopilotoPainel() {
   const { isOpen, close } = useCopilotContext()
   const pode = usePodeVerCopiloto()
   const location = useLocation()
   const isMobile = useIsMobile()
   const [largura, setLargura] = useState(larguraGuardada)
-
-  const arrastar = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault()
-    const mover = (ev: PointerEvent) => setLargura(Math.min(LARGURA.max, Math.max(LARGURA.min, window.innerWidth - ev.clientX)))
-    const soltar = () => {
-      window.removeEventListener('pointermove', mover)
-      window.removeEventListener('pointerup', soltar)
-      setLargura((l) => {
-        try { localStorage.setItem(LARGURA.chave, String(l)) } catch { /* sem armazenamento: só não guarda */ }
-        return l
-      })
-    }
-    window.addEventListener('pointermove', mover)
-    window.addEventListener('pointerup', soltar)
-  }
+  const ref = useRef<HTMLElement>(null)
+  const guardar = (l: number) => { try { localStorage.setItem(LARGURA.chave, String(l)) } catch { /* sem armazenamento: só não guarda */ } }
 
   if (isMobile || !pode || !isOpen || location.pathname.startsWith('/copilot')) return null
   return (
-    <aside aria-label={NOME_DO_COPILOTO} style={{ width: largura }} className="c5-painel-lateral">
-      <div role="separator" aria-orientation="vertical" aria-label="Arrastar para mudar a largura do painel" onPointerDown={arrastar} className="c5-alca" />
+    <aside ref={ref} aria-label={NOME_DO_COPILOTO} style={{ width: largura }} className="c5-painel-lateral">
+      <AlcaDeLargura
+        alvo={ref}
+        min={LARGURA.min}
+        max={() => LARGURA.max}
+        aoMudar={(l) => { const n = l ?? LARGURA.padrao; setLargura(n); if (l === null) guardar(n) }}
+        aoSoltar={guardar}
+        rotulo={`Largura do ${NOME_DO_COPILOTO}`}
+        className="c5-alca c5-alca-folha"
+      />
       <ConteudoDoPainel aoFechar={close} />
     </aside>
   )

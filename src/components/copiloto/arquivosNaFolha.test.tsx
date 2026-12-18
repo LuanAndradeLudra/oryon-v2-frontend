@@ -62,7 +62,8 @@ describe('a folha do arquivo', () => {
   it('PDF: iframe com URL de blob tipado como application/pdf; fechar libera a URL', async () => {
     const { unmount } = render(folha(arq('relatorio.pdf', 'application/pdf'), async () => new Blob(['%PDF-1.7'], { type: 'application/octet-stream' })))
     const iframe = await visor('relatorio.pdf')
-    expect(iframe.getAttribute('src')).toBe('blob:oryon/1')
+    // Na largura do painel, sem a coluna de miniaturas.
+    expect(iframe.getAttribute('src')).toBe('blob:oryon/1#view=FitH&navpanes=0')
     expect(criadas[0].type).toBe('application/pdf')
     expect(screen.getByRole('button', { name: 'Baixar o arquivo' })).toBeTruthy()
     unmount()

@@ -30,21 +30,30 @@ const LINHA_DE_TABELA = /^\s*\|.*\|\s*$/
 const SEPARADOR = /^\s*\|[\s:|-]+\|\s*$/
 const ITEM = /^\s*([-*]|\d+\.)\s+/
 const TITULO = /^(#{1,4})\s+(.*)/
+const CITACAO = /^\s{0,3}>\s?/
 /**
  * A linha abre outro bloco (cerca, tabela, lista, título)? O parágrafo para nela. São os MESMOS testes dos ramos de
  * `blocosDoTexto`: antes o parágrafo parava em qualquer linha que começasse com barra, e a linha de tabela ainda sem o
  * fecho (o texto ao vivo chega cortado, "| Pe") não era de ramo nenhum e o laço girava sem fim (a aba congelava, 16/12).
  */
-const abreBloco = (l: string) => /^```/.test(l) || LINHA_DE_TABELA.test(l) || ITEM.test(l) || TITULO.test(l)
+const abreBloco = (l: string) => /^```/.test(l) || LINHA_DE_TABELA.test(l) || ITEM.test(l) || TITULO.test(l) || CITACAO.test(l)
 // Célula numérica (para alinhar à direita): 1.234 · 12,5% · R$ 1.200,00 · -3 · +8 pp · 4 h · 2x.
 const NUMERO = /^[+\-−]?\s*(R\$\s*|US\$\s*)?[\d.,]+\s*(%|pp|p\.p\.|x|h|min|s|d|dias?)?$/i
 
 /** O caminho interno onde o arquivo foi gerado: o gestor só precisa do nome (o cartão do arquivo abre e baixa). */
 const CAMINHO_DE_SAIDA = /\/mnt\/session\/outputs\/[^\s`'"<>)\]*]+/g
 
+/**
+ * A linha que só aponta a pasta ("Arquivo em `/mnt/session/outputs/`:", "Os arquivos estão em /mnt/session/outputs:"): sai
+ * inteira, porque o cartão do arquivo, logo abaixo, já mostra o nome e abre (auditoria de UX de 17/12, achado 9).
+ */
+const LINHA_DA_PASTA = /^[ \t]*(?:[-*][ \t]+)?(?:(?:os|o)[ \t]+)?arquivos?[ \t]+(?:(?:est[ãa]o|est[áa]|fica(?:m)?|salvos?|gerados?)[ \t]+)?em[ \t]+`?\/mnt\/session\/outputs\/?`?[ \t]*:?[ \t]*$\n?/gim
+/** No meio da frase ("o relatório está pronto em /mnt/session/outputs/"), sai só o "em <pasta>". */
+const EM_PASTA = /[ \t]*(?:em|na pasta)[ \t]+`?\/mnt\/session\/outputs\/?`?(?=[ \t.,;:!?)]|$)/gim
+
 /** Troca `/mnt/session/outputs/pasta/relatorio.pdf` por `relatorio.pdf`, sem levar a pontuação final da frase. */
 export function semCaminhoTecnico(texto: string): string {
-  return texto.replace(CAMINHO_DE_SAIDA, (caminho) => {
+  return texto.replace(LINHA_DA_PASTA, '').replace(EM_PASTA, '').replace(CAMINHO_DE_SAIDA, (caminho) => {
     const pontuacao = caminho.match(/[.,;:!?]+$/)?.[0] ?? ''
     const limpo = caminho.slice(0, caminho.length - pontuacao.length)
     return (limpo.split('/').pop() || limpo) + pontuacao
@@ -87,14 +96,14 @@ export function blocosDoTexto(fonte: string): ReactNode[] {
       })
       out.push(
         <div key={chave} className="my-3 overflow-x-auto" role="region" aria-label={`Tabela com ${resto.length} ${resto.length === 1 ? 'linha' : 'linhas'}`} tabIndex={0}>
-          <table className="w-full border-collapse text-[14px] leading-5">
+          <table className={cn('w-full border-collapse text-[14px] leading-5', celulas(cab ?? '').length >= 3 && 'c5-tabela-cartoes')}>
             <thead>
               <tr className="border-b border-surface-700">{celulas(cab ?? '').map((c, j) => <th key={j} scope="col" className={cn('px-3 pb-2 text-[13px] font-semibold text-surface-400 first:pl-0 last:pr-0', direita[j] ? 'text-right' : 'text-left')}>{emLinha(c, `${chave}h${j}`)}</th>)}</tr>
             </thead>
             <tbody>
               {corpo.map((r, ri) => (
                 <tr key={ri} className="border-b border-surface-800 last:border-b-0">
-                  {r.map((c, j) => <td key={j} className={cn('px-3 py-2 align-top text-surface-200 first:pl-0 last:pr-0', direita[j] && 'text-right tabular-nums')}>{emLinha(c, `${chave}r${ri}c${j}`)}</td>)}
+                  {r.map((c, j) => <td key={j} data-r={celulas(cab ?? '')[j]?.replace(/\*\*|`/g, '') || undefined} className={cn('px-3 py-2 align-top text-surface-200 first:pl-0 last:pr-0', direita[j] && 'text-right tabular-nums')}>{emLinha(c, `${chave}r${ri}c${j}`)}</td>)}
                 </tr>
               ))}
             </tbody>
@@ -115,9 +124,20 @@ export function blocosDoTexto(fonte: string): ReactNode[] {
         : <ul key={chave} className="my-2 list-disc space-y-1 pl-5">{lis}</ul>)
       continue
     }
+    if (CITACAO.test(l)) {
+      // A citação (o texto de um modelo de mensagem, por exemplo): era mostrada com o ">" na frente.
+      const trecho: string[] = []
+      while (i < linhas.length && CITACAO.test(linhas[i])) trecho.push(linhas[i++].replace(CITACAO, ''))
+      out.push(<blockquote key={chave} className="c5-citacao">{trecho.map((x, j) => (x.trim() ? <p key={j}>{emLinha(x, `${chave}q${j}`)}</p> : null))}</blockquote>)
+      continue
+    }
     const h = l.match(TITULO)
     if (h) {
-      out.push(<p key={chave} className="mt-3 mb-1 font-semibold text-surface-50">{emLinha(h[2], chave)}</p>)
+      // Auditoria de UX (17/12, L4): título de verdade, em dois níveis, que o leitor de tela percorre. Antes era um
+      // parágrafo em negrito, e a resposta longa não tinha por onde correr o olho.
+      out.push(h[1].length <= 2
+        ? <h3 key={chave} className="c5-md-titulo">{emLinha(h[2], chave)}</h3>
+        : <h4 key={chave} className="c5-md-subtitulo">{emLinha(h[2], chave)}</h4>)
       i++
       continue
     }
@@ -128,7 +148,11 @@ export function blocosDoTexto(fonte: string): ReactNode[] {
     // A primeira linha entra sempre (nenhum ramo acima a quis): cada volta do laço avança ao menos uma linha.
     const par: string[] = [linhas[i++]]
     while (i < linhas.length && linhas[i].trim() && !abreBloco(linhas[i])) par.push(linhas[i++])
-    out.push(<p key={chave} className="my-1.5">{emLinha(par.join(' '), chave)}</p>)
+    // A linha inteira em negrito ("**O que levantei**", "**IA × equipe:**") é como o modelo escreve título: vira subtítulo.
+    const soNegrito = par.length === 1 ? /^\*\*([^*]{1,80})\*\*:?\s*$/.exec(par[0].trim()) : null
+    out.push(soNegrito
+      ? <h4 key={chave} className="c5-md-subtitulo">{emLinha(soNegrito[1], chave)}</h4>
+      : <p key={chave} className="my-1.5">{emLinha(par.join(' '), chave)}</p>)
   }
   return out
 }

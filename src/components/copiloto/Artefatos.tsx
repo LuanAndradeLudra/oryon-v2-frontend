@@ -6,7 +6,7 @@
 // Dados / Versões; na campanha, Prévia / Detalhes / Versões); números contando ao abrir.
 // A mesma folha abre os arquivos que o Copiloto gerou (PDF, HTML, imagem), com Baixar no cabeçalho.
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { csvDaTabela, NOME_DA_TELA, NOME_DO_TIPO, tabelasDoMarkdown, type Artefato, type Indicador } from './leitorDeArtefatos'
@@ -18,6 +18,9 @@ import { TextoRico } from './TextoRico'
 import { IconeC5 } from './IconesDoCopiloto'
 import { Marca } from './Marca'
 import { MenuC5 } from './Camada'
+import { AlcaDeLargura, useLarguraGuardada } from './AlcaDeLargura'
+import { AbasC5, propsDoPainel } from './Abas'
+import { OpcoesDeDownload } from './OpcoesDeDownload'
 import { avisar, GLIFO_DO_TIPO } from './avisos'
 import { tamanhoLegivel } from './anexosNaCaixa'
 import { ehIOS, GLIFO_DO_ARQUIVO, NOME_DO_VISUALIZADOR, visualizadorDoArquivo, type ArquivoDoCopiloto } from './arquivosGerados'
@@ -91,10 +94,10 @@ export function baixar(nome: string, conteudo: string, tipo: string) {
   link.click()
   URL.revokeObjectURL(url)
 }
-const nomeDeArquivo = (t: string) => t.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'artefato'
+const nomeDeArquivo = (t: string) => t.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48).replace(/-+$/, '') || 'artefato'
 
 /** A mensagem da campanha como o paciente vê no WhatsApp; as variáveis {{assim}} em destaque. */
-function PreviaDoWhatsApp({ texto }: { texto: string }) {
+export function PreviaDoWhatsApp({ texto }: { texto: string }) {
   const partes = texto.split(/(\{\{[^}]+\}\})/g)
   return (
     <div className="c5-whats">
@@ -117,7 +120,18 @@ function TabelaDeDados({ linhas }: { linhas: string[][] }) {
   )
 }
 
-/** A folha ao lado (ou por cima): o topo com glifo, título e ações, e o corpo. Artefato e arquivo usam a mesma. */
+const CHAVE_DA_LARGURA = 'copiloto:largura-da-folha'
+const LARGURA_MINIMA = 360
+/** A conversa ao lado nunca fica com menos que isto. */
+const CONVERSA_MINIMA = 360
+/** Até 75% do espaço da conversa, deixando sempre a conversa legível. */
+const maximoDaFolha = (folha: HTMLElement | null) => {
+  // A conversa inteira (o envoltório da saída não tem caixa própria).
+  const total = (folha?.closest('.c5-conversa') ?? folha?.parentElement)?.getBoundingClientRect().width ?? window.innerWidth
+  return Math.max(LARGURA_MINIMA, Math.min(total * 0.75, total - CONVERSA_MINIMA))
+}
+
+/** A folha ao lado (ou por cima): o topo com glifo, título e ações, e o corpo. Artefato e arquivo usam a mesma. Ao lado, a borda esquerda arrasta. */
 export function MolduraDaFolha({ rotulo, glifo, titulo, subtitulo, meio, acoes, topoExtra, rotuloFechar, aoFechar, flutuante, cheia, aoLarguraTotal, children }: {
   rotulo: string
   glifo: NomeDoIcone
@@ -136,8 +150,30 @@ export function MolduraDaFolha({ rotulo, glifo, titulo, subtitulo, meio, acoes, 
   aoLarguraTotal?: () => void
   children: ReactNode
 }) {
+  const ref = useRef<HTMLElement>(null)
+  const [largura, setLargura] = useLarguraGuardada(CHAVE_DA_LARGURA)
+  // Na tela estreita a folha cobre a conversa, e em "largura total" ocupa tudo: aí a largura escolhida não vale.
+  const ajustavel = !flutuante && !cheia
+  const [arrastando, setArrastando] = useState<number | null>(null)
+  const mostrada = arrastando ?? largura
   return (
-    <section aria-label={rotulo} className={cn('c5-folha', flutuante && 'c5-flutuante', cheia && 'c5-cheia')}>
+    <section
+      ref={ref}
+      aria-label={rotulo}
+      className={cn('c5-folha', flutuante && 'c5-flutuante', cheia && 'c5-cheia')}
+      style={ajustavel && mostrada ? ({ '--c5-larg-folha': `${mostrada}px` } as CSSProperties) : undefined}
+    >
+      {ajustavel && (
+        <AlcaDeLargura
+          alvo={ref}
+          min={LARGURA_MINIMA}
+          max={() => maximoDaFolha(ref.current)}
+          aoMudar={(l) => { if (l === null) { setArrastando(null); setLargura(null) } else setArrastando(l) }}
+          aoSoltar={(l) => { setArrastando(null); setLargura(l) }}
+          rotulo={`Largura do painel: ${titulo}`}
+          className="c5-alca c5-alca-folha"
+        />
+      )}
       <div className="c5-folha-topo">
         <span className="c5-glifo"><IconeC5 nome={glifo} tamanho={16} /></span>
         <span className="c5-t"><b title={titulo}>{titulo}</b><small>{subtitulo}</small></span>
@@ -168,6 +204,7 @@ export function FolhaDoArtefato({ versoes, indice, turno = null, aoTrocarVersao,
 }) {
   const a = versoes[indice]
   const [aba, setAba] = useState<'visao' | 'dados' | 'versoes'>('visao')
+  const idAbas = useId()
   const [menuBaixar, setMenuBaixar] = useState(false)
   const refBaixar = useRef<HTMLButtonElement>(null)
   if (!a) return null
@@ -204,25 +241,24 @@ export function FolhaDoArtefato({ versoes, indice, turno = null, aoTrocarVersao,
         </>
       )}
       topoExtra={(
-        <MenuC5 aberto={menuBaixar} aoFechar={() => setMenuBaixar(false)} ancora={refBaixar} lado="baixo" alinhar="direita" largura={240} className="c5-estreito" rotulo="Baixar">
-          {tabelas.map((t, i) => (
-            <button key={i} type="button" className="c5-opcao c5-uma" role="menuitem" onClick={() => { setMenuBaixar(false); csv(t, i) }}>
-              <span className="c5-ico"><IconeC5 nome="planilha" tamanho={16} /></span><span className="c5-txt"><span className="c5-nm">{tabelas.length > 1 ? `Tabela ${i + 1} (.csv)` : 'Planilha (.csv)'}</span></span>
-            </button>
-          ))}
-          <button type="button" className="c5-opcao c5-uma" role="menuitem" onClick={() => { setMenuBaixar(false); baixar(`${nomeDeArquivo(a.titulo)}.md`, markdown, 'text/markdown;charset=utf-8'); avisar('Documento baixado', 'baixar') }}>
-            <span className="c5-ico"><IconeC5 nome="relatorio" tamanho={16} /></span><span className="c5-txt"><span className="c5-nm">Documento (.md)</span></span>
-          </button>
+        <MenuC5 aberto={menuBaixar} aoFechar={() => setMenuBaixar(false)} ancora={refBaixar} lado="baixo" alinhar="direita" largura={300} className="c5-estreito" rotulo="Baixar">
+          {/* Pedido do João (18/12): os formatos do Claude, quando servem ao tipo do conteúdo. */}
+          <OpcoesDeDownload
+            titulo={a.titulo}
+            sub={a.descricao ?? undefined}
+            markdown={() => a.corpo}
+            semPdf={campanha}
+            aoFechar={() => setMenuBaixar(false)}
+            planilhas={tabelas.map((t, i) => ({ rotulo: `Tabela ${i + 1}`, aoBaixar: () => csv(t, i) }))}
+          />
         </MenuC5>
       )}
     >
       <div className="c5-folha-rol">
         <div className="c5-doc">
           <div><h2>{a.titulo}</h2>{a.descricao && <p className="c5-sub">{a.descricao}</p>}</div>
-          <div className="c5-abas" role="tablist">
-            {abas.map(([k, n]) => <button key={k} type="button" role="tab" aria-selected={aba === k} onClick={() => setAba(k)}>{n}</button>)}
-          </div>
-          <div key={`${aba}-${indice}`} className="c5-painel-aba">
+          <AbasC5 id={idAbas} abas={abas} atual={aba} aoTrocar={setAba} rotulo={`Partes de ${a.titulo}`} />
+          <div key={`${aba}-${indice}`} className="c5-painel-aba" {...propsDoPainel(idAbas, aba)}>
             {aba === 'versoes' ? (
               versoes.map((v, i) => (
                 <button key={v.seq} type="button" className={cn('c5-versao-it', i === indice && 'c5-atual')} style={{ textAlign: 'left' }} onClick={() => aoTrocarVersao(i)}>
@@ -320,7 +356,8 @@ export function FolhaDoArquivo({ arquivo, obterBlob, aoBaixar, aoFechar, flutuan
       </div>
     )
   } else if (visor.tipo === 'pdf') {
-    corpo = <div className="c5-folha-visor"><iframe title={arquivo.nome} src={carga.url ?? undefined} /></div>
+    // Na largura do painel e sem a coluna de miniaturas (o visor do navegador lê estes parâmetros).
+    corpo = <div className="c5-folha-visor"><iframe title={arquivo.nome} src={carga.url ? `${carga.url}#view=FitH&navpanes=0` : undefined} /></div>
   } else {
     corpo = <div className="c5-folha-visor c5-img"><img src={carga.url ?? undefined} alt={arquivo.nome} /></div>
   }

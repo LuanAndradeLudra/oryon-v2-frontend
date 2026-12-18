@@ -14,13 +14,16 @@ import { homeApi } from '@/services/api'
 import { cn } from '@/lib/utils'
 import { copilotoApi, ErroDoCopiloto, type ExtrasDoPedido, type ItemDaFila, type ModoDaConversa, type NivelDaConversa, type PedidoAceito } from './api'
 import { CaixaDePedido, type ModosDoPedido, type PedidoNaFila } from './CaixaDePedido'
-import { TAREFAS_PRONTAS, type Mencao } from './comandos'
+import { type Mencao } from './comandos'
+import { contarUso, dicaJaVista, marcarDicaVista, tarefasDoMomento } from './comecoPessoal'
 import { lerPadroes } from './padroes'
 import { ANEXOS_POR_PEDIDO, problemaDoArquivo, type AnexoNaCaixa } from './anexosNaCaixa'
 import { Cabecalho, type CabecalhoDaConversa } from './Cabecalho'
 import { IndicadorDaFranquia, PilulaDoModo, PilulaDoNivel } from './Controles'
 import { aquecerCopiloto } from './aquecer'
 import { DesenhosDaConversa, useDesenhos } from './blocos/desenhos'
+import { AnunciosDaConversa } from './AnunciosDaConversa'
+import { ComSaida } from './saida'
 import { acoesAbertas, arquivosDaConversa, conversaEmMarkdown, esperandoVoce, separarResposta, turnoDaMensagem } from './estado'
 import { FolhaDoArquivo, FolhaDoArtefato } from './Artefatos'
 import type { TrechoDoPedido } from './FolhaDoDocumento'
@@ -64,6 +67,18 @@ const ESPERA_MAXIMA_MS = 30_000
 const MAX_NOVAS_TENTATIVAS = 6
 const recusaPassageira = (e: ErroDoCopiloto) => e.status === 429 || e.codigo === 'tarefa_em_andamento' || e.codigo === 'muitos_pedidos' || e.codigo === 'tente_de_novo'
 
+/** A novidade das formas de resposta, uma vez por navegador (L6). */
+function DicaDasFormas() {
+  const [vista, setVista] = useState(dicaJaVista)
+  if (vista) return null
+  return (
+    <div className="c5-dica" role="note">
+      <span><b>Novo:</b> as respostas agora trazem gráficos, metas e listas. Nos gráficos de barras e de rosca, o menu ⋯ mostra os números em tabela.</span>
+      <button type="button" className="c5-lnk" onClick={() => { marcarDicaVista(); setVista(true) }}>Entendi</button>
+    </div>
+  )
+}
+
 const saudacao = (h: number) => (h >= 5 && h < 12 ? 'Bom dia' : h >= 12 && h < 18 ? 'Boa tarde' : 'Boa noite')
 
 /** "Agora na conta": três números vivos no estado vazio (o clique vira um pedido pronto). */
@@ -79,19 +94,14 @@ function AgoraNaConta({ aoPedir, paraVoce }: { aoPedir: (t: string) => void; par
     return () => { vivo = false }
   }, [])
   if (!n) return null
-  return (
-    <div className="c5-agora" role="list" aria-label="Agora na conta">
-      <button type="button" role="listitem" onClick={() => aoPedir('Quem está esperando atendimento agora?')}>
-        <span className="c5-k">Agora</span><b className="c5-num">{n.esperando}</b><small>conversas esperando{n.semDono ? `, ${n.semDono} sem responsável` : ''}</small>
-      </button>
-      <button type="button" role="listitem" onClick={() => aoPedir('Como está o atendimento de hoje?')}>
-        <span className="c5-k">Hoje</span><b className="c5-num">{n.resolvidas}</b><small>conversas resolvidas</small>
-      </button>
-      <button type="button" role="listitem" onClick={() => aoPedir('O que está esperando uma decisão minha?')}>
-        <span className="c5-k">Para você</span><b className="c5-num">{paraVoce}</b><small>esperando sua decisão</small>
-      </button>
-    </div>
-  )
+  // Auditoria de UX (17/12, L6): cartão com zero não diz nada e empurra as tarefas para baixo. Tudo zerado, uma linha só.
+  const cartoes = [
+    n.esperando > 0 && <button key="agora" type="button" role="listitem" onClick={() => aoPedir('Quem está esperando atendimento agora?')}><span className="c5-k">Agora</span><b className="c5-num">{n.esperando}</b><small>conversas esperando{n.semDono ? `, ${n.semDono} sem responsável` : ''}</small></button>,
+    n.resolvidas > 0 && <button key="hoje" type="button" role="listitem" onClick={() => aoPedir('Como está o atendimento de hoje?')}><span className="c5-k">Hoje</span><b className="c5-num">{n.resolvidas}</b><small>conversas resolvidas</small></button>,
+    paraVoce > 0 && <button key="voce" type="button" role="listitem" onClick={() => aoPedir('O que está esperando uma decisão minha?')}><span className="c5-k">Para você</span><b className="c5-num">{paraVoce}</b><small>esperando sua decisão</small></button>,
+  ].filter(Boolean)
+  if (!cartoes.length) return <p className="c5-agora-calmo">Nada esperando por você agora.</p>
+  return <div className={cn('c5-agora', cartoes.length < 3 && 'c5-agora-poucos')} role="list" aria-label="Agora na conta">{cartoes}</div>
 }
 
 const SEM_DESENHOS: never[] = []
@@ -481,6 +491,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   }
 
   // Onda 4, §5: o mesmo nome em outro pedido é versão nova do arquivo ("versão 2 de 3").
+  // A ordem das tarefas prontas é a da abertura: o clique conta o uso, mas não faz os botões pularem.
+  const [tarefasDoComeco] = useState(tarefasDoMomento)
   const versoesDosArquivos = useMemo(() => Object.fromEntries(arquivosDaConversa(c.estado).map((a) => [a.id, { versao: a.versao, de: a.de }])), [c.estado])
   const desenhos = useDesenhos(conversaId, c.estado.desenhos ?? SEM_DESENHOS, c.aoVivoDesde, user?.id ?? null, c.estado.encerrada)
   const artefatos = useMemo(() => artefatosDaConversa(c.estado, (t) => separarResposta(t).resposta), [c.estado])
@@ -694,8 +706,9 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
             <div className="c5-vazio-caixa">{caixa}</div>
             {erroVisivel && <div className="c5-faixa c5-erro-f" style={{ width: 'min(620px, 100%)' }}><IconeC5 nome="fechar" tamanho={16} /><span>{erroVisivel.message}</span></div>}
             {!compacto && <AgoraNaConta aoPedir={(t) => void enviar(t)} paraVoce={paraVoce} />}
-            <div className="c5-tarefas">
-              {TAREFAS_PRONTAS.slice(0, 4).map((t) => <button key={t.comando} type="button" className="c5-tarefa" onClick={() => setTexto(t.texto)} title={t.descricao}>{t.descricao.split(':')[0].replace(/^O que /, 'O que ')}</button>)}
+            {!compacto && <DicaDasFormas />}
+            <div className="c5-tarefas" role="group" aria-label="Tarefas prontas para você">
+              {tarefasDoComeco.map((t) => <button key={t.comando} type="button" className="c5-tarefa" onClick={() => { contarUso(t.comando); setTexto(t.texto) }} title={t.descricao}>{t.descricao.split(':')[0].replace(/^O que /, 'O que ')}</button>)}
             </div>
           </div>
           {confirmarTarefa}
@@ -743,8 +756,10 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
         {navegador.quadro && <PainelDoNavegador quadro={navegador.quadro} aoFechar={navegador.fechar} />}
         <div className="c5-rodape">{caixa}</div>
         {confirmarTarefa}
+        <AnunciosDaConversa estado={c.estado} aoVivoDesde={c.aoVivoDesde} />
       </div>
-      {grupoAberto ? (
+      {/* Fechar o painel anima: ele continua na tela por um instante enquanto a conversa volta a ocupar o espaço. */}
+      <ComSaida chave={grupoAberto ? `a:${grupoAberto.chave}` : documentoNaFolha && conversaId && !arquivoNaFolha ? `d:${documentoNaFolha.documentoId}` : arquivoNaFolha ? `f:${arquivoNaFolha.id}` : null}>{grupoAberto ? (
         <FolhaDoArtefato
           key={grupoAberto.chave}
           versoes={grupoAberto.versoes}
@@ -781,7 +796,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
           cheia={folhaCheia}
           aoLarguraTotal={() => setFolhaCheia((x) => !x)}
         />
-      )}
+      )}</ComSaida>
     </div>
   )
 }

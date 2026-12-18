@@ -13,6 +13,14 @@ describe('semCaminhoTecnico', () => {
     expect(semCaminhoTecnico('Pronto: `/mnt/session/outputs/pasta/plano.html`, veja.')).toBe('Pronto: `plano.html`, veja.')
     expect(semCaminhoTecnico('Gerei /mnt/session/outputs/a.pdf.')).toBe('Gerei a.pdf.')
   })
+  it('a linha que só aponta a pasta sai inteira: o cartão do arquivo já mostra o nome (auditoria de UX, 17/12)', () => {
+    expect(semCaminhoTecnico('Pronto.\nArquivo em `/mnt/session/outputs/`:\n- relatorio.pdf')).toBe('Pronto.\n- relatorio.pdf')
+    expect(semCaminhoTecnico('Os arquivos estão em /mnt/session/outputs:\n\nVeja abaixo.')).toBe('\nVeja abaixo.')
+    expect(semCaminhoTecnico('Salvei em /mnt/session/outputs/a.pdf.')).toBe('Salvei em a.pdf.')
+    // No meio da frase, a frase fica; sai só a pasta.
+    expect(semCaminhoTecnico('O relatório de novembro está pronto em /mnt/session/outputs/')).toBe('O relatório de novembro está pronto')
+    expect(semCaminhoTecnico('Gerei o PDF na pasta `/mnt/session/outputs/`.')).toBe('Gerei o PDF.')
+  })
   it('deixa em paz o texto sem esse caminho', () => {
     expect(semCaminhoTecnico('Veja /mnt/outro/a.pdf e o resumo.')).toBe('Veja /mnt/outro/a.pdf e o resumo.')
   })

@@ -5,9 +5,12 @@
 // abre a versão nova e o formulário continua com o que foi digitado. O histórico lista as versões pelo número. Exporta
 // PDF (feito aqui, com o kit da marca) e uma planilha (.csv) por tabela. Carregada só quando a pessoa abre o documento.
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { baixar, MolduraDaFolha } from './Artefatos'
+import { AbasC5, propsDoPainel } from './Abas'
+import { OpcoesDeDownload } from './OpcoesDeDownload'
+import { documentoEmMarkdown } from './formatosDeDownload'
 import { avisar } from './avisos'
 import { copilotoApi, ErroDoCopiloto } from './api'
 import { BlocoDoDocumentoView } from './BlocosDoDocumento'
@@ -81,6 +84,7 @@ export default function FolhaDoDocumento({ doc, conversaId, ocupado, aoPedirMuda
   const [antiga, setAntiga] = useState<DocumentoNaTela | null>(null)
   const mostrado = antiga ?? atual
   const [aba, setAba] = useState<'documento' | 'versoes'>('documento')
+  const idAbas = useId()
   const [historico, setHistorico] = useState<{ itens: VersaoDoHistorico[] } | 'erro' | null>(null)
   const [edicao, setEdicao] = useState<Edicao | null>(null)
   const [pedindo, setPedindo] = useState<string | null>(null)
@@ -201,25 +205,24 @@ export default function FolhaDoDocumento({ doc, conversaId, ocupado, aoPedirMuda
         <button ref={refBaixar} type="button" className="c5-icbt" aria-label="Baixar" title="Baixar" aria-haspopup="menu" aria-expanded={menuBaixar} disabled={gerando !== null} onClick={() => setMenuBaixar((m) => !m)}><IconeC5 nome="baixar" tamanho={16} /></button>
       )}
       topoExtra={(
-        <MenuC5 aberto={menuBaixar} aoFechar={() => setMenuBaixar(false)} ancora={refBaixar} lado="baixo" alinhar="direita" largura={260} className="c5-estreito" rotulo="Baixar">
-          <button type="button" className="c5-opcao c5-uma" role="menuitem" onClick={() => void baixarPdf()}>
-            <span className="c5-ico"><IconeC5 nome="relatorio" tamanho={16} /></span><span className="c5-txt"><span className="c5-nm">PDF com a marca da empresa</span></span>
-          </button>
-          {planilhas.map((p, i) => (
-            <button key={i} type="button" className="c5-opcao c5-uma" role="menuitem" onClick={() => baixarPlanilha(p.titulo, p.csv, i)}>
-              <span className="c5-ico"><IconeC5 nome="planilha" tamanho={16} /></span><span className="c5-txt"><span className="c5-nm">Planilha (.csv): <bdi>{p.titulo}</bdi></span></span>
-            </button>
-          ))}
+        <MenuC5 aberto={menuBaixar} aoFechar={() => setMenuBaixar(false)} ancora={refBaixar} lado="baixo" alinhar="direita" largura={300} className="c5-estreito" rotulo="Baixar">
+          {/* Pedido do João (18/12): os formatos do Claude; o PDF continua o do documento, com a marca. */}
+          <OpcoesDeDownload
+            titulo={mostrado.titulo || 'Documento'}
+            markdown={() => documentoEmMarkdown({ ...mostrado, blocos: mostrado.blocos.filter((b, k) => !(k === 0 && b.tipo === 'titulo')) })}
+            aoPdf={baixarPdf}
+            aoFechar={() => setMenuBaixar(false)}
+            planilhas={planilhas.map((p, i) => ({ rotulo: p.titulo, aoBaixar: () => baixarPlanilha(p.titulo, p.csv, i) }))}
+          />
         </MenuC5>
       )}
     >
       <div className="c5-folha-rol">
         <div className="c5-doc c5-doc-blocos">
-          <div className="c5-abas" role="tablist">
-            {abas.map(([k, n]) => <button key={k} type="button" role="tab" aria-selected={aba === k} onClick={() => setAba(k)}>{n}</button>)}
-          </div>
+          <AbasC5 id={idAbas} abas={abas} atual={aba} aoTrocar={setAba} rotulo={`Partes de ${mostrado.titulo || 'Documento'}`} />
           {gerando && <div className="c5-faixa" role="status"><IconeC5 nome="baixar" tamanho={16} /><span>Gerando o PDF… {gerando.feitos} de {gerando.total}</span></div>}
           {aba === 'versoes' && (
+            <div {...propsDoPainel(idAbas, 'versoes')}>
             <ul className="c5-doc-versoes" aria-label="Versões do documento">
               {historico === null && <li className="c5-menu-vazio" role="status" style={{ padding: 0 }}>Abrindo o histórico…</li>}
               {historico === 'erro' && <li className="c5-doc-erro" role="alert">Não consegui abrir o histórico agora. Feche e abra o documento para tentar de novo.</li>}
@@ -235,9 +238,10 @@ export default function FolhaDoDocumento({ doc, conversaId, ocupado, aoPedirMuda
                 </li>
               ))}
             </ul>
+            </div>
           )}
           {/* Escondido (não desmontado) na aba das versões: o formulário aberto mantém o que foi digitado. */}
-          <div className="c5-doc-corpo" hidden={aba !== 'documento'}>
+          <div className="c5-doc-corpo" hidden={aba !== 'documento'} {...propsDoPainel(idAbas, 'documento')}>
             {!naAtual && (
               <div className="c5-faixa" role="status">
                 <IconeC5 nome="espera" tamanho={16} />

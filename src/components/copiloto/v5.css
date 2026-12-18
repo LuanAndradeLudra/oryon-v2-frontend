@@ -25,7 +25,7 @@
   --menu:#FFFFFF; --menu-borda:#D3D9D9; --menu-hover:#F1F3F3;
   --borda:#E5E8E8; --borda2:#D5DADA;
   --tx:#121616; --tx2:#4B5555; --tx3:#667070;
-  --brand:#0F766E; --warn:#B45309; --danger:#DC2626; --ok:#15803D;
+  --brand:#0F766E; --warn:#B45309; --danger:#B91C1C; --ok:#15803D;
   --acao-bg:#121616; --acao-tx:#FFFFFF;
   --sombra: 0 1px 2px rgba(16,24,24,.06), 0 12px 32px -10px rgba(16,24,24,.18);
   --sombra-menu: 0 0 0 1px rgba(16,24,24,.04), 0 4px 10px rgba(16,24,24,.06), 0 20px 44px -12px rgba(16,24,24,.25);
@@ -33,7 +33,7 @@
 }
 
 .c5 button:disabled { cursor:default; }
-.c5 :focus-visible { outline:2px solid var(--brand); outline-offset:2px; border-radius:var(--r-md); }
+.c5 :focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
 .c5-num { font-variant-numeric:tabular-nums; }
 .c5 [hidden] { display:none !important; }
 .c5-ic { width:18px; height:18px; flex-shrink:0; display:block; }
@@ -46,7 +46,7 @@
 .c5-app.c5-barra-recolhida .c5-barra { display:none; }
 .c5-app.c5-folha-cheia { grid-template-columns:minmax(0,1fr); }
 .c5-app.c5-folha-cheia .c5-barra, .c5-app.c5-folha-cheia .c5-principal { display:none; }
-.c5-app.c5-folha-cheia .c5-folha { width:auto; }
+.c5-app.c5-folha-cheia .c5-folha { width:auto; max-width:none; }
 .c5-trilho { background:var(--side); border-right:1px solid var(--borda); display:flex; flex-direction:column; align-items:center; gap:6px; padding:12px 0; }
 .c5-trilho .c5-logo { width:28px; height:28px; margin-bottom:12px; }
 .c5-trilho .c5-it { width:36px; height:36px; border-radius:var(--r-md); display:grid; place-items:center; color:var(--tx3); }
@@ -117,13 +117,13 @@
 .c5-atividade .c5-chev { transition:transform var(--dur-2) var(--saida); }
 .c5-atividade.c5-aberta .c5-chev { transform:rotate(180deg); }
 .c5-etapas { margin:0 0 0 9px; padding:2px 0 2px 19px; border-left:1px solid var(--borda2); display:grid; grid-template-rows:1fr; transition:grid-template-rows var(--dur-3) var(--saida), opacity .2s ease; }
-.c5-etapas.c5-recolhida { grid-template-rows:0fr; opacity:0; }
+.c5-etapas.c5-recolhida { grid-template-rows:0fr; opacity:0; visibility:hidden; transition:grid-template-rows var(--dur-3) var(--saida), opacity .2s ease, visibility 0s linear var(--dur-3); }
 .c5-etapas ul { margin:0; padding:0; overflow:hidden; display:flex; flex-direction:column; gap:7px; font-size:13px; color:var(--tx3); }
 .c5-etapas li { list-style:none; display:flex; align-items:center; gap:8px; }
 .c5-etapas li .c5-p { width:14px; height:14px; display:grid; place-items:center; color:var(--tx3); }
 .c5-etapas li .c5-p i { width:5px; height:5px; border-radius:50%; background:currentColor; }
 .c5-etapas li.c5-agora { color:var(--tx); }
-.c5-etapas li.c5-agora .c5-p i { background:var(--brand); box-shadow:0 0 0 3px color-mix(in srgb, var(--brand) 25%, transparent); animation:c5-pulso 1.2s ease-in-out infinite; }
+.c5-etapas li.c5-agora .c5-p i { background:var(--brand); box-shadow:0 0 0 3px color-mix(in srgb, var(--brand) 25%, transparent);  }
 .c5-etapas li.c5-feito .c5-p { color:var(--tx2); }
 .c5-brilho { background:linear-gradient(90deg, var(--tx3) 0%, var(--tx) 45%, var(--tx3) 90%); background-size:200% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; animation:c5-brilho 1.8s linear infinite; }
 .c5-resposta { font-size:15px; line-height:1.7; }
@@ -206,7 +206,7 @@
 .c5-tarefa:hover { color:var(--tx); background:var(--raise); }
 
 .c5-rodape { flex-shrink:0; padding:0 16px 10px; }
-.c5-caixa { max-width:740px; margin:0 auto; border-radius:var(--r-caixa); background:var(--raise); border:1px solid var(--borda2); box-shadow:var(--sombra); padding:12px 10px 10px 16px; transition:border-color var(--dur-1) ease; }
+.c5-caixa { max-width:740px; margin:0 auto; border-radius:var(--r-caixa); background:var(--raise); border:1px solid var(--borda2); padding:12px 10px 10px 16px; transition:border-color var(--dur-1) ease; }
 .c5-caixa:focus-within { border-color:var(--tx3); }
 .c5-caixa .c5-chips { margin-bottom:8px; }
 .c5-caixa textarea { width:100%; resize:none; border:0; outline:0; background:transparent; color:var(--tx); font:16px/1.5 var(--fonte); min-height:24px; max-height:160px; padding:0; display:block; overflow-y:hidden; }
@@ -308,7 +308,15 @@
 .c5-uso-grande b { font-size:28px; font-weight:500; }
 
 /* Folha do artefato */
-.c5-folha { width:clamp(420px, 44cqw, 640px); background:var(--bg); border-left:1px solid var(--borda); display:flex; flex-direction:column; min-width:0; animation:c5-folha var(--dur-3) var(--saida) both; }
+.c5-folha { position:relative; width:var(--c5-larg-folha, clamp(420px, 44cqw, 640px)); max-width:calc(100% - 360px); flex-shrink:0; background:var(--bg); border-left:1px solid var(--borda); display:flex; flex-direction:column; min-width:0; animation:c5-folha var(--dur-3) var(--saida) both; transition:width var(--dur-3) var(--saida); }
+/* A borda que arrasta: 12 px de área, um traço discreto que acende ao passar, focar ou arrastar. */
+.c5-alca-folha { left:-6px; width:12px; display:grid; place-items:center; touch-action:none; outline:0; }
+.c5-alca-folha::after { content:""; width:2px; height:32px; border-radius:2px; background:var(--borda2, rgba(148,163,163,.35)); transition:background var(--dur-1, 120ms) ease, height var(--dur-2, 180ms) var(--saida, ease); }
+.c5-alca-folha:hover, .c5-alca-folha:focus-visible { background:none; }
+.c5-alca-folha:hover::after, .c5-alca-folha:focus-visible::after, .c5-arrastando .c5-alca-folha::after { background:var(--brand, #2DD4BF); height:64px; }
+.c5-arrastando, .c5-arrastando * { cursor:col-resize !important; user-select:none; }
+.c5-arrastando iframe { pointer-events:none; }
+.c5-arrastando .c5-folha, .c5-arrastando .c5-painel-lateral { transition:none; }
 .c5-folha.c5-saindo { animation:c5-folha-sai .18s ease both; }
 .c5-folha-topo { display:flex; align-items:center; gap:10px; height:56px; flex-shrink:0; padding:0 8px 0 14px; border-bottom:1px solid var(--borda); }
 .c5-folha-topo .c5-glifo { width:32px; height:32px; }
@@ -377,6 +385,10 @@
 @keyframes c5-modal-centro { from { opacity:0; transform:translate(-50%, -48%) scale(.98); } to { opacity:1; transform:translate(-50%, -50%); } }
 @keyframes c5-folha { from { opacity:0; transform:translateX(16px); } to { opacity:1; transform:none; } }
 @keyframes c5-folha-sai { to { opacity:0; transform:translateX(12px); } }
+@keyframes c5-folha-abre { from { width:0; opacity:0; } }
+@keyframes c5-folha-fecha { to { width:0; opacity:0; } }
+@keyframes c5-menu-sai { to { opacity:0; transform:scale(.98); } }
+@keyframes c5-some { to { opacity:0; } }
 @keyframes c5-gaveta { from { transform:translateX(-100%); } to { transform:none; } }
 @keyframes c5-entra { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
 @keyframes c5-sobe { from { opacity:0; transform:translate(-50%, -8px); } to { opacity:1; transform:translate(-50%, 0); } }
@@ -385,7 +397,15 @@
 @keyframes c5-piscar { to { visibility:hidden; } }
 @keyframes c5-cresce { from { transform:scaleY(0); } to { transform:scaleY(1); } }
 @keyframes c5-traco { to { stroke-dashoffset:0; } }
-@media (prefers-reduced-motion: reduce) { .c5 *, .c5 *::before, .c5 *::after { animation:none !important; transition:none !important; } .c5-brilho { color:var(--tx2); background:none; } .c5-kpi polyline { stroke-dashoffset:0; } }
+@media (prefers-reduced-motion: reduce) {
+  .c5 *, .c5 *::before, .c5 *::after { transition-property:opacity, color, background-color, border-color, visibility !important; scroll-behavior:auto !important; }
+  .c5 :is(.c5-entra, .c5-folha, .c5-menu, .c5-modal, .c5-doca, .c5-decisao, .c5-painel-aba, .c5-cfg-corpo, .c5-texto-novo, .c5-bl, .c5-aviso-flut, .c5-barra, .c5-dica) { animation-name:c5-aparece !important; }
+  .c5-grafico rect.c5-b, .c5-bl-meta-trilho span { animation:none !important; }
+  .c5 :is(.c5-gira, .c5-brilho, .c5-cursor, .c5-esq-l, .c5-bl-espera, .c5-bl-planta i, .c5-bl-desenhando i, .c5-bl-desenhando p, .c5-bt-pri.c5-carregando)::after,
+  .c5 :is(.c5-gira, .c5-brilho, .c5-cursor, .c5-esq-l, .c5-bl-espera, .c5-bl-planta i, .c5-bl-desenhando i) { animation:none !important; }
+  .c5-brilho { color:var(--tx2); background:none; } .c5-kpi polyline { stroke-dashoffset:0; }
+  .c5 .c5-folha, .c5 .c5-painel-lateral { transition:none !important; }
+}
 
 /* ─── Estados do turno (iguais aos do app) ─── */
 .c5-etapas li.c5-erro { color:var(--danger); } .c5-etapas li.c5-erro .c5-p { color:var(--danger); }
@@ -499,7 +519,7 @@
   .c5-app, .c5-app.c5-com-folha, .c5-app.c5-barra-recolhida { grid-template-columns:var(--c5-larg-barra,168px) minmax(0,1fr); }
   .c5-app.c5-com-folha .c5-barra { display:flex; }
   .c5-app.c5-barra-recolhida { grid-template-columns:minmax(0,1fr); }
-  .c5-folha { position:absolute; top:0; right:0; bottom:0; width:min(560px, 100%); z-index:40; box-shadow:var(--sombra); }
+  .c5-folha { position:absolute; top:0; right:0; bottom:0; width:min(560px, 100%); max-width:none; z-index:40; box-shadow:var(--sombra); }
   .c5-app.c5-folha-cheia .c5-folha { left:0; width:auto; }
   .c5-cfg { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
   .c5-cfg nav { flex-direction:row; border-right:0; border-bottom:1px solid var(--menu-borda); overflow-x:auto; }
@@ -512,7 +532,7 @@
   .c5-app.c5-gaveta-aberta .c5-fundo-gaveta { display:block; }
   .c5-cab .c5-hamb { display:grid; }
   .c5-app.c5-barra-recolhida .c5-cab .c5-abre-barra { display:none; }
-  .c5-folha { width:100%; border-left:0; }
+  .c5-folha { width:100%; max-width:none; border-left:0; }
   .c5-pedido { max-width:88%; }
   .c5-agora { grid-template-columns:minmax(0,1fr); }
   .c5-anatomia { grid-template-columns:minmax(0,1fr); }
@@ -532,3 +552,87 @@
   .c5-acoes-ped { opacity:1; } .c5-acoes-ped .c5-icbt { width:36px; height:36px; }
 }
 .c5-fundo-gaveta { display:none; position:absolute; inset:0; background:rgba(0,0,0,.5); z-index:45; animation:c5-aparece var(--dur-2) ease both; }
+
+/* Citação na resposta (o texto de um modelo de mensagem, por exemplo) */
+.c5-citacao { margin:6px 0; padding:10px 14px; border-radius:var(--r-md); background:var(--raise); border:1px solid var(--borda); color:var(--tx2); }
+.c5-citacao p { margin:0; } .c5-citacao p + p { margin-top:6px; }
+
+/* Toque: área de 44 px em volta dos botões pequenos, sem mudar o desenho (WCAG 2.5.8 pede 24; os guias de toque, 44) */
+@media (pointer: coarse) {
+  .c5 :is(.c5-icbt, .c5-mais, .c5-enviar, .c5-franq, .c5-pilula, .c5-lnk, .c5-bl-mais, .c5-tarefa) { position:relative; }
+  .c5 :is(.c5-icbt, .c5-mais, .c5-enviar, .c5-franq, .c5-pilula, .c5-lnk, .c5-bl-mais, .c5-tarefa)::after { content:""; position:absolute; left:50%; top:50%; width:max(100%, 44px); height:max(100%, 44px); translate:-50% -50%; }
+}
+
+/* ─── Saídas (L3): quem fecha fica um instante na tela, sem receber clique ─── */
+.c5-menu.c5-saindo { animation:c5-menu-sai 120ms ease-in both; pointer-events:none; }
+.c5-modal.c5-saindo, .c5-fundo-modal.c5-saindo, .c5-menu-fundo.c5-saindo { animation:c5-some 160ms ease-in both; pointer-events:none; }
+/* O painel ao lado abre e fecha pela largura: a conversa acompanha, sem salto. Por cima da conversa, desliza. */
+.c5-abrindo > .c5-folha:not(.c5-flutuante):not(.c5-cheia) { animation:c5-folha-abre var(--dur-3) var(--saida) both; }
+.c5-envolve { display:contents; }
+.c5-saindo-envolve > .c5-folha:not(.c5-flutuante):not(.c5-cheia) { animation:c5-folha-fecha 180ms var(--saida) both; pointer-events:none; }
+.c5-saindo-envolve > .c5-folha.c5-flutuante, .c5-saindo-envolve > .c5-folha.c5-cheia { animation:c5-folha-sai 180ms ease both; pointer-events:none; }
+
+/* ─── Lista de tarefas (L4) ─── */
+.c5-atividade .c5-passo { font-weight:600; color:var(--tx); margin-right:6px; font-variant-numeric:tabular-nums; }
+.c5-etapas li.c5-narra { display:block; padding:2px 0; color:var(--tx2); font-size:13px; line-height:1.5; }
+.c5-etapas li.c5-consultas { align-items:flex-start; }
+.c5-consultas-bt { color:var(--tx2); font-weight:500; border-radius:var(--r-sm); text-decoration:underline; text-decoration-color:var(--borda2); text-underline-offset:3px; }
+.c5-consultas-bt:hover { color:var(--tx); text-decoration-color:var(--tx3); }
+.c5-etapas li.c5-consultas ul { display:grid; gap:4px; margin:6px 0 0; padding:0; }
+.c5-etapas li.c5-consultas ul li { display:list-item; list-style:none; color:var(--tx3); }
+
+/* ─── Resposta (L4): linhas de até ~72 letras e títulos de verdade; tabela e blocos usam a largura toda ─── */
+.c5-resposta p, .c5-resposta ul, .c5-resposta ol, .c5-resposta blockquote, .c5-resposta .c5-md-titulo, .c5-resposta .c5-md-subtitulo { max-width:72ch; }
+.c5-resposta .c5-md-titulo { margin:22px 0 8px; font-size:17px; font-weight:600; line-height:1.4; letter-spacing:-.01em; color:var(--tx); text-wrap:balance; }
+.c5-resposta .c5-md-subtitulo { margin:18px 0 6px; font-size:15px; font-weight:600; line-height:1.45; color:var(--tx); }
+.c5-resposta > :is(.c5-md-titulo, .c5-md-subtitulo):first-child { margin-top:0; }
+
+.c5-fontes-det summary { cursor:pointer; width:max-content; max-width:100%; color:var(--tx3); border-radius:var(--r-sm); list-style:none; }
+.c5-fontes-det summary::-webkit-details-marker { display:none; }
+.c5-fontes-det summary::after { content:" ▾"; font-size:10px; }
+.c5-fontes-det[open] summary::after { content:" ▴"; }
+.c5-fontes-det summary:hover { color:var(--tx2); }
+.c5-fontes-det[open] { color:var(--tx3); } .c5-fontes-det[open] summary { margin-bottom:2px; }
+/* Tabela da resposta no celular: cada linha vira um cartão (a de 3 colunas espremia o texto em 68 px). */
+@container c5 (max-width:560px) {
+  .c5-resposta table.c5-tabela-cartoes thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .c5-resposta table.c5-tabela-cartoes, .c5-resposta table.c5-tabela-cartoes tbody { display:block; }
+  .c5-resposta table.c5-tabela-cartoes tr { display:grid; gap:2px; padding:10px 0; }
+  .c5-resposta table.c5-tabela-cartoes td { padding:0 !important; text-align:left !important; }
+  .c5-resposta table.c5-tabela-cartoes td:first-child { font-weight:600; color:var(--tx); }
+  .c5-resposta table.c5-tabela-cartoes td[data-r]:not(:first-child)::before { content:attr(data-r) ": "; color:var(--tx3); }
+}
+
+/* ─── Começo pessoal (L6) ─── */
+.c5-agora.c5-agora-poucos { grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); }
+.c5-agora-calmo { margin:0; font-size:13px; color:var(--tx3); }
+.c5-dica { display:flex; align-items:center; gap:12px; width:min(740px, 100%); padding:10px 14px; border-radius:var(--r-lg); background:var(--hover); font-size:13px; color:var(--tx2); animation:c5-entra var(--dur-3) var(--saida) both; }
+.c5-dica b { color:var(--tx); font-weight:600; } .c5-dica .c5-lnk { margin-left:auto; flex-shrink:0; }
+
+/* ─── Baixar em vários formatos (18/12) ─── */
+.c5-opcao .c5-ext { font-weight:400; color:var(--tx3); font-size:12px; }
+.c5-opcao[aria-busy="true"] { opacity:.7; }
+.c5-papel .c5-papel-titulo { margin:6px 0 10px; font-size:24px; line-height:1.25; font-weight:700; letter-spacing:-.01em; }
+.c5-papel .c5-papel-texto { font-size:14px; line-height:1.6; padding:2px 0; }
+.c5-papel .c5-papel-texto p, .c5-papel .c5-papel-texto ul, .c5-papel .c5-papel-texto ol, .c5-papel .c5-papel-texto .c5-md-titulo, .c5-papel .c5-papel-texto .c5-md-subtitulo { max-width:none; }
+.c5-papel .c5-papel-texto p, .c5-papel .c5-papel-texto ul, .c5-papel .c5-papel-texto ol { margin:0; }
+
+/* ─── Barras de rolagem (pedido do João, 18/12): finas, sem setas, trilho invisível; o polegar aparece discreto e
+   escurece ao passar o mouse. No Chrome e no Edge, as marcas só valem com scrollbar-color em "auto": a cor é herdada, então
+   basta zerar no .c5 (sem mexer em quem esconde a própria barra). No Firefox, que não tem as marcas, valem as
+   propriedades padrão, finas. ─── */
+@supports selector(::-webkit-scrollbar) {
+  .c5 { scrollbar-width:auto; scrollbar-color:auto; }
+  .c5 ::-webkit-scrollbar, .c5::-webkit-scrollbar { width:10px; height:10px; background:transparent; }
+  .c5 ::-webkit-scrollbar-track, .c5::-webkit-scrollbar-track { background:transparent; }
+  .c5 ::-webkit-scrollbar-button, .c5::-webkit-scrollbar-button { display:none; width:0; height:0; }
+  .c5 ::-webkit-scrollbar-corner, .c5::-webkit-scrollbar-corner { background:transparent; }
+  .c5 ::-webkit-scrollbar-thumb, .c5::-webkit-scrollbar-thumb { background-color:color-mix(in srgb, var(--tx3, #8E9999) 45%, transparent); border:3px solid transparent; background-clip:padding-box; border-radius:999px; min-height:36px; }
+  .c5 ::-webkit-scrollbar-thumb:hover, .c5::-webkit-scrollbar-thumb:hover { background-color:color-mix(in srgb, var(--tx3, #8E9999) 75%, transparent); }
+  .c5 ::-webkit-scrollbar-thumb:active, .c5::-webkit-scrollbar-thumb:active { background-color:var(--tx3, #8E9999); }
+}
+@supports not selector(::-webkit-scrollbar) {
+  .c5 { scrollbar-color:color-mix(in srgb, var(--tx3, #8E9999) 40%, transparent) transparent; }
+  .c5 * { scrollbar-width:thin; }
+  .c5 .genui-exemplos { scrollbar-width:none; }
+}

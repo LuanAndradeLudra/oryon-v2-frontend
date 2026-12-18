@@ -109,8 +109,8 @@
 /* Artefato no app */
 .c5-barrinha.c5-indet i { width:40%; animation:c5-indet 1.2s ease-in-out infinite; }
 @keyframes c5-indet { from { transform:translateX(-100%); } to { transform:translateX(250%); } }
-.c5-folha.c5-flutuante { position:absolute; inset:0; width:auto; z-index:40; border-left:0; }
-.c5-folha.c5-cheia { width:auto; flex:1; }
+.c5-folha.c5-flutuante { position:absolute; inset:0; width:auto; max-width:none; z-index:40; border-left:0; }
+.c5-folha.c5-cheia { width:auto; max-width:none; flex:1; }
 .c5-variavel { background:rgba(245,165,36,.18); color:#FCD34D; border-radius:3px; padding:0 2px; }
 [data-theme="light"] .c5 .c5-variavel { color:#92400E; }
 .c5-folha-topo .c5-t { flex:1; }

@@ -5,13 +5,14 @@
 // no meio, a não ser que ele sozinho passe de uma página. `jspdf` junta as páginas. As duas bibliotecas só carregam
 // quando a pessoa pede o PDF. Sem o kit (falha ou empresa sem cores), sai no padrão neutro e a tela avisa.
 
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { contraste, textoNoBranco } from '@/components/settings/sections/contrasteDoRelatorio'
 import { CORES_NEUTRAS, combinarRodape, marcaDaEmpresaApi, type CoresDaMarca, type EstiloDaMarca, type MarcaDaEmpresa } from '@/services/marcaDaEmpresa'
 import { BlocoDoDocumentoView, ModoDoDocumento, type Paleta } from './BlocosDoDocumento'
 import { nomeDeArquivo, type DocumentoNaTela } from './documentos'
+import { blocosDoTexto } from './markdown'
 
 // A4 em milímetros; o papel na tela tem 680 px de largura (a imagem de cada bloco entra nos 180 mm do miolo).
 const PAGINA = { largura: 210, altura: 297, lateral: 15, topo: 15, rodape: 18 } as const
@@ -84,7 +85,21 @@ interface Papel {
   data: string
 }
 
+/** O texto de um artefato (Markdown) no mesmo papel: cada parágrafo, lista ou tabela é um bloco da paginação. */
+function PapelDoTexto({ titulo, markdown, papel }: { titulo: string; markdown: string; papel: Papel }) {
+  return (
+    <MolduraDoPapel papel={papel}>
+      <div data-pdf="bloco"><h1 className="c5-papel-titulo" style={{ color: textoNoBranco(papel.cores.primaria) }}>{titulo}</h1></div>
+      {blocosDoTexto(markdown).map((b, i) => <div key={i} data-pdf="bloco" className="c5-resposta c5-papel-texto">{b}</div>)}
+    </MolduraDoPapel>
+  )
+}
+
 function PapelDoDocumento({ doc, papel }: { doc: DocumentoNaTela; papel: Papel }) {
+  return <MolduraDoPapel papel={papel}>{doc.blocos.map((b) => <div key={b.id} data-pdf="bloco"><BlocoDoDocumentoView b={b} /></div>)}</MolduraDoPapel>
+}
+
+function MolduraDoPapel({ papel, children }: { papel: Papel; children: ReactNode }) {
   const paleta = paletaDoPapel(papel.cores)
   const moderno = papel.estilo === 'moderno'
   const titulo = textoNoBranco(papel.cores.primaria)
@@ -98,7 +113,7 @@ function PapelDoDocumento({ doc, papel }: { doc: DocumentoNaTela; papel: Papel }
             {papel.logo ? <img src={papel.logo} alt="" style={{ height: 36, maxWidth: 140, objectFit: 'contain' }} /> : <span />}
             <span style={{ color: titulo, fontSize: 12 }}>{papel.data}</span>
           </div>
-          {doc.blocos.map((b) => <div key={b.id} data-pdf="bloco"><BlocoDoDocumentoView b={b} /></div>)}
+          {children}
           <div data-pdf="rodape" className="c5-papel-rodape" style={{ borderTop: `1px solid ${papel.cores.secundaria}` }}>{papel.rodape || ' '}</div>
         </ModoDoDocumento>
       </div>
@@ -148,7 +163,16 @@ export interface ResultadoDoPdf {
 }
 
 /** Gera e baixa o PDF do documento. `aoAndar(feitos, total)` conta os blocos já desenhados. */
-export async function exportarPdf(doc: DocumentoNaTela, aoAndar?: (feitos: number, total: number) => void): Promise<ResultadoDoPdf> {
+export function exportarPdf(doc: DocumentoNaTela, aoAndar?: (feitos: number, total: number) => void): Promise<ResultadoDoPdf> {
+  return montarPdf((papel) => <PapelDoDocumento doc={doc} papel={papel} />, `${nomeDeArquivo(doc.titulo)}-v${doc.versao}.pdf`, aoAndar)
+}
+
+/** O mesmo PDF com a marca, para um artefato em Markdown (relatório, análise, plano): pedido do João em 18/12. */
+export function exportarPdfDoTexto(titulo: string, markdown: string, aoAndar?: (feitos: number, total: number) => void): Promise<ResultadoDoPdf> {
+  return montarPdf((papel) => <PapelDoTexto titulo={titulo} markdown={markdown} papel={papel} />, `${nomeDeArquivo(titulo)}.pdf`, aoAndar)
+}
+
+async function montarPdf(desenhar: (papel: Papel) => ReactNode, nome: string, aoAndar?: (feitos: number, total: number) => void): Promise<ResultadoDoPdf> {
   const [{ default: html2canvas }, { jsPDF }, { papel, semMarca }] = await Promise.all([import('html2canvas'), import('jspdf'), carregarPapel()])
   const palco = document.createElement('div')
   // Fora da vista, mas desenhado (o html2canvas precisa do layout).
@@ -157,7 +181,7 @@ export async function exportarPdf(doc: DocumentoNaTela, aoAndar?: (feitos: numbe
   document.body.appendChild(palco)
   const raiz = createRoot(palco)
   try {
-    flushSync(() => raiz.render(<PapelDoDocumento doc={doc} papel={papel} />))
+    flushSync(() => raiz.render(desenhar(papel)))
     await esperarOPapel()
     const blocos = [...palco.querySelectorAll<HTMLElement>('[data-pdf="bloco"]')]
     const cabecalho = palco.querySelector<HTMLElement>('[data-pdf="cabecalho"]')
@@ -191,7 +215,7 @@ export async function exportarPdf(doc: DocumentoNaTela, aoAndar?: (feitos: numbe
       const tela = inteiro ? origem : fatia(origem, l.de / mmPorPx, l.ate / mmPorPx)
       pdf.addImage(tela.toDataURL('image/jpeg', 0.92), 'JPEG', PAGINA.lateral, PAGINA.topo + l.y, LARGURA_UTIL_MM, l.ate - l.de)
     }
-    pdf.save(`${nomeDeArquivo(doc.titulo)}-v${doc.versao}.pdf`)
+    pdf.save(nome)
     return { semMarca, paginas }
   } finally {
     raiz.unmount()

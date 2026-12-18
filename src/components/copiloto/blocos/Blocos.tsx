@@ -12,6 +12,7 @@ import { MenuC5 } from '../Camada'
 import { Contem, useChegou } from '../desenhoSeguro'
 import { destinoDaFonte } from '../fontes'
 import { FontesDoTurno, SeloDeFonte } from '../SeloDeFonte'
+import { PreviaDoWhatsApp } from '../Artefatos'
 import { codigoDoBloco } from './codigoDoBloco'
 import { Desenho as DesenhoEscrito } from './Desenho'
 import { FixarNoDashboard } from './FixarNoDashboard'
@@ -28,7 +29,8 @@ const lidos = (estados: ReadonlyArray<EstadoDaLeitura | null>): Array<ResultadoD
 const copiar = (texto: string) => void navigator.clipboard?.writeText(texto).then(() => avisar('Copiado'), () => {})
 
 /** "⋯": ver de onde veio (a tela da fonte; a métrica lida na hora mora no Dashboard), fixar a métrica e copiar em texto. */
-function MenuDoBloco({ b, titulo, fontes, daPonte, texto }: { b: BlocoDoChat; titulo: string; fontes: string[]; daPonte: boolean; texto: string }) {
+type FormaDoBloco = { tabela: boolean; aoTrocar: (tabela: boolean) => void }
+function MenuDoBloco({ b, titulo, fontes, daPonte, texto, forma }: { b: BlocoDoChat; titulo: string; fontes: string[]; daPonte: boolean; texto: string; forma?: FormaDoBloco }) {
   const [aberto, setAberto] = useState(false)
   const [painel, setPainel] = useState<string | null>(null)
   const ancora = useRef<HTMLButtonElement>(null)
@@ -44,6 +46,7 @@ function MenuDoBloco({ b, titulo, fontes, daPonte, texto }: { b: BlocoDoChat; ti
       <MenuC5 aberto={aberto} aoFechar={() => setAberto(false)} ancora={ancora} lado="baixo" alinhar="direita" largura={200} rotulo={`Ações de ${titulo}`}>
         {destino && <Link role="menuitem" className="c5-opcao c5-uma" to={destino} onClick={() => setAberto(false)}><span className="c5-txt"><span className="c5-nm">Ver os dados</span></span></Link>}
         {codigo && <FixarNoDashboard titulo={titulo} codigo={codigo} doMenu={{ painel, aoFixar: (p) => { setPainel(p); setAberto(false) } }} />}
+        {forma && <button type="button" role="menuitem" className="c5-opcao c5-uma" onClick={() => { forma.aoTrocar(!forma.tabela); setAberto(false) }}><span className="c5-txt"><span className="c5-nm">{forma.tabela ? 'Ver como gráfico' : 'Ver como tabela'}</span></span></button>}
         <button type="button" role="menuitem" className="c5-opcao c5-uma" onClick={() => { copiar(texto); setAberto(false) }}><span className="c5-txt"><span className="c5-nm">Copiar</span></span></button>
       </MenuC5>
     </>
@@ -51,7 +54,7 @@ function MenuDoBloco({ b, titulo, fontes, daPonte, texto }: { b: BlocoDoChat; ti
 }
 
 /** O cartão de um bloco: título, período, selo da fonte e menu. O nome acessível traz os números. */
-function Moldura({ b, titulo, sub, fontes = [], fontesNoMenu = fontes, daPonte = false, texto, referencia, children }: {
+function Moldura({ b, titulo, sub, fontes = [], fontesNoMenu = fontes, daPonte = false, texto, referencia, forma, children }: {
   b: BlocoDoChat
   titulo: string
   sub?: string
@@ -61,6 +64,8 @@ function Moldura({ b, titulo, sub, fontes = [], fontesNoMenu = fontes, daPonte =
   daPonte?: boolean
   texto: string
   referencia?: (el: HTMLElement | null) => void
+  /** O gráfico que também se vê como tabela (o item no menu ⋯). */
+  forma?: FormaDoBloco
   children: ReactNode
 }) {
   return (
@@ -71,7 +76,7 @@ function Moldura({ b, titulo, sub, fontes = [], fontesNoMenu = fontes, daPonte =
           {sub && <p><bdi>{sub}</bdi></p>}
         </div>
         {fontes.map((f) => <SeloDeFonte key={f} codigo={f} />)}
-        <MenuDoBloco b={b} titulo={titulo} fontes={fontesNoMenu} daPonte={daPonte} texto={texto} />
+        <MenuDoBloco b={b} titulo={titulo} fontes={fontesNoMenu} daPonte={daPonte} texto={texto} forma={forma} />
       </div>
       {children}
     </figure>
@@ -155,10 +160,12 @@ function Barras({ b }: { b: BlocoDoTipo<'barras'> }) {
     : (g.dados?.pontos ?? []).map((p) => ({ rotulo: p.rotulo, valor: p.valor, escrito: valorDoBloco(p.valor, formato), base: '' }))
   const maior = Math.max(0, ...itens.map((i) => i.valor ?? 0))
   const vazio = itens.every((i) => i.valor === null)
+  const [tabela, setTabela] = useFormaDoBloco('barras')
   return (
-    <Moldura b={b} titulo={b.titulo} sub={b.leitura ? origemDaLeitura(b.titulo, b.leitura.periodo, g.dados) : b.sub} fontes={b.fonte ? [b.fonte] : []} daPonte={!!b.leitura} texto={textoDoBloco(b, [g.dados])} referencia={g.ref}>
+    <Moldura b={b} titulo={b.titulo} sub={b.leitura ? origemDaLeitura(b.titulo, b.leitura.periodo, g.dados) : b.sub} fontes={b.fonte ? [b.fonte] : []} daPonte={!!b.leitura} texto={textoDoBloco(b, [g.dados])} referencia={g.ref} forma={{ tabela, aoTrocar: setTabela }}>
       <EsperaOuFalha e={g.e} vazio={vazio} aoTentar={g.tentarDeNovo} />
-      {!vazio && (
+      {!vazio && tabela && <TabelaDoBloco linhas={itens.map((i) => [i.rotulo, i.base ? `${i.escrito} (${i.base})` : i.escrito])} />}
+      {!vazio && !tabela && (
         <ul className="c5-bl-barras">
           {itens.map((i, k) => (
             <li key={k} className={cn(k === b.destaque && 'c5-bl-dest')}>
@@ -293,6 +300,112 @@ function Acoes({ b, aoPedir }: { b: BlocoDoTipo<'acoes'>; aoPedir?: (pedido: str
   )
 }
 
+// ── Formas novas (auditoria de UX de 17/12, L5): rosca, metas, mensagem e lista ──
+
+/** As fatias: o teal na maior (o destaque), as outras em tons neutros, como as barras. */
+const TONS_DA_ROSCA = ['var(--brand)', 'var(--c5-dado-1)', 'var(--c5-dado-2)', 'var(--c5-dado-3)', 'var(--c5-dado-4)', 'var(--c5-dado-5)']
+
+function Rosca({ b }: { b: BlocoDoTipo<'rosca'> }) {
+  const [tabela, setTabela] = useFormaDoBloco('rosca')
+  const total = b.itens.reduce((a, i) => a + Math.max(0, valorDe(i.medida)), 0)
+  const ordem = [...b.itens.keys()].sort((x, y) => valorDe(b.itens[y].medida) - valorDe(b.itens[x].medida))
+  const tom = new Map(ordem.map((k, j) => [k, TONS_DA_ROSCA[j % TONS_DA_ROSCA.length]]))
+  let inicio = 0
+  const fatias = b.itens.map((i, k) => {
+    const parte = total > 0 ? Math.max(0, valorDe(i.medida)) / total : 0
+    const f = { k, de: inicio, ate: inicio + parte }
+    inicio += parte
+    return f
+  })
+  const arco = (de: number, ate: number) => {
+    const r = 42, c = 50, a0 = 2 * Math.PI * de - Math.PI / 2, a1 = 2 * Math.PI * Math.min(ate, 0.9999) - Math.PI / 2
+    return `M ${c + r * Math.cos(a0)} ${c + r * Math.sin(a0)} A ${r} ${r} 0 ${ate - de > 0.5 ? 1 : 0} 1 ${c + r * Math.cos(a1)} ${c + r * Math.sin(a1)}`
+  }
+  return (
+    <Moldura b={b} titulo={b.titulo} sub={b.sub} fontes={b.fonte ? [b.fonte] : []} texto={textoDoBloco(b)} forma={{ tabela, aoTrocar: setTabela }}>
+      {tabela ? <TabelaDoBloco linhas={b.itens.map((i) => [i.rotulo, valorEscrito(i.medida, b.formato)])} /> : (
+        <div className="c5-bl-rosca">
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="42" className="c5-bl-rosca-fundo" />
+            {fatias.filter((f) => f.ate > f.de).map((f) => <path key={f.k} d={arco(f.de, f.ate)} stroke={tom.get(f.k)} />)}
+          </svg>
+          <ul>
+            {b.itens.map((i, k) => (
+              <li key={k}><i style={{ background: tom.get(k) }} /><bdi>{i.rotulo}</bdi><span className="c5-num">{valorEscrito(i.medida, b.formato)}</span><small className="c5-num">{total > 0 ? `${Math.round((Math.max(0, valorDe(i.medida)) / total) * 100)}%` : ''}</small></li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Moldura>
+  )
+}
+
+function Metas({ b }: { b: BlocoDoTipo<'metas'> }) {
+  return (
+    <Moldura b={b} titulo={b.titulo} sub={b.sub} fontes={b.fonte ? [b.fonte] : []} texto={textoDoBloco(b)}>
+      <ul className="c5-bl-metas">
+        {b.itens.map((i, k) => {
+          const atual = valorDe(i.atual)
+          const noAlvo = i.menor ? atual <= i.meta : atual >= i.meta
+          const parte = i.meta > 0 ? Math.min(1, i.menor ? i.meta / Math.max(atual, 1e-9) : atual / i.meta) : 0
+          return (
+            <li key={k} className={cn(noAlvo ? 'c5-bl-meta-ok' : 'c5-bl-meta-abaixo')}>
+              <div><bdi>{i.rotulo}</bdi><b className="c5-num">{valorEscrito(i.atual, i.formato)}</b></div>
+              <span className="c5-bl-meta-trilho" aria-hidden="true"><span style={{ width: `${parte * 100}%` }} /></span>
+              <small>{noAlvo ? 'No alvo' : i.menor ? 'Acima do limite' : 'Abaixo da meta'} · meta {i.menor ? 'até' : 'de'} <span className="c5-num">{valorDoBloco(i.meta, i.formato)}</span></small>
+            </li>
+          )
+        })}
+      </ul>
+    </Moldura>
+  )
+}
+
+function Mensagem({ b }: { b: BlocoDoTipo<'mensagem'> }) {
+  return (
+    <Moldura b={b} titulo={b.titulo} sub={b.nota} texto={textoDoBloco(b)}>
+      <PreviaDoWhatsApp texto={b.texto} />
+      <Ressalva b={b} />
+    </Moldura>
+  )
+}
+
+function Lista({ b, aoPedir }: { b: BlocoDoTipo<'lista'>; aoPedir?: (pedido: string) => void }) {
+  return (
+    <Moldura b={b} titulo={b.titulo} sub={b.sub} texto={textoDoBloco(b)}>
+      <ol className="c5-bl-lista">
+        {b.itens.map((i, k) => (
+          <li key={k}>
+            <span className="c5-bl-lista-n c5-num" aria-hidden="true">{k + 1}</span>
+            <span><bdi>{i.rotulo}</bdi>{i.detalhe && <small><bdi>{i.detalhe}</bdi></small>}</span>
+            {i.pedido && <button type="button" className="c5-bt-sec" title={`Vai pedir: “${i.pedido}”`} disabled={!aoPedir} onClick={() => aoPedir?.(i.pedido!)}>Pedir</button>}
+          </li>
+        ))}
+      </ol>
+      <Ressalva b={b} />
+    </Moldura>
+  )
+}
+
+/** "Ver como tabela": a escolha vale para o tipo de gráfico, e fica guardada no navegador. */
+function useFormaDoBloco(tipo: 'barras' | 'rosca'): [boolean, (tabela: boolean) => void] {
+  const chave = `copiloto:forma:${tipo}`
+  const [tabela, setTabela] = useState(() => { try { return localStorage.getItem(chave) === 'tabela' } catch { return false } })
+  const trocar = (t: boolean) => {
+    setTabela(t)
+    try { if (t) localStorage.setItem(chave, 'tabela'); else localStorage.removeItem(chave) } catch { /* sem armazenamento: vale só agora */ }
+  }
+  return [tabela, trocar]
+}
+
+function TabelaDoBloco({ linhas }: { linhas: string[][] }) {
+  return (
+    <table className="c5-bl-tabela">
+      <tbody>{linhas.map((l, k) => <tr key={k}><th scope="row"><bdi>{l[0]}</bdi></th>{l.slice(1).map((c, j) => <td key={j} className="c5-num">{c}</td>)}</tr>)}</tbody>
+    </table>
+  )
+}
+
 // ── O bloco, a planta e o que não passou ─────────────────────────────────────
 
 const POR_QUE_CONFERIR = { nao_bateu: 'Um número daqui não bateu com os dados que li.', sem_comparar: 'Não consegui conferir os números daqui com os dados que li.' } as const
@@ -333,6 +446,10 @@ function Desenho({ b, aoPedir }: { b: BlocoDoChat; aoPedir?: (pedido: string) =>
     case 'plano': return <Plano b={b} />
     case 'fluxo': return <Moldura b={b} titulo={b.titulo} texto={textoDoBloco(b)}><Fluxo b={b} /><Ressalva b={b} /></Moldura>
     case 'acoes': return <Acoes b={b} aoPedir={aoPedir} />
+    case 'rosca': return <Rosca b={b} />
+    case 'metas': return <Metas b={b} />
+    case 'mensagem': return <Mensagem b={b} />
+    case 'lista': return <Lista b={b} aoPedir={aoPedir} />
     case 'desenho': return <DesenhoEscrito id={b.id} />
   }
 }

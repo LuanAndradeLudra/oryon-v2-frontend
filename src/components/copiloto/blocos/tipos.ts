@@ -7,7 +7,7 @@ import type { Formato } from '../documentos'
 
 export type { Formato }
 
-export const TIPOS_DO_CHAT = ['numeros', 'barras', 'linha', 'comparativo', 'alerta', 'plano', 'fluxo', 'acoes'] as const
+export const TIPOS_DO_CHAT = ['numeros', 'barras', 'linha', 'comparativo', 'alerta', 'plano', 'fluxo', 'acoes', 'rosca', 'metas', 'mensagem', 'lista'] as const
 export type TipoDoChat = (typeof TIPOS_DO_CHAT)[number]
 
 /** Um valor, ou uma conta que a tela faz (`num` ÷ `den`, em porcentagem). */
@@ -44,6 +44,10 @@ export type BlocoDoChat =
   | { tipo: 'plano'; titulo: string; sub?: string; etapas: Array<{ quando?: string; titulo: string; linha?: string; agora?: true; estimativa?: Estimativa }>; semFonte?: true }
   | { tipo: 'fluxo'; titulo: string; nos: Array<{ id: string; rotulo: string; forma: 'inicio' | 'passo' | 'decisao' | 'fim' }>; ligacoes: Array<{ de: string; para: string; rotulo?: string }>; semFonte?: true }
   | { tipo: 'acoes'; itens: Array<{ rotulo: string; pedido: string }> }
+  | { tipo: 'rosca'; titulo: string; sub?: string; fonte?: string; formato: Formato; itens: Array<{ rotulo: string; medida: Medida }> }
+  | { tipo: 'metas'; titulo: string; sub?: string; fonte?: string; itens: Array<{ rotulo: string; formato: Formato; atual: Medida; meta: number; menor?: true }> }
+  | { tipo: 'mensagem'; titulo: string; texto: string; nota?: string; semFonte?: true }
+  | { tipo: 'lista'; titulo: string; sub?: string; itens: Array<{ rotulo: string; detalhe?: string; pedido?: string }>; semFonte?: true }
   /** O lugar de um desenho escrito (`desenhos.ts`). */
   | { tipo: 'desenho'; id: string }
 export type BlocoDoTipo<T extends BlocoDoChat['tipo']> = Extract<BlocoDoChat, { tipo: T }>

@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
 import { IconeC5 } from './IconesDoCopiloto'
 import { assinarAvisos, fecharAviso, lerAvisos } from './avisos'
+import { SAIDA_CURTA_MS, useSaida } from './saida'
 
 export function CamadaC5({ children }: { children: ReactNode }) {
   if (typeof document === 'undefined') return null
@@ -79,16 +80,19 @@ export function MenuC5({ aberto, aoFechar, ancora, lado = 'cima', alinhar = 'esq
     document.addEventListener('keydown', tecla, true)
     return () => { document.removeEventListener('pointerdown', fora, true); document.removeEventListener('keydown', tecla, true) }
   }, [aberto, aoFechar, ancora, manterFoco])
-  if (!aberto) return null
+  const { montado, saindo } = useSaida(aberto, SAIDA_CURTA_MS)
+  if (!montado) return null
   return (
     <CamadaC5>
-      {celular && <div className="c5-menu-fundo" onClick={aoFechar} />}
-      <div ref={ref} role={papel} aria-label={rotulo} className={cn('c5-menu', celular && 'c5-folha-baixo', className)} style={celular ? undefined : { ...pos, position: 'fixed' }}>
+      {celular && <div className={cn('c5-menu-fundo', saindo && 'c5-saindo')} onClick={saindo ? undefined : aoFechar} />}
+      <div ref={ref} role={papel} aria-label={rotulo} aria-hidden={saindo || undefined} inert={saindo || undefined} className={cn('c5-menu', celular && 'c5-folha-baixo', saindo && 'c5-saindo', className)} style={celular ? undefined : { ...pos, position: 'fixed' }}>
         {children}
       </div>
     </CamadaC5>
   )
 }
+
+const FOCAVEIS = ['a[href]', 'button', 'input', 'select', 'textarea', 'summary', 'iframe', '[tabindex]'].map((s) => `${s}:not([tabindex="-1"])`).join(', ')
 
 export function ModalC5({ aberto, aoFechar, rotulo, tipo, className, children }: {
   aberto: boolean
@@ -98,17 +102,38 @@ export function ModalC5({ aberto, aoFechar, rotulo, tipo, className, children }:
   className?: string
   children: ReactNode
 }) {
+  const janela = useRef<HTMLDivElement>(null)
+  // Quem chama passa uma função nova a cada desenho: o efeito não pode recomeçar (devolveria o foco no meio).
+  const fechar = useRef(aoFechar)
+  fechar.current = aoFechar
+  // A janela prende o foco enquanto está aberta e o devolve a quem a abriu (WCAG 2.4.3): sem isso o foco ficava no
+  // botão atrás dela, e o Tab andava pela página escondida.
   useEffect(() => {
     if (!aberto) return
-    const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); aoFechar() } }
+    const antes = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const el = janela.current
+    if (el && !el.contains(document.activeElement)) (el.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? el).focus({ preventScroll: true })
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); fechar.current(); return }
+      if (e.key !== 'Tab' || !el) return
+      const focaveis = [...el.querySelectorAll<HTMLElement>(FOCAVEIS)].filter((x) => !x.hasAttribute('disabled') && !x.closest('[hidden]'))
+      if (!focaveis.length) { e.preventDefault(); return }
+      const [primeiro, ultimo] = [focaveis[0], focaveis[focaveis.length - 1]]
+      if (e.shiftKey && (document.activeElement === primeiro || document.activeElement === el)) { e.preventDefault(); ultimo.focus() }
+      else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primeiro.focus() }
+    }
     document.addEventListener('keydown', tecla, true)
-    return () => document.removeEventListener('keydown', tecla, true)
-  }, [aberto, aoFechar])
-  if (!aberto) return null
+    return () => {
+      document.removeEventListener('keydown', tecla, true)
+      if (antes?.isConnected) antes.focus({ preventScroll: true })
+    }
+  }, [aberto])
+  const { montado, saindo } = useSaida(aberto)
+  if (!montado) return null
   return (
     <CamadaC5>
-      <div className="c5-fundo-modal" onClick={aoFechar} />
-      <div role={tipo === 'confirma' ? 'alertdialog' : 'dialog'} aria-modal="true" aria-label={rotulo} className={cn('c5-modal', tipo && `c5-${tipo}`, className)}>
+      <div className={cn('c5-fundo-modal', saindo && 'c5-saindo')} onClick={saindo ? undefined : aoFechar} />
+      <div ref={janela} tabIndex={-1} role={tipo === 'confirma' ? 'alertdialog' : 'dialog'} aria-modal="true" aria-label={rotulo} aria-hidden={saindo || undefined} inert={saindo || undefined} className={cn('c5-modal', tipo && `c5-${tipo}`, saindo && 'c5-saindo', className)}>
         {children}
       </div>
     </CamadaC5>

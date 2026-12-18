@@ -29,6 +29,10 @@ function frasesDasFontes(fontes: FonteDaConferencia[]): string {
   return [...porMomento].map(([lido, nomes]) => `${[...nomes].join(', ')}${lido ? ` · lido em ${lido}` : ''}`).join('; ')
 }
 
+/** Até isto a lista de fontes cabe numa linha e fica à mostra. */
+const LISTA_CURTA = 90
+const rotuloDasFontes = (n: number) => (n === 1 ? 'De onde vieram: 1 fonte' : `De onde vieram: ${n} fontes`)
+
 export function OrigemDosNumeros({ t }: { t: TurnoNaTela }) {
   const c = t.conferencia
   const consultadas = fontesDoTurno(t)
@@ -52,7 +56,10 @@ export function OrigemDosNumeros({ t }: { t: TurnoNaTela }) {
             <ul className="c5-pontos">{sentido.map((p, i) => <li key={i}>{PONTO_A_CONFERIR[p.pergunta]}: “<bdi>{p.trecho}</bdi>”</li>)}</ul>
           </span>
         )}
-        {fontes && <span className="c5-linha-o">{fontes}</span>}
+        {/* Auditoria de UX (17/12, L4): a lista de fontes passava de 3 linhas cinza; longa, fica recolhida, a um clique. */}
+        {fontes && (fontes.length <= LISTA_CURTA
+          ? <span className="c5-linha-o">{fontes}</span>
+          : <details className="c5-linha-o c5-fontes-det"><summary>{rotuloDasFontes(c?.fontes.length || consultadas.length)}</summary>{fontes}</details>)}
       </span>
     </div>
   )

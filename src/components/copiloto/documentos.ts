@@ -269,7 +269,7 @@ export function planilhasDoDocumento(d: Pick<DocumentoNaTela, 'blocos'>): Planil
 }
 
 export const nomeDeArquivo = (t: string, padrao = 'documento') =>
-  t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || padrao
+  t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48).replace(/-+$/, '') || padrao
 
 /** Em reais quando o nome da coluna traz "R$" (a mesma regra do texto que o gateway confere). */
 export const colunaEmReais = (coluna: string) => coluna.includes('R$')
