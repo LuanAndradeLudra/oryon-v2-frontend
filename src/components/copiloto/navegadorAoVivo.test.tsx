@@ -69,10 +69,23 @@ describe('o painel do navegador', () => {
   }, 15_000)
 })
 
+describe('o domínio em destaque não é enganado pelo corte (item 6 da revisão)', () => {
+  it('o nome longo que termina em "app.oryon.com.br" no 200º caractere mostra o domínio de verdade', () => {
+    const rotulos = `${Array.from({ length: 4 }, () => 'x'.repeat(40)).join('.')}.`
+    const enchimento = `${'y'.repeat(200 - ('https://'.length + rotulos.length + 'app.oryon.com.br'.length) - 1)}.`
+    const endereco = `https://${rotulos}${enchimento}app.oryon.com.br.evil.com/login`
+    expect(endereco.slice(0, 200).endsWith('app.oryon.com.br')).toBe(true)
+    expect(lerQuadro({ imagem: QUADRO, endereco })).toMatchObject({ dominio: 'evil.com' })
+  })
+})
+
 describe('o quadro que chega', () => {
   it('só vira imagem se for base64 de tamanho razoável; endereço vem sem caractere de direção', () => {
     expect(lerQuadro({ imagem: QUADRO, endereco: 'https://a.com\u202e/x' })).toEqual({ src: `data:image/jpeg;base64,${QUADRO}`, endereco: 'https://a.com/x', antes: '', dominio: 'a.com' })
     expect(lerQuadro({ imagem: QUADRO, endereco: 'https://www.saude.rj.gov.br/x' })).toMatchObject({ antes: 'www.saude.', dominio: 'rj.gov.br' })
+    // Item 6 da revisão: o domínio registrável vem de uma lista curta de sufixos de dois níveis; fora dela, os 2 últimos.
+    expect(lerQuadro({ imagem: QUADRO, endereco: 'https://app.oryon.com.br.ag/login' })).toMatchObject({ antes: 'app.oryon.com.', dominio: 'br.ag' })
+    expect(lerQuadro({ imagem: QUADRO, endereco: 'https://loja.co.uk/' })).toMatchObject({ antes: '', dominio: 'loja.co.uk' })
     expect(lerQuadro({ imagem: QUADRO, endereco: 'https://blog.clinica.com.br/' })).toMatchObject({ antes: 'blog.', dominio: 'clinica.com.br' })
     expect(lerQuadro({ imagem: QUADRO, endereco: 'não é endereço' })).toMatchObject({ antes: '', dominio: '' })
     expect(lerQuadro({ imagem: 'javascript:alert(1)' })).toBeNull()
