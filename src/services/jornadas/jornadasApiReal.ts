@@ -497,8 +497,8 @@ export const jornadasApiReal: JornadasApi = {
 
   async exportarInscricoes(id, filtro?: FiltroDeInscricoes) {
     return getTexto(`/v1/journeys/${id}/enrollments.csv`, {
-      situation: filtro?.situacao,
-      status: filtro?.status,
+      situation: filtro?.situacao ?? undefined,
+      status: filtro?.status ?? undefined,
       node: filtro?.passo ?? undefined,
       version: filtro?.versao ?? undefined,
       search: filtro?.busca,
