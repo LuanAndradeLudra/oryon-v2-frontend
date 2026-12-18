@@ -115,10 +115,19 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean) {
   const [legenda, setLegenda] = useState<string | null>(null)
   const ultimoQuadro = useRef(0)
   const contagem = useRef(0)
+  /** A conversa acompanhada: trocar só o painel (aberto ou fechado) reconecta sem apagar o que a tela já mostra. */
+  const acompanhada = useRef<string | null>(null)
 
   useEffect(() => {
+    const chave = conversaId && ativo ? conversaId : null
+    if (acompanhada.current !== chave) {
+      acompanhada.current = chave
+      ultimoQuadro.current = 0
+      setQuadro(null)
+      setPonteiro(null)
+      setLegenda(null)
+    }
     if (!conversaId || !ativo) return
-    ultimoQuadro.current = 0
     const parar = acompanharNavegador(conversaId, (ev) => {
       if (ev.tipo === 'ponteiro') {
         const p = lerPonteiro(ev, ++contagem.current)
@@ -137,13 +146,14 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean) {
       if (!ultimoQuadro.current) setFechado(false)
       ultimoQuadro.current = Date.now()
       setQuadro(q)
-    })
+    }, undefined, !fechado)
     // Sem quadro novo por um tempo, a página fechou.
     const vigia = window.setInterval(() => {
       if (ultimoQuadro.current && Date.now() - ultimoQuadro.current > SEM_QUADRO_MS) { ultimoQuadro.current = 0; setQuadro(null); setFechado(false); setPonteiro(null); setLegenda(null) }
     }, 1_000)
-    return () => { parar(); window.clearInterval(vigia); setQuadro(null); setPonteiro(null); setLegenda(null) }
-  }, [conversaId, ativo])
+    return () => { parar(); window.clearInterval(vigia) }
+    // O painel fechado reconecta avisando o gateway: sem ninguém olhando o painel, o Copiloto não faz pausas.
+  }, [conversaId, ativo, fechado])
 
   // `quadro`: o mais novo, enquanto a página está aberta (a linha na conversa); `aberto`: o painel lateral.
   return { quadro, ponteiro, legenda, aberto: Boolean(quadro) && !fechado, fechar: () => setFechado(true), abrir: () => setFechado(false) }

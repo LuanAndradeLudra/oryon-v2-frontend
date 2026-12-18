@@ -75,6 +75,22 @@ describe('o painel do navegador', () => {
     expect(within(janela).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Fechar'])
   })
 
+  it('fechar o painel avisa o gateway (sem cursor nem pausas) e não apaga a linha; reabrir volta ao normal', async () => {
+    const g = gateway()
+    tela()
+    await g.emitir(['turno', { pedido: 'Veja o preço no site' }], ['ferramenta_propria', { id: 'u1', nome: 'abrir_pagina', rotulo: 'Abriu uma página' }])
+    await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: 'https://exemplo.com.br' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Fechar' }))
+    await waitFor(() => expect(g.conexoesDoNavegador).toContain('?painel=fechado'))
+    expect(screen.getByRole('button', { name: /Navegador ao vivo/ }).textContent).toContain('exemplo.com.br')
+    await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: 'https://exemplo.com.br/b' })
+    // O quadro seguinte da mesma página não reabre o painel que a pessoa fechou.
+    expect(screen.queryByRole('region', { name: /na internet/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Navegador ao vivo/ }))
+    await screen.findByRole('region', { name: /na internet/ })
+    await waitFor(() => expect(g.conexoesDoNavegador.at(-1)).toBe(''))
+  })
+
   it('o ponteiro fora da tela fica na borda, e sem a tela do navegador não vira cursor', () => {
     expect(lerPonteiro({ acao: 'apontar', x: 5_000, y: -50, largura: 10, altura: 10, tela: { largura: 1000, altura: 500 } }, 1)).toMatchObject({ x: 100, y: 0 })
     expect(lerPonteiro({ acao: 'apontar', x: 1, y: 1, largura: 1, altura: 1 }, 1)).toBeNull()

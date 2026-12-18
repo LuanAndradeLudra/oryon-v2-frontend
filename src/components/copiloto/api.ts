@@ -601,8 +601,9 @@ export const acompanharTrilha = (
 ) => acompanharSse((ultimo) => `/copiloto/conversas/${conversaId}/eventos?desde=${ultimo}`, desde, aoChegar, aoMudarConexao)
 
 /** Onda 5, §5.2: o quadro do navegador da conversa (um JPEG reduzido por segundo, só enquanto há página aberta; nada é gravado). */
-export const acompanharNavegador = (conversaId: string, aoChegar: (ev: EventoDaTrilha) => void, aoMudarConexao?: (conectado: boolean) => void) =>
-  acompanharSse(() => `/copiloto/conversas/${conversaId}/navegador/ao-vivo`, 0, aoChegar, aoMudarConexao)
+// `painelAberto` falso: a pessoa fechou o painel e ficou só a linha; o Copiloto não desacelera para mostrar o cursor.
+export const acompanharNavegador = (conversaId: string, aoChegar: (ev: EventoDaTrilha) => void, aoMudarConexao?: (conectado: boolean) => void, painelAberto = true) =>
+  acompanharSse(() => `/copiloto/conversas/${conversaId}/navegador/ao-vivo${painelAberto ? '' : '?painel=fechado'}`, 0, aoChegar, aoMudarConexao)
 
 /** Onda 5, §4: a lista ao vivo da pessoa (`conversa { id, estado, esperando, tarefa }` a cada mudança). */
 export const acompanharLista = (aoChegar: (ev: EventoDaTrilha) => void, aoMudarConexao?: (conectado: boolean) => void) =>

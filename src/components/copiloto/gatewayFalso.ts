@@ -20,13 +20,15 @@ export function gatewayFalso(responder: (c: Chamada) => Resposta | Promise<Respo
   let trilha: ReadableStreamDefaultController<Uint8Array> | null = null
   let lista: ReadableStreamDefaultController<Uint8Array> | null = null
   let navegador: ReadableStreamDefaultController<Uint8Array> | null = null
+  /** Cada conexão do navegador ao vivo, pela consulta ("" ou "?painel=fechado"). */
+  const conexoesDoNavegador: string[] = []
   let seq = 0
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const endereco = new URL(url)
     const caminho = endereco.pathname.replace('/copiloto', '')
     // A lista ao vivo (`/eventos`) e o quadro do navegador são trilhas à parte da trilha da conversa.
     if (caminho === '/eventos') return new Response(new ReadableStream<Uint8Array>({ start: (c) => { lista = c } }))
-    if (caminho.endsWith('/navegador/ao-vivo')) return new Response(new ReadableStream<Uint8Array>({ start: (c) => { navegador = c } }))
+    if (caminho.endsWith('/navegador/ao-vivo')) return conexoesDoNavegador.push(endereco.search), new Response(new ReadableStream<Uint8Array>({ start: (c) => { navegador = c } }))
     if (caminho.endsWith('/eventos')) return new Response(new ReadableStream<Uint8Array>({ start: (c) => { trilha = c } }))
     const c: Chamada = { metodo: init.method ?? 'GET', caminho, corpo: typeof init.body === 'string' ? JSON.parse(init.body) : {}, consulta: Object.fromEntries(endereco.searchParams) }
     chamadas.push(c)
@@ -37,6 +39,7 @@ export function gatewayFalso(responder: (c: Chamada) => Resposta | Promise<Respo
   }))
   return {
     chamadas,
+    conexoesDoNavegador,
     de: (metodo: string, fim: string) => chamadas.filter((c) => c.metodo === metodo && c.caminho.endsWith(fim)),
     /** Grava eventos na trilha da conversa aberta, como o gateway faz. */
     emitir: async (...eventos: Array<[tipo: string, dados?: Record<string, unknown>]>) => {
