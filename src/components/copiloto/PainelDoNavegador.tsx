@@ -130,7 +130,7 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
       setLegenda(null)
     }
     if (!chave) return
-    const parar = acompanharNavegador(conversaId, (ev) => {
+    const parar = acompanharNavegador(chave, (ev) => {
       if (ev.tipo === 'ponteiro') {
         const p = lerPonteiro(ev, ++contagem.current)
         if (p) setPonteiro(p)
