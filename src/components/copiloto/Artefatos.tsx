@@ -132,12 +132,13 @@ const maximoDaFolha = (folha: HTMLElement | null) => {
 }
 
 /** A folha ao lado (ou por cima): o topo com glifo, título e ações, e o corpo. Artefato e arquivo usam a mesma. Ao lado, a borda esquerda arrasta. */
-export function MolduraDaFolha({ rotulo, glifo, titulo, subtitulo, meio, acoes, topoExtra, rotuloFechar, aoFechar, flutuante, cheia, aoLarguraTotal, children }: {
+export function MolduraDaFolha({ rotulo, glifo, titulo, subtitulo, guias, meio, acoes, topoExtra, rotuloFechar, aoFechar, flutuante, cheia, aoLarguraTotal, children }: {
   rotulo: string
   glifo: NomeDoIcone
   titulo: string
   subtitulo: string
   /** Entre o título e as ações (as versões ‹ v2 ›). */
+  guias?: ReactNode
   meio?: ReactNode
   /** As ações antes de "Largura total" e "Fechar". */
   acoes: ReactNode
@@ -174,10 +175,12 @@ export function MolduraDaFolha({ rotulo, glifo, titulo, subtitulo, meio, acoes, 
           className="c5-alca c5-alca-folha"
         />
       )}
-      <div className="c5-folha-topo">
+      <div className={guias ? 'c5-folha-topo c5-guias-topo' : 'c5-folha-topo'}>
+        {guias ?? <>
         <span className="c5-glifo"><IconeC5 nome={glifo} tamanho={16} /></span>
         <span className="c5-t"><b title={titulo}>{titulo}</b><small>{subtitulo}</small></span>
         {meio}
+        </>}
         <span className="c5-dir">
           {acoes}
           {aoLarguraTotal && !flutuante && <button type="button" className="c5-icbt" aria-label="Largura total" title="Largura total" aria-pressed={Boolean(cheia)} onClick={aoLarguraTotal}><IconeC5 nome="expandir" tamanho={16} /></button>}

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { Conversa } from './Conversa'
+import { destinoDaBarra } from './Navegador'
 import { gatewayFalso } from './gatewayFalso'
 import { lerPonteiro, lerQuadro } from './PainelDoNavegador'
 
@@ -18,6 +19,27 @@ const tela = () => render(<MemoryRouter><Conversa conversaId="c1" aoMudarConvers
 const gateway = () => gatewayFalso((c) => (c.metodo === 'GET' && c.caminho.endsWith('/versoes') ? { corpo: { versoes: [] } } : { corpo: { modo: 'perguntar', nivel: 'auto' } }))
 
 describe('o painel do navegador', () => {
+  it('separa pesquisa de endereço e descarta protocolos e credenciais inadequados', () => {
+    expect(destinoDaBarra(' exemplo.com.br/a ')).toBe('https://exemplo.com.br/a')
+    expect(destinoDaBarra('café e chá')).toBe('https://www.google.com/search?q=caf%C3%A9%20e%20ch%C3%A1')
+    expect(destinoDaBarra('javascript:alert(1)')).toBe('')
+    expect(destinoDaBarra('https://nome:senha@exemplo.com')).toBe('')
+  })
+  it('abre um site pela barra e alterna para o PDF sem encerrar a página', async () => {
+    const g = gateway()
+    render(<MemoryRouter><Conversa conversaId="c1" aoMudarConversa={() => {}} cabecalho={{ recentes: [], aoEscolher: vi.fn(), aoNova: vi.fn() }} /></MemoryRouter>)
+    await g.emitir(['turno', { pedido: 'Monte o relatório' }], ['arquivo', { id: 'p1', nome: 'relatorio.pdf', mime: 'application/pdf', tamanho: 500 }], ['fim_turno', { motivo: 'end_turn' }])
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir o navegador' }))
+    const campo = await screen.findByLabelText('Endereço do site')
+    fireEvent.change(campo, { target: { value: 'exemplo.com.br' } })
+    fireEvent.submit(campo.closest('form')!)
+    await waitFor(() => expect(g.de('POST', '/navegador/abrir')[0]?.corpo).toEqual({ endereco: 'https://exemplo.com.br/' }))
+    await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: 'https://exemplo.com.br/' })
+    fireEvent.click(screen.getByRole('button', { name: /Artefatos/ }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /relatorio.pdf/ }))
+    expect(await screen.findByRole('region', { name: 'Arquivo: relatorio.pdf' })).toBeTruthy()
+    expect(g.de('POST', '/navegador/fechar')).toHaveLength(0)
+  })
   it('só abre a janela depois que o Copiloto usa o navegador, e mostra o quadro com o endereço', async () => {
     const g = gateway()
     tela()
@@ -34,7 +56,7 @@ describe('o painel do navegador', () => {
     expect(screen.getByRole('button', { name: /Navegador ao vivo/ }).textContent).toContain('exemplo.com.br')
   })
 
-  it('o domínio vem em destaque, com o selo "Site externo", e nada na imagem é clicável (M3)', async () => {
+  it('o domínio vem em destaque, com o selo "Site externo", e o controle manual fica bloqueado durante o turno (M3)', async () => {
     const g = gateway()
     tela()
     await g.emitir(['turno', { pedido: 'Veja o preço no site' }], ['ferramenta_propria', { id: 'u1', nome: 'abrir_pagina', rotulo: 'Abriu uma página' }])
@@ -48,10 +70,10 @@ describe('o painel do navegador', () => {
     expect(img.getAttribute('draggable')).toBe('false')
     expect(img.closest('a, button, [role=button], [tabindex]')).toBeNull()
     expect(janela.querySelectorAll('a')).toHaveLength(0)
-    expect(within(janela).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Fechar'])
+    expect(within(janela).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Nova guia', 'Fechar', 'Voltar', 'Avançar', 'Recarregar', 'Copiar endereço', 'Diminuir zoom', '100%', 'Aumentar zoom'])
   })
 
-  it('fase 1 ao vivo: o cursor vai ao item, com contorno e pulso, e a legenda diz o que o Copiloto faz; nada disso é clicável', async () => {
+  it('fase 1 ao vivo: o cursor vai ao item, com contorno e pulso, e a legenda diz o que o Copiloto faz; o cursor não intercepta a página', async () => {
     const g = gateway()
     tela()
     await g.emitir(['turno', { pedido: 'Entre em Notícias' }], ['ferramenta_propria', { id: 'u1', nome: 'clicar', rotulo: 'Clicou' }])
@@ -72,7 +94,7 @@ describe('o painel do navegador', () => {
     await g.emitirNoNavegador('ponteiro', { acao: 'apontar', x: 'longe', y: 1, largura: 1, altura: 1, tela: { largura: 1024, altura: 640 } })
     expect(janela.querySelector('.c5-nav-clique')).toBeTruthy()
     expect(janela.querySelector('.c5-nav-camada')?.getAttribute('aria-hidden')).toBe('true')
-    expect(within(janela).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Fechar'])
+    expect(within(janela).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Nova guia', 'Fechar', 'Voltar', 'Avançar', 'Recarregar', 'Copiar endereço', 'Diminuir zoom', '100%', 'Aumentar zoom'])
   })
 
   it('fechar o painel avisa o gateway (sem cursor nem pausas) e não apaga a linha; reabrir volta ao normal', async () => {

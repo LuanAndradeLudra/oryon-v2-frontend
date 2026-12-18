@@ -28,7 +28,7 @@ import { acoesAbertas, arquivosDaConversa, conversaEmMarkdown, esperandoVoce, se
 import { FolhaDoArquivo, FolhaDoArtefato } from './Artefatos'
 import type { TrechoDoPedido } from './FolhaDoDocumento'
 import type { DocumentoNaTela } from './documentos'
-import { baixarBlob, cacheDeArquivos, type ArquivoDoCopiloto } from './arquivosGerados'
+import { baixarBlob, cacheDeArquivos, NOME_DO_VISUALIZADOR, visualizadorDoArquivo, type ArquivoDoCopiloto } from './arquivosGerados'
 import { artefatosDaConversa, NOME_DO_TIPO, type Artefato } from './leitorDeArtefatos'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { PEDIDO_DE_RETOMAR, Turno, type AcoesDoTurno } from './Turno'
@@ -497,6 +497,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   // A ordem das tarefas prontas é a da abertura: o clique conta o uso, mas não faz os botões pularem.
   const [tarefasDoComeco] = useState(tarefasDoMomento)
   const versoesDosArquivos = useMemo(() => Object.fromEntries(arquivosDaConversa(c.estado).map((a) => [a.id, { versao: a.versao, de: a.de }])), [c.estado])
+  // Os arquivos chegam em eventos separados dos blocos de texto. Uma entrada por id, mesmo em reenvios.
+  const arquivosDoMenu = useMemo(() => new Map(c.estado.turnos.flatMap((t) => t.arquivos.map((a) => [a.id, a] as const))), [c.estado.turnos])
   const desenhos = useDesenhos(conversaId, c.estado.desenhos ?? SEM_DESENHOS, c.aoVivoDesde, user?.id ?? null, c.estado.encerrada)
   const artefatos = useMemo(() => artefatosDaConversa(c.estado, (t) => separarResposta(t).resposta), [c.estado])
   const [escolha, setEscolha] = useState<{ alvo: { chave: string; seq: number } | null; ate: number }>({ alvo: null, ate: -1 })
@@ -523,6 +525,11 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   // O navegador ao vivo passa na frente enquanto a página está aberta; fechado, volta o que estava no painel.
   const navegadorNaFolha = navegador.aberto || navegadorManual
   const fecharNavegador = () => { navegador.fechar(); setNavegadorManual(false) }
+  const mostrarRecurso = () => {
+    if (!navegadorNaFolha) return
+    navegador.ocultar()
+    setNavegadorManual(false)
+  }
   const algoNaFolha = Boolean(navegadorNaFolha || grupoAberto || arquivoNaFolha || documentoNaFolha)
   const folhaAoLado = algoNaFolha && !flutuante
   useEffect(() => { aoMudarFolha?.(folhaAoLado) }, [folhaAoLado, aoMudarFolha])
@@ -575,13 +582,13 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       avisar('O pedido está na caixa. Confira e envie.')
     },
     // Clicar no cartão só abre (fechar é pelo X ou Esc).
-    abrirArtefato: (a) => escolher({ chave: a.chave, seq: a.seq }),
+    abrirArtefato: (a) => { mostrarRecurso(); escolher({ chave: a.chave, seq: a.seq }) },
     baixarArquivo: async (id, nome) => {
       if (!conversaId) return
       baixarBlob(await arquivos.obter(id), nome)
     },
-    abrirArquivo: (a) => { escolher(null); setArquivoAberto({ conversa: conversaId, arquivo: a }) },
-    abrirDocumento: (d: DocumentoNaTela) => { escolher(null); setDocumentoAberto({ conversa: conversaId, documentoId: d.documentoId }) },
+    abrirArquivo: (a) => { mostrarRecurso(); escolher(null); setArquivoAberto({ conversa: conversaId, arquivo: a }) },
+    abrirDocumento: (d: DocumentoNaTela) => { mostrarRecurso(); escolher(null); setDocumentoAberto({ conversa: conversaId, documentoId: d.documentoId }) },
     chamarDoFormulario: conversaId ? (formularioId, ferramenta, argumentos, chave) => copilotoApi.chamarDoFormulario(conversaId, formularioId, ferramenta, argumentos, chave) : undefined,
     versaoDoArtefato: (a) => (artefatos.find((g) => g.chave === a.chave)?.versoes.findIndex((v) => v.seq === a.seq) ?? 0) + 1,
     editar: conversaId && !ocupado && aoRamificar ? async (seq, novo) => {
@@ -687,14 +694,35 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       aoExportar={c.estado.turnos.length ? exportar : undefined}
       aoAbrirNavegador={conversaId ? () => { setNavegadorManual(true); navegador.abrir() } : undefined}
       compacto={compacto}
-      artefatos={artefatos.map((g) => {
-        const v = g.versoes[g.versoes.length - 1]
-        return { chave: g.chave, titulo: v.titulo, tipo: NOME_DO_TIPO[v.tipo], tipoBruto: v.tipo, versoes: g.versoes.length }
-      })}
-      artefatoAberto={mostrado?.chave ?? null}
+      artefatos={[
+        ...artefatos.map((g) => {
+          const v = g.versoes[g.versoes.length - 1]
+          return { chave: g.chave, titulo: v.titulo, tipo: NOME_DO_TIPO[v.tipo], tipoBruto: v.tipo, versoes: g.versoes.length }
+        }),
+        ...(c.estado.documentos ?? []).map((d) => ({ chave: `d:${d.documentoId}`, titulo: d.titulo, tipo: 'Documento', versoes: d.versao })),
+        ...Array.from(arquivosDoMenu.values(), (a) => {
+          const visor = visualizadorDoArquivo(a.tipo, a.nome)
+          const v = versoesDosArquivos[a.id]
+          const tipo = visor ? NOME_DO_VISUALIZADOR[visor.tipo] : 'Baixar arquivo'
+          return { chave: `f:${a.id}`, titulo: a.nome, tipo: v?.de > 1 ? `${tipo} · versão ${v.versao} de ${v.de}` : tipo, versoes: 1 }
+        }),
+      ]}
+      artefatoAberto={navegadorNaFolha ? null : arquivoNaFolha ? `f:${arquivoNaFolha.id}` : documentoNaFolha ? `d:${documentoNaFolha.documentoId}` : mostrado?.chave ?? null}
       aoAbrirArtefato={(chave) => {
+        if (chave.startsWith('f:')) {
+          const a = arquivosDoMenu.get(chave.slice(2))
+          if (!a) return
+          if (visualizadorDoArquivo(a.tipo, a.nome)) acoes.abrirArquivo?.(a)
+          else void acoes.baixarArquivo?.(a.id, a.nome).catch(() => avisar('Não consegui baixar o arquivo', 'fechar', true))
+          return
+        }
+        if (chave.startsWith('d:')) {
+          const doc = c.estado.documentos?.find((d) => d.documentoId === chave.slice(2))
+          if (doc) acoes.abrirDocumento?.(doc)
+          return
+        }
         const g = artefatos.find((x) => x.chave === chave)
-        if (g) escolher({ chave, seq: g.versoes[g.versoes.length - 1].seq })
+        if (g) acoes.abrirArtefato(g.versoes[g.versoes.length - 1])
       }}
     />
   )
@@ -768,7 +796,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       </div>
       {/* Fechar o painel anima: ele continua na tela por um instante enquanto a conversa volta a ocupar o espaço. */}
       <ComSaida chave={navegadorNaFolha ? 'n:navegador' : grupoAberto ? `a:${grupoAberto.chave}` : documentoNaFolha && conversaId && !arquivoNaFolha ? `d:${documentoNaFolha.documentoId}` : arquivoNaFolha ? `f:${arquivoNaFolha.id}` : null}>{navegadorNaFolha ? (
-        <PainelDoNavegador quadro={navegador.quadro} conversaId={conversaId} ponteiro={navegador.ponteiro} legenda={navegador.legenda} aoFechar={fecharNavegador} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
+        <PainelDoNavegador key={conversaId} ocupado={ocupado} quadro={navegador.quadro} conversaId={conversaId} ponteiro={navegador.ponteiro} legenda={navegador.legenda} aoFechar={fecharNavegador} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
       ) : grupoAberto ? (
         <FolhaDoArtefato
           key={grupoAberto.chave}

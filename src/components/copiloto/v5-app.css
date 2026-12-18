@@ -403,10 +403,7 @@
 .c5-papel .c5-tabela-wrap { overflow:visible; }
 
 /* Navegador ao vivo no painel lateral (18/12): a imagem ocupa a largura do painel; na conversa fica só a linha. */
-.c5-folha-nav { flex:1; min-height:0; overflow:auto; padding:12px 16px 16px; display:flex; flex-direction:column; gap:10px; }
-.c5-folha-nav img { display:block; width:100%; height:auto; border:1px solid var(--borda); border-radius:var(--r-md); background:var(--hover); pointer-events:none; user-select:none; }
 /* Fase 1 do navegador ao vivo: o cursor, o contorno e o pulso são desenho do app por cima do quadro, nunca da página. */
-.c5-nav-tela { position:relative; overflow:hidden; border-radius:var(--r-md); }
 .c5-nav-camada { position:absolute; inset:0; pointer-events:none; }
 .c5-nav-cursor-x, .c5-nav-cursor-y { position:absolute; inset:0; }
 .c5-nav-cursor-x { transition:transform 650ms cubic-bezier(.25,.8,.35,1); }
@@ -417,12 +414,6 @@
 .c5-nav-cursor[data-acao="clicar"] svg { transform:scale(.88); transform-origin:2px 2px; transition:transform 120ms ease-out; }
 .c5-nav-clique { position:absolute; left:-9px; top:-9px; width:22px; height:22px; border-radius:50%; border:2px solid var(--brand); animation:c5-nav-pulso 520ms ease-out forwards; }
 .c5-nav-alvo { position:absolute; border:2px solid var(--brand); border-radius:6px; box-shadow:0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent); animation:c5-nav-alvo 1600ms ease-out forwards; }
-.c5-nav-barra { display:flex; flex-wrap:wrap; gap:8px; }
-.c5-nav-barra input { flex:1; min-width:0; height:32px; padding:0 10px; border:1px solid var(--borda2); border-radius:var(--r-md); background:var(--bg); color:var(--tx); font-size:13px; }
-.c5-nav-barra button { height:32px; padding:0 12px; border-radius:var(--r-md); background:var(--brand); color:#fff; font-size:13px; font-weight:600; }
-.c5-nav-barra button:disabled { opacity:.5; }
-.c5-nav-erro { flex-basis:100%; font-size:12px; color:var(--danger); }
-.c5-nav-legenda { margin:0; font-size:13px; color:var(--tx2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 @keyframes c5-nav-pulso { from { transform:scale(.4); opacity:1; } to { transform:scale(1.6); opacity:0; } }
 @keyframes c5-nav-alvo { 0% { opacity:0; } 15% { opacity:1; } 70% { opacity:1; } 100% { opacity:0; } }
 @media (prefers-reduced-motion: reduce) {

@@ -337,6 +337,13 @@ const URI_DO_PACOTE = /^ui:\/\/[\w./-]{1,200}$/
 /** O gateway recusa acima de 2 MB; a tela também. */
 const MAX_DO_PACOTE = 2_000_000
 
+export interface GuiasDoNavegador {
+  ativa: number
+  voltar: boolean
+  avancar: boolean
+  guias: Array<{ id: number; titulo: string; endereco: string }>
+}
+
 export const copilotoApi = {
   /** Uma linha por família de versões; a busca olha o título e os pedidos da pessoa. */
   conversas: ({ cursor, busca }: { cursor?: string | null; busca?: string } = {}) => {
@@ -412,7 +419,7 @@ export const copilotoApi = {
   },
   /** Onda 5, §2.1: tira um pedido da fila (204; 409 se ele já saiu). */
   tirarDaFila: (id: string, filaId: string) => chamar<unknown>(`/copiloto/conversas/${id}/fila/${filaId}`, { method: 'DELETE' }),
-  /** "Fechar" no painel do navegador: a página fecha no serviço (204; 409 com o Copiloto trabalhando). */
+  controlarNavegador: (id: string, acao: string, dados: Record<string, unknown> = {}) => chamar<GuiasDoNavegador>(`/copiloto/conversas/${id}/navegador/controle`, json({ acao, ...dados })),
   /** A pessoa abre um site pela barra de endereço do painel, sem a IA (18/12). */
   abrirNoNavegador: (id: string, endereco: string) => chamar<{ endereco: string; titulo: string }>(`/copiloto/conversas/${id}/navegador/abrir`, json({ endereco })),
   fecharNavegador: (id: string) => chamar<unknown>(`/copiloto/conversas/${id}/navegador/fechar`, { method: 'POST' }),

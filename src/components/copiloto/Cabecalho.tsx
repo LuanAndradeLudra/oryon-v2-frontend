@@ -4,6 +4,7 @@
 // Fixar, Exportar, "Abrir na página do Copiloto" (no painel), Configurações e Apagar. À direita, o botão
 // "Artefatos (n)" com a lista da conversa e os botões de quem usa (☰, nova, fechar…).
 
+import { Globe } from 'lucide-react-original'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { ResumoDaConversa } from './api'
@@ -153,7 +154,7 @@ export function Cabecalho({ cab, conversaId, titulo, versoesDaFamilia = 1, aoExp
         )}
         {aoAbrirNavegador && (
           <button type="button" className="c5-bt-art" title="Abrir o navegador" aria-label="Abrir o navegador" onClick={aoAbrirNavegador}>
-            <IconeC5 nome="externo" tamanho={16} />
+            <Globe size={19} strokeWidth={1.6} aria-hidden />
           </button>
         )}
         {cab.fim}

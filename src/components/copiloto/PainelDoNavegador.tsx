@@ -1,22 +1,10 @@
-// ─── O navegador do Copiloto, ao vivo (onda 5, §5.2) ─────────────────────────
-//
-// Quando o Copiloto abre uma página da internet para ler, a pessoa vê o quadro, o endereço e pode fechar a
-// janela. O quadro chega do gateway só para a dona da conversa (um JPEG reduzido por segundo, sem gravar nada) e só
-// existe enquanto há página aberta: a janela some sozinha quando os quadros param. "Fechar" fecha a janela, não o
-// que o Copiloto está fazendo; quando a página fecha, a janela volta ao normal e a próxima página a abre de novo.
-// M3 da auditoria ofensiva: o quadro é só uma imagem de uma página de fora, que pode imitar a Oryon ou um login. O
-// domínio de verdade vem em destaque (o começo do nome não engana), com o selo "Site externo", e nada na imagem é
-// clicável nem arrastável.
-// Fase 1 do navegador ao vivo (docs/copiloto-v2/NAVEGADOR-AO-VIVO-FASE-1.md): o quadro vira vídeo, e por cima dele o app
-// desenha o cursor do Copiloto, o contorno do item que ele vai clicar e a legenda do que está fazendo. O cursor é só
-// desenho do app (a página não o vê nem o imita); o clique de verdade continua no serviço, com as regras de sempre.
-
+// A imagem vem do Chromium remoto. Só o gateway autoriza interações da pessoa com a página.
 import { useEffect, useRef, useState } from 'react'
 import { acompanharNavegador, copilotoApi } from './api'
 import type { EstadoDaConversa } from './estado'
 import { limpo } from './fontes'
-import { MolduraDaFolha } from './Artefatos'
-import { IconeC5 } from './IconesDoCopiloto'
+import { Navegador } from './Navegador'
+import { Globe } from 'lucide-react-original'
 
 /** As ferramentas do Copiloto que abrem ou usam uma página (onda 5, §5.2). */
 const FERRAMENTAS_DO_NAVEGADOR = new Set(['abrir_pagina', 'ler_pagina', 'clicar'])
@@ -170,57 +158,11 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
       setFechado(false)
     }, () => undefined)
   }
-  return { quadro, ponteiro, legenda, aberto: Boolean(quadro) && !fechado, fechar, abrir: () => setFechado(false) }
+  return { quadro, ponteiro, legenda, aberto: Boolean(quadro) && !fechado, fechar, ocultar: () => setFechado(true), abrir: () => setFechado(false) }
 }
 
-/**
- * O navegador ao vivo no painel lateral (pedido do João, 18/12), o mesmo dos relatórios: ajustável ao lado da
- * conversa e por cima dela no celular, como o navegador do Claude Code. Continua só imagem.
- */
-export function PainelDoNavegador({ quadro, conversaId = null, ponteiro = null, legenda = null, aoFechar, flutuante, cheia, aoLarguraTotal }: {
-  quadro: QuadroDoNavegador | null
-  /** Com a conversa, o painel ganha a barra de endereço: a pessoa abre um site sem a IA (18/12). */
-  conversaId?: string | null
-  ponteiro?: PonteiroNaTela | null
-  legenda?: string | null
-  aoFechar: () => void
-  flutuante?: boolean
-  cheia?: boolean
-  aoLarguraTotal?: () => void
-}) {
-  return (
-    <MolduraDaFolha
-      rotulo="O que o Copiloto está vendo na internet"
-      glifo="externo"
-      titulo="Navegador ao vivo"
-      subtitulo={quadro?.dominio || 'Página aberta'}
-      acoes={null}
-      rotuloFechar="Fechar"
-      aoFechar={aoFechar}
-      flutuante={flutuante}
-      cheia={cheia}
-      aoLarguraTotal={aoLarguraTotal}
-    >
-      <div className="c5-folha-nav">
-        {conversaId && <BarraDeEndereco conversaId={conversaId} />}
-        {!quadro ? <p className="c5-nav-legenda">Digite um site para abrir aqui. Depois, é só pedir ao Copiloto para trabalhar nele.</p> : <>
-        <div className="c5-navegador-rod">
-          <span className="c5-navegador-end" data-endereco title={quadro.endereco}>
-            <span className="c5-selo-externo">Site externo</span>
-            {/* Só o começo do nome encolhe com reticências: o domínio aparece sempre inteiro. */}
-            {quadro.dominio ? <bdi className="c5-navegador-nome" dir="ltr"><span className="c5-navegador-antes">{quadro.antes}</span><strong>{quadro.dominio}</strong></bdi> : <bdi>Página aberta</bdi>}
-          </span>
-        </div>
-        {/* Só a imagem de uma página de fora: nada nela é clicável nem arrastável (M3). */}
-        <div className="c5-nav-tela">
-          <img src={quadro.src} alt="Página que o Copiloto está lendo" draggable={false} />
-          <CursorDoCopiloto ponteiro={ponteiro} />
-        </div>
-        {legenda && <p className="c5-nav-legenda" aria-live="polite"><bdi>{legenda}</bdi></p>}
-        </>}
-      </div>
-    </MolduraDaFolha>
-  )
+export function PainelDoNavegador({ ponteiro = null, ...props }: Omit<React.ComponentProps<typeof Navegador>, 'children'> & { ponteiro?: PonteiroNaTela | null }) {
+  return <Navegador {...props}><CursorDoCopiloto ponteiro={ponteiro} /></Navegador>
 }
 
 /**
@@ -256,33 +198,11 @@ function CursorDoCopiloto({ ponteiro }: { ponteiro: PonteiroNaTela | null }) {
   )
 }
 
-/** A barra de endereço: abre o site no navegador da conversa, com as regras de sempre (sem login nem formulário). */
-function BarraDeEndereco({ conversaId }: { conversaId: string }) {
-  const [endereco, setEndereco] = useState('')
-  const [estado, setEstado] = useState<{ abrindo: boolean; erro: string | null }>({ abrindo: false, erro: null })
-  const abrir = (e: { preventDefault(): void }) => {
-    e.preventDefault()
-    if (!endereco.trim() || estado.abrindo) return
-    setEstado({ abrindo: true, erro: null })
-    copilotoApi.abrirNoNavegador(conversaId, endereco).then(
-      () => setEstado({ abrindo: false, erro: null }),
-      (erro: unknown) => setEstado({ abrindo: false, erro: erro instanceof Error ? erro.message : 'Não consegui abrir esse endereço.' }),
-    )
-  }
-  return (
-    <form className="c5-nav-barra" onSubmit={abrir}>
-      <input aria-label="Endereço do site" placeholder="Digite um site, como gov.br" value={endereco} onChange={(e) => setEndereco(e.target.value)} maxLength={2_000} />
-      <button type="submit" disabled={estado.abrindo || !endereco.trim()}>{estado.abrindo ? 'Abrindo…' : 'Abrir'}</button>
-      {estado.erro && <span className="c5-nav-erro" role="alert">{estado.erro}</span>}
-    </form>
-  )
-}
-
 /** Na conversa, só a linha: reabre o painel quando a pessoa o fechou. */
 export function LinhaDoNavegador({ quadro, aberto, aoAbrir }: { quadro: QuadroDoNavegador; aberto: boolean; aoAbrir: () => void }) {
   return (
     <button type="button" className="c5-linha-nav" aria-expanded={aberto} onClick={aoAbrir}>
-      <IconeC5 nome="externo" tamanho={14} />
+      <Globe size={16} strokeWidth={1.6} aria-hidden />
       <span>Navegador ao vivo</span>
       <span aria-hidden>·</span>
       <bdi dir="ltr"><strong>{quadro.dominio || 'página aberta'}</strong></bdi>
