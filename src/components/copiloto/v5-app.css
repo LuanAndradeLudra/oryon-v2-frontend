@@ -267,10 +267,15 @@
 .c5-selo-fonte:hover { background:var(--borda2); color:var(--tx); }
 
 .c5-navegador { width:min(100%, 640px); margin:0 auto 8px; padding:8px; border:1px solid var(--borda2); border-radius:var(--r-md); background:var(--raise); display:flex; flex-direction:column; gap:6px; }
-.c5-navegador img { display:block; width:100%; max-height:240px; object-fit:contain; border-radius:var(--r-sm); background:var(--hover); }
+.c5-navegador img { display:block; width:100%; max-height:240px; object-fit:contain; border-radius:var(--r-sm); background:var(--hover); pointer-events:none; user-select:none; }
 .c5-navegador-rod { display:flex; align-items:center; gap:8px; justify-content:space-between; }
 .c5-navegador-end { display:inline-flex; align-items:center; gap:6px; min-width:0; font-size:13px; color:var(--tx2); }
-.c5-navegador-end bdi { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.c5-navegador-end bdi { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:ltr; }
+/* M3: o domínio de verdade em destaque; o começo do nome, apagado (é onde a página tenta se passar por outro site). */
+.c5-navegador-end .c5-navegador-nome { display:inline-flex; min-width:0; overflow:visible; }
+.c5-navegador-end strong { flex-shrink:0; white-space:nowrap; color:var(--tx); font-weight:600; }
+.c5-navegador-antes { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--tx2); }
+.c5-selo-externo { flex-shrink:0; font-size:11px; font-weight:600; color:var(--tx); padding:1px 6px; border-radius:999px; background:var(--hover); }
 
 /* Onda 5, §8.1: o cartão do formulário num quadro isolado. Na conversa, a altura que o cartão pede (com teto); grande,
    a mesma moldura vira a folha ao lado só pelo CSS (mudar o quadro de lugar no DOM recarregaria o cartão). */

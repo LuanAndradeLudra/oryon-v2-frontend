@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { Conversa } from './Conversa'
 import { gatewayFalso } from './gatewayFalso'
@@ -28,7 +28,25 @@ describe('o painel do navegador', () => {
     await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: 'https://exemplo.com.br/precos' })
     const janela = await screen.findByRole('region', { name: /na internet/ })
     expect(janela.querySelector('img')?.getAttribute('src')).toBe(`data:image/jpeg;base64,${QUADRO}`)
-    expect(janela.textContent).toContain('https://exemplo.com.br/precos')
+    expect(janela.querySelector('strong')?.textContent).toBe('exemplo.com.br')
+    expect(janela.querySelector('[title]')?.getAttribute('title')).toBe('https://exemplo.com.br/precos')
+  })
+
+  it('o domínio vem em destaque, com o selo "Site externo", e nada na imagem é clicável (M3)', async () => {
+    const g = gateway()
+    tela()
+    await g.emitir(['turno', { pedido: 'Veja o preço no site' }], ['ferramenta_propria', { id: 'u1', nome: 'abrir_pagina', rotulo: 'Abriu uma página' }])
+    // A página que imita a Oryon no começo do nome: o domínio de verdade é o do fim.
+    await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: 'https://app.oryon.com.br.entrar-agora.com/login?volta=1' })
+    const janela = await screen.findByRole('region', { name: /na internet/ })
+    expect(janela.querySelector('strong')?.textContent).toBe('entrar-agora.com')
+    expect(janela.textContent).toContain('app.oryon.com.br.')
+    expect(within(janela).getByText('Site externo')).toBeTruthy()
+    const img = janela.querySelector('img')!
+    expect(img.getAttribute('draggable')).toBe('false')
+    expect(img.closest('a, button, [role=button], [tabindex]')).toBeNull()
+    expect(janela.querySelectorAll('a')).toHaveLength(0)
+    expect(within(janela).getAllByRole('button').map((b) => b.textContent)).toEqual(['Fechar'])
   })
 
   it('"Fechar" fecha a janela', async () => {
@@ -53,7 +71,10 @@ describe('o painel do navegador', () => {
 
 describe('o quadro que chega', () => {
   it('só vira imagem se for base64 de tamanho razoável; endereço vem sem caractere de direção', () => {
-    expect(lerQuadro({ imagem: QUADRO, endereco: 'https://a.com\u202e/x' })).toEqual({ src: `data:image/jpeg;base64,${QUADRO}`, endereco: 'https://a.com/x' })
+    expect(lerQuadro({ imagem: QUADRO, endereco: 'https://a.com\u202e/x' })).toEqual({ src: `data:image/jpeg;base64,${QUADRO}`, endereco: 'https://a.com/x', antes: '', dominio: 'a.com' })
+    expect(lerQuadro({ imagem: QUADRO, endereco: 'https://www.saude.rj.gov.br/x' })).toMatchObject({ antes: 'www.saude.', dominio: 'rj.gov.br' })
+    expect(lerQuadro({ imagem: QUADRO, endereco: 'https://blog.clinica.com.br/' })).toMatchObject({ antes: 'blog.', dominio: 'clinica.com.br' })
+    expect(lerQuadro({ imagem: QUADRO, endereco: 'não é endereço' })).toMatchObject({ antes: '', dominio: '' })
     expect(lerQuadro({ imagem: 'javascript:alert(1)' })).toBeNull()
     expect(lerQuadro({ imagem: '<img onerror=x>' })).toBeNull()
     expect(lerQuadro({ imagem: 'A'.repeat(700_000) })).toBeNull()
