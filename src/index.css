@@ -2538,51 +2538,110 @@ svg.w-5:not([data-landing-root] *) { width: 20px; height: 20px; }
 .cop-pulsar { animation: cop-pulsar 2s var(--cop-ease) infinite; }
 @media (prefers-reduced-motion: reduce) { .cop-pulsar { animation: none !important; } }
 
-/* Trazido do épico ORY-225 (prévia/ORY-225-visual-novo) em 18/12: o mesmo bloco, com reserva para os tokens
-   --foco e --color-hover, que esta base ainda não tem. */
-/* O ponto da órbita (PassagemDoCopiloto) pinta com --foco: aqui é o teal da marca. Sai ao juntar o ORY-225. */
-.passagem-entrar, .passagem-sair { --foco: var(--color-brand-500); }
-/* ── Copiloto em tela própria ────────────────────────────────────────────────
- * Entrar: um círculo no tom do Copiloto cresce de onde a pessoa clicou, a órbita dá meia volta e o
- * véu some sobre a tela pronta. Sair: o caminho inverso. Tempos espelhados em telaDoCopiloto.ts. */
-.passagem-copiloto {
+/* ── Copiloto em tela própria (trazido do épico ORY-225 em 18/12; passagem redesenhada no mesmo dia) ──────
+ * Ida: a plataforma recua em direção ao clique (escala, luz e cantos) enquanto uma onda de luz no tom da
+ * marca, com a borda girando como a órbita do símbolo, nasce do clique e cobre a tela. No centro, a órbita
+ * se desenha e o ponto dá a volta. Com a tela coberta o shell troca; uma íris abre do centro, o símbolo se
+ * desfaz nela e o Copiloto volta ao tamanho. Volta: o mesmo, mais curto, e a íris abre do botão de volta.
+ * Tempos espelhados em telaDoCopiloto.ts (TEMPOS). Só transform, opacity, clip-path e máscara. */
+@property --pa-raio { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --pa-iris { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --pa-giro { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
+
+/* A tela que recua: o fundo de trás é mais escuro que a própria tela, para dar profundidade. */
+.workspace-shell {
+  transform-origin: var(--px, 50%) var(--py, 50%);
+  transition: transform 460ms cubic-bezier(.22, 1, .36, 1), filter 460ms ease-out, border-radius 460ms ease-out;
+}
+.workspace-shell.cop-recua {
+  transform: scale(.94);
+  filter: brightness(.5) saturate(.75);
+  border-radius: 20px;
+  transition-duration: 520ms;
+  transition-timing-function: cubic-bezier(.32, .72, 0, 1);
+}
+html:has(.cop-recua) body { background: color-mix(in srgb, var(--color-surface-950) 60%, #000); }
+
+.passagem {
   position: fixed;
   inset: 0;
   z-index: 90;
-  display: grid;
-  place-items: center;
-  color: var(--color-surface-50);
-  background: var(--color-surface-950);
-}
-.passagem-entrar .passagem-copiloto { animation: passagem-abre 420ms cubic-bezier(.5, 0, .3, 1) both, passagem-some 260ms ease-out 420ms both; }
-.passagem-sair .passagem-copiloto { animation: passagem-fecha 420ms cubic-bezier(.65, 0, .35, 1) 60ms both; }
-.passagem-copiloto svg { animation: passagem-marca 620ms cubic-bezier(.23, 1, .32, 1) both; }
-.passagem-sair svg { animation-direction: reverse; animation-duration: 260ms; }
-.passagem-orbita { transform-origin: 12px 12px; animation: passagem-gira 680ms cubic-bezier(.23, 1, .32, 1) both; }
-/* O anel acompanha a borda do círculo (mesmo raio, mesma curva): é ele que se vê no tema escuro. */
-.passagem-anel {
-  position: fixed;
-  left: var(--px);
-  top: var(--py);
-  z-index: 91;
-  /* Desenhado pequeno e ampliado 5×: a mesma luz sem uma textura do tamanho de várias telas. */
-  width: 50vmax;
-  height: 50vmax;
-  margin: -25vmax 0 0 -25vmax;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, transparent 90%, color-mix(in srgb, var(--foco, var(--color-brand-500)) 22%, transparent) 97%, color-mix(in srgb, var(--foco, var(--color-brand-500)) 80%, transparent) 99.4%, transparent 100%);
   pointer-events: none;
+  --pa-tom: var(--color-brand-500);
+  /* De onde a íris abre: o centro na ida (onde o Copiloto mostra o símbolo), o botão na volta. */
+  --pa-ox: 50%;
+  --pa-oy: 50%;
 }
-.passagem-entrar .passagem-anel { animation: passagem-anel 420ms cubic-bezier(.5, 0, .3, 1) both; }
-.passagem-sair .passagem-anel { animation: passagem-anel 420ms cubic-bezier(.65, 0, .35, 1) 60ms reverse both; }
-@keyframes passagem-anel { from { transform: scale(0); opacity: 1; } 70% { opacity: .8; } to { transform: scale(5); opacity: 0; } }
-@keyframes passagem-abre { from { clip-path: circle(0 at var(--px) var(--py)); } to { clip-path: circle(125vmax at var(--px) var(--py)); } }
-@keyframes passagem-fecha { from { clip-path: circle(125vmax at var(--px) var(--py)); } to { clip-path: circle(0 at var(--px) var(--py)); } }
-@keyframes passagem-some { to { opacity: 0; } }
-@keyframes passagem-marca { from { opacity: 0; transform: scale(.7); } 40% { opacity: 1; } to { opacity: 1; transform: none; } }
-@keyframes passagem-gira { from { transform: rotate(-200deg); } to { transform: none; } }
+.passagem-sair { --pa-ox: var(--px); --pa-oy: var(--py); }
+.passagem-veu {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(70vmax 70vmax at 50% 50%, color-mix(in srgb, var(--pa-tom) 10%, var(--color-surface-950)), var(--color-surface-950) 72%);
+}
+.passagem-onda {
+  position: absolute;
+  inset: 0;
+  background: conic-gradient(from var(--pa-giro) at var(--px) var(--py), var(--pa-tom), #22D3EE, #5EEAD4, #34D399, var(--pa-tom));
+}
 
-/* A volta mora no topo da barra do Copiloto; com a barra recolhida, vira só a seta. */
+/* Cobrir: o véu cresce do clique; a onda é a borda de luz logo à frente dele. */
+.passagem-cobrir .passagem-veu,
+.passagem-cobrir .passagem-marca { clip-path: circle(var(--pa-raio) at var(--px) var(--py)); }
+.passagem-cobrir .passagem-onda {
+  -webkit-mask: radial-gradient(circle at var(--px) var(--py), transparent calc(var(--pa-raio) - 2px), #000 calc(var(--pa-raio) + 1px), rgb(0 0 0 / .3) calc(var(--pa-raio) + 16px), transparent calc(var(--pa-raio) + 96px));
+  mask: radial-gradient(circle at var(--px) var(--py), transparent calc(var(--pa-raio) - 2px), #000 calc(var(--pa-raio) + 1px), rgb(0 0 0 / .3) calc(var(--pa-raio) + 16px), transparent calc(var(--pa-raio) + 96px));
+}
+.passagem-entrar.passagem-cobrir { animation: pa-cobre 520ms cubic-bezier(.55, .05, .3, 1) both; }
+.passagem-sair.passagem-cobrir { animation: pa-cobre 380ms cubic-bezier(.55, .05, .3, 1) both; }
+
+/* Revelar: a íris abre o véu com a borda macia e um anel de luz que se apaga. */
+.passagem-revelar { --pa-raio: 300vmax; }
+.passagem-revelar .passagem-veu {
+  -webkit-mask: radial-gradient(circle at var(--pa-ox) var(--pa-oy), transparent var(--pa-iris), #000 calc(var(--pa-iris) + 90px));
+  mask: radial-gradient(circle at var(--pa-ox) var(--pa-oy), transparent var(--pa-iris), #000 calc(var(--pa-iris) + 90px));
+}
+.passagem-revelar .passagem-onda {
+  background: conic-gradient(from var(--pa-giro) at var(--pa-ox) var(--pa-oy), var(--pa-tom), #22D3EE, #5EEAD4, #34D399, var(--pa-tom));
+  -webkit-mask: radial-gradient(circle at var(--pa-ox) var(--pa-oy), transparent calc(var(--pa-iris) - 24px), rgb(0 0 0 / .55) calc(var(--pa-iris) + 8px), transparent calc(var(--pa-iris) + 70px));
+  mask: radial-gradient(circle at var(--pa-ox) var(--pa-oy), transparent calc(var(--pa-iris) - 24px), rgb(0 0 0 / .55) calc(var(--pa-iris) + 8px), transparent calc(var(--pa-iris) + 70px));
+  animation: pa-apaga 460ms ease-in both;
+}
+.passagem-entrar.passagem-revelar { animation: pa-revela 460ms cubic-bezier(.33, 0, .15, 1) both; }
+.passagem-sair.passagem-revelar { animation: pa-revela 380ms cubic-bezier(.33, 0, .15, 1) both; }
+
+/* O símbolo do Copiloto: o arco se desenha, o ponto dá a volta; na íris, ele cresce e se desfaz. */
+.passagem-marca { position: absolute; inset: 0; display: grid; place-items: center; color: var(--color-surface-50); }
+.passagem-marca svg { overflow: visible; filter: drop-shadow(0 0 18px color-mix(in srgb, var(--pa-tom) 45%, transparent)); }
+.passagem-arco { stroke-dasharray: 1; }
+.passagem-orbita { transform-origin: 12px 12px; fill: var(--pa-tom); }
+.passagem-nucleo { transform-origin: 12px 12px; }
+/* Tudo termina dentro dos 520 ms da cobertura: o símbolo está inteiro quando a íris abre. */
+.passagem-cobrir .passagem-marca svg { animation: pa-marca-entra 400ms cubic-bezier(.22, 1, .36, 1) 40ms both; }
+.passagem-cobrir .passagem-arco { animation: pa-arco 400ms cubic-bezier(.65, 0, .35, 1) 80ms both; }
+.passagem-cobrir .passagem-orbita { animation: pa-orbita 480ms cubic-bezier(.22, 1, .36, 1) 40ms both; }
+.passagem-cobrir .passagem-nucleo { animation: pa-nucleo 360ms cubic-bezier(.34, 1.56, .64, 1) 120ms both; }
+.passagem-revelar .passagem-marca svg { animation: pa-marca-sai 300ms cubic-bezier(.55, 0, 1, .45) both; }
+
+/* --pa-alcance e --pa-alcance-iris: a distância até o canto mais longe (PassagemDoCopiloto). */
+@keyframes pa-cobre { from { --pa-raio: 0px; --pa-giro: 0deg; } to { --pa-raio: var(--pa-alcance, 150vmax); --pa-giro: 220deg; } }
+@keyframes pa-revela { from { --pa-iris: 0px; --pa-giro: 220deg; } to { --pa-iris: var(--pa-alcance-iris, 150vmax); --pa-giro: 360deg; } }
+@keyframes pa-apaga { from { opacity: 1; } to { opacity: 0; } }
+@keyframes pa-marca-entra { from { opacity: 0; transform: scale(.72); } to { opacity: 1; transform: none; } }
+@keyframes pa-marca-sai { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(1.7); } }
+@keyframes pa-arco { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes pa-orbita { from { transform: rotate(-320deg); } to { transform: none; } }
+@keyframes pa-nucleo { from { transform: scale(0); } to { transform: none; } }
+
+/* Movimento reduzido: o hook já troca sem passagem; isto garante que nada se mexa se a preferência mudar no meio. */
+@media (prefers-reduced-motion: reduce) {
+  .passagem { display: none; }
+  .workspace-shell, .workspace-shell.cop-recua { transition: none; transform: none; filter: none; border-radius: 0; }
+}
+
+/* A lateral do Copiloto, na tela própria, fica um pouco mais larga (168 → 224 px): não divide mais a tela com
+   a lateral do app, e a volta cabe nela inteira, sem passar por cima da conversa. */
+.no-copiloto { --c5-larg-barra-tela: 224px; }
+.no-copiloto .c5 { --c5-larg-barra: var(--c5-larg-barra-tela); }
 .volta-do-copiloto {
   position: absolute;
   top: 10px;
@@ -2590,25 +2649,29 @@ svg.w-5:not([data-landing-root] *) { width: 20px; height: 20px; }
   z-index: 30;
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: 244px;
+  gap: 8px;
+  width: calc(var(--c5-larg-barra-tela, 224px) - 16px);
   height: 36px;
   padding: 0 10px;
   border-radius: var(--radius-md);
-  font-size: 14px;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
   color: var(--color-surface-400);
   transition: background-color 120ms ease, color 120ms ease;
 }
+.volta-do-copiloto span { overflow: hidden; text-overflow: ellipsis; }
 .volta-do-copiloto:hover { background: var(--color-hover, color-mix(in srgb, var(--color-surface-50) 8%, transparent)); color: var(--color-surface-50); }
+.volta-do-copiloto:focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: -2px; }
 .no-copiloto .c5-barra { padding-top: 46px; }
-.no-copiloto:has(.c5-barra-recolhida) .volta-do-copiloto { width: 36px; }
-.no-copiloto:has(.c5-barra-recolhida) .volta-do-copiloto span { display: none; }
+/* Sem a lateral do Copiloto (recolhida, ou escondida com a folha aberta abaixo de 1440 px), a volta vira só a
+   seta e o topo da conversa abre espaço para ela. */
+.no-copiloto:is(:has(.c5-barra-recolhida), :has(.c5-folha-cheia)) .volta-do-copiloto { width: 36px; padding: 0; justify-content: center; }
+.no-copiloto:is(:has(.c5-barra-recolhida), :has(.c5-folha-cheia)) .volta-do-copiloto span { display: none; }
 .no-copiloto .c5-barra-recolhida .c5-cab,
-.no-copiloto .c5-barra-recolhida .c5-com-folha-cheia .c5-folha-topo { padding-left: 52px; }
-/* Nesta faixa a barra do Copiloto some com a folha aberta (v5.css): a volta vira só a seta. */
+.no-copiloto .c5-folha-cheia .c5-folha-topo { padding-left: 52px; }
 @media (min-width: 1024px) and (max-width: 1439px) {
-  .no-copiloto:has(.c5-com-folha) .volta-do-copiloto { width: 36px; }
+  .no-copiloto:has(.c5-com-folha) .volta-do-copiloto { width: 36px; padding: 0; justify-content: center; }
   .no-copiloto:has(.c5-com-folha) .volta-do-copiloto span { display: none; }
-  .no-copiloto .c5-com-folha .c5-cab,
-  .no-copiloto .c5-com-folha .c5-com-folha-cheia .c5-folha-topo { padding-left: 52px; }
+  .no-copiloto .c5-com-folha .c5-cab { padding-left: 52px; }
 }

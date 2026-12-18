@@ -2,23 +2,39 @@ import { ArrowLeft } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { Passagem } from './telaDoCopiloto'
 
-/** O véu da transição: um círculo que cresce de onde a pessoa clicou, com um anel de luz
- *  na borda e a órbita da marca no centro. */
+/**
+ * A passagem para a tela do Copiloto (desenho de 18/12): uma onda de luz no tom da marca nasce do clique,
+ * com a borda girando como a órbita do símbolo; o véu cobre a tela e, no centro, a órbita se desenha e o
+ * ponto dá a volta. Na fase de revelar, uma íris abre o véu (do centro na ida, do botão na volta).
+ * Tudo decorativo: `aria-hidden`, sem foco e sem clique (o véu não segura a pessoa).
+ */
 export function PassagemDoCopiloto({ passagem }: { passagem: Passagem | null }) {
   if (!passagem) return null
-  const origem = { ['--px' as string]: `${passagem.x}px`, ['--py' as string]: `${passagem.y}px` } as React.CSSProperties
+  // O alcance de cada círculo é a distância até o canto mais longe da tela (mais a borda macia): assim a onda
+  // anda no mesmo ritmo de qualquer ponto e cobre tudo exatamente no fim da fase.
+  const w = window.innerWidth
+  const h = window.innerHeight
+  const ate = (x: number, y: number) => Math.ceil(Math.hypot(Math.max(x, w - x), Math.max(y, h - y)))
+  const iris = passagem.sentido === 'entrar' ? ate(w / 2, h / 2) : ate(passagem.x, passagem.y)
+  const origem = {
+    ['--px' as string]: `${passagem.x}px`,
+    ['--py' as string]: `${passagem.y}px`,
+    ['--pa-alcance' as string]: `${ate(passagem.x, passagem.y) + 24}px`,
+    ['--pa-alcance-iris' as string]: `${iris + 100}px`,
+  } as React.CSSProperties
   return (
-    <div aria-hidden className={`passagem-${passagem.sentido}`} style={origem}>
-      <div className="passagem-copiloto">
-        <svg viewBox="0 0 24 24" width={56} height={56}>
-          <g className="passagem-orbita">
-            <path d="M19.52 9.26A8 8 0 1 1 14.74 4.48" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-            <circle cx="17.66" cy="6.34" r="2" fill="var(--foco)" />
-          </g>
-          <circle cx="12" cy="12" r="2.2" fill="currentColor" />
-        </svg>
-      </div>
-      <i className="passagem-anel" />
+    <div aria-hidden className={`passagem passagem-${passagem.sentido} passagem-${passagem.fase}`} style={origem}>
+      <div className="passagem-veu" />
+      <div className="passagem-onda" />
+      {passagem.sentido === 'entrar' && (
+        <div className="passagem-marca">
+          <svg viewBox="0 0 24 24" width={64} height={64}>
+            <path className="passagem-arco" pathLength={1} d="M19.52 9.26A8 8 0 1 1 14.74 4.48" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            <g className="passagem-orbita"><circle cx="17.66" cy="6.34" r="2" /></g>
+            <circle className="passagem-nucleo" cx="12" cy="12" r="2.2" fill="currentColor" />
+          </svg>
+        </div>
+      )}
     </div>
   )
 }

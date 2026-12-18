@@ -45,7 +45,13 @@ function ShellLayout({ children }: { children: ReactNode }) {
   // mais como moldura em volta de um cartão de conteúdo (`--color-shell`
   // deixou de servir a essa função).
   return (
-    <div className={cn('workspace-shell flex h-screen w-screen overflow-hidden', noCopiloto && 'no-copiloto')}>
+    <>
+    {/* Na passagem, a tela inteira recua em direção ao clique (`--px`/`--py`) e volta ao tamanho com a tela nova.
+        O véu fica fora dela: um pai com transform prenderia o `position: fixed`. */}
+    <div
+      className={cn('workspace-shell flex h-screen w-screen overflow-hidden', noCopiloto && 'no-copiloto', passagem?.fase === 'cobrir' && 'cop-recua')}
+      style={passagem ? ({ ['--px' as string]: `${passagem.x}px`, ['--py' as string]: `${passagem.y}px` } as React.CSSProperties) : undefined}
+    >
       {/* Navegação por teclado: pula os 15+ itens da sidebar direto ao conteúdo */}
       <a
         href="#main-content"
@@ -58,8 +64,9 @@ function ShellLayout({ children }: { children: ReactNode }) {
           página traz o próprio cabeçalho. div (não <main>): as páginas declaram o <main> interno. */}
       <div id="main-content" ref={conteudo} tabIndex={-1} className="outline-none flex flex-1 min-w-0 overflow-hidden bg-surface-950">{children}</div>
       <Suspense fallback={null}><CopilotoPainel /></Suspense>
-      <PassagemDoCopiloto passagem={passagem} />
     </div>
+    <PassagemDoCopiloto passagem={passagem} />
+    </>
   )
 }
 
