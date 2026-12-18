@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/Input'
 import { Switch } from '@/components/ui/Switch'
 import { useToast } from '@/hooks/useToast'
 import { cn } from '@/lib/utils'
-import { ehConfirmacao, jornadasApi } from '@/services/jornadas/jornadasApi'
+import { ehConfirmacao, jornadasApi, type OpcoesDePublicar } from '@/services/jornadas/jornadasApi'
 import type { ConfirmacaoNecessaria, DestinoAoPublicar, Jornada } from '@/services/jornadas/tipos'
 import type { DiferencasDoDesenho } from '@/services/jornadas/diff'
 import { numero } from './apoio'
@@ -26,9 +26,11 @@ function daquiA(horas: number): string {
 }
 const quandoEmTexto = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
-export function PublicarJornada({ open, acao, modoInicial, notaInicial, onClose, jornada, erros, conferencia, mudancas, onVerMudancas, salvarAntes, onPronto }: {
+export function PublicarJornada({ open, acao, modoInicial, notaInicial, onClose, jornada, erros, conferencia, mudancas, onVerMudancas, salvarAntes, onPronto, podePublicar }: {
   open: boolean
   acao: 'publicar' | 'retomar'
+  /** Admin tier: publicar/retomar com prévia. Supervisor usa só "Pedir aprovação". */
+  podePublicar: boolean
   /** Abrir já com o modo escolhido (ex.: "Pôr em sombra" no menu do Publicar). */
   modoInicial?: 'shadow' | 'active'
   /** A nota de quem pediu a aprovação (o administrador publica com ela). */
@@ -62,6 +64,15 @@ export function PublicarJornada({ open, acao, modoInicial, notaInicial, onClose,
   const mudancaComGenteDentro = acao === 'publicar' && !!jornada.publishedVersion && jornada.enrolledNow > 0
   const passosQueSairam = mudancas?.passos.filter((m) => m.tipo === 'saiu') ?? []
 
+  /** Mesmo corpo na prévia e na confirmação — o token H6 amarra esses campos. */
+  const opcoesPublicar = (): OpcoesDePublicar => ({
+    backfill: acao === 'publicar' ? backfill : false,
+    note: nota.trim() || undefined,
+    scheduleAt: acao === 'publicar' && quando === 'agendar' ? new Date(dataAgendada).toISOString() : null,
+    endsAt: desligar ? new Date(`${dataFim}T23:59`).toISOString() : null,
+    inFlight: mudancaComGenteDentro ? destino : undefined,
+  })
+
   useEffect(() => {
     if (!open) return
     setPrevia(null)
@@ -75,12 +86,41 @@ export function PublicarJornada({ open, acao, modoInicial, notaInicial, onClose,
     setModo(modoInicial ?? (jornada.publishedVersion ? 'active' : 'shadow'))
   }, [open, jornada.publishedVersion, jornada.endsAt, modoInicial, notaInicial])
 
+  // Mudou escolha amarrada ao token → invalida prévia (evita confirmation_mismatch).
+  // `backfill` renovado à parte (controle só existe depois da prévia).
+  useEffect(() => {
+    if (!previa) return
+    setPrevia(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só as opções H6 (exceto backfill)
+  }, [modo, nota, quando, dataAgendada, desligar, dataFim, destino])
+
+  const renovarPreviaComBackfill = async (valor: boolean) => {
+    setBackfill(valor)
+    if (acao !== 'publicar') return
+    setOcupado(true)
+    setFalha(null)
+    try {
+      const r = await jornadasApi.publicar(jornada.id, modo, undefined, {
+        ...opcoesPublicar(),
+        backfill: valor,
+      })
+      if (ehConfirmacao(r)) setPrevia(r)
+    } catch (e) {
+      setFalha(e instanceof Error ? e.message : 'Não foi possível renovar a prévia.')
+      setPrevia(null)
+    } finally {
+      setOcupado(false)
+    }
+  }
+
   const pedirPrevia = async () => {
     setOcupado(true)
     setFalha(null)
     try {
       await salvarAntes()
-      const r = acao === 'retomar' ? await jornadasApi.retomar(jornada.id) : await jornadasApi.publicar(jornada.id, modo)
+      const r = acao === 'retomar'
+        ? await jornadasApi.retomar(jornada.id)
+        : await jornadasApi.publicar(jornada.id, modo, undefined, opcoesPublicar())
       if (ehConfirmacao(r)) setPrevia(r)
       else onPronto(r)
     } catch (e) {
@@ -95,21 +135,15 @@ export function PublicarJornada({ open, acao, modoInicial, notaInicial, onClose,
     setOcupado(true)
     setFalha(null)
     try {
-      const comBackfill = acao === 'publicar' && backfill && !!previa.preview.backfill
-      const agendada = acao === 'publicar' && quando === 'agendar' ? new Date(dataAgendada).toISOString() : null
+      const opcoes = opcoesPublicar()
+      const comBackfill = !!opcoes.backfill && !!previa.preview.backfill
       const r = acao === 'retomar'
         ? await jornadasApi.retomar(jornada.id, previa.confirmationToken)
-        : await jornadasApi.publicar(jornada.id, modo, previa.confirmationToken, {
-            backfill: comBackfill,
-            note: nota,
-            scheduleAt: agendada,
-            endsAt: desligar ? new Date(`${dataFim}T23:59`).toISOString() : null,
-            inFlight: mudancaComGenteDentro ? destino : undefined,
-          })
+        : await jornadasApi.publicar(jornada.id, modo, previa.confirmationToken, opcoes)
       if (ehConfirmacao(r)) { setPrevia(r); return }
       const extra = comBackfill ? ` ${numero(previa.preview.backfill!.eligible)} pessoas que já se encaixavam foram inscritas.` : ''
       toast(acao === 'retomar' ? 'Jornada retomada.'
-        : agendada ? `Agendada: publica sozinha em ${quandoEmTexto(agendada)}.`
+        : opcoes.scheduleAt ? `Agendada: publica sozinha em ${quandoEmTexto(opcoes.scheduleAt)}.`
           : modo === 'shadow' ? `Publicada em sombra (v${r.publishedVersion}). Nada é enviado.${extra}` : `Publicada e ativa (v${r.publishedVersion}).${extra}`, 'success')
       onPronto(r)
     } catch (e) {
@@ -149,11 +183,13 @@ export function PublicarJornada({ open, acao, modoInicial, notaInicial, onClose,
           {!previa && acao === 'publicar' && (
             <Button variant="secondary" leftIcon={<Send className="w-4 h-4" />} onClick={pedirAprovacao} loading={ocupado} disabled={erros > 0} title="Um administrador vê o que muda e publica">Pedir aprovação</Button>
           )}
-          {!previa
+          {!previa && podePublicar
             ? <Button onClick={pedirPrevia} loading={ocupado} disabled={erros > 0 && acao === 'publicar'}>Ver a prévia</Button>
-            : <Button onClick={confirmar} loading={ocupado} leftIcon={acao === 'publicar' && quando === 'agendar' ? <CalendarClock className="w-4 h-4" /> : modo === 'shadow' && acao === 'publicar' ? <Ghost className="w-4 h-4" /> : <Rocket className="w-4 h-4" />}>
-                {acao === 'retomar' ? 'Confirmar e retomar' : quando === 'agendar' ? 'Confirmar o agendamento' : modo === 'shadow' ? 'Confirmar e pôr em sombra' : 'Confirmar e ativar'}
-              </Button>}
+            : previa && podePublicar
+              ? <Button onClick={confirmar} loading={ocupado} leftIcon={acao === 'publicar' && quando === 'agendar' ? <CalendarClock className="w-4 h-4" /> : modo === 'shadow' && acao === 'publicar' ? <Ghost className="w-4 h-4" /> : <Rocket className="w-4 h-4" />}>
+                  {acao === 'retomar' ? 'Confirmar e retomar' : quando === 'agendar' ? 'Confirmar o agendamento' : modo === 'shadow' ? 'Confirmar e pôr em sombra' : 'Confirmar e ativar'}
+                </Button>
+              : null}
         </div>
       }
     >
@@ -259,7 +295,18 @@ export function PublicarJornada({ open, acao, modoInicial, notaInicial, onClose,
           </div>
         )}
 
-        {acao === 'retomar' && !previa && <p className="text-surface-300">A jornada volta a aceitar inscrições na versão publicada (v{jornada.publishedVersion}).</p>}
+        {acao === 'retomar' && !previa && (
+          <p className="text-surface-300">
+            {podePublicar
+              ? `A jornada volta a aceitar inscrições na versão publicada (v${jornada.publishedVersion}).`
+              : 'Só um administrador pode retomar a jornada. Peça a alguém com permissão de publicação.'}
+          </p>
+        )}
+        {acao === 'publicar' && !previa && !podePublicar && (
+          <p className="rounded-[10px] bg-surface-800 px-3 py-2.5 text-[14px] text-surface-300">
+            Você pode montar o desenho e pedir aprovação. Publicar e ativar fica com um administrador.
+          </p>
+        )}
 
         {p && (
           <div className="space-y-3">
@@ -288,7 +335,7 @@ export function PublicarJornada({ open, acao, modoInicial, notaInicial, onClose,
                     [false, 'Só quem entrar daqui em diante', 'A jornada começa a contar a partir da publicação.', Users],
                     [true, `Inscrever também ${numero(p.backfill.eligible)} pessoas`, p.backfill.description, UserPlus],
                   ] as const).map(([valor, rotulo, texto, Icone]) => (
-                    <button key={String(valor)} type="button" role="radio" aria-checked={backfill === valor} onClick={() => setBackfill(valor)}
+                    <button key={String(valor)} type="button" role="radio" aria-checked={backfill === valor} onClick={() => void renovarPreviaComBackfill(valor)} disabled={ocupado}
                       className={cn('text-left rounded-[10px] border px-3 py-2.5 transition-colors cursor-pointer', backfill === valor ? 'border-brand-500 bg-[var(--color-accent-soft)]' : 'border-surface-700 bg-surface-800 hover:bg-[var(--rowhover)]')}>
                       <span className="flex items-center gap-2 text-sm font-semibold text-surface-50"><Icone className="w-4 h-4" aria-hidden />{rotulo}</span>
                       <span className="mt-1 block text-xs leading-relaxed text-surface-400">{texto}</span>

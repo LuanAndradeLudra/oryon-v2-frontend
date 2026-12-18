@@ -1,7 +1,32 @@
-# Jornadas — telas com dados de exemplo (ORY-60)
+# Jornadas — telas e API (ORY-60 / ORY-62)
 
-As telas do Motor de Jornadas foram feitas **antes do backend**, com dados de exemplo.
-Este README diz o que é de exemplo, o que trocar e onde cada tela busca os dados.
+As telas do Motor de Jornadas nasceram com dados de exemplo (ORY-60). Na **ORY-62** o
+`jornadasApi` padrão é `jornadasApiReal` (`jornadasApi.ts`), que chama `/v1/journeys…`
+com Bearer `oryon_sess_…` (ver `src/services/v1-session.ts` e auto-sessão no interceptor de `api.ts`).
+
+| Camada | Estado |
+|---|---|
+| `jornadasApi` exportado | **`jornadasApiReal`** (HTTP real) |
+| `jornadasApiDeExemplo` | Mantido para testes e `jornadas-previa.html` |
+| `dados-exemplo.ts` | Ainda usado só pelo exemplo e pela prévia sem backend |
+| Auth `/v1/*` | Refresh local (`/v1/sessions/refresh`) ou BFF `POST /auth/v1-session` (cookie legado) |
+
+### P1 ligado ao backend (rotas implementadas em `jornadasApiReal`)
+
+CRUD e operação do núcleo: listar, ver, criar, duplicar, lixeira/restaurar, etiquetas,
+salvar rascunho, validar, simular, publicar/pausar/retomar (H6), inscrições, registro,
+resultados, versões, test-send, test-run, apoio (`/v1/templates`, números, tags, etc.),
+receitas, limites, pedir/recusar aprovação (rotas existem; governança P2 no produto).
+
+### P2 ainda sem rota (501 / `not_implemented` em `jornadasApiReal`)
+
+- `GET /v1/journeys/{id}/draft-history` — histórico do rascunho (tela: mensagem amigável)
+- `GET /v1/journeys/connections` — mapa de conexões (tela: estado “em breve”)
+- `GET|POST /v1/journeys/{id}/presence` — presença no editor
+- Comentários (`GET/POST/PATCH …/comments`)
+- `POST /v1/journeys/ai/propose` — criar/mudar com IA
+
+Este README detalha o contrato completo das telas; a tabela acima resume o que já está ligado na ORY-62.
 
 - Épico: **ORY-48** (Motor de Jornadas). Esta parte: **ORY-60** (telas), dentro da **ORY-51**.
 - Desenho completo: `docs/jornadas/MOTOR-DE-JORNADAS.md` (com `.html`), principalmente:
@@ -21,7 +46,8 @@ Este README diz o que é de exemplo, o que trocar e onde cada tela busca os dado
 |---|---|
 | `tipos.ts` | Os formatos das rotas `/v1/journeys`. **É o contrato que o backend deve devolver.** |
 | `catalogo.ts` | O catálogo de passos, eventos e operações do conector. No produto vem de `GET /v1/journeys/catalog`. A tela gera o formulário de cada passo a partir dele. |
-| `jornadasApi.ts` | **A única porta das telas para os dados.** A interface `JornadasApi` tem uma função por rota; a implementação de hoje é a de exemplo. |
+| `jornadasApi.ts` | **A única porta das telas para os dados.** Exporta `jornadasApi` → `jornadasApiReal`; `jornadasApiDeExemplo` para testes/prévia. |
+| `jornadasApiReal.ts` | Chamadas HTTP a `/v1/journeys…` (ORY-62). |
 | `dados-exemplo.ts` | As jornadas, receitas, pessoas e números inventados. Sai quando a API real entrar. |
 | `validar.ts` | Validação ao vivo do desenho (§2.11). O backend repete a mesma regra no `validate` e no `publish`. Em `required`, o problema traz `field` (a chave do campo) para a tela marcar o campo; o backend deve devolver o mesmo. |
 | `simulador.ts` | O "Testar" (contato de teste + relógio adiantado), rodando na tela. |
@@ -29,12 +55,12 @@ Este README diz o que é de exemplo, o que trocar e onde cada tela busca os dado
 | `src/components/jornadas/` | As telas: lista, galeria, editor (canvas, seletor de passo, painel do passo), testar, simular, publicar, pessoas e resultados. O movimento fica em `jornadas.css` e no framer-motion, e some com "reduzir movimento" do sistema. |
 | `src/pages/JornadasPage.tsx` e `JornadaPage.tsx` | As rotas `/jornadas` e `/jornadas/:id`. |
 
-## Como ligar o backend (ORY-62)
+## Como ligar o backend (ORY-62) — status
 
-1. Crie `jornadasApiReal` em `jornadasApi.ts`, com as **mesmas assinaturas** de `JornadasApi`, chamando as rotas da tabela abaixo pelo cliente HTTP do app.
-2. Troque a linha `export const jornadasApi: JornadasApi = jornadasApiDeExemplo` por `jornadasApiReal`. As telas já estão no visual final: nenhuma delas indica que os dados são de exemplo.
-3. Troque `CATALOGO_EXEMPLO` (que o `validar.ts` e o editor usam) pelo catálogo lido da API.
-4. Apague `dados-exemplo.ts` e a função `restaurarExemplos`.
+1. ~~`jornadasApiReal`~~ — **feito** em `jornadasApiReal.ts`; `jornadasApi` já aponta para ele.
+2. Catálogo: o editor ainda pode usar `CATALOGO_EXEMPLO` local até `GET /v1/journeys/catalog` ser a única fonte em runtime (o real já expõe `catalogo()`).
+3. `dados-exemplo.ts` permanece para `jornadasApiDeExemplo` e a prévia HTML.
+4. Sessão v1: `garantirSessaoV1()` + interceptor em `api.ts` renovam `oryon_sess_` sem derrubar o login do painel.
 
 | Função | Rota (planejada na ORY-61) | Observação |
 |---|---|---|

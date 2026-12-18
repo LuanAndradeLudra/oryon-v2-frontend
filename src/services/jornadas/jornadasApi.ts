@@ -59,14 +59,14 @@ import { MOTIVOS_DE_PULO } from './motivos'
 import { canaisDoDesenho } from './canais'
 import { diferencasDoDesenho, frasesDasDiferencas, nomeDoNo } from './diff'
 
+import { jornadasApiReal } from './jornadasApiReal'
+
 /**
  * ORY-60 — a ÚNICA porta das telas para os dados das Jornadas.
  *
  * Cada função corresponde a uma rota planejada da v1 (ORY-61; desenho §2.10).
- * Hoje quem responde é `jornadasApiDeExemplo`, em memória (com o rascunho guardado
- * no navegador). Para ligar o backend (ORY-62), escreva `jornadasApiReal` com as
- * mesmas assinaturas, chamando as rotas abaixo, e troque o `export const jornadasApi`
- * no fim do arquivo. As telas não mudam.
+ * ORY-62: `jornadasApi` aponta para `jornadasApiReal` (HTTP `/v1/journeys…`).
+ * `jornadasApiDeExemplo` permanece exportado para testes e a prévia sem backend.
  */
 export interface JornadasApi {
   /** GET /v1/journeys (com `?deleted=true`, a lixeira: as apagadas nos últimos 90 dias) */
@@ -1341,8 +1341,8 @@ export const jornadasApiDeExemplo: JornadasApi = {
   },
 }
 
-/** Troque aqui pela implementação real quando a ORY-61 estiver pronta (ver README). */
-export const jornadasApi: JornadasApi = jornadasApiDeExemplo
+/** Implementação ligada ao backend (ORY-62). Exemplo: `jornadasApiDeExemplo`. */
+export const jornadasApi: JornadasApi = jornadasApiReal
 
 /** Verdadeiro enquanto as telas usam os dados de exemplo (mostra o aviso no topo). */
 export const USANDO_DADOS_DE_EXEMPLO = jornadasApi === jornadasApiDeExemplo

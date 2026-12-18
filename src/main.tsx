@@ -16,6 +16,7 @@ import '@/services/api'
 // SCRUM-1253 (desempenho): lista/conversa da URL saem já no boot.
 import { preBuscarConversasDaUrl } from '@/lib/preBuscaConversas'
 import { hydrateAuthStorage } from './services/auth-storage'
+import { hydrateV1Session } from './services/v1-session'
 import { isNativePlatform } from './config/env'
 import { initCapacitor } from './lib/capacitor-init'
 
@@ -23,6 +24,7 @@ import { initCapacitor } from './lib/capacitor-init'
 // WebView para o cache em memoria antes de qualquer request HTTP. No-op em
 // web (cookies httpOnly cuidam disso transparentemente).
 hydrateAuthStorage()
+hydrateV1Session()
 preBuscarConversasDaUrl()
 
 // Inicializa StatusBar / Keyboard / SplashScreen apos o boot do React.

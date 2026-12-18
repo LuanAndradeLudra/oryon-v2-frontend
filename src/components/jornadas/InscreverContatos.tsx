@@ -19,6 +19,9 @@ export function InscreverContatos({ jornada, open, onClose, onInscritos }: { jor
   const [achados, setAchados] = useState<ContatoParaInscrever[]>([])
   const [escolhidos, setEscolhidos] = useState<ContatoParaInscrever[]>([])
   const [previa, setPrevia] = useState<{ dados: PreviaDaInscricao; token: string } | null>(null)
+  /** Fila ainda não inscrita (API real: 1 contato + 1 token H6 por chamada). */
+  const [fila, setFila] = useState<string[]>([])
+  const [feitos, setFeitos] = useState(0)
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
 
@@ -30,8 +33,13 @@ export function InscreverContatos({ jornada, open, onClose, onInscritos }: { jor
   }, [busca, open])
 
   const fechar = () => {
-    setBusca(''); setEscolhidos([]); setPrevia(null); setErro(null); setEnviando(false)
+    if (feitos > 0) onInscritos()
+    setBusca(''); setEscolhidos([]); setPrevia(null); setFila([]); setFeitos(0); setErro(null); setEnviando(false)
     onClose()
+  }
+  const voltarDaPrevia = () => {
+    if (feitos > 0) onInscritos()
+    setPrevia(null)
   }
   const alternar = (c: ContatoParaInscrever) => setEscolhidos((l) => (l.some((x) => x.id === c.id) ? l.filter((x) => x.id !== c.id) : [...l, c]))
   const ids = escolhidos.map((c) => c.id)
@@ -42,12 +50,36 @@ export function InscreverContatos({ jornada, open, onClose, onInscritos }: { jor
     fechar()
   }
 
+  /** Inscreve a fila sem H6; se precisar de confirmação, pausa e mostra prévia. */
+  const seguirFila = async (pendentes: string[], token: string | undefined, jaFeitos: number) => {
+    let left = [...pendentes]
+    let done = jaFeitos
+    let confToken = token
+    while (left.length) {
+      const r = await jornadasApi.inscrever(jornada.id, left, confToken)
+      confToken = undefined
+      if (ehConfirmacaoDeInscricao(r)) {
+        setFila(left)
+        setFeitos(done)
+        setPrevia({ dados: r.preview, token: r.confirmationToken })
+        return
+      }
+      if (r.enrolled <= 0) {
+        throw new Error('Nenhum contato foi inscrito nesta etapa. Tente de novo.')
+      }
+      done += r.enrolled
+      left = left.slice(r.enrolled)
+      setPrevia(null)
+      setFeitos(done)
+      setFila(left)
+    }
+    terminar(done)
+  }
+
   const revisar = async () => {
-    setEnviando(true); setErro(null)
+    setEnviando(true); setErro(null); setFeitos(0); setFila(ids)
     try {
-      const r = await jornadasApi.inscrever(jornada.id, ids)
-      if (ehConfirmacaoDeInscricao(r)) setPrevia({ dados: r.preview, token: r.confirmationToken })
-      else terminar(r.enrolled)
+      await seguirFila(ids, undefined, 0)
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não deu para inscrever.')
     } finally {
@@ -56,20 +88,41 @@ export function InscreverContatos({ jornada, open, onClose, onInscritos }: { jor
   }
 
   const confirmar = async () => {
-    if (!previa) return
+    if (!previa || !fila.length) return
     setEnviando(true); setErro(null)
     try {
-      const r = await jornadasApi.inscrever(jornada.id, ids, previa.token)
-      if (!ehConfirmacaoDeInscricao(r)) terminar(r.enrolled)
+      await seguirFila(fila, previa.token, feitos)
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não deu para inscrever.')
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  const pularContato = async () => {
+    if (!previa || fila.length <= 1) return
+    const novaFila = fila.slice(1)
+    setPrevia(null)
+    setFila(novaFila)
+    setEnviando(true)
+    setErro(null)
+    try {
+      await seguirFila(novaFila, undefined, feitos)
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não deu para inscrever.')
+    } finally {
       setEnviando(false)
     }
   }
 
   const rodape = previa ? (
     <div className="flex items-center justify-between gap-2">
-      <Button variant="ghost" onClick={() => setPrevia(null)} disabled={enviando}>Voltar</Button>
+      <div className="flex gap-2">
+        <Button variant="ghost" onClick={voltarDaPrevia} disabled={enviando}>Voltar</Button>
+        {previa.dados.willEnter === 0 && fila.length > 1 && (
+          <Button variant="ghost" onClick={pularContato} disabled={enviando}>Pular este contato</Button>
+        )}
+      </div>
       <Button onClick={confirmar} loading={enviando} disabled={!previa.dados.willEnter}>
         {previa.dados.willEnter === 1 ? 'Inscrever 1 pessoa' : `Inscrever ${numero(previa.dados.willEnter)} pessoas`}
       </Button>

@@ -23,10 +23,26 @@ const PAPEL = {
   sai: { rotulo: 'Sai', tom: 'jt-cinza' },
 } as const
 
+function erroEhP2NaoImplementado(erro: string | null): boolean {
+  if (!erro) return false
+  return erro.includes('not_implemented') || /\b501\b/.test(erro)
+}
+
 export function ConexoesDasJornadas() {
   const navigate = useNavigate()
   const { dados, erro, recarregar } = useCarregar(() => jornadasApi.conexoes(), [])
-  if (erro && !dados) return <ErrorState onRetry={recarregar} />
+  if (erro && !dados) {
+    if (erroEhP2NaoImplementado(erro)) {
+      return (
+        <EmptyState
+          icon={Network}
+          title="Visão consolidada de conexões em breve."
+          hint="Quando o backend liberar esta rota, você verá aqui eventos e linhas de WhatsApp compartilhados entre jornadas."
+        />
+      )
+    }
+    return <ErrorState onRetry={recarregar} />
+  }
   if (!dados) return <div className="space-y-2">{[0, 1].map((i) => <SkeletonCard key={i} lines={3} />)}</div>
   const abrir = (id: string) => navigate(`/jornadas/${id}`)
   // As saídas que todas têm (pediu para não receber, humano assumiu) não ligam uma jornada à outra: vão numa linha só.

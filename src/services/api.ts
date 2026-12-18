@@ -58,6 +58,7 @@ import type { PipelineOverview, PipelineSummaryItem } from '@/types/pipelineAnal
 
 import { apiBaseUrl, isNativePlatform } from '@/config/env'
 import { getAccessToken, getRefreshToken, setTokens, clearTokens } from './auth-storage'
+import { caminhoPareceV1, clearSessaoV1, garantirSessaoV1, isV1SessionEndpoint, tokenSessaoV1 } from './v1-session'
 import { compartilharEmVoo } from '@/lib/preBusca'
 import { capturarErrosDaPagina, falhaQueImporta, registrarFalhaDeRede } from '@/lib/atividadeRecente'
 
@@ -604,13 +605,15 @@ api.interceptors.request.use((config) => {
   if (!existing || (typeof existing === 'string' && !UUID_REGEX.test(existing))) {
     config.headers['x-correlation-id'] = newCorrelationId()
   }
-  // Sprint 5.3 — em mobile, anexa Authorization Bearer com o token salvo em
-  // auth-storage. Em web continua via cookies httpOnly (withCredentials).
-  if (isNativePlatform()) {
+  const v1 = caminhoPareceV1(config.url, config.baseURL)
+  if (v1) {
+    // Rotas /v1/* só aceitam `oryon_sess_…` (API pública), não cookie legado nem JWT mobile.
+    const sess = tokenSessaoV1()
+    if (sess) config.headers['Authorization'] = `Bearer ${sess}`
+  } else if (isNativePlatform()) {
+    // Sprint 5.3 — rotas legadas em mobile: Bearer do login mobile (`auth-storage`).
     const token = getAccessToken()
-    if (token) {
-      config.headers['Authorization'] = `Bearer ${token}`
-    }
+    if (token) config.headers['Authorization'] = `Bearer ${token}`
   }
   return config
 })
@@ -621,12 +624,12 @@ api.interceptors.request.use((config) => {
 // os requests saem sem Authorization e batem 401. Aqui aplicamos o token tanto
 // no `api` (acima) quanto no axios global para cobrir os call-sites legados.
 axios.interceptors.request.use((config) => {
-  if (isNativePlatform()) {
-    const token = getAccessToken()
-    if (token && !config.headers?.['Authorization']) {
-      config.headers = config.headers ?? {}
-      config.headers['Authorization'] = `Bearer ${token}`
-    }
+  if (config.headers?.['Authorization']) return config
+  // Bearer v1 só no `api`; rotas /v1/journeys* não passam pelo axios global.
+  const token = isNativePlatform() ? getAccessToken() : null
+  if (token) {
+    config.headers = config.headers ?? {}
+    config.headers['Authorization'] = `Bearer ${token}`
   }
   return config
 })
@@ -917,6 +920,7 @@ export async function attemptRefresh(): Promise<boolean> {
 export function clearSessionAndRedirect() {
   localStorage.removeItem(SESSION_KEY)
   clearTokens()
+  clearSessaoV1()
   if (!PUBLIC_PATHS.includes(window.location.pathname)) {
     window.location.href = '/login'
   }
@@ -947,6 +951,25 @@ function makeRefreshInterceptor(client: typeof axios | typeof api) {
     }
 
     const hasSession = !!localStorage.getItem(SESSION_KEY)
+
+    if (isV1SessionEndpoint(original.url)) {
+      return Promise.reject(error)
+    }
+
+    // /v1/* usa `oryon_sess_`, não o cookie legado. Renova via garantirSessaoV1;
+    // nunca derruba a sessão do painel (sem clearSessionAndRedirect).
+    if (caminhoPareceV1(original.url, original.baseURL)) {
+      if (!original._retry && hasSession && !isV1SessionEndpoint(original.url)) {
+        original._retry = true
+        const tok = await garantirSessaoV1()
+        if (tok) {
+          original.headers = original.headers ?? {}
+          original.headers.Authorization = `Bearer ${tok}`
+          return client.request(original)
+        }
+      }
+      return Promise.reject(error)
+    }
 
     // Second 401 after a refresh retry, or an auth endpoint itself failed
     // (e.g. expired refresh cookie) — session is dead, send user to login.

@@ -14,6 +14,8 @@ import { Button } from '@/components/ui/Button'
 import { Dropdown, DropdownItem, DropdownSeparator } from '@/components/ui/Dropdown'
 import { useTheme } from '@/hooks/useTheme'
 import { useToast } from '@/hooks/useToast'
+import { useAuth } from '@/contexts/AuthContext'
+import { isAdminTier } from '@/lib/roleHelpers'
 import { cn } from '@/lib/utils'
 import { jornadasApi } from '@/services/jornadas/jornadasApi'
 import { passoDoCatalogo, saidasDoNo } from '@/services/jornadas/catalogo'
@@ -131,6 +133,9 @@ function Editor({ jornada, catalogo, apoio, resultados, somenteLeitura: celular,
   // nada se edita — no celular ou vendo uma versão antiga, que mantém o layout do computador.
   const somenteLeitura = celular || !!versaoAntiga
   const { toast } = useToast()
+  const { user } = useAuth()
+  const podePublicar = isAdminTier(user?.role)
+  const nomeDoUsuario = user ? `${user.firstName} ${user.lastName ?? ''}`.trim() : ''
   const { resolvedTheme } = useTheme()
   const rf = useReactFlow()
   const nosMedidos = useNodesInitialized()
@@ -1051,11 +1056,11 @@ function Editor({ jornada, catalogo, apoio, resultados, somenteLeitura: celular,
       >
         <DropdownItem icon={FlaskConical} onClick={() => { setMenu(null); setTestando(true) }}>Testar a jornada (sem enviar)</DropdownItem>
         <DropdownSeparator />
-        <DropdownItem icon={Rocket} onClick={() => { setMenu(null); setPublicacao({ acao: 'publicar', modo: 'active' }) }}>Publicar e ativar</DropdownItem>
-        <DropdownItem icon={Ghost} onClick={() => { setMenu(null); setPublicacao({ acao: 'publicar', modo: 'shadow' }) }}>Pôr em sombra (sem enviar)</DropdownItem>
+        {podePublicar && <DropdownItem icon={Rocket} onClick={() => { setMenu(null); setPublicacao({ acao: 'publicar', modo: 'active' }) }}>Publicar e ativar</DropdownItem>}
+        {podePublicar && <DropdownItem icon={Ghost} onClick={() => { setMenu(null); setPublicacao({ acao: 'publicar', modo: 'shadow' }) }}>Pôr em sombra (sem enviar)</DropdownItem>}
         {(ativa || jornada.status === 'paused') && <DropdownSeparator />}
         {ativa && <DropdownItem icon={Pause} onClick={() => { setMenu(null); setPausando(true) }}>Pausar a jornada</DropdownItem>}
-        {jornada.status === 'paused' && <DropdownItem icon={Play} onClick={() => { setMenu(null); setPublicacao({ acao: 'retomar' }) }}>Retomar a jornada</DropdownItem>}
+        {jornada.status === 'paused' && podePublicar && <DropdownItem icon={Play} onClick={() => { setMenu(null); setPublicacao({ acao: 'retomar' }) }}>Retomar a jornada</DropdownItem>}
       </Dropdown>
       {pendencias > 0 && (
         <span aria-hidden className={cn(
@@ -1217,19 +1222,25 @@ function Editor({ jornada, catalogo, apoio, resultados, somenteLeitura: celular,
               <Button size="sm" variant="secondary" onClick={versaoAntiga.onSair}>Voltar ao rascunho</Button>
             </div>
           </div>
-        ) : jornada.pendingApproval && !somenteLeitura ? (
+        ) : jornada.pendingApproval && !somenteLeitura ? (() => {
+          const pedido = jornada.pendingApproval!
+          const pedidoMeu = !!user && (pedido.requestedBy === user.id || (!!nomeDoUsuario && pedido.requestedBy === nomeDoUsuario))
+          return (
           <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-16">
             <div role="status" className="jornadas-surgir pointer-events-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[12px] border border-surface-700 bg-[var(--jt-moldura)] px-3.5 py-2 shadow-[0_8px_24px_rgba(0,0,0,0.22)]">
               <Send className="h-4 w-4 shrink-0 text-surface-300" aria-hidden />
               <span className="text-[14px] text-surface-100">
-                <strong className="font-semibold">{jornada.pendingApproval.requestedBy} pediu para publicar</strong>
-                <span className="text-surface-400"> · {jornada.pendingApproval.mode === 'shadow' ? 'em sombra' : 'ativa'}{jornada.pendingApproval.note ? ` · “${jornada.pendingApproval.note}”` : ''}</span>
+                <strong className="font-semibold">{pedidoMeu ? 'Você pediu para publicar' : `${pedido.requestedBy} pediu para publicar`}</strong>
+                <span className="text-surface-400"> · {pedido.mode === 'shadow' ? 'em sombra' : 'ativa'}{pedido.note ? ` · “${pedido.note}”` : ''}</span>
               </span>
-              <Button size="sm" onClick={() => setPublicacao({ acao: 'publicar', modo: jornada.pendingApproval!.mode, nota: jornada.pendingApproval!.note })}>Ver e publicar</Button>
-              <Button size="sm" variant="ghost" onClick={async () => { onJornadaMudou(await jornadasApi.recusarAprovacao(jornada.id)); toast(jornada.pendingApproval?.requestedBy === 'Você' ? 'Pedido retirado.' : 'Pedido recusado. O rascunho continua como está.', 'success') }}>{jornada.pendingApproval.requestedBy === 'Você' ? 'Desistir do pedido' : 'Recusar'}</Button>
+              {podePublicar && !pedidoMeu && <Button size="sm" onClick={() => setPublicacao({ acao: 'publicar', modo: pedido.mode, nota: pedido.note })}>Ver e publicar</Button>}
+              {(pedidoMeu || podePublicar) && (
+                <Button size="sm" variant="ghost" onClick={async () => { onJornadaMudou(await jornadasApi.recusarAprovacao(jornada.id)); toast(pedidoMeu ? 'Pedido retirado.' : 'Pedido recusado. O rascunho continua como está.', 'success') }}>{pedidoMeu ? 'Desistir do pedido' : 'Recusar'}</Button>
+              )}
             </div>
           </div>
-        ) : jornada.scheduledPublish && !somenteLeitura ? (
+          )
+        })() : jornada.scheduledPublish && !somenteLeitura ? (
           <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-16">
             <div role="status" className="jornadas-surgir pointer-events-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[12px] border border-surface-700 bg-[var(--jt-moldura)] px-3.5 py-2 shadow-[0_8px_24px_rgba(0,0,0,0.22)]">
               <CalendarClock className="h-4 w-4 shrink-0 text-surface-300" aria-hidden />
@@ -1237,7 +1248,7 @@ function Editor({ jornada, catalogo, apoio, resultados, somenteLeitura: celular,
                 <strong className="font-semibold">Publica sozinha em {dataHora(jornada.scheduledPublish.at)}</strong>
                 <span className="text-surface-400"> · {jornada.scheduledPublish.mode === 'shadow' ? 'em sombra' : 'ativa'}</span>
               </span>
-              <Button size="sm" variant="ghost" onClick={async () => { onJornadaMudou(await jornadasApi.cancelarAgendamento(jornada.id)); toast('Agendamento cancelado.', 'success') }}>Cancelar</Button>
+              {podePublicar && <Button size="sm" variant="ghost" onClick={async () => { onJornadaMudou(await jornadasApi.cancelarAgendamento(jornada.id)); toast('Agendamento cancelado.', 'success') }}>Cancelar</Button>}
             </div>
           </div>
         ) : caminhoVisto ? (
@@ -1406,6 +1417,7 @@ function Editor({ jornada, catalogo, apoio, resultados, somenteLeitura: celular,
         onVerMudancas={() => { setPublicacao(null); setSelecionado(null); setVerMudancas(true) }}
         conferencia={problemas.length > 0 ? <ListaDeProblemas problemas={problemas} onIrAoPasso={(id) => { setPublicacao(null); setSelecionado(id); irAoPasso(id) }} /> : undefined}
         salvarAntes={salvarAgora}
+        podePublicar={podePublicar}
         onPronto={(j) => { onJornadaMudou(j); setPublicacao(null) }}
       />
       <VersoesDaJornada open={versoesAbertas} onClose={() => setVersoesAbertas(false)} jornada={jornada} somenteLeitura={somenteLeitura} onPronto={(j) => onJornadaMudou(j)}

@@ -63,6 +63,7 @@ const OBJETIVOS: { id: ObjetivoDaReceita; rotulo: string }[] = [
 
 export function GaleriaDeReceitas({ compacta = false }: { compacta?: boolean }) {
   const { dados: receitas } = useCarregar(() => jornadasApi.receitas(), [])
+  const { dados: catalogo } = useCarregar(() => jornadasApi.catalogo(), [])
   const [escolhida, setEscolhida] = useState<Receita | 'zero' | null>(null)
   const [comIa, setComIa] = useState(false)
   const [filtro, setFiltro] = useState<Filtro>('todas')
@@ -70,8 +71,9 @@ export function GaleriaDeReceitas({ compacta = false }: { compacta?: boolean }) 
   const [canal, setCanal] = useState<CanalDaJornada | ''>('')
 
   const ordenadas = useMemo(() => [...(receitas ?? [])].sort((a, b) => ORDEM_DO_SEGMENTO[a.segment] - ORDEM_DO_SEGMENTO[b.segment]), [receitas])
-  // O catálogo de exemplo basta para saber os canais (é o mesmo tipo de passo do motor).
-  const canaisDe = useMemo(() => new Map((receitas ?? []).map((r) => [r.id, canaisDoDesenho(r.version, CATALOGO_EXEMPLO)])), [receitas])
+  // Catálogo da API (fallback: exemplo local, até o GET /catalog responder).
+  const catalogoDosCanais = catalogo ?? CATALOGO_EXEMPLO
+  const canaisDe = useMemo(() => new Map((receitas ?? []).map((r) => [r.id, canaisDoDesenho(r.version, catalogoDosCanais)])), [receitas, catalogoDosCanais])
   const visiveis = ordenadas.filter((r) => (filtro === 'todas' || r.segment === filtro) && (!objetivo || r.goal === objetivo) && (!canal || canaisDe.get(r.id)?.includes(canal)))
   const opcoes = [
     { value: 'todas' as Filtro, label: 'Todas', count: ordenadas.length },

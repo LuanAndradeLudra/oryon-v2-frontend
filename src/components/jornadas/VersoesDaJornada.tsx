@@ -159,8 +159,13 @@ export function VersoesDaJornada({ jornada, open, onClose, onPronto, somenteLeit
 }
 
 /** Quem mudou o quê no rascunho, com o antes e o depois (P2, 16/11, como o Klaviyo). */
+function erroEhP2NaoImplementado(erro: string | null): boolean {
+  if (!erro) return false
+  return erro.includes('not_implemented') || /\b501\b/.test(erro)
+}
+
 function HistoricoDoRascunho({ jornada, open }: { jornada: Jornada; open: boolean }) {
-  const { dados: itens } = useCarregar(() => (open ? jornadasApi.historicoDoRascunho(jornada.id) : Promise.resolve(null)), [open, jornada.id, jornada.updatedAt])
+  const { dados: itens, erro } = useCarregar(() => (open ? jornadasApi.historicoDoRascunho(jornada.id) : Promise.resolve(null)), [open, jornada.id, jornada.updatedAt])
   const [pessoa, setPessoa] = useState('')
   const [tipo, setTipo] = useState('')
   const pessoas = [...new Set((itens ?? []).map((x) => x.author))]
@@ -182,7 +187,10 @@ function HistoricoDoRascunho({ jornada, open }: { jornada: Jornada; open: boolea
           <option value="outra">Entrada, metas e regras</option>
         </Select>
       </div>
-      {!itens && <div className="space-y-2">{[0, 1].map((i) => <SkeletonCard key={i} lines={2} />)}</div>}
+      {erroEhP2NaoImplementado(erro) && (
+        <p className="text-[14px] leading-relaxed text-surface-400">Histórico de rascunho ainda não disponível nesta versão.</p>
+      )}
+      {!itens && !erroEhP2NaoImplementado(erro) && <div className="space-y-2">{[0, 1].map((i) => <SkeletonCard key={i} lines={2} />)}</div>}
       {itens && !visiveis.length && <p className="text-[14px] text-surface-400">Nenhuma mudança registrada{pessoa || tipo ? ' com esses filtros' : ' no rascunho'}.</p>}
       <ul className="space-y-2">
         {visiveis.map((x) => (
