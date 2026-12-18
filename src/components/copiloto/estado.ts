@@ -499,7 +499,8 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       const entrega = lerEntrega(ev)
       if (entrega) {
         t.entrega = entrega
-        t.entregaSeq = ev.seq
+        // Só a avaliação concluída divide a resposta: o "revisando" não (o aviso de revisão incompleta soma a ela).
+        if (entrega.resultado !== 'revisando') t.entregaSeq = ev.seq
       }
       break
     }
