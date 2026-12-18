@@ -36,7 +36,7 @@ function Item({ icone, nome, onClick, perigo, extra }: { icone: NomeDoIcone; nom
   )
 }
 
-export function Cabecalho({ cab, conversaId, titulo, versoesDaFamilia = 1, aoExportar, artefatos = [], artefatoAberto = null, aoAbrirArtefato }: {
+export function Cabecalho({ cab, conversaId, titulo, versoesDaFamilia = 1, aoExportar, aoAbrirNavegador, artefatos = [], artefatoAberto = null, aoAbrirArtefato }: {
   cab: CabecalhoDaConversa
   conversaId: string | null
   titulo: string | null
@@ -44,6 +44,8 @@ export function Cabecalho({ cab, conversaId, titulo, versoesDaFamilia = 1, aoExp
   /** Quantas versões a conversa aberta tem (a lista só traz a mais recente da família): apagar leva todas. */
   versoesDaFamilia?: number
   aoExportar?: () => void
+  /** O botão do navegador no topo (18/12): abre o painel com a barra de endereço, sem a IA. */
+  aoAbrirNavegador?: () => void
   compacto?: boolean
   artefatos?: Array<{ chave: string; titulo: string; tipo: string; tipoBruto?: TipoDeArtefato; versoes: number }>
   artefatoAberto?: string | null
@@ -121,6 +123,12 @@ export function Cabecalho({ cab, conversaId, titulo, versoesDaFamilia = 1, aoExp
         )}
       </MenuC5>
       <div className="c5-dir">
+        {/* 18/12: os recursos ficam à vista no topo, sem depender da IA: artefatos, baixar a conversa e o navegador. */}
+        {conversaId && artefatos.length === 0 && (
+          <button type="button" className="c5-bt-art" title="Artefatos desta conversa (ainda nenhum)" aria-label="Artefatos desta conversa (ainda nenhum)" disabled>
+            <IconeC5 nome="artefatos" tamanho={16} />
+          </button>
+        )}
         {artefatos.length > 0 && aoAbrirArtefato && (
           <>
             <button ref={refArt} type="button" className="c5-bt-art" aria-haspopup="menu" aria-expanded={listaAberta} title="Artefatos desta conversa" onClick={() => setListaAberta((a) => !a)}>
@@ -137,6 +145,16 @@ export function Cabecalho({ cab, conversaId, titulo, versoesDaFamilia = 1, aoExp
               ))}
             </MenuC5>
           </>
+        )}
+        {aoExportar && (
+          <button type="button" className="c5-bt-art" title="Baixar a conversa (.md)" aria-label="Baixar a conversa" onClick={aoExportar}>
+            <IconeC5 nome="baixar" tamanho={16} />
+          </button>
+        )}
+        {aoAbrirNavegador && (
+          <button type="button" className="c5-bt-art" title="Abrir o navegador" aria-label="Abrir o navegador" onClick={aoAbrirNavegador}>
+            <IconeC5 nome="externo" tamanho={16} />
+          </button>
         )}
         {cab.fim}
       </div>

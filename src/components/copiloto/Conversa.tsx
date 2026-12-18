@@ -228,7 +228,9 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
 
   // Onda 5, §5.2: a janela do navegador só aparece enquanto há página aberta.
   const turnoDoNavegador = c.estado.turnos[c.estado.turnos.length - 1]
-  const navegador = useNavegadorAoVivo(conversaId, usouONavegadorAgora(c.estado), Boolean(turnoDoNavegador && !turnoDoNavegador.fim))
+  // O botão do navegador no topo abre o painel mesmo sem página: a pessoa digita o site (18/12).
+  const [navegadorManual, setNavegadorManual] = useState(false)
+  const navegador = useNavegadorAoVivo(conversaId, usouONavegadorAgora(c.estado) || navegadorManual, Boolean(turnoDoNavegador && !turnoDoNavegador.fim))
   const erroVisivel = erro ?? c.erro
   const ocupado = enviando || c.trabalhando || filaEsperando !== null
   const enviandoAgora = useRef(false)
@@ -519,7 +521,9 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const largo = useMediaQuery('(min-width: 1024px)')
   const flutuante = Boolean(compacto) || !largo
   // O navegador ao vivo passa na frente enquanto a página está aberta; fechado, volta o que estava no painel.
-  const algoNaFolha = Boolean(navegador.aberto || grupoAberto || arquivoNaFolha || documentoNaFolha)
+  const navegadorNaFolha = navegador.aberto || navegadorManual
+  const fecharNavegador = () => { navegador.fechar(); setNavegadorManual(false) }
+  const algoNaFolha = Boolean(navegadorNaFolha || grupoAberto || arquivoNaFolha || documentoNaFolha)
   const folhaAoLado = algoNaFolha && !flutuante
   useEffect(() => { aoMudarFolha?.(folhaAoLado) }, [folhaAoLado, aoMudarFolha])
   useEffect(() => { if (!algoNaFolha) setFolhaCheia(false) }, [algoNaFolha])
@@ -528,7 +532,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || document.querySelector('.c5-camada [role="menu"], .c5-camada [role="dialog"]')) return
       if (folhaCheia) { setFolhaCheia(false); return }
-      if (navegador.aberto) { navegador.fechar(); return }
+      if (navegadorNaFolha) { fecharNavegador(); return }
       setEscolha({ alvo: null, ate: novoAoVivo?.seq ?? -1 })
       setArquivoAberto(null)
       setDocumentoAberto(null)
@@ -681,6 +685,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       agente={ultimoTurno?.agente || null}
       versoesDaFamilia={Math.max(1, ...versoes.map((v) => v.ids.length))}
       aoExportar={c.estado.turnos.length ? exportar : undefined}
+      aoAbrirNavegador={conversaId ? () => { setNavegadorManual(true); navegador.abrir() } : undefined}
       compacto={compacto}
       artefatos={artefatos.map((g) => {
         const v = g.versoes[g.versoes.length - 1]
@@ -762,8 +767,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
         <AnunciosDaConversa estado={c.estado} aoVivoDesde={c.aoVivoDesde} />
       </div>
       {/* Fechar o painel anima: ele continua na tela por um instante enquanto a conversa volta a ocupar o espaço. */}
-      <ComSaida chave={navegador.aberto ? 'n:navegador' : grupoAberto ? `a:${grupoAberto.chave}` : documentoNaFolha && conversaId && !arquivoNaFolha ? `d:${documentoNaFolha.documentoId}` : arquivoNaFolha ? `f:${arquivoNaFolha.id}` : null}>{navegador.aberto && navegador.quadro ? (
-        <PainelDoNavegador quadro={navegador.quadro} ponteiro={navegador.ponteiro} legenda={navegador.legenda} aoFechar={navegador.fechar} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
+      <ComSaida chave={navegadorNaFolha ? 'n:navegador' : grupoAberto ? `a:${grupoAberto.chave}` : documentoNaFolha && conversaId && !arquivoNaFolha ? `d:${documentoNaFolha.documentoId}` : arquivoNaFolha ? `f:${arquivoNaFolha.id}` : null}>{navegadorNaFolha ? (
+        <PainelDoNavegador quadro={navegador.quadro} conversaId={conversaId} ponteiro={navegador.ponteiro} legenda={navegador.legenda} aoFechar={fecharNavegador} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
       ) : grupoAberto ? (
         <FolhaDoArtefato
           key={grupoAberto.chave}

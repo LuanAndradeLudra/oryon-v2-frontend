@@ -177,8 +177,10 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
  * O navegador ao vivo no painel lateral (pedido do João, 18/12), o mesmo dos relatórios: ajustável ao lado da
  * conversa e por cima dela no celular, como o navegador do Claude Code. Continua só imagem.
  */
-export function PainelDoNavegador({ quadro, ponteiro = null, legenda = null, aoFechar, flutuante, cheia, aoLarguraTotal }: {
-  quadro: QuadroDoNavegador
+export function PainelDoNavegador({ quadro, conversaId = null, ponteiro = null, legenda = null, aoFechar, flutuante, cheia, aoLarguraTotal }: {
+  quadro: QuadroDoNavegador | null
+  /** Com a conversa, o painel ganha a barra de endereço: a pessoa abre um site sem a IA (18/12). */
+  conversaId?: string | null
   ponteiro?: PonteiroNaTela | null
   legenda?: string | null
   aoFechar: () => void
@@ -191,7 +193,7 @@ export function PainelDoNavegador({ quadro, ponteiro = null, legenda = null, aoF
       rotulo="O que o Copiloto está vendo na internet"
       glifo="externo"
       titulo="Navegador ao vivo"
-      subtitulo={quadro.dominio || 'Página aberta'}
+      subtitulo={quadro?.dominio || 'Página aberta'}
       acoes={null}
       rotuloFechar="Fechar"
       aoFechar={aoFechar}
@@ -200,6 +202,8 @@ export function PainelDoNavegador({ quadro, ponteiro = null, legenda = null, aoF
       aoLarguraTotal={aoLarguraTotal}
     >
       <div className="c5-folha-nav">
+        {conversaId && <BarraDeEndereco conversaId={conversaId} />}
+        {!quadro ? <p className="c5-nav-legenda">Digite um site para abrir aqui. Depois, é só pedir ao Copiloto para trabalhar nele.</p> : <>
         <div className="c5-navegador-rod">
           <span className="c5-navegador-end" data-endereco title={quadro.endereco}>
             <span className="c5-selo-externo">Site externo</span>
@@ -213,6 +217,7 @@ export function PainelDoNavegador({ quadro, ponteiro = null, legenda = null, aoF
           <CursorDoCopiloto ponteiro={ponteiro} />
         </div>
         {legenda && <p className="c5-nav-legenda" aria-live="polite"><bdi>{legenda}</bdi></p>}
+        </>}
       </div>
     </MolduraDaFolha>
   )
@@ -248,6 +253,28 @@ function CursorDoCopiloto({ ponteiro }: { ponteiro: PonteiroNaTela | null }) {
         </div>
       </div>
     </div>
+  )
+}
+
+/** A barra de endereço: abre o site no navegador da conversa, com as regras de sempre (sem login nem formulário). */
+function BarraDeEndereco({ conversaId }: { conversaId: string }) {
+  const [endereco, setEndereco] = useState('')
+  const [estado, setEstado] = useState<{ abrindo: boolean; erro: string | null }>({ abrindo: false, erro: null })
+  const abrir = (e: { preventDefault(): void }) => {
+    e.preventDefault()
+    if (!endereco.trim() || estado.abrindo) return
+    setEstado({ abrindo: true, erro: null })
+    copilotoApi.abrirNoNavegador(conversaId, endereco).then(
+      () => setEstado({ abrindo: false, erro: null }),
+      (erro: unknown) => setEstado({ abrindo: false, erro: erro instanceof Error ? erro.message : 'Não consegui abrir esse endereço.' }),
+    )
+  }
+  return (
+    <form className="c5-nav-barra" onSubmit={abrir}>
+      <input aria-label="Endereço do site" placeholder="Digite um site, como gov.br" value={endereco} onChange={(e) => setEndereco(e.target.value)} maxLength={2_000} />
+      <button type="submit" disabled={estado.abrindo || !endereco.trim()}>{estado.abrindo ? 'Abrindo…' : 'Abrir'}</button>
+      {estado.erro && <span className="c5-nav-erro" role="alert">{estado.erro}</span>}
+    </form>
   )
 }
 
