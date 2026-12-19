@@ -2,67 +2,87 @@ import type { GuiasDoNavegador } from './api'
 import { type criarCanal, pontoNaImagem } from './canalNavegador'
 
 type Ponto = NonNullable<ReturnType<typeof pontoNaImagem>>
+type Movimento = Ponto & { fora?: true }
 type Entrada = { ponto: Ponto; delta: number } | { ponto: Ponto; clique: number }
 
 export function ouvirEntrada(el: HTMLDivElement, tela: HTMLCanvasElement | HTMLImageElement,
   canal: ReturnType<typeof criarCanal>, guia: number, endereco: string,
   concluirEdicao: () => void, aoClique: (resposta: GuiasDoNavegador) => void, avisar: (texto: string) => void) {
-  let vivo = true, emVoo = 0, quadro = 0, ultimoClique = 0, movimento = 0, movendo = false
-  let posicao: Ponto | null = null
+  let vivo = true, emVoo = 0, movendo = 0, timer = 0, ultimoClique = 0, proximo = 0
+  let posicao: Movimento | null = null
+  let dentro: Ponto | null = null
   const fila: Entrada[] = []
   function ponto(e: { clientX: number; clientY: number }) {
     return tela.dataset.pronta && pontoNaImagem(tela, e.clientX, e.clientY)
   }
-  function mover() {
-    movimento = 0
-    if (movendo || !posicao || !vivo || fila.length) return
-    movendo = true
-    const alvo = posicao
-    posicao = null
-    void canal.enviar('mover', { guia, ...alvo }).catch(() => {}).finally(() => {
-      movendo = false
-      if (vivo && posicao && !movimento) movimento = window.setTimeout(mover, 30)
+
+  // O movimento mais recente substitui todos os intermediários. A janela cobre
+  // a latência da rede, deixando vagas livres para a roda, o clique e o teclado.
+  // Um único relógio para mouse e roda também limita telas de 120/144 Hz.
+  function agendar() {
+    if (!vivo || (!fila.length && !posicao)) return
+    const ws = canal.conectado()
+    if (emVoo >= (ws ? 7 : 1) || (!fila.length && movendo >= 5)) return
+    const espera = Math.ceil(proximo - performance.now())
+    if (espera > 0 && !(fila.length && 'clique' in fila[0])) {
+      if (!timer) timer = window.setTimeout(() => { timer = 0; agendar() }, espera)
+      return
+    }
+    const entrada = fila.shift()
+    const alvo = entrada ? entrada.ponto : posicao!
+    const clique = entrada && 'clique' in entrada ? entrada.clique : null
+    if (!entrada) { movendo++; posicao = null }
+    proximo = performance.now() + (ws ? 16 : 50)
+    emVoo++
+    const pedido = !entrada ? canal.enviar('mover', { guia, ...alvo })
+      : 'clique' in entrada ? canal.enviar('clicar', { guia, ...alvo, endereco })
+      : canal.enviar('rolar', { guia, ...alvo, delta: entrada.delta })
+    void pedido.then(r => {
+      if (vivo && clique === ultimoClique) aoClique(r)
+    }, erro => {
+      if (vivo && clique === ultimoClique) avisar(erro.message)
+    }).finally(() => {
+      if (!entrada) movendo--
+      emVoo--
+      agendar()
     })
+    if (fila.length || posicao) agendar()
+  }
+  function sair() {
+    if (!dentro) return
+    posicao = { ...dentro, x: 0, y: 0, fora: true }
+    dentro = null
+    agendar()
   }
   function apontar(e: MouseEvent) {
-    if (e.target instanceof HTMLInputElement || fila.length) return
-    posicao = ponto(e) || null
-    if (!movimento) movimento = window.setTimeout(mover, canal.conectado() ? 30 : 100)
-  }
-  function agendar() {
-    if (!quadro && vivo && fila.length) quadro = requestAnimationFrame(enviar)
-  }
-  function enviar() {
-    quadro = 0
-    if (!vivo || !fila.length || emVoo >= (canal.conectado() ? 4 : 1)) return
-    const entrada = fila.shift()!
-    const { ponto } = entrada
-    emVoo++
-    const pedido = 'clique' in entrada
-      ? canal.enviar('clicar', { guia, ...ponto, endereco })
-      : canal.enviar('rolar', { guia, ...ponto, delta: entrada.delta })
-    void pedido.then(r => {
-      if (vivo && 'clique' in entrada && entrada.clique === ultimoClique) aoClique(r)
-    }, erro => {
-      if (vivo && 'clique' in entrada && entrada.clique === ultimoClique) avisar(erro.message)
-    }).finally(() => { emVoo--; agendar() })
+    const p = ponto(e)
+    if (!p || e.target instanceof HTMLInputElement) { sair(); return }
+    dentro = posicao = p
     agendar()
   }
   function rolar(p: Ponto, delta: number) {
     concluirEdicao()
     ultimoClique++ // não reabrir um campo solicitado antes da rolagem
+    dentro = p
     posicao = null
     const anterior = fila.at(-1)
     // Não fundir trocas de sentido ou de alvo, inclusive em listas aninhadas.
     if (anterior && 'delta' in anterior && Math.sign(anterior.delta) === Math.sign(delta) &&
         anterior.ponto.x === p.x && anterior.ponto.y === p.y &&
         anterior.ponto.largura === p.largura && anterior.ponto.altura === p.altura) {
-      anterior.delta = Math.max(-1600, Math.min(1600, anterior.delta + delta))
-    } else {
+      const soma = anterior.delta + delta
+      anterior.delta = Math.max(-1600, Math.min(1600, soma))
+      delta = soma - anterior.delta
+    }
+    if (delta) {
       if (fila.length >= 12) return
       fila.push({ ponto: p, delta: Math.max(-1600, Math.min(1600, delta)) })
     }
-    agendar()
+    // HTTP não garante a ordem entre chamadas simultâneas. Agrupar uma
+    // rajada curta no mesmo lote e esperar a resposta antes do envio seguinte.
+    if (!canal.conectado() && !timer && !emVoo) {
+      timer = window.setTimeout(() => { timer = 0; agendar() }, 0)
+    } else if (canal.conectado() || !timer) agendar()
   }
   function girar(e: WheelEvent) {
     if (e.ctrlKey || !e.deltaY) return
@@ -105,20 +125,22 @@ export function ouvirEntrada(el: HTMLDivElement, tela: HTMLCanvasElement | HTMLI
     avisar('')
     if (fila.length >= 16) { avisar('Aguarde a página responder e tente de novo.'); return }
     fila.push({ ponto: p, clique: ++ultimoClique })
-    if (!quadro) enviar()
+    dentro = p
+    if (!timer || fila.length === 1) agendar()
   }
   el.addEventListener('click', clicar)
-  el.addEventListener('mousemove', apontar)
+  el.addEventListener('mousemove', apontar, { passive: true })
+  el.addEventListener('mouseleave', sair)
   el.addEventListener('wheel', girar, { passive: false })
   el.addEventListener('keydown', tecla)
   el.addEventListener('touchstart', toque)
   el.addEventListener('touchmove', toque)
   return () => {
     vivo = false
-    cancelAnimationFrame(quadro)
-    window.clearTimeout(movimento)
+    window.clearTimeout(timer)
     el.removeEventListener('click', clicar)
     el.removeEventListener('mousemove', apontar)
+    el.removeEventListener('mouseleave', sair)
     el.removeEventListener('wheel', girar)
     el.removeEventListener('keydown', tecla)
     el.removeEventListener('touchstart', toque)

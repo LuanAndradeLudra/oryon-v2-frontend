@@ -3,12 +3,13 @@ import { COPILOTO_BASE, copilotoApi, type GuiasDoNavegador } from './api'
 export type Posse = 'usuario' | 'copiloto'
 export type Controle = { controle: Posse; geracao: number; acao?: string; erro?: string }
 type Dados = Record<string, unknown>
-type Pedido = { ok: (r: GuiasDoNavegador) => void; falha: (erro: Error) => void; timer: number }
+type Pedido = { ok: (r: GuiasDoNavegador, detalhe: string) => void; falha: (erro: Error) => void; timer: number }
 
 // Só comandos e confirmações. O vídeo segue em conexão separada para não atrasar o mouse.
 export function criarCanal(id: string, aoControle?: (estado: Controle | null) => void) {
   let canal: WebSocket | undefined
   let tempo = 0, prazoControle = 0, geracao = -1
+  let duracao = ''
   const consultar = (controle?: Posse) => {
     if (fechado || canal?.readyState !== 1 || prazoControle) return false
     canal.send(JSON.stringify({ tipo: 'controle', controle }))
@@ -34,7 +35,7 @@ export function criarCanal(id: string, aoControle?: (estado: Controle | null) =>
       }
       socket.onmessage = e => {
         if (fechado) return
-        const { seq, status, corpo, tipo, controle, geracao: atual, acao, erro } = JSON.parse(e.data)
+        const { seq, status, corpo, tipo, controle, geracao: atual, acao, erro, filaMs, servicoMs } = JSON.parse(e.data)
         if (tipo === 'controle') {
           if (!Number.isSafeInteger(atual) || atual < geracao || (controle !== 'usuario' && controle !== 'copiloto')) return
           window.clearTimeout(prazoControle)
@@ -48,7 +49,9 @@ export function criarCanal(id: string, aoControle?: (estado: Controle | null) =>
         if (!p) return
         pendentes.delete(seq)
         window.clearTimeout(p.timer)
-        if (status === 200) p.ok(corpo)
+        const detalhe = Number.isFinite(filaMs) && Number.isFinite(servicoMs)
+          ? ' · fila ' + Math.round(filaMs) + ' ms · serviço ' + Math.round(servicoMs) + ' ms' : ''
+        if (status === 200) p.ok(corpo, detalhe)
         else p.falha(new Error(corpo.error))
       }
       socket.onclose = () => {
@@ -78,8 +81,11 @@ export function criarCanal(id: string, aoControle?: (estado: Controle | null) =>
         falha(new Error('O navegador demorou para responder.'))
         socket.close()
       }, 15000)
-      pendentes.set(n, { ok: r => {
-        if (acao === 'mover' || acao === 'rolar' || acao === 'clicar') tempo = Math.round(performance.now() - inicio)
+      pendentes.set(n, { ok: (r, detalhe) => {
+        if (acao === 'mover' || acao === 'rolar' || acao === 'clicar') {
+          tempo = Math.round(performance.now() - inicio)
+          duracao = detalhe
+        }
         ok(r)
       }, falha, timer })
     })
@@ -90,7 +96,7 @@ export function criarCanal(id: string, aoControle?: (estado: Controle | null) =>
     confirmar(quadroId: number) {
       if (quadroId > 0 && canal?.readyState === 1) canal.send(JSON.stringify({ quadroId }))
     },
-    diagnostico: () => canal?.readyState === 1 ? 'WebSocket' + (tempo ? ' · último comando em ' + tempo + ' ms' : '') : 'HTTP',
+    diagnostico: () => canal?.readyState === 1 ? 'WebSocket' + (tempo ? ' · último comando em ' + tempo + ' ms' + duracao : '') : 'HTTP',
     conectado: () => canal?.readyState === 1,
     fechar() { fechado = true; window.clearTimeout(prazoControle); window.clearTimeout(timer); canal?.close() },
   }
