@@ -1,10 +1,11 @@
-import { rolagemLocal } from './rolagemLocal'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { exibirVideo } from './videoNavegador'
+import { ouvirEntrada } from './entradaNavegador'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Check, Compass, Copy, Globe, LoaderCircle, Minus, Plus, RotateCw, Search, X } from 'lucide-react-original'
 import { copilotoApi, type CampoManual, type GuiasDoNavegador } from './api'
 import { MolduraDaFolha } from './Artefatos'
 import type { QuadroDoNavegador } from './PainelDoNavegador'
-import { criarCanal, pontoNaImagem } from './canalNavegador'
+import { criarCanal, type Controle } from './canalNavegador'
 import './navegador.css'
 
 const vazio: GuiasDoNavegador = { ativa: 0, voltar: false, avancar: false, guias: [] }
@@ -46,99 +47,45 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
   const ordem = useRef(0)
   const [campo, editarCampo] = useState<CampoManual | null>(null)
   const indicador = useRef<HTMLSpanElement>(null)
-  const camada = useRef<HTMLDivElement>(null)
-  const local = useRef<ReturnType<typeof rolagemLocal> | null>(null)
+  const [controle, atualizarControle] = useState<Controle | null>(null)
+  const [solicitando, solicitar] = useState(false)
+  const manual = controle?.controle === 'usuario'
+  const trabalhando = ocupado && !manual
+  const finalizar = useRef<(() => void) | null>(null)
   const img = useRef<HTMLCanvasElement>(null)
   const reserva = useRef<HTMLImageElement>(null)
   const usarCanvas = typeof createImageBitmap === 'function' && !!quadro?.video
   const canal = useRef<ReturnType<typeof criarCanal> | null>(null)
   useEffect(() => {
     if (!conversaId) return
-    const c = canal.current = criarCanal(conversaId)
+    const c = canal.current = criarCanal(conversaId, estado => {
+      atualizarControle(estado)
+      solicitar(false)
+      if (estado?.erro) avisar(estado.erro)
+    })
     return () => { c.fechar(); canal.current = null }
   }, [conversaId])
+  const trocarControle = () => {
+    finalizar.current?.()
+    if (canal.current?.solicitarControle(manual ? 'copiloto' : 'usuario')) {
+      solicitar(true)
+      avisar('')
+    } else avisar('Aguarde a conexão com o navegador e tente novamente.')
+  }
   useEffect(() => {
-    if (!quadro?.video) return
-    const imagem = img.current
-    if (!imagem) return quadro.video.assinar((src, n) => {
-      if (reserva.current) reserva.current.src = src
-      canal.current?.confirmar(n)
+    const tela = img.current ?? reserva.current
+    if (!quadro?.video || !tela) return
+    return exibirVideo(quadro.video, tela, n => canal.current?.confirmar(n), texto => {
+      if (indicador.current && canal.current) indicador.current.title = canal.current.diagnostico() + ' · ' + texto
     })
-    const ctx = imagem.getContext('2d', { alpha: false })
-    if (!ctx) return
-    let frame = 0, pico = 0, fim = 0, vivo = true, decodificando = false
-    let pronto: ImageBitmap | undefined
-    const tempos: number[] = []
-    let recente: { src: string; jpeg?: Blob } | null = null
-    function atualizar() {
-      if (indicador.current && canal.current) indicador.current.title = canal.current.diagnostico() +
-        ' · pico de ' + pico + ' quadros/s' + (local.current?.diagnostico() ?? '')
-    }
-    const exibido = () => {
-      local.current?.quadro()
-      const agora = performance.now()
-      tempos.push(agora)
-      while (tempos.length && tempos[0] < agora - 1000) tempos.shift()
-      pico = Math.max(pico, tempos.length)
-      atualizar()
-      window.clearTimeout(fim)
-      fim = window.setTimeout(atualizar, 900)
-    }
-    // Só apresentar JPEGs inteiros. O canvas conserva o último quadro até a
-    // escrita do próximo, inclusive em caso de falha ou descarte na decodificação.
-    async function decodificar() {
-      if (!vivo || !recente || decodificando) return
-      decodificando = true
-      const alvo = recente
-      recente = null
-      try {
-        let blob = alvo.jpeg
-        if (!blob) {
-          const prefixo = 'data:image/jpeg;base64,'
-          if (!alvo.src.startsWith(prefixo)) return
-          const bytes = Uint8Array.from(atob(alvo.src.slice(prefixo.length)), letra => letra.charCodeAt(0))
-          blob = new Blob([bytes], { type: 'image/jpeg' })
-        }
-        const bitmap = await createImageBitmap(blob)
-        if (!vivo) { bitmap.close(); return }
-        pronto?.close()
-        pronto = bitmap
-        if (!frame) frame = requestAnimationFrame(() => {
-          frame = 0
-          const b = pronto!
-          pronto = undefined
-          if (imagem!.width !== b.width || imagem!.height !== b.height) {
-            imagem!.width = b.width
-            imagem!.height = b.height
-            local.current?.limpar()
-          }
-          ctx!.drawImage(b, 0, 0)
-          b.close()
-          exibido()
-        })
-      } catch { /* Manter a tela anterior e aguardar um quadro válido. */ }
-      finally { decodificando = false; if (recente && vivo) void decodificar() }
-    }
-    const parar = quadro.video.assinar((src, n, _pos, jpeg) => {
-      recente = { src, jpeg }
-      canal.current?.confirmar(n)
-      void decodificar()
-    })
-    return () => {
-      vivo = false
-      pronto?.close()
-      parar()
-      cancelAnimationFrame(frame)
-      window.clearTimeout(fim)
-    }
   }, [quadro])
   const guias = estado.guias.length ? estado.guias : [nova]
   const ativa = guias.find((g) => g.id === estado.ativa) ?? guias[0]
   const url = quadro?.endereco ?? ''
   const endereco = site(url) ? url : site(ativa.endereco) ? ativa.endereco : ''
-  const bloqueado = !conversaId || ocupado || carregando
+  const bloqueado = !conversaId || trabalhando || carregando || solicitando
   const podeUsar = !bloqueado && !!estado.ativa && !!quadro?.dominio
-  useEffect(() => { editarCampo(null) }, [url, estado.ativa, podeUsar])
+  useLayoutEffect(() => { editarCampo(null) }, [url, estado.ativa, podeUsar])
   const foco = () => { barra.current?.focus(); barra.current?.select() }
 
   useEffect(() => {
@@ -149,7 +96,7 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       if (vivo && n === ordem.current && r?.guias) setEstado(r)
     }, () => undefined)
     return () => { vivo = false }
-  }, [conversaId, url, carregando, ocupado])
+  }, [conversaId, url, carregando, trabalhando, controle?.geracao])
   useEffect(() => {
     atual.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }, [estado.ativa])
@@ -162,10 +109,12 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
   // A página remota tem as proporções do espaço disponível, inclusive depois de arrastar a divisória.
   useEffect(() => {
     const el = area.current
-    if (!el || !conversaId || !estado.ativa || ocupado || typeof ResizeObserver === 'undefined') return
+    if (!el || !conversaId || !estado.ativa || trabalhando || typeof ResizeObserver === 'undefined') return
     let timer: ReturnType<typeof setTimeout>
     let ultimo = 0, vivo = true, enviando = false
-    let pendente: { largura: number; altura: number } | null = null
+    const preferencia = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    let pendente: { largura: number; altura: number; movimentoReduzido: boolean } | null = null
+    let dimensoes = ''
     async function ajustar() {
       if (enviando || !pendente || !vivo || !canal.current) return
       enviando = true
@@ -186,19 +135,29 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       clearTimeout(timer)
       timer = setTimeout(ajustar, Math.max(0, ultimo + 65 - Date.now()))
     }
-    const observer = new ResizeObserver(([entrada]) => {
-      clearTimeout(timer)
-      const { width, height } = entrada.contentRect
+    function redimensionar({ width, height }: DOMRectReadOnly) {
       if (width < 1 || height < 1) return
       const fator = Math.min(1440 / width, 1080 / height, 100 / zoom)
-      editarCampo(null)
-      local.current?.limpar()
-      pendente = { largura: Math.max(320, Math.round(width * fator)), altura: Math.max(240, Math.round(height * fator)) }
+      const largura = Math.max(320, Math.round(width * fator)), altura = Math.max(240, Math.round(height * fator))
+      const movimentoReduzido = preferencia?.matches ?? false
+      const chave = [largura, altura, movimentoReduzido].join('/')
+      if (dimensoes === chave) return
+      dimensoes = chave
+      finalizar.current?.()
+      pendente = { largura, altura, movimentoReduzido }
       agendar()
-    })
+    }
+    const mudou = () => redimensionar(el.getBoundingClientRect())
+    const observer = new ResizeObserver(([entrada]) => redimensionar(entrada.contentRect))
     observer.observe(el)
-    return () => { vivo = false; observer.disconnect(); clearTimeout(timer) }
-  }, [conversaId, estado.ativa, zoom, ocupado])
+    preferencia?.addEventListener?.('change', mudou)
+    return () => {
+      vivo = false
+      observer.disconnect()
+      preferencia?.removeEventListener?.('change', mudou)
+      clearTimeout(timer)
+    }
+  }, [conversaId, estado.ativa, zoom, trabalhando])
 
   const executar = async (acao: string, dados: Record<string, unknown> = {}) => {
     if (!conversaId || bloqueado) return
@@ -222,108 +181,16 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       avisar(e instanceof Error ? e.message : 'Não foi possível navegar. Tente novamente.')
     } finally { if (ordem.current === n) carregar(false) }
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = area.current
     const c = canal.current
-    if (!el || !c || !podeUsar) return
-    const guia = estado.ativa
-    if (conversaId && camada.current && img.current) local.current = rolagemLocal(camada.current, img.current)
-    let vivo = true, delta = 0, rolando = 0, movendo = 0, roda = 0, movimento = 0
-    let posicao: ReturnType<typeof pontoNaImagem> = null
-    let alvo: ReturnType<typeof pontoNaImagem> = null
-    const ponto = (e: { clientX: number; clientY: number }) => {
-      const tela = img.current ?? reserva.current
-      return tela && pontoNaImagem(tela, e.clientX, e.clientY)
-    }
-    function mover() {
-      movimento = 0
-      if (!vivo || !posicao || movendo >= 3) return
-      const atual = posicao
-      posicao = null
-      movendo++
-      void c!.enviar('mover', { guia, ...atual }).catch(() => {}).finally(() => {
-        movendo--
-        if (vivo && posicao && !movimento) movimento = window.setTimeout(mover, 25)
-      })
-    }
-    function apontar(e: MouseEvent) {
-      if (e.target instanceof HTMLInputElement || rolando || delta) return
-      posicao = ponto(e)
-      if (!movimento) movimento = window.setTimeout(mover, c!.conectado() ? 30 : 100)
-    }
-    function rolar() {
-      roda = 0
-      if (!vivo || !delta || !alvo || rolando >= (c!.conectado() ? 7 : 1)) return
-      const passo = Math.max(-1600, Math.min(1600, delta))
-      delta -= passo
-      rolando++
-      void c!.enviar('rolar', { guia, ...alvo, delta: passo }).catch(() => {
-        if (vivo) { delta = 0; local.current?.limpar() }
-      }).finally(() => {
-        rolando--
-        if (vivo && delta && !roda) roda = requestAnimationFrame(rolar)
-      })
-    }
-    function acumular(e: MouseEvent | Touch, pixels: number) {
-      const p = ponto(e)
-      if (!p) return
-      editarCampo(null)
-      alvo = p
-      posicao = null
-      const passo = pixels * p.altura / el!.clientHeight
-      delta += passo
-      local.current?.rolar(passo)
-      if (!roda) {
-        rolar()
-        roda = requestAnimationFrame(rolar)
-      }
-    }
-    function girar(e: WheelEvent) {
-      if (e.ctrlKey || !e.deltaY) return
-      e.preventDefault()
-      acumular(e, e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el!.clientHeight : 1))
-    }
-    let y: number | undefined
-    function toque(e: TouchEvent) {
-      const t = e.touches[0]
-      if (e.type === 'touchmove' && t && y !== undefined) acumular(t, y - t.clientY)
-      y = t?.clientY
-    }
-    function clicar(e: MouseEvent) {
-      if (e.target instanceof HTMLInputElement) return
-      editarCampo(null)
-      const p = ponto(e)
-      if (!p) return
-      posicao = null
-      local.current?.limpar()
-      const n = ++ordem.current
-      avisar('')
-      void c!.enviar('clicar', { guia, ...p, endereco: url }).then(r => {
-        if (!vivo || ordem.current !== n) return
-        if (r?.campo) editarCampo(r.campo)
-        else if (r?.guias) setEstado(r)
-      }, erro => {
-        if (vivo && ordem.current === n) avisar(erro.message)
-      })
-    }
-    el.addEventListener('click', clicar)
-    el.addEventListener('mousemove', apontar)
-    el.addEventListener('wheel', girar, { passive: false })
-    el.addEventListener('touchstart', toque)
-    el.addEventListener('touchmove', toque)
-    return () => {
-      vivo = false
-      local.current?.fechar()
-      local.current = null
-      cancelAnimationFrame(roda)
-      window.clearTimeout(movimento)
-      el.removeEventListener('click', clicar)
-      el.removeEventListener('mousemove', apontar)
-      el.removeEventListener('wheel', girar)
-      el.removeEventListener('touchstart', toque)
-      el.removeEventListener('touchmove', toque)
-    }
-  }, [conversaId, estado.ativa, podeUsar, url])
+    const tela = img.current ?? reserva.current
+    if (!el || !c || !tela || !podeUsar) return
+    return ouvirEntrada(el, tela, c, estado.ativa, url, () => finalizar.current?.(), r => {
+      if (r?.campo) editarCampo(r.campo)
+      else if (r?.guias?.length) { ordem.current++; setEstado(r) }
+    }, avisar)
+  }, [estado.ativa, podeUsar, url, conversaId, usarCanvas])
 
   const botao = (nome: string, icone: ReactNode, acao: () => void, desativado = false) => (
     <button className="nv-bt" type="button" title={nome} aria-label={nome} onClick={acao} disabled={desativado}>{icone}</button>
@@ -350,6 +217,10 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       })}
     </div>
     {botao(guias.length >= 4 ? 'Limite de 4 guias' : 'Nova guia', <Plus />, () => void executar('nova'), bloqueado || guias.length >= 4)}
+    {controle && <button type="button" className="nv-controle" onClick={trocarControle} disabled={solicitando || carregando}
+      title={manual ? 'Permitir que o Copiloto navegue novamente' : 'Pausar as ações do Copiloto nesta página'}>
+      {manual ? 'Devolver ao Copiloto' : 'Assumir'}
+    </button>}
   </>
   const buscar = (e: React.FormEvent) => { e.preventDefault(); if ((digitando ?? endereco).trim()) void executar('abrir') }
   return <MolduraDaFolha rotulo="O que o Copiloto está vendo na internet" glifo="externo" titulo="Navegador ao vivo"
@@ -375,13 +246,18 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       </div>
       {carregando && <div className="nv-progresso" role="progressbar" aria-label="Carregando página" />}
       {erro && <div className="nv-erro" role="alert">{erro}{botao('Dispensar aviso', <X />, () => avisar(''))}</div>}
-      <div ref={area} className="nv-area">
+      <div ref={area} className="nv-area" tabIndex={podeUsar ? 0 : undefined}>
         {quadro?.dominio ? <div className="c5-nav-tela" data-manual={podeUsar}>
           {usarCanvas ? <canvas ref={img} className="nv-video" role="img" aria-label="Página que o Copiloto está lendo" />
-            : <img ref={reserva} src={quadro.src} alt="Página que o Copiloto está lendo" draggable={false} />}
-          <div ref={camada} className="nv-rolagem" aria-hidden="true" />
-          {campo && canal.current && <Edicao key={campo.id} campo={campo} guia={estado.ativa} endereco={url} canal={canal.current} sair={() => editarCampo(null)} avisar={avisar} />}
-          {children}
+            : <img ref={reserva} src={quadro.src} alt="Página que o Copiloto está lendo" draggable={false} onLoad={e => {
+              const t = e.currentTarget
+              t.dataset.pronta = t.naturalWidth + 'x' + t.naturalHeight
+              t.parentElement?.style.setProperty('--proporcao', String(t.naturalWidth / t.naturalHeight))
+            }} />}
+          <div className="nv-sobreposicao">
+            {campo && canal.current && <Edicao finalizar={finalizar} key={campo.id} campo={campo} guia={estado.ativa} endereco={url} canal={canal.current} sair={() => editarCampo(null)} avisar={avisar} />}
+            {!manual && children}
+          </div>
         </div> : <div className="nv-inicio">
           <div className="nv-astro"><Compass size={38} strokeWidth={1.45} /></div>
           <h2>Nova guia</h2>
@@ -391,7 +267,7 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
               value={digitando ?? ''} readOnly={!!bloqueado} maxLength={2000} autoComplete="off" onChange={(e) => editar(e.target.value)} />
             <button type="submit" title="Pesquisar" aria-label="Pesquisar" className="nv-bt" disabled={bloqueado || !digitando?.trim()}><ArrowRight /></button>
           </form>
-          <p>{ocupado ? 'O Copiloto está navegando' : 'Pesquisa do Google'}</p>
+          <p>{trabalhando ? 'O Copiloto está navegando' : 'Pesquisa do Google'}</p>
         </div>}
       </div>
       <footer className="nv-rodape">
@@ -399,7 +275,7 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
           <span className="c5-selo-externo">Site externo</span>
           <bdi className="c5-navegador-nome" dir="ltr"><span className="c5-navegador-antes">{quadro.antes}</span><strong>{quadro.dominio}</strong></bdi>
         </span> : <span className="nv-externo"><Globe size={14}/> Navegador do Copiloto</span>}
-        <span ref={indicador} className="nv-status" aria-live="polite">{ocupado ? legenda || 'Copiloto navegando' : carregando ? 'Carregando…' : quadro?.dominio ? 'Ao vivo' : ''}</span>
+        <span ref={indicador} className="nv-status" aria-live="polite">{carregando ? 'Carregando…' : manual ? 'Você no controle' : controle?.acao || (trabalhando ? legenda || 'Copiloto navegando' : quadro?.dominio ? 'Ao vivo' : '')}</span>
         {quadro?.dominio && <span className="nv-zoom">
           {botao('Diminuir zoom', <Minus />, () => ampliar(zoom - 10), bloqueado || zoom <= 70)}
           <button type="button" title="Restaurar zoom" onClick={() => ampliar(100)}>{zoom}%</button>
@@ -411,12 +287,15 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
 }
 
 // A digitação acontece no próprio Chrome. Envia o texto consolidado, sem aguardar uma ida e volta por tecla.
-function Edicao({ campo, guia, endereco, canal, sair, avisar }: {
+function Edicao({ campo, guia, endereco, canal, sair, avisar, finalizar }: {
+  finalizar: React.MutableRefObject<(() => void) | null>
   campo: CampoManual; guia: number; endereco: string; canal: ReturnType<typeof criarCanal>
   sair: () => void; avisar: (texto: string) => void
 }) {
   const timer = useRef<number | undefined>(undefined)
   const enviado = useRef(campo.valor)
+  const valorAtual = useRef(campo.valor)
+  const compondo = useRef(false)
   const enviar = (valor: string, buscar = false) => {
     window.clearTimeout(timer.current)
     if (!buscar && enviado.current === valor) return
@@ -424,17 +303,24 @@ function Edicao({ campo, guia, endereco, canal, sair, avisar }: {
     void canal.enviar('digitar', { guia, endereco, campo: campo.id, valor, buscar }).catch(() =>
       avisar(buscar ? 'O site não permite esta pesquisa pelo painel.' : 'O campo mudou. Clique nele para editar de novo.'))
   }
+  useEffect(() => {
+    finalizar.current = () => { enviar(valorAtual.current); sair() }
+    return () => { finalizar.current = null }
+  })
   useEffect(() => () => window.clearTimeout(timer.current), [])
+  const mudou = (valor: string) => {
+    valorAtual.current = valor
+    window.clearTimeout(timer.current)
+    if (!compondo.current) timer.current = window.setTimeout(() => enviar(valor), 75)
+  }
   return <input autoFocus className="nv-campo" aria-label={campo.pesquisa ? 'Pesquisar no site' : 'Texto no site'}
     autoComplete="off" spellCheck={false} defaultValue={campo.valor} maxLength={Math.min(1000, campo.limite)}
     style={{ left: campo.x * 100 + '%', top: campo.y * 100 + '%', width: campo.largura * 100 + '%',
       height: campo.altura * 100 + '%', fontSize: Math.min(24, Math.max(14, campo.fonte)) }}
     onFocus={e => e.target.select()}
-    onChange={e => {
-      const valor = e.currentTarget.value
-      window.clearTimeout(timer.current)
-      timer.current = window.setTimeout(() => enviar(valor), 150)
-    }}
+    onCompositionStart={() => { compondo.current = true; window.clearTimeout(timer.current) }}
+    onCompositionEnd={e => { compondo.current = false; mudou(e.currentTarget.value) }}
+    onChange={e => mudou(e.currentTarget.value)}
     onBlur={e => { enviar(e.currentTarget.value); sair() }}
     onKeyDown={e => {
       e.stopPropagation()

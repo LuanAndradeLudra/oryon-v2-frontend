@@ -1,12 +1,20 @@
 import { COPILOTO_BASE, copilotoApi, type GuiasDoNavegador } from './api'
 
+export type Posse = 'usuario' | 'copiloto'
+export type Controle = { controle: Posse; geracao: number; acao?: string; erro?: string }
 type Dados = Record<string, unknown>
 type Pedido = { ok: (r: GuiasDoNavegador) => void; falha: (erro: Error) => void; timer: number }
 
 // Só comandos e confirmações. O vídeo segue em conexão separada para não atrasar o mouse.
-export function criarCanal(id: string) {
+export function criarCanal(id: string, aoControle?: (estado: Controle | null) => void) {
   let canal: WebSocket | undefined
-  let tempo = 0
+  let tempo = 0, prazoControle = 0, geracao = -1
+  const consultar = (controle?: Posse) => {
+    if (fechado || canal?.readyState !== 1 || prazoControle) return false
+    canal.send(JSON.stringify({ tipo: 'controle', controle }))
+    prazoControle = window.setTimeout(() => canal?.close(), 8000)
+    return true
+  }
   let seq = 0, tentativa = 0, timer = 0, fechado = false
   const pendentes = new Map<number, Pedido>()
   const tentar = () => {
@@ -19,9 +27,23 @@ export function criarCanal(id: string) {
       const url = new URL(COPILOTO_BASE + '/copiloto/navegador/canal', window.location.href)
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
       const socket = canal = new WebSocket(url, ingresso)
-      socket.onopen = () => { tentativa = 0 }
+      socket.onopen = () => {
+        tentativa = 0
+        geracao = -1
+        if (aoControle) consultar()
+      }
       socket.onmessage = e => {
-        const { seq, status, corpo } = JSON.parse(e.data)
+        if (fechado) return
+        const { seq, status, corpo, tipo, controle, geracao: atual, acao, erro } = JSON.parse(e.data)
+        if (tipo === 'controle') {
+          if (!Number.isSafeInteger(atual) || atual < geracao || (controle !== 'usuario' && controle !== 'copiloto')) return
+          window.clearTimeout(prazoControle)
+          prazoControle = 0
+          geracao = atual
+          aoControle?.({ controle, geracao, acao: typeof acao === 'string' ? acao.slice(0, 160) : undefined,
+            erro: typeof erro === 'string' ? erro.slice(0, 160) : undefined })
+          return
+        }
         const p = pendentes.get(seq)
         if (!p) return
         pendentes.delete(seq)
@@ -30,6 +52,9 @@ export function criarCanal(id: string) {
         else p.falha(new Error(corpo.error))
       }
       socket.onclose = () => {
+        window.clearTimeout(prazoControle)
+        prazoControle = 0
+        if (!fechado) aoControle?.(null)
         for (const p of pendentes.values()) {
           window.clearTimeout(p.timer)
           p.falha(new Error('Conexão interrompida. Confira a página.'))
@@ -61,12 +86,13 @@ export function criarCanal(id: string) {
   }
   return {
     enviar,
+    solicitarControle: consultar,
     confirmar(quadroId: number) {
       if (quadroId > 0 && canal?.readyState === 1) canal.send(JSON.stringify({ quadroId }))
     },
     diagnostico: () => canal?.readyState === 1 ? 'WebSocket' + (tempo ? ' · último comando em ' + tempo + ' ms' : '') : 'HTTP',
     conectado: () => canal?.readyState === 1,
-    fechar() { fechado = true; window.clearTimeout(timer); canal?.close() },
+    fechar() { fechado = true; window.clearTimeout(prazoControle); window.clearTimeout(timer); canal?.close() },
   }
 }
 

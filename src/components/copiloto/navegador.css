@@ -30,7 +30,7 @@
 .nv-end .nv-bt svg { width:14px; height:14px; }
 .nv-end input::placeholder { color:var(--tx3); }
 .nv-area { position:relative; flex:1; min-height:0; display:grid; place-items:center; background:var(--bg); overflow:hidden; }
-.nv-area .c5-nav-tela { position:absolute; inset:0; touch-action:none; }
+.nv-area .c5-nav-tela { container-type:size; position:absolute; inset:0; touch-action:none; }
 .nv-area img, .nv-video { object-fit:contain; display:block; width:100%; height:100%; pointer-events:none; user-select:none; }
 .nv-area [data-manual=true] { cursor:default; }
 .nv-inicio { width:min(88%,460px); text-align:center; padding-bottom:clamp(0px,8vh,85px); }
@@ -55,13 +55,22 @@
 @media (prefers-reduced-motion: reduce) { .nv-gira,.nv-progresso { animation:none; } }
 @container nav (max-width:450px) {
   .nv-rodape { gap:4px; padding:0 5px; }
-  .nv-status { font-size:0; }
+  .nv-status { min-width:0; }
   .nv-inicio input { font-size:12px; }
   .nv-rodape .c5-navegador-end { max-width:calc(100% - 110px); }
 }
 
 .nv-campo { position:absolute; z-index:2; box-sizing:border-box; min-height:24px; background:var(--raise); color:var(--tx); border:1px solid var(--brand); border-radius:6px; padding:0 8px; outline:none; }
 
-.nv-rolagem { position:absolute; inset:0; visibility:hidden; pointer-events:none; overflow:hidden; contain:strict; }
-
-.nv-rolagem canvas { position:absolute; top:0; left:0; width:100%; height:200%; will-change:transform; }
+.nv-sobreposicao {
+  position:absolute; inset:0; margin:auto; pointer-events:none;
+  width:min(100cqw, calc(100cqh * var(--proporcao, 1)));
+  height:min(100cqh, calc(100cqw / var(--proporcao, 1)));
+}
+.nv-campo { pointer-events:auto; }
+.nv-controle {
+  white-space:nowrap; margin:auto 0 7px 4px; padding:4px 8px; border:1px solid var(--borda);
+  color:var(--tx); border-radius:7px; font-size:12px; background:var(--raise);
+}
+.nv-controle:hover { background:var(--hover); }
+.nv-controle:disabled { opacity:.6; }

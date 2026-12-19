@@ -1,3 +1,5 @@
+import { exibirVideo } from './videoNavegador'
+import { copilotoApi } from './api'
 import { pontoNaImagem } from './canalNavegador'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -13,13 +15,100 @@ vi.mock('@/services/agentsApi', () => ({ getAgentToken: async () => 'token-de-te
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { firstName: 'João' } }) }))
 vi.mock('@/services/api', async (original) => ({ ...(await original<object>()), homeApi: { getStats: async () => ({ data: {} }) } }))
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 const QUADRO = 'AAAA'.repeat(8) // base64 qualquer: o teste não decodifica
 const tela = () => render(<MemoryRouter><Conversa conversaId="c1" aoMudarConversa={() => {}} /></MemoryRouter>)
 const gateway = () => gatewayFalso((c) => (c.metodo === 'GET' && c.caminho.endsWith('/versoes') ? { corpo: { versoes: [] } } : { corpo: { modo: 'perguntar', nivel: 'auto' } }))
 
 describe('o painel do navegador', () => {
+  it('confirma apenas o quadro efetivamente desenhado, sem fila de bitmaps', async () => {
+    const canvas = document.createElement('canvas')
+    const drawImage = vi.fn(), confirmar = vi.fn(), close = vi.fn()
+    vi.spyOn(canvas, 'getContext').mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D)
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 640, height: 480, close }))
+    let desenhar!: FrameRequestCallback
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => { desenhar = f; return 1 })
+    let quadro!: (src: string, id: number, y?: number, blob?: Blob) => void
+    const parar = exibirVideo({ assinar(fn) { quadro = fn; return vi.fn() } }, canvas, confirmar, vi.fn())
+    for (const id of [1, 2, 3]) quadro('', id, 0, new Blob(['jpeg']))
+    await act(async () => {})
+    expect(confirmar).not.toHaveBeenCalled()
+    expect(createImageBitmap).toHaveBeenCalledTimes(2)
+    desenhar(0)
+    expect(confirmar.mock.calls).toEqual([[3]])
+    expect(drawImage).toHaveBeenCalledTimes(1)
+    expect(close).toHaveBeenCalledTimes(2)
+    parar()
+  })
+
+  it('mantém o sentido e o alvo dos gestos, envia a edição antes do scroll e o clique depois', async () => {
+    vi.stubGlobal('WebSocket', undefined)
+    vi.stubGlobal('ResizeObserver', undefined)
+    const endereco = 'https://exemplo.com/'
+    const estado = { ativa: 1, voltar: false, avancar: false, guias: [{ id: 1, titulo: 'Página', endereco }] }
+    const campo = { id: 'campo', x: .1, y: .1, largura: .4, altura: .1, fonte: 14, valor: '', limite: 100, pesquisa: false }
+    const enviar = vi.spyOn(copilotoApi, 'controlarNavegador').mockImplementation(async (_, acao) =>
+      acao === 'clicar' ? { ...estado, campo } : estado)
+    const q = { src: 'data:image/jpeg;base64,AAAA', antes: '', dominio: 'exemplo.com', endereco }
+    const { container } = render(<Navegador conversaId="teste" quadro={q} aoFechar={vi.fn()}>{null}</Navegador>)
+    const img = container.querySelector('img')!
+    Object.defineProperties(img, { naturalWidth: { value: 800 }, naturalHeight: { value: 600 } })
+    img.getBoundingClientRect = () => new DOMRect(0, 0, 400, 400)
+    fireEvent.load(img)
+    const area = container.querySelector('.nv-area')!
+    await waitFor(() => expect(area.getAttribute('tabindex')).toBe('0'))
+    fireEvent.click(area, { clientX: 100, clientY: 150 })
+    expect(enviar.mock.calls.at(-1)?.[1]).toBe('clicar')
+    const editor = await screen.findByLabelText('Texto no site')
+    enviar.mockClear()
+    fireEvent.change(editor, { target: { value: 'ação' } })
+    for (const deltaY of [5, 10, -5]) fireEvent.wheel(area, { clientX: 100, clientY: 200, deltaY })
+    fireEvent.wheel(area, { clientX: 200, clientY: 200, deltaY: -10 })
+    fireEvent.click(area, { clientX: 200, clientY: 200 })
+    await waitFor(() => expect(enviar).toHaveBeenCalledTimes(5))
+    expect(enviar.mock.calls.map(([, acao]) => acao)).toEqual(['digitar', 'rolar', 'rolar', 'rolar', 'clicar'])
+    expect(enviar.mock.calls[0][2]).toMatchObject({ campo: 'campo', valor: 'ação' })
+    expect(enviar.mock.calls.slice(1, 4).map(([, , dados]) => [dados?.x, dados?.delta])).toEqual([[.25, 30], [.25, -10], [.5, -20]])
+  })
+
+  it('consulta a posse, só libera ao confirmar e ignora mensagens atrasadas', async () => {
+    const enviados: unknown[] = []
+    class Socket {
+      static OPEN = 1
+      readyState = 1
+      onopen?: () => void
+      onmessage?: (ev: { data: string }) => void
+      constructor() { socket = this }
+      send(dados: string) { enviados.push(JSON.parse(dados)) }
+      emitir(controle: string, geracao: number, acao?: string) {
+        act(() => this.onmessage?.({ data: JSON.stringify({ tipo: 'controle', controle, geracao, acao }) }))
+      }
+      close() {}
+    }
+    let socket!: Socket
+    vi.stubGlobal('WebSocket', Socket)
+    vi.spyOn(copilotoApi, 'canalNavegador').mockResolvedValue({ ingresso: 'teste' })
+    vi.spyOn(copilotoApi, 'controlarNavegador').mockResolvedValue({ guias: [], ativa: 0, voltar: false, avancar: false })
+    render(<Navegador ocupado conversaId="teste" quadro={null} aoFechar={vi.fn()}>{null}</Navegador>)
+    await waitFor(() => expect(socket).toBeTruthy())
+    socket.onopen?.()
+    expect(enviados).toEqual([{ tipo: 'controle' }])
+    socket.emitir('copiloto', 1, 'Lendo a página')
+    expect(screen.getByText('Lendo a página')).toBeTruthy()
+    const barra = screen.getByLabelText('Endereço do site') as HTMLInputElement
+    fireEvent.click(screen.getByText('Assumir'))
+    expect(barra.readOnly).toBe(true)
+    expect(enviados.at(-1)).toEqual({ tipo: 'controle', controle: 'usuario' })
+    socket.emitir('usuario', 2)
+    socket.emitir('copiloto', 1)
+    expect(barra.readOnly).toBe(false)
+    fireEvent.click(screen.getByText('Devolver ao Copiloto'))
+    expect(enviados.at(-1)).toEqual({ tipo: 'controle', controle: 'copiloto' })
+    socket.emitir('copiloto', 3)
+    expect(barra.readOnly).toBe(true)
+  })
+
   it('mantém o último desenho visível se um JPEG falha e retoma no próximo', async () => {
     const drawImage = vi.fn(), close = vi.fn()
     const ctx = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D)
@@ -167,8 +256,9 @@ describe('o painel do navegador', () => {
     expect(await screen.findByRole('region', { name: /na internet/ })).toBeTruthy()
   })
 
-  it('some sozinha quando os quadros param (a página fechou)', async () => {
+  it('fecha após silêncio somente se o servidor confirmar que não há guias', async () => {
     const g = gateway()
+    vi.spyOn(copilotoApi, 'controlarNavegador').mockResolvedValue({ guias: [], ativa: 0, voltar: false, avancar: false })
     tela()
     await g.emitir(['turno', { pedido: 'Veja o preço no site' }], ['ferramenta_propria', { id: 'u1', nome: 'ler_pagina', rotulo: 'Leu a página' }])
     await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: 'https://exemplo.com.br' })

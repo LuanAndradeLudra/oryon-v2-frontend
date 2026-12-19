@@ -8,7 +8,7 @@ import { Globe } from 'lucide-react-original'
 
 /** As ferramentas do Copiloto que abrem ou usam uma página (onda 5, §5.2). */
 const FERRAMENTAS_DO_NAVEGADOR = new Set(['abrir_pagina', 'ler_pagina', 'clicar'])
-/** Sem quadro por tanto tempo, a página fechou. */
+/** Intervalo para verificar se o contexto continua aberto em caso de silêncio. */
 export const SEM_QUADRO_MS = 6_000
 /** O contexto do navegador fecha depois de 5 minutos parado: depois disso nem vale ficar esperando quadro. */
 const PARADO_MS = 5 * 60_000
@@ -57,7 +57,7 @@ export function lerQuadro(ev: Record<string, unknown>): QuadroDoNavegador | null
   const { imagem, endereco } = ev
   if (ev.jpeg instanceof Blob && ev.jpeg.type === 'image/jpeg' && ev.jpeg.size <= 450000) {
     const inteiro = typeof endereco === 'string' ? limpo(endereco, ENDERECO_LIDO) : ''
-    return { src: URL.createObjectURL(ev.jpeg), endereco: inteiro, ...partesDoNome(inteiro) }
+    return { src: typeof createImageBitmap === 'function' ? '' : URL.createObjectURL(ev.jpeg), endereco: inteiro, ...partesDoNome(inteiro) }
   }
   if (typeof imagem !== 'string' || imagem.length === 0 || imagem.length > MAIOR_QUADRO || !BASE64.test(imagem)) return null
   // O nome sai do endereço inteiro, e não do cortado: o corte faria "….app.oryon.com.br.evil.com" parecer da Oryon.
@@ -110,11 +110,17 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
   const contagem = useRef(0)
   /** A conversa acompanhada: trocar só o painel (aberto ou fechado) reconecta sem apagar o que a tela já mostra. */
   const acompanhada = useRef<string | null>(null)
-  const temPagina = quadro !== null
+  const [visivel, setVisivel] = useState(!document.hidden)
+  useEffect(() => {
+    const mudou = () => setVisivel(!document.hidden)
+    document.addEventListener('visibilitychange', mudou)
+    return () => document.removeEventListener('visibilitychange', mudou)
+  }, [])
+  // A passagem do primeiro quadro e o fim de um turno mantêm a mesma assinatura.
+  const chave = conversaId && (ativo || (acompanhada.current === conversaId && quadro)) ? conversaId : null
 
   useEffect(() => {
     // Com página na tela, segue conectado mesmo depois do turno: a página fica até a pessoa fechar (18/12).
-    const chave = conversaId && (ativo || temPagina) ? conversaId : null
     if (acompanhada.current !== chave) {
       acompanhada.current = chave
       ultimoQuadro.current = 0
@@ -122,7 +128,8 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
       setPonteiro(null)
       setLegenda(null)
     }
-    if (!chave) return
+    if (!chave || !visivel) return
+    let vivo = true
     // Atualizar só a imagem entre navegações, sem renderizar o histórico do chat a cada quadro.
     let pagina: string | undefined, imagem = '', numero = 0
     let jpeg: Blob | undefined, y: number | undefined
@@ -134,6 +141,7 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
       return () => { if (mostrar === fn) mostrar = undefined }
     } }
     const parar = acompanharNavegador(chave, (ev) => {
+      if (!vivo) return
       if (ev.tipo === 'ponteiro') {
         const p = lerPonteiro(ev, ++contagem.current)
         if (p) setPonteiro(p)
@@ -158,19 +166,32 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
         blobs.push(imagem)
         if (blobs.length > 4) URL.revokeObjectURL(blobs.shift()!)
       }
-      if (pagina === q.endereco && mostrar) mostrar(imagem, numero, y, jpeg)
+      if (pagina === q.endereco) mostrar?.(imagem, numero, y, jpeg)
       else {
         pagina = q.endereco
         setQuadro({ ...q, video })
       }
     }, undefined, !fechado)
-    // Sem quadro novo por um tempo, a página fechou.
+    // Uma página sem alterações visuais ou uma queda de rede não encerra uma guia.
+    // Verificar uma vez por período de silêncio, sem manter a sessão viva por polling.
+    let verificado = 0
     const vigia = window.setInterval(() => {
-      if (ultimoQuadro.current && Date.now() - ultimoQuadro.current > SEM_QUADRO_MS) { pagina = undefined; ultimoQuadro.current = 0; setQuadro(null); setFechado(false); setPonteiro(null); setLegenda(null) }
+      const ultimo = ultimoQuadro.current
+      if (!ultimo || ultimo === verificado || Date.now() - ultimo < SEM_QUADRO_MS) return
+      verificado = ultimo
+      void copilotoApi.controlarNavegador(chave, 'estado').then(estado => {
+        if (!vivo || ultimoQuadro.current !== ultimo || !Array.isArray(estado?.guias) || estado.guias.length) return
+        pagina = undefined
+        ultimoQuadro.current = 0
+        setQuadro(null)
+        setFechado(false)
+        setPonteiro(null)
+        setLegenda(null)
+      }, () => { verificado = 0 })
     }, 1_000)
-    return () => { parar(); window.clearInterval(vigia); blobs.forEach(url => URL.revokeObjectURL(url)) }
+    return () => { vivo = false; parar(); window.clearInterval(vigia); blobs.forEach(url => URL.revokeObjectURL(url)) }
     // O painel fechado reconecta avisando o gateway: sem ninguém olhando o painel, o Copiloto não faz pausas.
-  }, [conversaId, ativo, temPagina, fechado])
+  }, [chave, visivel, fechado])
 
   // `quadro`: o mais novo, enquanto a página está aberta (a linha na conversa); `aberto`: o painel lateral.
   // "Fechar": com o Copiloto parado, a página fecha de verdade no serviço; trabalhando, só o painel some.
@@ -178,6 +199,7 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
     setFechado(true)
     if (!conversaId || copilotoTrabalhando) return
     void copilotoApi.fecharNavegador(conversaId).then(() => {
+      if (acompanhada.current !== conversaId) return
       ultimoQuadro.current = 0
       setQuadro(null)
       setPonteiro(null)

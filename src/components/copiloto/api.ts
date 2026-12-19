@@ -349,18 +349,7 @@ export interface CampoManual {
   fonte: number
   limite: number
 }
-export interface FaixaNavegador {
-  imagem: string
-  largura: number
-  altura: number
-  inicio: number
-  fim: number
-  y: number
-  topo: number
-  rodape: number
-}
 export interface GuiasDoNavegador {
-  faixa?: FaixaNavegador
   campo?: CampoManual
   ativa: number
   voltar: boolean
@@ -639,7 +628,7 @@ export const acompanharTrilha = (
   aoMudarConexao?: (conectado: boolean) => void,
 ) => acompanharSse((ultimo) => `/copiloto/conversas/${conversaId}/eventos?desde=${ultimo}`, desde, aoChegar, aoMudarConexao)
 
-/** Onda 5, §5.2: o quadro do navegador da conversa (um JPEG reduzido por segundo, só enquanto há página aberta; nada é gravado). */
+/** Onda 5, §5.2: o quadro do navegador da conversa (quadros JPEG em memória, só enquanto há página aberta; nada é gravado). */
 // `painelAberto` falso: a pessoa fechou o painel e ficou só a linha; o Copiloto não desacelera para mostrar o cursor.
 export const acompanharNavegador = (conversaId: string, aoChegar: (ev: EventoDaTrilha) => void, aoMudarConexao?: (conectado: boolean) => void, painelAberto = true) =>
   acompanharSse(() => `/copiloto/conversas/${conversaId}/navegador/ao-vivo${painelAberto ? '' : '?painel=fechado'}`, 0, aoChegar, aoMudarConexao, true)
