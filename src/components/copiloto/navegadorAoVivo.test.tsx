@@ -317,6 +317,13 @@ describe('o vídeo WebRTC no painel (caminho B)', () => {
     expect(moldura.dataset.pronta).toBe('720x540')
     expect(moldura.parentElement!.style.getPropertyValue('--proporcao')).toBe(String(720 / 540))
     const video = moldura.querySelector<HTMLVideoElement>('video.nv-video')!
+    // Sem as medidas do vídeo, ele ocupa a moldura; o vídeo de 1440×1080 (a página no canto) pede o dobro.
+    expect([video.style.width, video.style.height]).toEqual(['100%', '100%'])
+    const medidas = (l: number, a: number) => act(() => {
+      Object.defineProperties(video, { videoWidth: { value: l, configurable: true }, videoHeight: { value: a, configurable: true } })
+      video.dispatchEvent(new Event('resize'))
+    })
+    medidas(1440, 1080)
     expect([video.style.width, video.style.height]).toEqual(['200%', '200%'])
     expect(video.autoplay && video.muted && video.hasAttribute('playsinline')).toBe(true)
     expect(janela.querySelector('img, canvas')).toBeNull()
@@ -332,6 +339,12 @@ describe('o vídeo WebRTC no painel (caminho B)', () => {
     expect(janela.querySelector('[data-endereco]')?.getAttribute('title')).toBe('https://exemplo.com.br/b')
     expect(moldura.dataset.pronta).toBe('1440x1080')
     expect([video.style.width, video.style.height]).toEqual(['100%', '100%'])
+    // O vídeo do tamanho exato da página (a gravação nova): ocupa a moldura inteira.
+    await g.emitirNoNavegador('pagina', { ...PAGINA, endereco: 'https://exemplo.com.br/c', tela: { largura: 960, altura: 600 } })
+    medidas(960, 600)
+    expect([video.style.width, video.style.height]).toEqual(['100%', '100%'])
+    medidas(1440, 1080)
+    expect([video.style.width, video.style.height]).toEqual(['150%', '180%'])
     expect(g.de('POST', '/navegador/video')).toHaveLength(1)
     expect(rtc.conexoes).toHaveLength(1)
     expect(g.conexoesDoNavegador).toEqual(['?midia=webrtc'])

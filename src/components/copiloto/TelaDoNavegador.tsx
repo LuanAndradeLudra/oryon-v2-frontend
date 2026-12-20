@@ -1,7 +1,8 @@
 import { forwardRef, useEffect, useLayoutEffect, useRef, type ForwardedRef } from 'react'
 import { exibirVideo } from './videoNavegador'
 import type { criarCanal } from './canalNavegador'
-import { TELA_DE_VIDEO, type FonteDeVideo, type QuadroDoNavegador } from './fluxoNavegador'
+import type { FonteDeVideo, QuadroDoNavegador, TamanhoDaPagina } from './fluxoNavegador'
+import { recorteDoVideo } from './geometriaNavegador'
 
 /** O elemento da tela: canvas ou `<img>` (fotos JPEG), ou a moldura do vídeo (WebRTC), que é a área da página. */
 export type ElementoDaTela = HTMLCanvasElement | HTMLImageElement | HTMLDivElement
@@ -61,21 +62,56 @@ const VideoDaPagina = forwardRef<ElementoDaTela, { fonte: FonteDeVideo; indicado
     const m = moldura.current, v = fonte.video
     if (!m) return
     m.appendChild(v)
-    const soltar = fonte.assinarTela(({ largura, altura }) => {
-      if (m.dataset.pronta === largura + 'x' + altura) return
-      m.dataset.pronta = largura + 'x' + altura
-      m.parentElement?.style.setProperty('--proporcao', String(largura / altura))
-      v.style.width = (100 * TELA_DE_VIDEO.largura) / largura + '%'
-      v.style.height = (100 * TELA_DE_VIDEO.altura) / altura + '%'
+    let tela: TamanhoDaPagina | null = null
+    // O recorte acompanha a página (`pagina.tela`) e o próprio vídeo (o tamanho dele pode mudar a cada gravação).
+    const recortar = () => {
+      if (!tela) return
+      const r = recorteDoVideo(v, tela)
+      v.style.width = r.largura
+      v.style.height = r.altura
+    }
+    v.addEventListener('loadedmetadata', recortar)
+    v.addEventListener('resize', recortar)
+    const soltar = fonte.assinarTela((nova) => {
+      tela = nova
+      const { largura, altura } = nova
+      if (m.dataset.pronta !== largura + 'x' + altura) {
+        m.dataset.pronta = largura + 'x' + altura
+        m.parentElement?.style.setProperty('--proporcao', String(largura / altura))
+      }
+      recortar()
     })
     return () => {
       soltar()
+      v.removeEventListener('loadedmetadata', recortar)
+      v.removeEventListener('resize', recortar)
       if (v.parentNode === m) m.removeChild(v)
     }
   }, [fonte])
+  // Diagnóstico ligado: cada clique (no ponto) e cada rolagem (no centro) começam uma medida do gesto até a imagem.
+  useLayoutEffect(() => {
+    const m = moldura.current, medicao = fonte.medicao
+    const area = m?.closest('.nv-area')
+    if (!m || !medicao || !area || oculto) return
+    const clique = (e: Event) => {
+      const { clientX, clientY } = e as MouseEvent
+      const r = m.getBoundingClientRect()
+      const fx = (clientX - r.left) / r.width, fy = (clientY - r.top) / r.height
+      if (fx >= 0 && fx < 1 && fy >= 0 && fy < 1) medicao.gesto(fx, fy)
+    }
+    const rolagem = () => medicao.gesto(0.5, 0.5)
+    area.addEventListener('click', clique)
+    area.addEventListener('wheel', rolagem, { passive: true })
+    return () => {
+      area.removeEventListener('click', clique)
+      area.removeEventListener('wheel', rolagem)
+    }
+  }, [fonte, oculto])
   useEffect(() => {
     if (indicador.current) indicador.current.title = 'WebRTC'
-    return fonte.ligar(n => { if (indicador.current) indicador.current.title = 'WebRTC · ' + n + ' quadros/s' })
+    return fonte.ligar(n => {
+      if (indicador.current) indicador.current.title = 'WebRTC · ' + n + ' quadros/s' + (fonte.medicao ? ' · ' + fonte.medicao.resumo() : '')
+    })
   }, [fonte])
   return <div ref={el => { moldura.current = el; guardar(ref, el) }} className="nv-moldura" data-oculto={oculto || undefined}
     {...(oculto ? { 'aria-hidden': true } : { role: 'img', 'aria-label': 'Página que o Copiloto está lendo' })} />
