@@ -52,14 +52,28 @@ export function usouONavegadorAgora(e: EstadoDaConversa, agora = Date.now()): bo
 /** Há WebRTC neste navegador: o modo vídeo é o primeiro; as fotos JPEG ficam de reserva. */
 const temWebRtc = () => typeof RTCPeerConnection === 'function'
 
+/** Os tempos do vídeo (objeto, para os testes encurtarem). */
+export const TEMPOS_DO_VIDEO = {
+  /** Painel fechado ou aba oculta: o vídeo e a assinatura ficam por este tempo; voltando antes, nada se refaz. */
+  manterMs: 30_000,
+  /** Sem nenhum `pagina` neste tempo depois de assinar com `midia=webrtc`, o outro lado não fala vídeo. */
+  semPaginaMs: 3_000,
+  /** Depois de uma falha que não é definitiva, o vídeo volta a ser tentado com estas esperas (a última se repete). */
+  esperasMs: [10_000, 30_000, 60_000],
+}
+
+/** O vídeo caiu nesta conversa: `definitivo` só para `desligado`; os outros tentam de novo (`retomar`) mais tarde. */
+type SemVideo = { conversa: string; motivo: MotivoDaFalha; definitivo: boolean; tentativas: number; retomar: boolean }
+
 /** O quadro mais novo, enquanto os quadros chegam e a pessoa não fechou a janela. */
 export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, copilotoTrabalhando = false) {
   const [quadro, setQuadro] = useState<QuadroDoNavegador | null>(null)
-  // O vídeo que falhou numa conversa não volta nela: as fotos assumem. Trocar de conversa zera.
-  const [semVideo, setSemVideo] = useState<{ conversa: string; motivo: MotivoDaFalha } | null>(null)
+  // As fotos assumem quando o vídeo falha; trocar de conversa zera.
+  const [semVideo, setSemVideo] = useState<SemVideo | null>(null)
   useEffect(() => { setSemVideo(s => (s && s.conversa !== conversaId ? null : s)) }, [conversaId])
-  const reserva = semVideo && semVideo.conversa === conversaId ? semVideo.motivo : undefined
-  const modo: 'video' | 'jpeg' = temWebRtc() && !reserva ? 'video' : 'jpeg'
+  const falha = semVideo && semVideo.conversa === conversaId ? semVideo : null
+  const modo: 'video' | 'jpeg' = temWebRtc() && (!falha || falha.retomar) ? 'video' : 'jpeg'
+  const reserva = falha && !falha.retomar ? falha.motivo : undefined
   const [fechado, setFechado] = useState(false)
   const [ponteiro, setPonteiro] = useState<PonteiroNaTela | null>(null)
   const [legenda, setLegenda] = useState<string | null>(null)
@@ -76,6 +90,30 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
   // A passagem do primeiro quadro e o fim de um turno mantêm a mesma assinatura.
   const chave = conversaId && (ativo || (acompanhada.current === conversaId && quadro)) ? conversaId : null
 
+  // Painel fechado ou aba oculta por mais de `manterMs`: só aí o modo vídeo larga o vídeo e reassina.
+  const parado = fechado || !visivel
+  const [ocioso, setOcioso] = useState(false)
+  useEffect(() => {
+    if (!parado) { setOcioso(false); return }
+    const timer = window.setTimeout(() => setOcioso(true), TEMPOS_DO_VIDEO.manterMs)
+    return () => window.clearTimeout(timer)
+  }, [parado])
+  const fonteAtual = useRef<ReturnType<typeof criarFonteDeVideo> | null>(null)
+  useEffect(() => { fonteAtual.current?.visivel(visivel) }, [visivel])
+
+  // A falha que não é definitiva volta ao vídeo mais tarde (10 s, 30 s, 60 s e então a cada 60 s), com o painel aberto.
+  useEffect(() => {
+    if (!falha || falha.definitivo || falha.retomar || parado || !chave) return
+    const esperas = TEMPOS_DO_VIDEO.esperasMs
+    const timer = window.setTimeout(() => setSemVideo(s => (s === falha ? { ...s, retomar: true } : s)), esperas[Math.min(falha.tentativas, esperas.length) - 1])
+    return () => window.clearTimeout(timer)
+  }, [falha, parado, chave])
+
+  // No modo vídeo, `fechado` e `visivel` só mudam a assinatura depois de `manterMs`: nem ao-vivo nem oferta novos antes.
+  const comVideo = modo === 'video'
+  const assinarVisivel = comVideo ? visivel || !ocioso : visivel
+  const assinarAberto = comVideo ? !fechado || !ocioso : !fechado
+
   useEffect(() => {
     // Com página na tela, segue conectado mesmo depois do turno: a página fica até a pessoa fechar (18/12).
     if (acompanhada.current !== chave) {
@@ -85,26 +123,61 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
       setPonteiro(null)
       setLegenda(null)
     }
-    if (!chave || !visivel) return
+    if (!chave || !assinarVisivel) return
     let vivo = true
     // Atualizar só a imagem entre navegações, sem renderizar o histórico do chat a cada quadro.
     let pagina: string | undefined
     const barramento = criarBarramentoDeQuadros()
-    // Modo vídeo: uma fonte por assinatura. A tela troca para ela já, e a da assinatura anterior encerra no fim.
-    const video = modo === 'video' ? criarFonteDeVideo(chave, motivo => { if (vivo) setSemVideo({ conversa: chave, motivo }) }) : null
-    if (video) setQuadro(q => (q?.midia ? { ...q, midia: video.fonte } : q))
+    const falhar = (motivo: MotivoDaFalha) => setSemVideo(s => {
+      const antes = s && s.conversa === chave ? s : null
+      if (antes?.definitivo) return antes
+      return { conversa: chave, motivo, definitivo: motivo === 'desligado', tentativas: (antes?.tentativas ?? 0) + 1, retomar: false }
+    })
+    // Modo vídeo com o painel em uso: uma fonte por assinatura. A tela troca para ela já; se ainda há foto (o vídeo
+    // voltando), a foto fica até o primeiro quadro de vídeo.
+    const video = comVideo && assinarAberto ? criarFonteDeVideo(chave, {
+      aoFalhar: motivo => { if (vivo) falhar(motivo) },
+      aoPronto: () => {
+        if (!vivo) return
+        setQuadro(q => (q?.midia === video!.fonte && (q.video || q.src) ? { src: '', endereco: q.endereco, antes: q.antes, dominio: q.dominio, midia: q.midia } : q))
+        setSemVideo(s => (s?.conversa === chave ? null : s))
+      },
+    }, visivel) : null
+    fonteAtual.current = video
+    if (video) setQuadro(q => (q ? { ...q, midia: video.fonte } : q))
+    const mostrarFoto = (ev: Record<string, unknown>) => {
+      const q = lerQuadro(ev)
+      if (!q) return
+      // O primeiro quadro de uma navegação abre o painel sozinho, mesmo que a pessoa tenha fechado o da anterior.
+      if (!ultimoQuadro.current) setFechado(false)
+      ultimoQuadro.current = Date.now()
+      barramento.guardar(q, ev)
+      if (pagina === q.endereco) barramento.mostrar()
+      else {
+        pagina = q.endereco
+        setQuadro({ ...q, video: barramento.video, ...(reserva ? { reserva } : {}) })
+      }
+    }
+    // Gateway ou serviço antigo, ou vídeo desligado: nenhum `pagina` logo depois de assinar com `midia=webrtc`.
+    let falou = false
+    const semPagina = comVideo ? window.setTimeout(() => { if (vivo && !falou) falhar('desligado') }, TEMPOS_DO_VIDEO.semPaginaMs) : 0
     const parar = acompanharNavegador(chave, (ev) => {
       if (!vivo) return
       if (ev.tipo === 'pagina') {
-        const p = video && lerPagina(ev)
-        if (!video || !p) return
+        const p = comVideo && lerPagina(ev)
+        if (!p) return
+        falou = true
         // O `pagina` faz no vídeo o papel do quadro: abre o painel, é o sinal de vida e traz o endereço e o tamanho.
         if (!ultimoQuadro.current) setFechado(false)
         ultimoQuadro.current = Date.now()
-        video.pagina(p.tela)
+        video?.pagina(p.tela)
         if (pagina !== p.endereco) {
           pagina = p.endereco
-          setQuadro({ src: '', endereco: p.endereco, antes: p.antes, dominio: p.dominio, midia: video.fonte })
+          setQuadro(q => ({
+            ...(video && q && (q.video || q.src) && !video.pronta() ? { src: q.src, video: q.video } : { src: '' }),
+            endereco: p.endereco, antes: p.antes, dominio: p.dominio,
+            ...(video ? { midia: video.fonte } : q?.midia ? { midia: q.midia } : {}),
+          }))
         }
         return
       }
@@ -118,19 +191,11 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
         if (texto) setLegenda(texto)
         return
       }
-      if (ev.tipo !== 'quadro' || video) return
-      const q = lerQuadro(ev)
-      if (!q) return
-      // O primeiro quadro de uma navegação abre o painel sozinho, mesmo que a pessoa tenha fechado o da anterior.
-      if (!ultimoQuadro.current) setFechado(false)
-      ultimoQuadro.current = Date.now()
-      barramento.guardar(q, ev)
-      if (pagina === q.endereco) barramento.mostrar()
-      else {
-        pagina = q.endereco
-        setQuadro({ ...q, video: barramento.video, ...(reserva ? { reserva } : {}) })
-      }
-    }, undefined, !fechado, video ? { midia: 'webrtc' } : {})
+      if (ev.tipo !== 'quadro') return
+      // Foto no modo vídeo: o outro lado não fala vídeo. A foto já vai à tela, e a assinatura volta sem `midia`.
+      if (comVideo) { falou = true; falhar('desligado') }
+      mostrarFoto(ev)
+    }, undefined, assinarAberto, comVideo ? { midia: 'webrtc' } : {})
     // Uma página sem alterações visuais ou uma queda de rede não encerra uma guia.
     // Verificar uma vez por período de silêncio, sem manter a sessão viva por polling.
     let verificado = 0
@@ -148,10 +213,18 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
         setLegenda(null)
       }, () => { verificado = 0 })
     }, 1_000)
-    return () => { vivo = false; parar(); window.clearInterval(vigia); barramento.liberar(); video?.encerrar() }
+    return () => {
+      vivo = false
+      parar()
+      window.clearInterval(vigia)
+      window.clearTimeout(semPagina)
+      barramento.liberar()
+      video?.encerrar()
+      if (fonteAtual.current === video) fonteAtual.current = null
+    }
     // O painel fechado reconecta avisando o gateway: sem ninguém olhando o painel, o Copiloto não faz pausas.
     // A falha do vídeo troca o modo e reassina sem `midia`: as fotos JPEG voltam sozinhas.
-  }, [chave, visivel, fechado, modo])
+  }, [chave, assinarVisivel, assinarAberto, modo])
 
   // `quadro`: o mais novo, enquanto a página está aberta (a linha na conversa); `aberto`: o painel lateral.
   // "Fechar": com o Copiloto parado, a página fecha de verdade no serviço; trabalhando, só o painel some.

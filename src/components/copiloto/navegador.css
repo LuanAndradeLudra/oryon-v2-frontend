@@ -82,3 +82,5 @@
   height:min(100cqh, calc(100cqw / var(--proporcao, 1)));
 }
 .nv-moldura>.nv-video { position:absolute; left:0; top:0; max-width:none; object-fit:fill; }
+/* O vídeo voltando toca por baixo da foto (ainda composto, para o primeiro quadro chegar) até trocar sem piscar. */
+.nv-moldura[data-oculto] { z-index:-1; }
