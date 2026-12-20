@@ -14,7 +14,11 @@ export interface Chamada {
 /** 'rede': a chamada chega ao gateway, mas a resposta se perde. Sem retorno: 200 com corpo vazio. */
 export type Resposta = { status?: number; corpo?: unknown } | 'rede' | undefined
 
-export function gatewayFalso(responder: (c: Chamada) => Resposta | Promise<Resposta>) {
+/**
+ * `video`: responde as rotas do vídeo WebRTC (`POST …/navegador/video` e `DELETE …/navegador/video/:sessao`).
+ * Sem resposta própria, o DELETE devolve 204.
+ */
+export function gatewayFalso(responder: (c: Chamada) => Resposta | Promise<Resposta>, opcoes: { video?: (c: Chamada) => Resposta | Promise<Resposta> } = {}) {
   const chamadas: Chamada[] = []
   const codificar = new TextEncoder()
   let trilha: ReadableStreamDefaultController<Uint8Array> | null = null
@@ -32,7 +36,8 @@ export function gatewayFalso(responder: (c: Chamada) => Resposta | Promise<Respo
     if (caminho.endsWith('/eventos')) return new Response(new ReadableStream<Uint8Array>({ start: (c) => { trilha = c } }))
     const c: Chamada = { metodo: init.method ?? 'GET', caminho, corpo: typeof init.body === 'string' ? JSON.parse(init.body) : {}, consulta: Object.fromEntries(endereco.searchParams) }
     chamadas.push(c)
-    const r = await responder(c)
+    const doVideo = opcoes.video && /\/navegador\/video(\/[^/]+)?$/.test(caminho)
+    const r = doVideo ? (await opcoes.video!(c)) ?? (c.metodo === 'DELETE' ? { status: 204 } : undefined) : await responder(c)
     if (r === 'rede') throw new TypeError('Failed to fetch')
     // 204 não leva corpo (o Response recusa).
     return new Response(r?.status === 204 ? null : JSON.stringify(r?.corpo ?? {}), { status: r?.status ?? 200 })
@@ -85,4 +90,46 @@ export function gatewayFalso(responder: (c: Chamada) => Resposta | Promise<Respo
       })
     },
   }
+}
+
+/** Uma resposta do gateway para a oferta de vídeo que deu certo (201, SDP e sessão opaca). */
+export const VIDEO_ABERTO = { status: 201, corpo: { sdp: 'v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\n', sessao: 'ab'.repeat(16) } }
+
+/**
+ * Um `RTCPeerConnection` de mentira, com a oferta pronta e a coleta já completa (ou não, com `coletaCompleta`).
+ * `conexoes` guarda cada uma; o teste muda o estado com `mudarEstado` e entrega a trilha com `entregarTrilha`.
+ */
+export function webRtcFalso({ coletaCompleta = true } = {}) {
+  const conexoes: ConexaoFalsa[] = []
+  class ConexaoFalsa extends EventTarget {
+    iceGatheringState: RTCIceGatheringState = coletaCompleta ? 'complete' : 'gathering'
+    connectionState: RTCPeerConnectionState = 'new'
+    localDescription: { type: string; sdp: string } | null = null
+    remoteDescription: { type: string; sdp: string } | null = null
+    transceptores: Array<{ tipo: string; direcao?: string; preferencias?: unknown[] }> = []
+    fechada = false
+    ontrack: ((ev: { track: unknown; streams: unknown[] }) => void) | null = null
+    onconnectionstatechange: (() => void) | null = null
+    readonly config: unknown
+    constructor(config: unknown) { super(); this.config = config; conexoes.push(this) }
+    addTransceiver(tipo: string, init?: { direction?: string }) {
+      const t = { tipo, direcao: init?.direction, preferencias: undefined as unknown[] | undefined }
+      this.transceptores.push(t)
+      return { setCodecPreferences: (c: unknown[]) => { t.preferencias = c } }
+    }
+    async createOffer() { return { type: 'offer', sdp: 'v=0\r\noferta' } }
+    async setLocalDescription(d: { type: string; sdp: string }) { this.localDescription = d }
+    async setRemoteDescription(d: { type: string; sdp: string }) { this.remoteDescription = d }
+    close() { this.fechada = true; this.connectionState = 'closed' }
+    mudarEstado(estado: RTCPeerConnectionState) { this.connectionState = estado; this.onconnectionstatechange?.() }
+    completarColeta() { this.iceGatheringState = 'complete'; this.dispatchEvent(new Event('icegatheringstatechange')) }
+    entregarTrilha() { this.ontrack?.({ track: {}, streams: [{ id: 'fluxo' }] }) }
+  }
+  vi.stubGlobal('RTCPeerConnection', ConexaoFalsa)
+  vi.stubGlobal('RTCRtpReceiver', { getCapabilities: () => ({ codecs: [
+    { mimeType: 'video/VP8', clockRate: 90000 },
+    { mimeType: 'video/H264', clockRate: 90000, sdpFmtpLine: 'packetization-mode=0' },
+    { mimeType: 'video/H264', clockRate: 90000, sdpFmtpLine: 'packetization-mode=1;profile-level-id=42e01f' },
+  ] }) })
+  return { conexoes }
 }
