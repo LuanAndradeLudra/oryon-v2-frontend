@@ -13,6 +13,19 @@ export interface QuadroDoNavegador {
   /** O nome do site partido em dois: o começo ("app.oryon.com.br.") e o domínio que manda nele ("entrar-agora.com"). */
   antes: string
   dominio: string
+  /** Modo vídeo (WebRTC): a fonte que liga o `<video>` e dá o tamanho da página. Sem ela, as fotos JPEG de hoje. */
+  midia?: FonteDeVideo
+  /** As fotos JPEG estão aqui como reserva, porque o vídeo falhou nesta conversa (o motivo vai ao diagnóstico). */
+  reserva?: string
+}
+
+/** O tamanho da página remota, em px, do evento `pagina` (o canto superior esquerdo do vídeo de 1440×1080). */
+export interface TamanhoDaPagina { largura: number; altura: number }
+
+/** O que a tela precisa para mostrar o vídeo: o tamanho da página (assinado) e a ligação do `<video>`. */
+export interface FonteDeVideo {
+  assinarTela: (fn: (tela: TamanhoDaPagina) => void) => () => void
+  ligar: (video: HTMLVideoElement, aoQuadros: (porSegundo: number) => void) => () => void
 }
 
 /** Os sufixos de dois níveis mais comuns: o domínio registrável fica com três partes ("clinica.com.br"). */
@@ -51,6 +64,21 @@ export function lerQuadro(ev: Record<string, unknown>): QuadroDoNavegador | null
   // O nome sai do endereço inteiro, e não do cortado: o corte faria "….app.oryon.com.br.evil.com" parecer da Oryon.
   const inteiro = typeof endereco === 'string' ? limpo(endereco, ENDERECO_LIDO) : ''
   return { src: `data:image/jpeg;base64,${imagem}`, endereco: inteiro, ...partesDoNome(inteiro) }
+}
+
+/** A tela de vídeo do serviço (§4 do contrato): a página fica no canto superior esquerdo dela. */
+export const TELA_DE_VIDEO: TamanhoDaPagina = { largura: 1440, altura: 1080 }
+const dentro = (v: unknown, max: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= max
+
+/**
+ * O evento `pagina { endereco, guia, tela }` do modo vídeo: o endereço (como o do quadro) e o tamanho da página.
+ * Fora da tela de vídeo não há recorte possível: o evento não vale.
+ */
+export function lerPagina(ev: Record<string, unknown>): { endereco: string; antes: string; dominio: string; tela: TamanhoDaPagina } | null {
+  const tela = (ev.tela ?? {}) as Record<string, unknown>
+  if (!dentro(tela.largura, TELA_DE_VIDEO.largura) || !dentro(tela.altura, TELA_DE_VIDEO.altura)) return null
+  const inteiro = typeof ev.endereco === 'string' ? limpo(ev.endereco, ENDERECO_LIDO) : ''
+  return { endereco: inteiro, ...partesDoNome(inteiro), tela: { largura: Math.round(tela.largura), altura: Math.round(tela.altura) } }
 }
 
 /** O barramento de quadros: guarda o último, entrega aos que assinam e controla os blobs em memória. */

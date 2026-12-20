@@ -275,6 +275,20 @@ export class ErroDoCopiloto extends Error {
   }
 }
 
+/** Por que o vídeo do navegador não abriu, pelo status do gateway (§5 do contrato do WebRTC). */
+export type FalhaDoVideo = 'video_desligado' | 'sem_pagina' | 'muitas_ofertas' | 'video_falhou'
+const FALHA_DO_VIDEO: Record<number, FalhaDoVideo> = { 404: 'video_desligado', 409: 'sem_pagina', 429: 'muitas_ofertas' }
+const SESSAO_DE_VIDEO = /^[0-9a-f]{32}$/i
+/** Erro da oferta de vídeo: 404 desligado no ambiente, 409 sem página, 429 ofertas demais; o resto (502, rede) é falha. */
+export class ErroDoVideoNavegador extends ErroDoCopiloto {
+  readonly falha: FalhaDoVideo
+  constructor(status: number) {
+    const falha = FALHA_DO_VIDEO[status] ?? 'video_falhou'
+    super('O vídeo do navegador não abriu.', status, falha)
+    this.falha = falha
+  }
+}
+
 /** Recusas que a tela explica com as palavras dela (o que houve e o que a pessoa faz). */
 export const TEXTO_DA_RECUSA: Record<string, string> = {
   ja_trabalhando: 'Ainda estou trabalhando no pedido anterior desta conversa. Espere eu terminar e envie de novo.',
@@ -437,6 +451,19 @@ export const copilotoApi = {
   /** A pessoa abre um site pela barra de endereço do painel, sem a IA (18/12). */
   abrirNoNavegador: (id: string, endereco: string) => chamar<{ endereco: string; titulo: string }>(`/copiloto/conversas/${id}/navegador/abrir`, json({ endereco })),
   fecharNavegador: (id: string) => chamar<unknown>(`/copiloto/conversas/${id}/navegador/fechar`, { method: 'POST' }),
+  /** Vídeo WebRTC do navegador: manda a oferta SDP (sem trickle) e recebe a resposta e o id opaco da sessão. */
+  abrirVideoNavegador: async (id: string, sdp: string, signal?: AbortSignal): Promise<{ sdp: string; sessao: string }> => {
+    let r: { sdp?: unknown; sessao?: unknown }
+    try {
+      r = await chamar<{ sdp?: unknown; sessao?: unknown }>(`/copiloto/conversas/${id}/navegador/video`, { ...json({ sdp }), signal })
+    } catch (e) {
+      throw new ErroDoVideoNavegador(e instanceof ErroDoCopiloto ? e.status : 0)
+    }
+    if (typeof r.sdp !== 'string' || !r.sdp.startsWith('v=0') || typeof r.sessao !== 'string' || !SESSAO_DE_VIDEO.test(r.sessao)) throw new ErroDoVideoNavegador(502)
+    return { sdp: r.sdp, sessao: r.sessao }
+  },
+  /** Encerra a sessão de vídeo (204, idempotente). `keepalive`: vale também ao sair da página. */
+  fecharVideoNavegador: (id: string, sessao: string) => chamar<unknown>(`/copiloto/conversas/${id}/navegador/video/${sessao}`, { method: 'DELETE', keepalive: true }),
   /** Onda 5, §2.1: no fim do turno a aba pede o próximo da fila; entre duas abas, só uma ganha. */
   proximoDaFila: (id: string) => chamar<unknown>(`/copiloto/conversas/${id}/fila/proximo`, { method: 'POST' }),
   /** Visual v5: editar um pedido abre uma versão nova da conversa (cópia até antes dele); a tela manda o pedido novo nela. */
@@ -520,7 +547,8 @@ export const copilotoApi = {
 export const TEXTO_PARCIAL = 'texto_parcial'
 /** Eventos que o gateway pode mandar sem `seq` (onda 5: a fila e a lista ao vivo). Com `seq`, valem como os gravados. */
 // `ponteiro` e `legenda`: o cursor e a legenda do navegador ao vivo (fase 1), que também não são gravados.
-const SEM_SEQ_POSSIVEL = new Set(['fila', 'conversa', 'quadro', 'ponteiro', 'legenda'])
+// `pagina`: endereço, guia e tamanho da página no modo vídeo (WebRTC), no lugar do quadro; também não é gravado.
+const SEM_SEQ_POSSIVEL = new Set(['fila', 'conversa', 'quadro', 'ponteiro', 'legenda', 'pagina'])
 
 /** Separa um bloco SSE ("id: 3\nevent: x\ndata: {...}") no evento da trilha. Comentário (o pulso) não é evento. */
 export function lerBlocoSse(bloco: string): EventoDaTrilha | null {
@@ -630,8 +658,11 @@ export const acompanharTrilha = (
 
 /** Onda 5, §5.2: o quadro do navegador da conversa (quadros JPEG em memória, só enquanto há página aberta; nada é gravado). */
 // `painelAberto` falso: a pessoa fechou o painel e ficou só a linha; o Copiloto não desacelera para mostrar o cursor.
-export const acompanharNavegador = (conversaId: string, aoChegar: (ev: EventoDaTrilha) => void, aoMudarConexao?: (conectado: boolean) => void, painelAberto = true) =>
-  acompanharSse(() => `/copiloto/conversas/${conversaId}/navegador/ao-vivo${painelAberto ? '' : '?painel=fechado'}`, 0, aoChegar, aoMudarConexao, true)
+// `midia: 'webrtc'`: o vídeo vem por WebRTC; o gateway não manda quadros, só `pagina`, `ponteiro` e `legenda`.
+export const acompanharNavegador = (conversaId: string, aoChegar: (ev: EventoDaTrilha) => void, aoMudarConexao?: (conectado: boolean) => void, painelAberto = true, opcoes: { midia?: 'webrtc' } = {}) => {
+  const consulta = [opcoes.midia === 'webrtc' ? 'midia=webrtc' : '', painelAberto ? '' : 'painel=fechado'].filter(Boolean).join('&')
+  return acompanharSse(() => `/copiloto/conversas/${conversaId}/navegador/ao-vivo${consulta ? '?' + consulta : ''}`, 0, aoChegar, aoMudarConexao, true)
+}
 
 /** Onda 5, §4: a lista ao vivo da pessoa (`conversa { id, estado, esperando, tarefa }` a cada mudança). */
 export const acompanharLista = (aoChegar: (ev: EventoDaTrilha) => void, aoMudarConexao?: (conectado: boolean) => void) =>

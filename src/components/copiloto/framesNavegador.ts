@@ -27,10 +27,11 @@ export function criarLeitorDeFrames(receber: (ev: EventoDaTrilha) => void) {
       const ev = JSON.parse(decoder.decode(buffer.subarray(8, 8 + meta)))
       usados = 0
       tamanho = 8
+      // `pagina` (modo vídeo) vem como a legenda e o ponteiro: com comprimento de JPEG 0.
       if (ev.tipo === 'quadro') {
         if (jpeg < 3 || buffer[8 + meta] !== 255 || buffer[9 + meta] !== 216 || buffer[10 + meta] !== 255) continue
         ev.jpeg = new Blob([buffer.subarray(8 + meta, 8 + meta + jpeg)], { type: 'image/jpeg' })
-      } else if (ev.tipo !== 'legenda' && ev.tipo !== 'ponteiro') continue
+      } else if (ev.tipo !== 'legenda' && ev.tipo !== 'ponteiro' && ev.tipo !== 'pagina') continue
       receber({ ...ev, seq: 0, em: '' })
     }
   }
