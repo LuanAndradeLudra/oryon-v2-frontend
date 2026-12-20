@@ -13,7 +13,10 @@ export interface QuadroDoNavegador {
   /** O nome do site partido em dois: o começo ("app.oryon.com.br.") e o domínio que manda nele ("entrar-agora.com"). */
   antes: string
   dominio: string
-  /** Modo vídeo (WebRTC): a fonte que liga o `<video>` e dá o tamanho da página. Sem ela, as fotos JPEG de hoje. */
+  /**
+   * Modo vídeo (WebRTC): a fonte que liga o `<video>` e dá o tamanho da página. Sem ela, as fotos JPEG de hoje.
+   * Com ela e ainda com foto (`video` ou `src`), o vídeo está voltando: a foto fica à vista até o primeiro quadro.
+   */
   midia?: FonteDeVideo
   /** As fotos JPEG estão aqui como reserva, porque o vídeo falhou nesta conversa (o motivo vai ao diagnóstico). */
   reserva?: string
@@ -22,10 +25,14 @@ export interface QuadroDoNavegador {
 /** O tamanho da página remota, em px, do evento `pagina` (o canto superior esquerdo do vídeo de 1440×1080). */
 export interface TamanhoDaPagina { largura: number; altura: number }
 
-/** O que a tela precisa para mostrar o vídeo: o tamanho da página (assinado) e a ligação do `<video>`. */
+/**
+ * O que a tela precisa para mostrar o vídeo: o `<video>` (da fonte, para sobreviver ao painel fechado), o tamanho
+ * da página (assinado) e `ligar`, que põe o vídeo à vista e devolve o tirar da vista.
+ */
 export interface FonteDeVideo {
+  video: HTMLVideoElement
   assinarTela: (fn: (tela: TamanhoDaPagina) => void) => () => void
-  ligar: (video: HTMLVideoElement, aoQuadros: (porSegundo: number) => void) => () => void
+  ligar: (aoQuadros: (porSegundo: number) => void) => () => void
 }
 
 /** Os sufixos de dois níveis mais comuns: o domínio registrável fica com três partes ("clinica.com.br"). */
