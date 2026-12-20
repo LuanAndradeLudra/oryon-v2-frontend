@@ -4,7 +4,8 @@ import { acompanharNavegador, copilotoApi } from './api'
 import type { EstadoDaConversa } from './estado'
 import { limpo } from './fontes'
 import { Navegador } from './Navegador'
-import { criarBarramentoDeQuadros, lerQuadro, type QuadroDoNavegador } from './fluxoNavegador'
+import { criarBarramentoDeQuadros, lerPagina, lerQuadro, type QuadroDoNavegador } from './fluxoNavegador'
+import { criarFonteDeVideo, type MotivoDaFalha } from './webrtcNavegador'
 import { Globe } from 'lucide-react-original'
 
 /** As ferramentas do Copiloto que abrem ou usam uma página (onda 5, §5.2). */
@@ -48,9 +49,17 @@ export function usouONavegadorAgora(e: EstadoDaConversa, agora = Date.now()): bo
   return !t.fim || (t.fimEm !== null && agora - new Date(t.fimEm).getTime() < PARADO_MS)
 }
 
+/** Há WebRTC neste navegador: o modo vídeo é o primeiro; as fotos JPEG ficam de reserva. */
+const temWebRtc = () => typeof RTCPeerConnection === 'function'
+
 /** O quadro mais novo, enquanto os quadros chegam e a pessoa não fechou a janela. */
 export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, copilotoTrabalhando = false) {
   const [quadro, setQuadro] = useState<QuadroDoNavegador | null>(null)
+  // O vídeo que falhou numa conversa não volta nela: as fotos assumem. Trocar de conversa zera.
+  const [semVideo, setSemVideo] = useState<{ conversa: string; motivo: MotivoDaFalha } | null>(null)
+  useEffect(() => { setSemVideo(s => (s && s.conversa !== conversaId ? null : s)) }, [conversaId])
+  const reserva = semVideo && semVideo.conversa === conversaId ? semVideo.motivo : undefined
+  const modo: 'video' | 'jpeg' = temWebRtc() && !reserva ? 'video' : 'jpeg'
   const [fechado, setFechado] = useState(false)
   const [ponteiro, setPonteiro] = useState<PonteiroNaTela | null>(null)
   const [legenda, setLegenda] = useState<string | null>(null)
@@ -81,8 +90,24 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
     // Atualizar só a imagem entre navegações, sem renderizar o histórico do chat a cada quadro.
     let pagina: string | undefined
     const barramento = criarBarramentoDeQuadros()
+    // Modo vídeo: uma fonte por assinatura. A tela troca para ela já, e a da assinatura anterior encerra no fim.
+    const video = modo === 'video' ? criarFonteDeVideo(chave, motivo => { if (vivo) setSemVideo({ conversa: chave, motivo }) }) : null
+    if (video) setQuadro(q => (q?.midia ? { ...q, midia: video.fonte } : q))
     const parar = acompanharNavegador(chave, (ev) => {
       if (!vivo) return
+      if (ev.tipo === 'pagina') {
+        const p = video && lerPagina(ev)
+        if (!video || !p) return
+        // O `pagina` faz no vídeo o papel do quadro: abre o painel, é o sinal de vida e traz o endereço e o tamanho.
+        if (!ultimoQuadro.current) setFechado(false)
+        ultimoQuadro.current = Date.now()
+        video.pagina(p.tela)
+        if (pagina !== p.endereco) {
+          pagina = p.endereco
+          setQuadro({ src: '', endereco: p.endereco, antes: p.antes, dominio: p.dominio, midia: video.fonte })
+        }
+        return
+      }
       if (ev.tipo === 'ponteiro') {
         const p = lerPonteiro(ev, ++contagem.current)
         if (p) setPonteiro(p)
@@ -93,7 +118,7 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
         if (texto) setLegenda(texto)
         return
       }
-      if (ev.tipo !== 'quadro') return
+      if (ev.tipo !== 'quadro' || video) return
       const q = lerQuadro(ev)
       if (!q) return
       // O primeiro quadro de uma navegação abre o painel sozinho, mesmo que a pessoa tenha fechado o da anterior.
@@ -103,9 +128,9 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
       if (pagina === q.endereco) barramento.mostrar()
       else {
         pagina = q.endereco
-        setQuadro({ ...q, video: barramento.video })
+        setQuadro({ ...q, video: barramento.video, ...(reserva ? { reserva } : {}) })
       }
-    }, undefined, !fechado)
+    }, undefined, !fechado, video ? { midia: 'webrtc' } : {})
     // Uma página sem alterações visuais ou uma queda de rede não encerra uma guia.
     // Verificar uma vez por período de silêncio, sem manter a sessão viva por polling.
     let verificado = 0
@@ -123,9 +148,10 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
         setLegenda(null)
       }, () => { verificado = 0 })
     }, 1_000)
-    return () => { vivo = false; parar(); window.clearInterval(vigia); barramento.liberar() }
+    return () => { vivo = false; parar(); window.clearInterval(vigia); barramento.liberar(); video?.encerrar() }
     // O painel fechado reconecta avisando o gateway: sem ninguém olhando o painel, o Copiloto não faz pausas.
-  }, [chave, visivel, fechado])
+    // A falha do vídeo troca o modo e reassina sem `midia`: as fotos JPEG voltam sozinhas.
+  }, [chave, visivel, fechado, modo])
 
   // `quadro`: o mais novo, enquanto a página está aberta (a linha na conversa); `aberto`: o painel lateral.
   // "Fechar": com o Copiloto parado, a página fecha de verdade no serviço; trabalhando, só o painel some.

@@ -1,7 +1,15 @@
+/** O tamanho da página em px: o natural da imagem, o do canvas, ou o `data-pronta` da moldura do vídeo (de `pagina.tela`). */
+function tamanhoDaPagina(el: HTMLElement): [number, number] {
+  if ('naturalWidth' in el) return [Number(el.naturalWidth), Number((el as HTMLImageElement).naturalHeight)]
+  if ('width' in el && typeof el.width === 'number') return [el.width, (el as HTMLCanvasElement).height]
+  const m = /^(\d+)x(\d+)$/.exec(el.dataset?.pronta ?? '')
+  return m ? [Number(m[1]), Number(m[2])] : [0, 0]
+}
+
 // A imagem usa object-fit:contain. Descontar as margens também no zoom e durante a troca de largura.
-export function pontoNaImagem(img: HTMLImageElement | HTMLCanvasElement, clientX: number, clientY: number) {
-  const largura = 'naturalWidth' in img ? img.naturalWidth : img.width
-  const altura = 'naturalHeight' in img ? img.naturalHeight : img.height
+// No vídeo, a moldura já é a área da página (o recorte): o ponto é relativo a ela, e o tamanho é o de `pagina.tela`.
+export function pontoNaImagem(img: HTMLElement, clientX: number, clientY: number) {
+  const [largura, altura] = tamanhoDaPagina(img)
   const r = img.getBoundingClientRect()
   if (!largura || !altura || !r.width || !r.height) return null
   const escala = Math.min(r.width / largura, r.height / altura)

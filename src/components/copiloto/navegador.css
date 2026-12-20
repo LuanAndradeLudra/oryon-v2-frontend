@@ -74,3 +74,11 @@
 }
 .nv-controle:hover { background:var(--hover); }
 .nv-controle:disabled { opacity:.6; }
+
+/* Vídeo (WebRTC): a moldura é a área da página, na proporção dela; o vídeo de 1440×1080 fica ancorado no topo à esquerda. */
+.nv-moldura {
+  position:absolute; inset:0; margin:auto; overflow:hidden; pointer-events:none; user-select:none;
+  width:min(100cqw, calc(100cqh * var(--proporcao, 1)));
+  height:min(100cqh, calc(100cqw / var(--proporcao, 1)));
+}
+.nv-moldura>.nv-video { position:absolute; left:0; top:0; max-width:none; object-fit:fill; }
