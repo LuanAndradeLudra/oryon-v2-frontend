@@ -6,9 +6,10 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router-dom'
 import { Conversa } from './Conversa'
 import { destinoDaBarra, Navegador } from './Navegador'
-import { gatewayFalso } from './gatewayFalso'
+import { gatewayFalso, VIDEO_ABERTO, webRtcFalso, type Chamada, type Resposta } from './gatewayFalso'
 import { lerPonteiro } from './PainelDoNavegador'
-import { lerQuadro } from './fluxoNavegador'
+import { lerPagina, lerQuadro } from './fluxoNavegador'
+import { criarLeitorDeFrames } from './framesNavegador'
 
 /** Onda 5, §5.2: o quadro ao vivo, o endereço atual e "Fechar"; só enquanto há página aberta. */
 
@@ -20,7 +21,8 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 const QUADRO = 'AAAA'.repeat(8) // base64 qualquer: o teste não decodifica
 const tela = () => render(<MemoryRouter><Conversa conversaId="c1" aoMudarConversa={() => {}} /></MemoryRouter>)
-const gateway = () => gatewayFalso((c) => (c.metodo === 'GET' && c.caminho.endsWith('/versoes') ? { corpo: { versoes: [] } } : { corpo: { modo: 'perguntar', nivel: 'auto' } }))
+const responder = (c: Chamada): Resposta => (c.metodo === 'GET' && c.caminho.endsWith('/versoes') ? { corpo: { versoes: [] } } : { corpo: { modo: 'perguntar', nivel: 'auto' } })
+const gateway = () => gatewayFalso(responder)
 
 describe('o painel do navegador', () => {
   it('confirma apenas o quadro efetivamente desenhado, sem fila de bitmaps', async () => {
@@ -292,5 +294,83 @@ describe('o quadro que chega', () => {
     expect(lerQuadro({ imagem: '<img onerror=x>' })).toBeNull()
     expect(lerQuadro({ imagem: 'A'.repeat(700_000) })).toBeNull()
     expect(lerQuadro({ endereco: 'https://a.com' })).toBeNull()
+  })
+})
+
+describe('o vídeo WebRTC no painel (caminho B)', () => {
+  const PAGINA = { endereco: 'https://exemplo.com.br/precos', guia: 1, tela: { largura: 720, altura: 540 } }
+  const abrirPagina = async (g: ReturnType<typeof gatewayFalso>) => {
+    tela()
+    await g.emitir(['turno', { pedido: 'Veja o preço no site' }], ['ferramenta_propria', { id: 'u1', nome: 'abrir_pagina', rotulo: 'Abriu uma página' }])
+    await waitFor(() => expect(g.conexoesDoNavegador).toContain('?midia=webrtc'))
+    await g.emitirNoNavegador('pagina', PAGINA)
+    return screen.findByRole('region', { name: /na internet/ })
+  }
+
+  it('com WebRTC, assina com midia=webrtc e mostra o vídeo recortado no mesmo painel, sem reconectar a cada navegação', async () => {
+    const rtc = webRtcFalso()
+    const g = gatewayFalso(responder, { video: (c) => (c.metodo === 'POST' ? VIDEO_ABERTO : undefined) })
+    const janela = await abrirPagina(g)
+    const moldura = janela.querySelector<HTMLDivElement>('.nv-moldura')!
+    expect(moldura.dataset.pronta).toBe('720x540')
+    expect(moldura.parentElement!.style.getPropertyValue('--proporcao')).toBe(String(720 / 540))
+    const video = moldura.querySelector<HTMLVideoElement>('video.nv-video')!
+    expect([video.style.width, video.style.height]).toEqual(['200%', '200%'])
+    expect(video.autoplay && video.muted && video.hasAttribute('playsinline')).toBe(true)
+    expect(janela.querySelector('img, canvas')).toBeNull()
+    // O mesmo visual: domínio, selo, rodapé, cursor e os mesmos botões.
+    expect(janela.querySelector('strong')?.textContent).toBe('exemplo.com.br')
+    expect(within(janela).getByText('Site externo')).toBeTruthy()
+    expect(janela.querySelector('.c5-nav-cursor[data-escondido]')).toBeTruthy()
+    expect(within(janela).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Nova guia', 'Fechar', 'Voltar', 'Avançar', 'Recarregar', 'Copiar endereço', 'Diminuir zoom', '100%', 'Aumentar zoom'])
+    await waitFor(() => expect(rtc.conexoes[0]?.remoteDescription?.sdp).toBe(VIDEO_ABERTO.corpo.sdp))
+    expect(janela.querySelector('.nv-status')?.getAttribute('title')).toBe('WebRTC')
+    // Outra página e outro tamanho: o endereço e o recorte mudam; a conexão de vídeo é a mesma.
+    await g.emitirNoNavegador('pagina', { ...PAGINA, endereco: 'https://exemplo.com.br/b', tela: { largura: 1440, altura: 1080 } })
+    expect(janela.querySelector('[data-endereco]')?.getAttribute('title')).toBe('https://exemplo.com.br/b')
+    expect(moldura.dataset.pronta).toBe('1440x1080')
+    expect([video.style.width, video.style.height]).toEqual(['100%', '100%'])
+    expect(g.de('POST', '/navegador/video')).toHaveLength(1)
+    expect(rtc.conexoes).toHaveLength(1)
+    expect(g.conexoesDoNavegador).toEqual(['?midia=webrtc'])
+  })
+
+  it('se o vídeo falha, as fotos JPEG voltam sozinhas e uma vez só, com o rótulo no diagnóstico', async () => {
+    webRtcFalso()
+    const g = gatewayFalso(responder, { video: (c) => (c.metodo === 'POST' ? { status: 502, corpo: { erro: 'video_falhou' } } : undefined) })
+    await abrirPagina(g)
+    await waitFor(() => expect(g.conexoesDoNavegador.at(-1)).toBe(''))
+    await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: PAGINA.endereco })
+    const janela = await screen.findByRole('region', { name: /na internet/ })
+    await waitFor(() => expect(janela.querySelector('img')?.getAttribute('src')).toBe(`data:image/jpeg;base64,${QUADRO}`))
+    expect(janela.querySelector('.nv-moldura')).toBeNull()
+    expect(janela.querySelector('strong')?.textContent).toBe('exemplo.com.br')
+    // Nada de nova tentativa nesta conversa: um POST, e o ao-vivo segue sem `midia`.
+    await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: 'https://exemplo.com.br/b' })
+    expect(g.de('POST', '/navegador/video')).toHaveLength(1)
+    expect(g.conexoesDoNavegador).toEqual(['?midia=webrtc', ''])
+  })
+
+  it('sem WebRTC no navegador, o ao-vivo assina como hoje e o `pagina` não vira tela', async () => {
+    const g = gateway()
+    tela()
+    await g.emitir(['turno', { pedido: 'Veja o preço no site' }], ['ferramenta_propria', { id: 'u1', nome: 'abrir_pagina', rotulo: 'Abriu uma página' }])
+    await waitFor(() => expect(g.conexoesDoNavegador).toEqual(['']))
+    await g.emitirNoNavegador('pagina', PAGINA)
+    expect(screen.queryByRole('region', { name: /na internet/ })).toBeNull()
+  })
+
+  it('o `pagina` chega também no formato binário, com JPEG de comprimento 0, e só vale com o tamanho dentro da tela de vídeo', () => {
+    const receber = vi.fn()
+    const meta = new TextEncoder().encode(JSON.stringify({ tipo: 'pagina', ...PAGINA }))
+    const b = new Uint8Array(8 + meta.length)
+    new DataView(b.buffer).setUint32(0, meta.length)
+    new DataView(b.buffer).setUint32(4, 0)
+    b.set(meta, 8)
+    criarLeitorDeFrames(receber)(b)
+    expect(receber.mock.calls[0][0]).toMatchObject({ tipo: 'pagina', endereco: PAGINA.endereco, tela: PAGINA.tela, seq: 0 })
+    expect(lerPagina(receber.mock.calls[0][0])).toEqual({ endereco: PAGINA.endereco, antes: '', dominio: 'exemplo.com.br', tela: { largura: 720, altura: 540 } })
+    expect(lerPagina({ endereco: PAGINA.endereco, tela: { largura: 2000, altura: 540 } })).toBeNull()
+    expect(lerPagina({ endereco: PAGINA.endereco })).toBeNull()
   })
 })

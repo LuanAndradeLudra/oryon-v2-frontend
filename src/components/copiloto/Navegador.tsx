@@ -6,7 +6,7 @@ import { MolduraDaFolha } from './Artefatos'
 import type { QuadroDoNavegador } from './fluxoNavegador'
 import { criarCanal, type Controle } from './canalNavegador'
 import { Edicao } from './EdicaoNavegador'
-import { TelaDoNavegador, usaCanvas, type ElementoDaTela } from './TelaDoNavegador'
+import { modoDaTela, TelaDoNavegador, type ElementoDaTela } from './TelaDoNavegador'
 import { useTamanhoDoNavegador } from './useTamanhoDoNavegador'
 import './navegador.css'
 
@@ -55,7 +55,7 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
   const trabalhando = ocupado && !manual
   const finalizar = useRef<(() => void) | null>(null)
   const tela = useRef<ElementoDaTela>(null)
-  const usarCanvas = usaCanvas(quadro)
+  const modo = modoDaTela(quadro)
   const canal = useRef<ReturnType<typeof criarCanal> | null>(null)
   useEffect(() => {
     if (!conversaId) return
@@ -129,11 +129,12 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
     const c = canal.current
     const alvo = tela.current
     if (!el || !c || !alvo || !podeUsar) return
-    return ouvirEntrada(el, alvo, c, estado.ativa, url, () => finalizar.current?.(), r => {
+    // A moldura do vídeo responde como a imagem: `data-pronta`, a caixa da página e `pontoNaImagem`.
+    return ouvirEntrada(el, alvo as HTMLCanvasElement | HTMLImageElement, c, estado.ativa, url, () => finalizar.current?.(), r => {
       if (r?.campo) editarCampo(r.campo)
       else if (r?.guias?.length) { ordem.current++; setEstado(r) }
     }, avisar)
-  }, [estado.ativa, podeUsar, url, conversaId, usarCanvas])
+  }, [estado.ativa, podeUsar, url, conversaId, modo])
 
   const botao = (nome: string, icone: ReactNode, acao: () => void, desativado = false) => (
     <button className="nv-bt" type="button" title={nome} aria-label={nome} onClick={acao} disabled={desativado}>{icone}</button>
