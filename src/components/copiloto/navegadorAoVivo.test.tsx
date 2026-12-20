@@ -7,7 +7,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { Conversa } from './Conversa'
 import { destinoDaBarra, Navegador } from './Navegador'
 import { gatewayFalso, VIDEO_ABERTO, webRtcFalso, type Chamada, type Resposta } from './gatewayFalso'
-import { lerPonteiro } from './PainelDoNavegador'
+import { lerPonteiro, TEMPOS_DO_VIDEO } from './PainelDoNavegador'
 import { lerPagina, lerQuadro } from './fluxoNavegador'
 import { criarLeitorDeFrames } from './framesNavegador'
 
@@ -298,6 +298,8 @@ describe('o quadro que chega', () => {
 })
 
 describe('o vídeo WebRTC no painel (caminho B)', () => {
+  const tempos = { ...TEMPOS_DO_VIDEO, esperasMs: [...TEMPOS_DO_VIDEO.esperasMs] }
+  afterEach(() => { Object.assign(TEMPOS_DO_VIDEO, tempos, { esperasMs: [...tempos.esperasMs] }) })
   const PAGINA = { endereco: 'https://exemplo.com.br/precos', guia: 1, tela: { largura: 720, altura: 540 } }
   const abrirPagina = async (g: ReturnType<typeof gatewayFalso>) => {
     tela()
@@ -349,6 +351,81 @@ describe('o vídeo WebRTC no painel (caminho B)', () => {
     await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: 'https://exemplo.com.br/b' })
     expect(g.de('POST', '/navegador/video')).toHaveLength(1)
     expect(g.conexoesDoNavegador).toEqual(['?midia=webrtc', ''])
+  })
+
+  it('gateway ou serviço antigo: um quadro JPEG no modo vídeo vai à tela na hora, e a assinatura volta sem midia de vez', async () => {
+    webRtcFalso()
+    const g = gatewayFalso(responder, { video: (c) => (c.metodo === 'POST' ? VIDEO_ABERTO : undefined) })
+    tela()
+    await g.emitir(['turno', { pedido: 'Veja o preço no site' }], ['ferramenta_propria', { id: 'u1', nome: 'abrir_pagina', rotulo: 'Abriu uma página' }])
+    await waitFor(() => expect(g.conexoesDoNavegador).toEqual(['?midia=webrtc']))
+    await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: PAGINA.endereco })
+    const janela = await screen.findByRole('region', { name: /na internet/ })
+    expect(janela.querySelector('img')?.getAttribute('src')).toBe(`data:image/jpeg;base64,${QUADRO}`)
+    await waitFor(() => expect(g.conexoesDoNavegador).toEqual(['?midia=webrtc', '']))
+    expect(g.de('POST', '/navegador/video')).toHaveLength(0)
+  })
+
+  it('sem página aberta ainda, continua esperando no modo vídeo, sem cair para o JPEG', async () => {
+    const rtc = webRtcFalso()
+    const g = gatewayFalso(responder, { video: (c) => (c.metodo === 'POST' ? VIDEO_ABERTO : undefined) })
+    tela()
+    await g.emitir(['turno', { pedido: 'Veja o preço no site' }], ['ferramenta_propria', { id: 'u1', nome: 'abrir_pagina', rotulo: 'Abriu uma página' }])
+    await waitFor(() => expect(g.conexoesDoNavegador).toEqual(['?midia=webrtc']))
+    await act(async () => { await new Promise((r) => setTimeout(r, 3_500)) })
+    expect(g.conexoesDoNavegador).toEqual(['?midia=webrtc'])
+    // O Copiloto abre o site: o primeiro `pagina` liga o vídeo.
+    await g.emitirNoNavegador('pagina', PAGINA)
+    expect((await screen.findByRole('region', { name: /na internet/ })).querySelector('.nv-moldura video')).toBeTruthy()
+    await waitFor(() => expect(rtc.conexoes[0]?.remoteDescription?.sdp).toBe(VIDEO_ABERTO.corpo.sdp))
+    expect(g.conexoesDoNavegador).toEqual(['?midia=webrtc'])
+  }, 15_000)
+
+  it('falha que não é definitiva: o vídeo volta depois da espera, e a foto fica até o primeiro quadro de vídeo', async () => {
+    TEMPOS_DO_VIDEO.esperasMs = [200, 400, 600]
+    const rtc = webRtcFalso()
+    const respostas: Resposta[] = [{ status: 502, corpo: { erro: 'video_falhou' } }, VIDEO_ABERTO]
+    const g = gatewayFalso(responder, { video: (c) => (c.metodo === 'POST' ? respostas.shift() : undefined) })
+    await abrirPagina(g)
+    await waitFor(() => expect(g.conexoesDoNavegador).toEqual(['?midia=webrtc', '']))
+    await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: PAGINA.endereco })
+    await waitFor(() => expect(g.conexoesDoNavegador).toEqual(['?midia=webrtc', '', '?midia=webrtc']))
+    await g.emitirNoNavegador('pagina', PAGINA)
+    await waitFor(() => expect(rtc.conexoes[1]?.remoteDescription?.sdp).toBe(VIDEO_ABERTO.corpo.sdp))
+    const janela = screen.getByRole('region', { name: /na internet/ })
+    // Ainda sem quadro de vídeo: a foto à vista, o vídeo tocando por baixo.
+    expect(janela.querySelector('img')?.getAttribute('src')).toBe(`data:image/jpeg;base64,${QUADRO}`)
+    const moldura = janela.querySelector<HTMLDivElement>('.nv-moldura')!
+    expect(moldura.hasAttribute('data-oculto')).toBe(true)
+    const video = moldura.querySelector('video')!
+    act(() => { rtc.conexoes[1].entregarTrilha(); video.dispatchEvent(new Event('loadeddata')) })
+    await waitFor(() => expect(janela.querySelector('img')).toBeNull())
+    expect(janela.querySelector('.nv-moldura')).toBe(moldura)
+    expect(moldura.hasAttribute('data-oculto')).toBe(false)
+    expect(moldura.querySelector('video')).toBe(video)
+    expect(g.de('POST', '/navegador/video')).toHaveLength(2)
+  })
+
+  it('fechar e reabrir o painel não refaz a assinatura nem a oferta; só depois do prazo o vídeo é largado', async () => {
+    TEMPOS_DO_VIDEO.manterMs = 300
+    const rtc = webRtcFalso()
+    const g = gatewayFalso(responder, { video: (c) => (c.metodo === 'POST' ? VIDEO_ABERTO : undefined) })
+    const janela = await abrirPagina(g)
+    const video = janela.querySelector('video')!
+    await waitFor(() => expect(rtc.conexoes[0]?.remoteDescription).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: /na internet/ })).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: /Navegador ao vivo/ }))
+    const outra = await screen.findByRole('region', { name: /na internet/ })
+    expect(outra.querySelector('video')).toBe(video)
+    expect(g.conexoesDoNavegador).toEqual(['?midia=webrtc'])
+    expect(g.de('POST', '/navegador/video')).toHaveLength(1)
+    expect(rtc.conexoes[0].fechada).toBe(false)
+    // Fechado além do prazo: reassina avisando o painel fechado e larga o vídeo.
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }))
+    await waitFor(() => expect(g.conexoesDoNavegador).toEqual(['?midia=webrtc', '?midia=webrtc&painel=fechado']))
+    await waitFor(() => expect(g.de('DELETE', '/navegador/video/' + VIDEO_ABERTO.corpo.sessao)).toHaveLength(1))
+    expect(rtc.conexoes[0].fechada).toBe(true)
   })
 
   it('sem WebRTC no navegador, o ao-vivo assina como hoje e o `pagina` não vira tela', async () => {
