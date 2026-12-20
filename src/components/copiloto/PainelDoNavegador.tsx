@@ -56,8 +56,6 @@ const temWebRtc = () => typeof RTCPeerConnection === 'function'
 export const TEMPOS_DO_VIDEO = {
   /** Painel fechado ou aba oculta: o vídeo e a assinatura ficam por este tempo; voltando antes, nada se refaz. */
   manterMs: 30_000,
-  /** Sem nenhum `pagina` neste tempo depois de assinar com `midia=webrtc`, o outro lado não fala vídeo. */
-  semPaginaMs: 3_000,
   /** Depois de uma falha que não é definitiva, o vídeo volta a ser tentado com estas esperas (a última se repete). */
   esperasMs: [10_000, 30_000, 60_000],
 }
@@ -158,15 +156,11 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
         setQuadro({ ...q, video: barramento.video, ...(reserva ? { reserva } : {}) })
       }
     }
-    // Gateway ou serviço antigo, ou vídeo desligado: nenhum `pagina` logo depois de assinar com `midia=webrtc`.
-    let falou = false
-    const semPagina = comVideo ? window.setTimeout(() => { if (vivo && !falou) falhar('desligado') }, TEMPOS_DO_VIDEO.semPaginaMs) : 0
     const parar = acompanharNavegador(chave, (ev) => {
       if (!vivo) return
       if (ev.tipo === 'pagina') {
         const p = comVideo && lerPagina(ev)
         if (!p) return
-        falou = true
         // O `pagina` faz no vídeo o papel do quadro: abre o painel, é o sinal de vida e traz o endereço e o tamanho.
         if (!ultimoQuadro.current) setFechado(false)
         ultimoQuadro.current = Date.now()
@@ -192,8 +186,9 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
         return
       }
       if (ev.tipo !== 'quadro') return
-      // Foto no modo vídeo: o outro lado não fala vídeo. A foto já vai à tela, e a assinatura volta sem `midia`.
-      if (comVideo) { falou = true; falhar('desligado') }
+      // Foto no modo vídeo: sem vídeo no ambiente ou serviço antigo (o gateway manda fotos). A foto já vai à tela,
+      // e a assinatura volta sem `midia`. Sem página aberta não chega nada: a tela segue esperando no modo vídeo.
+      if (comVideo) falhar('desligado')
       mostrarFoto(ev)
     }, undefined, assinarAberto, comVideo ? { midia: 'webrtc' } : {})
     // Uma página sem alterações visuais ou uma queda de rede não encerra uma guia.
@@ -217,7 +212,6 @@ export function useNavegadorAoVivo(conversaId: string | null, ativo: boolean, co
       vivo = false
       parar()
       window.clearInterval(vigia)
-      window.clearTimeout(semPagina)
       barramento.liberar()
       video?.encerrar()
       if (fonteAtual.current === video) fonteAtual.current = null

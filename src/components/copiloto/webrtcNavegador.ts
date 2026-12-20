@@ -4,7 +4,7 @@ import { copilotoApi, ErroDoVideoNavegador } from './api'
 import type { FonteDeVideo, TamanhoDaPagina } from './fluxoNavegador'
 
 /**
- * Por que o vídeo caiu. `desligado` (404, quadro JPEG no modo vídeo, nenhum `pagina`) é definitivo na conversa;
+ * Por que o vídeo caiu. `desligado` (404 ou quadro JPEG no modo vídeo) é definitivo na conversa;
  * os outros voltam ao JPEG e o vídeo é tentado de novo mais tarde.
  */
 export type MotivoDaFalha = 'desligado' | 'recusado' | 'sem_pagina' | 'sem_quadro' | 'conexao'

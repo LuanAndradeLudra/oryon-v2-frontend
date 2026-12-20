@@ -366,17 +366,20 @@ describe('o vídeo WebRTC no painel (caminho B)', () => {
     expect(g.de('POST', '/navegador/video')).toHaveLength(0)
   })
 
-  it('nenhum `pagina` logo depois de assinar (vídeo desligado no ambiente): cai para o JPEG sem esperar', async () => {
-    TEMPOS_DO_VIDEO.semPaginaMs = 150
-    webRtcFalso()
+  it('sem página aberta ainda, continua esperando no modo vídeo, sem cair para o JPEG', async () => {
+    const rtc = webRtcFalso()
     const g = gatewayFalso(responder, { video: (c) => (c.metodo === 'POST' ? VIDEO_ABERTO : undefined) })
     tela()
     await g.emitir(['turno', { pedido: 'Veja o preço no site' }], ['ferramenta_propria', { id: 'u1', nome: 'abrir_pagina', rotulo: 'Abriu uma página' }])
-    await waitFor(() => expect(g.conexoesDoNavegador).toEqual(['?midia=webrtc', '']))
-    await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: PAGINA.endereco })
-    expect((await screen.findByRole('region', { name: /na internet/ })).querySelector('img')).toBeTruthy()
-    expect(g.de('POST', '/navegador/video')).toHaveLength(0)
-  })
+    await waitFor(() => expect(g.conexoesDoNavegador).toEqual(['?midia=webrtc']))
+    await act(async () => { await new Promise((r) => setTimeout(r, 3_500)) })
+    expect(g.conexoesDoNavegador).toEqual(['?midia=webrtc'])
+    // O Copiloto abre o site: o primeiro `pagina` liga o vídeo.
+    await g.emitirNoNavegador('pagina', PAGINA)
+    expect((await screen.findByRole('region', { name: /na internet/ })).querySelector('.nv-moldura video')).toBeTruthy()
+    await waitFor(() => expect(rtc.conexoes[0]?.remoteDescription?.sdp).toBe(VIDEO_ABERTO.corpo.sdp))
+    expect(g.conexoesDoNavegador).toEqual(['?midia=webrtc'])
+  }, 15_000)
 
   it('falha que não é definitiva: o vídeo volta depois da espera, e a foto fica até o primeiro quadro de vídeo', async () => {
     TEMPOS_DO_VIDEO.esperasMs = [200, 400, 600]
