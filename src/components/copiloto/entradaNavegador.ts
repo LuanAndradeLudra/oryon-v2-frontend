@@ -1,5 +1,6 @@
 import type { GuiasDoNavegador } from './api'
-import { type criarCanal, pontoNaImagem } from './canalNavegador'
+import type { criarCanal } from './canalNavegador'
+import { pontoNaImagem } from './geometriaNavegador'
 
 type Ponto = NonNullable<ReturnType<typeof pontoNaImagem>>
 type Movimento = Ponto & { fora?: true }

@@ -1,13 +1,14 @@
 import { exibirVideo } from './videoNavegador'
 import { copilotoApi } from './api'
-import { pontoNaImagem } from './canalNavegador'
+import { pontoNaImagem } from './geometriaNavegador'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { Conversa } from './Conversa'
 import { destinoDaBarra, Navegador } from './Navegador'
 import { gatewayFalso } from './gatewayFalso'
-import { lerPonteiro, lerQuadro } from './PainelDoNavegador'
+import { lerPonteiro } from './PainelDoNavegador'
+import { lerQuadro } from './fluxoNavegador'
 
 /** Onda 5, §5.2: o quadro ao vivo, o endereço atual e "Fechar"; só enquanto há página aberta. */
 

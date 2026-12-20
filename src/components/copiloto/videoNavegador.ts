@@ -1,4 +1,4 @@
-import type { QuadroDoNavegador } from './PainelDoNavegador'
+import type { QuadroDoNavegador } from './fluxoNavegador'
 
 type Video = NonNullable<QuadroDoNavegador['video']>
 type Quadro = { src: string; n: number; jpeg?: Blob }

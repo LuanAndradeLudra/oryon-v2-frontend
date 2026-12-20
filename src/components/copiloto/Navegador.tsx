@@ -1,11 +1,13 @@
-import { exibirVideo } from './videoNavegador'
 import { ouvirEntrada } from './entradaNavegador'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Check, Compass, Copy, Globe, LoaderCircle, Minus, Plus, RotateCw, Search, X } from 'lucide-react-original'
 import { copilotoApi, type CampoManual, type GuiasDoNavegador } from './api'
 import { MolduraDaFolha } from './Artefatos'
-import type { QuadroDoNavegador } from './PainelDoNavegador'
+import type { QuadroDoNavegador } from './fluxoNavegador'
 import { criarCanal, type Controle } from './canalNavegador'
+import { Edicao } from './EdicaoNavegador'
+import { TelaDoNavegador, usaCanvas, type ElementoDaTela } from './TelaDoNavegador'
+import { useTamanhoDoNavegador } from './useTamanhoDoNavegador'
 import './navegador.css'
 
 const vazio: GuiasDoNavegador = { ativa: 0, voltar: false, avancar: false, guias: [] }
@@ -52,9 +54,8 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
   const manual = controle?.controle === 'usuario'
   const trabalhando = ocupado && !manual
   const finalizar = useRef<(() => void) | null>(null)
-  const img = useRef<HTMLCanvasElement>(null)
-  const reserva = useRef<HTMLImageElement>(null)
-  const usarCanvas = typeof createImageBitmap === 'function' && !!quadro?.video
+  const tela = useRef<ElementoDaTela>(null)
+  const usarCanvas = usaCanvas(quadro)
   const canal = useRef<ReturnType<typeof criarCanal> | null>(null)
   useEffect(() => {
     if (!conversaId) return
@@ -72,13 +73,6 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       avisar('')
     } else avisar('Aguarde a conexão com o navegador e tente novamente.')
   }
-  useEffect(() => {
-    const tela = img.current ?? reserva.current
-    if (!quadro?.video || !tela) return
-    return exibirVideo(quadro.video, tela, n => canal.current?.confirmar(n), texto => {
-      if (indicador.current && canal.current) indicador.current.title = canal.current.diagnostico() + ' · ' + texto
-    })
-  }, [quadro])
   const guias = estado.guias.length ? estado.guias : [nova]
   const ativa = guias.find((g) => g.id === estado.ativa) ?? guias[0]
   const url = quadro?.endereco ?? ''
@@ -106,58 +100,7 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
     return () => clearTimeout(timer)
   }, [copiado])
 
-  // A página remota tem as proporções do espaço disponível, inclusive depois de arrastar a divisória.
-  useEffect(() => {
-    const el = area.current
-    if (!el || !conversaId || !estado.ativa || trabalhando || typeof ResizeObserver === 'undefined') return
-    let timer: ReturnType<typeof setTimeout>
-    let ultimo = 0, vivo = true, enviando = false
-    const preferencia = window.matchMedia?.('(prefers-reduced-motion: reduce)')
-    let pendente: { largura: number; altura: number; movimentoReduzido: boolean } | null = null
-    let dimensoes = ''
-    async function ajustar() {
-      if (enviando || !pendente || !vivo || !canal.current) return
-      enviando = true
-      ultimo = Date.now()
-      const proximo = pendente
-      pendente = null
-      try {
-        await canal.current.enviar('tamanho', { guia: estado.ativa, ...proximo })
-      } catch {
-        if (!pendente && vivo) pendente = proximo
-        ultimo = Date.now() + 900
-      } finally {
-        enviando = false
-        if (pendente && vivo) agendar()
-      }
-    }
-    function agendar() {
-      clearTimeout(timer)
-      timer = setTimeout(ajustar, Math.max(0, ultimo + 65 - Date.now()))
-    }
-    function redimensionar({ width, height }: DOMRectReadOnly) {
-      if (width < 1 || height < 1) return
-      const fator = Math.min(1440 / width, 1080 / height, 100 / zoom)
-      const largura = Math.max(320, Math.round(width * fator)), altura = Math.max(240, Math.round(height * fator))
-      const movimentoReduzido = preferencia?.matches ?? false
-      const chave = [largura, altura, movimentoReduzido].join('/')
-      if (dimensoes === chave) return
-      dimensoes = chave
-      finalizar.current?.()
-      pendente = { largura, altura, movimentoReduzido }
-      agendar()
-    }
-    const mudou = () => redimensionar(el.getBoundingClientRect())
-    const observer = new ResizeObserver(([entrada]) => redimensionar(entrada.contentRect))
-    observer.observe(el)
-    preferencia?.addEventListener?.('change', mudou)
-    return () => {
-      vivo = false
-      observer.disconnect()
-      preferencia?.removeEventListener?.('change', mudou)
-      clearTimeout(timer)
-    }
-  }, [conversaId, estado.ativa, zoom, trabalhando])
+  useTamanhoDoNavegador({ area, canal, finalizar, conversaId, guia: estado.ativa, zoom, trabalhando })
 
   const executar = async (acao: string, dados: Record<string, unknown> = {}) => {
     if (!conversaId || bloqueado) return
@@ -184,9 +127,9 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
   useLayoutEffect(() => {
     const el = area.current
     const c = canal.current
-    const tela = img.current ?? reserva.current
-    if (!el || !c || !tela || !podeUsar) return
-    return ouvirEntrada(el, tela, c, estado.ativa, url, () => finalizar.current?.(), r => {
+    const alvo = tela.current
+    if (!el || !c || !alvo || !podeUsar) return
+    return ouvirEntrada(el, alvo, c, estado.ativa, url, () => finalizar.current?.(), r => {
       if (r?.campo) editarCampo(r.campo)
       else if (r?.guias?.length) { ordem.current++; setEstado(r) }
     }, avisar)
@@ -248,12 +191,7 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       {erro && <div className="nv-erro" role="alert">{erro}{botao('Dispensar aviso', <X />, () => avisar(''))}</div>}
       <div ref={area} className="nv-area" tabIndex={podeUsar ? 0 : undefined}>
         {quadro?.dominio ? <div className="c5-nav-tela" data-manual={podeUsar}>
-          {usarCanvas ? <canvas ref={img} className="nv-video" role="img" aria-label="Página que o Copiloto está lendo" />
-            : <img ref={reserva} src={quadro.src} alt="Página que o Copiloto está lendo" draggable={false} onLoad={e => {
-              const t = e.currentTarget
-              t.dataset.pronta = t.naturalWidth + 'x' + t.naturalHeight
-              t.parentElement?.style.setProperty('--proporcao', String(t.naturalWidth / t.naturalHeight))
-            }} />}
+          <TelaDoNavegador ref={tela} quadro={quadro} canal={canal} indicador={indicador} />
           <div className="nv-sobreposicao">
             {campo && canal.current && <Edicao finalizar={finalizar} key={campo.id} campo={campo} guia={estado.ativa} endereco={url} canal={canal.current} sair={() => editarCampo(null)} avisar={avisar} />}
             {!manual && children}
@@ -284,48 +222,4 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, flut
       </footer>
     </div>
   </MolduraDaFolha>
-}
-
-// A digitação acontece no próprio Chrome. Envia o texto consolidado, sem aguardar uma ida e volta por tecla.
-function Edicao({ campo, guia, endereco, canal, sair, avisar, finalizar }: {
-  finalizar: React.MutableRefObject<(() => void) | null>
-  campo: CampoManual; guia: number; endereco: string; canal: ReturnType<typeof criarCanal>
-  sair: () => void; avisar: (texto: string) => void
-}) {
-  const timer = useRef<number | undefined>(undefined)
-  const enviado = useRef(campo.valor)
-  const valorAtual = useRef(campo.valor)
-  const compondo = useRef(false)
-  const enviar = (valor: string, buscar = false) => {
-    window.clearTimeout(timer.current)
-    if (!buscar && enviado.current === valor) return
-    enviado.current = valor
-    void canal.enviar('digitar', { guia, endereco, campo: campo.id, valor, buscar }).catch(() =>
-      avisar(buscar ? 'O site não permite esta pesquisa pelo painel.' : 'O campo mudou. Clique nele para editar de novo.'))
-  }
-  useEffect(() => {
-    finalizar.current = () => { enviar(valorAtual.current); sair() }
-    return () => { finalizar.current = null }
-  })
-  useEffect(() => () => window.clearTimeout(timer.current), [])
-  const mudou = (valor: string) => {
-    valorAtual.current = valor
-    window.clearTimeout(timer.current)
-    if (!compondo.current) timer.current = window.setTimeout(() => enviar(valor), 75)
-  }
-  return <input autoFocus className="nv-campo" aria-label={campo.pesquisa ? 'Pesquisar no site' : 'Texto no site'}
-    autoComplete="off" spellCheck={false} defaultValue={campo.valor} maxLength={Math.min(1000, campo.limite)}
-    style={{ left: campo.x * 100 + '%', top: campo.y * 100 + '%', width: campo.largura * 100 + '%',
-      height: campo.altura * 100 + '%', fontSize: Math.min(24, Math.max(14, campo.fonte)) }}
-    onFocus={e => e.target.select()}
-    onCompositionStart={() => { compondo.current = true; window.clearTimeout(timer.current) }}
-    onCompositionEnd={e => { compondo.current = false; mudou(e.currentTarget.value) }}
-    onChange={e => mudou(e.currentTarget.value)}
-    onBlur={e => { enviar(e.currentTarget.value); sair() }}
-    onKeyDown={e => {
-      e.stopPropagation()
-      if (e.nativeEvent.isComposing) return
-      if (e.key === 'Escape') { e.preventDefault(); sair() }
-      if (e.key === 'Enter') { e.preventDefault(); enviar(e.currentTarget.value, campo.pesquisa); sair() }
-    }} />
 }
