@@ -106,16 +106,16 @@ export function webRtcFalso({ coletaCompleta = true } = {}) {
     connectionState: RTCPeerConnectionState = 'new'
     localDescription: { type: string; sdp: string } | null = null
     remoteDescription: { type: string; sdp: string } | null = null
-    transceptores: Array<{ tipo: string; direcao?: string; preferencias?: unknown[] }> = []
+    transceptores: Array<{ tipo: string; direcao?: string; preferencias?: unknown[]; receptor: { jitterBufferTarget: number | null; playoutDelayHint?: number } }> = []
     fechada = false
     ontrack: ((ev: { track: unknown; streams: unknown[] }) => void) | null = null
     onconnectionstatechange: (() => void) | null = null
     readonly config: unknown
     constructor(config: unknown) { super(); this.config = config; conexoes.push(this) }
     addTransceiver(tipo: string, init?: { direction?: string }) {
-      const t = { tipo, direcao: init?.direction, preferencias: undefined as unknown[] | undefined }
+      const t = { tipo, direcao: init?.direction, preferencias: undefined as unknown[] | undefined, receptor: { jitterBufferTarget: null as number | null } as { jitterBufferTarget: number | null; playoutDelayHint?: number } }
       this.transceptores.push(t)
-      return { setCodecPreferences: (c: unknown[]) => { t.preferencias = c } }
+      return { setCodecPreferences: (c: unknown[]) => { t.preferencias = c }, receiver: t.receptor }
     }
     async createOffer() { return { type: 'offer', sdp: 'v=0\r\noferta' } }
     async setLocalDescription(d: { type: string; sdp: string }) { this.localDescription = d }
