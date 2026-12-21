@@ -1,13 +1,15 @@
 // A resposta em interface na tela: os componentes, o estado, a troca da que chega pela gravada, a conferência e os botões.
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { limparSessao } from '@/lib/limpezaDaSessao'
 import type { EventoDaTrilha } from '../api'
 import { mensagemEmTexto } from '../blocos/texto'
 import { aplicarEventos, estadoVazio, separarResposta, type EstadoDaConversa } from '../estado'
 import { Turno, type AcoesDoTurno } from '../Turno'
 import { InterfaceDaResposta } from './InterfaceDaResposta'
 import { CATALOGO } from './compilador'
+import { apagarGuardados, guardaDaConversa, guardar, lerGuardado, MAX_GUARDADAS } from './guardado'
 import { lerInterface } from './tipos'
 
 const EXEMPLO = `Vendemos 40 bolos e a meta era 60.
@@ -107,6 +109,58 @@ describe('a interface no chat', () => {
     const { trilha, resposta } = separarResposta(depois.turnos[0])
     expect(resposta).toEqual([])
     expect(JSON.stringify(trilha)).not.toMatch(/<box|useState/)
+  })
+})
+
+describe('o que a pessoa mexeu', () => {
+  beforeEach(() => localStorage.clear())
+  const LISTA = '<checkbox rotulo="Avisar Ana F."/>\n<checkbox rotulo="Ligar"/>\n<checkbox rotulo="Ligar"/>'
+  const guarda = guardaDaConversa('t:u', 'conversa-1')
+
+  it('volta ao reabrir a conversa: o controle e a caixa marcada', () => {
+    const e = conversa(ev(2, 'mensagem', { texto: `${EXEMPLO}\n${LISTA}`, bloco: 0, ui: { v: 1 } }), ev(3, 'fim', { motivo: 'ok' }))
+    const tela = () => <MemoryRouter><Turno t={e.turnos[0]} ultimo aoVivoDesde={0} avaliacoes={{}} acoes={acoes()} guarda={guarda} /></MemoryRouter>
+    const primeira = render(tela())
+    fireEvent.change(controle(), { target: { value: '75' } })
+    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Ligar' })[1])
+    primeira.unmount()
+    render(tela())
+    expect(controle().value).toBe('75')
+    expect(screen.getAllByRole('checkbox').map((x) => (x as HTMLInputElement).checked)).toEqual([false, false, true])
+  })
+  it('o que foi mexido enquanto a resposta chegava volta na gravada', () => {
+    const viva = render(<MemoryRouter><Turno t={conversa(parcial(0, EXEMPLO)).turnos[0]} ultimo aoVivoDesde={0} avaliacoes={{}} acoes={acoes()} guarda={guarda} /></MemoryRouter>)
+    fireEvent.change(controle(), { target: { value: '90' } })
+    viva.unmount()
+    render(<MemoryRouter><Turno t={conversa(ev(2, 'mensagem', { texto: EXEMPLO, bloco: 0, ui: { v: 1 } })).turnos[0]} ultimo aoVivoDesde={0} avaliacoes={{}} acoes={acoes()} guarda={guarda} /></MemoryRouter>)
+    expect(controle().value).toBe('90')
+  })
+  it('o texto da resposta não fica no navegador, nem o rótulo da caixa', () => {
+    render(<InterfaceDaResposta texto={LISTA} guarda="t:u|c|1|b0" />)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Avisar Ana F.' }))
+    expect(localStorage.length).toBe(1)
+    expect(JSON.stringify({ ...localStorage })).not.toMatch(/Ana|Avisar/)
+    guardar('t:u|c|1|b1', { valores: [1, [{ nome: 'Ana' }]], marcas: {} })
+    guardar('t:u|c|1|b2', { valores: ['x'.repeat(61)], marcas: {} })
+    expect(lerGuardado('t:u|c|1|b1').valores).toEqual([])
+    expect(lerGuardado('t:u|c|1|b2').valores).toEqual([])
+  })
+  it('outra pessoa não vê, a conversa apagada leva o dela, e o logout leva tudo', () => {
+    guardar(`${guarda}1|b0`, { valores: [7], marcas: {} })
+    guardar(`${guardaDaConversa('t:u', 'conversa-2')}1|b0`, { valores: [8], marcas: {} })
+    expect(lerGuardado(`${guardaDaConversa('t:outra', 'conversa-1')}1|b0`).valores).toEqual([])
+    apagarGuardados('conversa-1')
+    expect(lerGuardado(`${guarda}1|b0`).valores).toEqual([])
+    expect(lerGuardado(`${guardaDaConversa('t:u', 'conversa-2')}1|b0`).valores).toEqual([8])
+    limparSessao()
+    expect(localStorage.length).toBe(0)
+  })
+  it('tem limite: a mais antiga sai; guardado estragado vale como vazio', () => {
+    for (let i = 0; i < MAX_GUARDADAS + 5; i += 1) guardar(`t:u|c|${i}|b0`, { valores: [i], marcas: {} })
+    expect(localStorage.length).toBe(MAX_GUARDADAS)
+    localStorage.setItem('copiloto:interface:x', '{estragado')
+    expect(lerGuardado('x')).toEqual({ valores: [], marcas: {} })
+    expect(guardaDaConversa(null, 'c')).toBeUndefined()
   })
 })
 

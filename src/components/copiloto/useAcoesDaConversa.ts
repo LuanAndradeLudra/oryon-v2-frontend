@@ -5,6 +5,7 @@
 
 import { useCallback, useState } from 'react'
 import { copilotoApi, ErroDoCopiloto } from './api'
+import { apagarGuardados } from './interface/guardado'
 
 export interface AcoesDaConversa {
   renomear: (id: string, titulo: string) => Promise<void>
@@ -51,6 +52,7 @@ export function useAcoesDaConversa(aoMudar: () => void, aoApagada: (id: string) 
     setErroDoDialogo(null)
     copilotoApi.apagar(alvo.id)
       .then(() => {
+        apagarGuardados(alvo.id)
         aoApagada(alvo.id)
         aoMudar()
         setAlvo(null)

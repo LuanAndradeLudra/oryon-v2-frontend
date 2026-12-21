@@ -604,13 +604,14 @@ describe('fase 12: arquivos gerados e Configurações', () => {
   })
 
   it('Personalização: lê do gateway e salva o que a pessoa escolheu', async () => {
-    const ler = vi.spyOn(copilotoApi, 'preferencias').mockResolvedValue({ tamanho: 'equilibradas', formato: 'tabela', sobre: '' })
+    const ler = vi.spyOn(copilotoApi, 'preferencias').mockResolvedValue({ tamanho: 'equilibradas', visual: 'completo', sobre: '' })
     const salvar = vi.spyOn(copilotoApi, 'salvarPreferencias').mockImplementation(async (p) => p)
     render(<MemoryRouter><ConfiguracoesDoCopiloto aberta aoFechar={vi.fn()} inicial="personalizacao" /></MemoryRouter>)
     fireEvent.click(await screen.findByRole('radio', { name: 'Curtas' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Simples' }))
     fireEvent.change(screen.getByRole('textbox', { name: /devo saber sobre você/ }), { target: { value: 'Cuido de Petrópolis.' } })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-    await waitFor(() => expect(salvar).toHaveBeenCalledWith({ tamanho: 'curtas', formato: 'tabela', sobre: 'Cuido de Petrópolis.' }))
+    await waitFor(() => expect(salvar).toHaveBeenCalledWith({ tamanho: 'curtas', visual: 'simples', sobre: 'Cuido de Petrópolis.' }))
     await vi.waitFor(() => expect(lerAvisos().some((a) => a.texto === 'Preferências salvas')).toBe(true))
     ler.mockRestore(); salvar.mockRestore()
   })

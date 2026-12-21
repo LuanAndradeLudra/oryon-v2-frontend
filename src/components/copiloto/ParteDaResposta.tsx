@@ -12,10 +12,12 @@ import { TextoRico } from './TextoRico'
 /** A tag ou o bloco de código que mal começou a chegar: espera, em vez de piscar como texto. */
 const COMECANDO = /(?:^|\n)[ \t]*(?:<[a-z]*|-{2,3}j?s?)$/
 
-export function ParteDaResposta({ parte, nova, aoPedir, desenhar }: {
+export function ParteDaResposta({ parte, nova, guarda, aoPedir, desenhar }: {
   parte: Parte
   /** A mensagem chegou com a tela aberta. */
   nova: boolean
+  /** O começo da chave do que a pessoa mexeu: a pessoa, a conversa e o pedido. */
+  guarda?: string
   aoPedir?: (pedido: string) => void
   /** O bloco, o artefato ou a planta deles. */
   desenhar: (sg: Exclude<SegmentoDaResposta, { tipo: 'texto' }>, chave: string) => ReactNode
@@ -26,7 +28,7 @@ export function ParteDaResposta({ parte, nova, aoPedir, desenhar }: {
   if (m ? m.ui : temInterface(vivo)) {
     const cercas: ReactNode[] = []
     const texto = segmentos.map((sg, i) => (sg.tipo === 'texto' ? sg.texto : lugarDaCerca(cercas.push(desenhar(sg, String(i))) - 1))).join('')
-    return <InterfaceDaResposta texto={texto} cercas={cercas} ui={m?.ui} aoPedir={aoPedir} aoVivo={!m} />
+    return <InterfaceDaResposta texto={texto} cercas={cercas} ui={m?.ui} aoPedir={aoPedir} aoVivo={!m} guarda={guarda && `${guarda}${parte.chave}`} />
   }
   return segmentos.map((sg, i) => (sg.tipo === 'texto'
     ? <TextoRico key={i} texto={m ? sg.texto : sg.texto.replace(COMECANDO, '')} className={m && nova ? 'c5-texto-novo' : undefined} />

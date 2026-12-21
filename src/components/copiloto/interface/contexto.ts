@@ -1,6 +1,7 @@
 // O que as peças da interface recebem de quem as mostra, e o número como a pessoa lê.
 
 import { createContext, type ReactNode } from 'react'
+import type { Peca } from './motor'
 
 export interface ContextoDaInterface {
   /** Manda um pedido novo ao Copiloto. Sem ela (a conversa encerrou, há decisão aberta), os botões de pedido esperam. */
@@ -11,8 +12,12 @@ export interface ContextoDaInterface {
   cercas: readonly ReactNode[]
   /** O texto ainda chega: o que falta aparece como um esqueleto. */
   aoVivo?: boolean
+  /** As caixas de marcar que o código da resposta não controla: a chave de cada uma, e o que a pessoa marcou. */
+  caixas: ReadonlyMap<Peca, string>
+  marcas: Readonly<Record<string, boolean>>
+  marcar: (chave: string, v: boolean) => void
 }
-export const DaInterface = createContext<ContextoDaInterface>({ semFonte: new Map(), cercas: [] })
+export const DaInterface = createContext<ContextoDaInterface>({ semFonte: new Map(), cercas: [], caixas: new Map(), marcas: {}, marcar: () => undefined })
 
 /** O número, ou nulo quando não há. Aceita o número escrito como texto. */
 export const num = (v: unknown): number | null => { const n = typeof v === 'string' && v.trim() ? Number(v) : v; return typeof n === 'number' && Number.isFinite(n) ? n : null }

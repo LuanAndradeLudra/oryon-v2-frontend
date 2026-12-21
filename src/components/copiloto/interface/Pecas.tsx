@@ -322,12 +322,14 @@ function Escolha({ p }: { p: Props }) {
   )
 }
 
-function Marcar({ p }: { p: Props }) {
+function Marcar({ n }: { n: Exclude<Peca, { m: string }> }) {
+  const p = n.p
+  const { caixas, marcas, marcar } = useContext(DaInterface)
+  const chave = caixas.get(n) ?? ''
   const mudar = funcao(p.aoMudar)
-  const [local, setLocal] = useState(p.valor === true)
   return (
     <label className="c5-ui-marcar">
-      <input type="checkbox" checked={mudar ? p.valor === true : local} onChange={(e) => (mudar ? mudar(e.target.checked) : setLocal(e.target.checked))} />
+      <input type="checkbox" checked={(mudar ? undefined : marcas[chave]) ?? p.valor === true} onChange={(e) => (mudar ? mudar(e.target.checked) : marcar(chave, e.target.checked))} />
       <span>{str(p.rotulo)}{str(p.detalhe) && <small>{str(p.detalhe)}</small>}</span>
     </label>
   )
@@ -381,7 +383,7 @@ function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
     case 'message': return <PreviaDoWhatsApp texto={soTexto(n.f).trim()} />
     case 'slider': return <Deslizar p={p} />
     case 'choice': return <Escolha p={p} />
-    case 'checkbox': return <Marcar p={p} />
+    case 'checkbox': return <Marcar n={n} />
     case 'button': return <Botao p={p}>{n.f.length > 0 && naLinha(n.f)}</Botao>
     case MONTANDO: return aoVivo ? <div className={cn('c5-ui-montando', ALTOS.has(str(p.de)) && 'c5-ui-alto')} aria-hidden="true" /> : null
     case 'cerca': return <>{cercas[num(p.n) ?? -1] ?? null}</>

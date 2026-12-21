@@ -182,8 +182,10 @@ function Pedido({ t, aoEditar, versoes }: { t: TurnoNaTela; aoEditar?: (texto: s
   )
 }
 
-export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, documentos, documentoAberto = null, encaixado = false, versoes, previas = {}, versoesDosArquivos = {} }: {
+export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, documentos, documentoAberto = null, encaixado = false, versoes, previas = {}, versoesDosArquivos = {}, guarda }: {
   t: TurnoNaTela
+  /** Onde fica, neste navegador, o que a pessoa mexeu nas respostas (`guardaDaConversa`). */
+  guarda?: string
   /** Onda 4, §5: a versão de cada arquivo da conversa, pelo id ("versão 2 de 3"). */
   versoesDosArquivos?: Record<string, { versao: number; de: number }>
   versoes?: VersoesDoPedido
@@ -247,7 +249,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
         {mostrarAguarda && <LinhaAguarda />}
 
         {partesDaResposta(resposta, aoVivo).map((p) => (
-          <ParteDaResposta key={p.chave} parte={p} nova={(p.mensagem?.seq ?? 0) >= aoVivoDesde} aoPedir={acoes.pedirDoBloco} desenhar={(sg, chave) => {
+          <ParteDaResposta key={p.chave} parte={p} nova={(p.mensagem?.seq ?? 0) >= aoVivoDesde} guarda={guarda && `${guarda}${t.seq}|`} aoPedir={acoes.pedirDoBloco} desenhar={(sg, chave) => {
             if (sg.tipo === 'bloco') return <BlocoNaResposta key={chave} b={sg.bloco} conferir={sg.conferir} aoPedir={acoes.pedirDoBloco} />
             // O cartão do artefato e o bloco só aparecem com a mensagem gravada; até lá, a planta deles.
             if (sg.tipo === 'montando_bloco') return <PlantaDoBloco key={chave} visual={sg.visual} />
