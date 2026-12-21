@@ -6,6 +6,9 @@ import { TextoRico } from './TextoRico'
 /** O caminho interno do arquivo gerado não aparece na resposta: só o nome (o cartão do arquivo continua abrindo e baixando). */
 
 describe('semCaminhoTecnico', () => {
+  it('o endereço interno de um objeto sai, e o texto do link fica', () => {
+    expect(semCaminhoTecnico('[Ver a campanha](oryon://campanhas/9252f3b0-ca05) e [o site](https://x.com)')).toBe('Ver a campanha e [o site](https://x.com)')
+  })
   it('troca o caminho pelo nome do arquivo', () => {
     expect(semCaminhoTecnico('Salvei em /mnt/session/outputs/relatorio-novembro.pdf para você.')).toBe('Salvei em relatorio-novembro.pdf para você.')
   })

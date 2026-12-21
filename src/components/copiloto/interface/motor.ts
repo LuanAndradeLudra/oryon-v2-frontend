@@ -17,7 +17,9 @@ const MAX_DA_LISTA = 500
 const MAX_DO_RESULTADO = 2_000
 const MAX_DO_TEXTO = 4_000
 
-const FUNCOES_DE_MATH: ReadonlySet<string> = new Set(['abs', 'ceil', 'floor', 'max', 'min', 'pow', 'round', 'sign', 'sqrt', 'trunc'])
+/** As propriedades que a pessoa lê. */
+const LIDAS: ReadonlySet<string> = new Set(['titulo', 'sub', 'rotulo', 'detalhe', 'valor', 'nome', 'texto', 'quando', 'ganho', 'alt', 'pedido', 'sufixo'])
+const FUNCOES_DE_MATH: ReadonlySet<string> = new Set(['abs', 'ceil', 'floor', 'max', 'min', 'pow', 'round', 'sign', 'sqrt', 'trunc', 'sin', 'cos', 'tan', 'atan2', 'hypot'])
 const DE_LISTA: ReadonlySet<string> = new Set(['map', 'filter', 'reduce', 'slice', 'join', 'includes', 'indexOf', 'find', 'findIndex', 'some', 'every', 'concat', 'flat', 'flatMap', 'at', 'lastIndexOf'])
 const DE_TEXTO: ReadonlySet<string> = new Set(['toUpperCase', 'toLowerCase', 'slice', 'includes', 'trim', 'startsWith', 'endsWith', 'split', 'replace', 'padStart'])
 
@@ -101,7 +103,9 @@ class Avaliador {
       }
       case 'ConditionalExpression': return this.avaliar(n.test, e) ? this.avaliar(n.consequent, e) : this.avaliar(n.alternate, e)
       case 'ArrowFunctionExpression': case 'FunctionExpression': return this.funcao(n, e)
-      case 'MemberExpression': return this.membro(this.avaliar(n.object, e), n.computed ? this.avaliar(n.property, e) : n.property.name, Boolean(n.optional))
+      case 'MemberExpression':
+        if (n.object.type === 'Identifier' && n.object.name === 'Math' && !n.computed && n.property.name === 'PI' && !e.has('Math')) return Math.PI
+        return this.membro(this.avaliar(n.object, e), n.computed ? this.avaliar(n.property, e) : n.property.name, Boolean(n.optional))
       case 'CallExpression': return this.chamada(n, e)
       default: throw new NaoSei(n.type)
     }
@@ -125,8 +129,21 @@ class Avaliador {
     if (typeof v === 'string') return v
     throw new NaoSei('texto')
   }
-  /** No meio de um texto, a fração sai em português. O inteiro fica sem ponto: pode ser um ano. */
-  private noTexto(v: unknown): string { return typeof v === 'number' && Number.isFinite(v) && !Number.isInteger(v) ? numeroEscrito(v) : this.texto(v) }
+  /**
+   * A fração dentro de um modelo de texto. No que a pessoa lê, sai em português ("12,5"); no resto pode ser medida ou caminho de
+   * desenho (`${x}%`, `M ${x} ${y}`), que só valem com ponto. O inteiro fica como está: pode ser um ano.
+   */
+  private noTexto(v: unknown): string {
+    if (typeof v !== 'number' || !Number.isFinite(v) || Number.isInteger(v)) return this.texto(v)
+    return this.lendo ? numeroEscrito(v) : String(Math.round(v * 100) / 100)
+  }
+  private lendo = false
+  /** Avalia o valor de uma propriedade, sabendo se é texto para a pessoa ler. */
+  daProp(nome: string, n: NoJs, e: Escopo = this.raiz): unknown {
+    const antes = this.lendo
+    this.lendo = LIDAS.has(nome)
+    try { return this.avaliar(n, e) } finally { this.lendo = antes }
+  }
   private objeto(n: NoJs, e: Escopo): Record<string, unknown> {
     const o: Record<string, unknown> = {}
     for (const p of (n.properties as NoJs[]).slice(0, 60)) {
@@ -135,7 +152,8 @@ class Avaliador {
         if (v && typeof v === 'object') Object.assign(o, v)
         continue
       }
-      o[String(p.computed ? this.texto(this.avaliar(p.key, e)) : p.key.name ?? p.key.value)] = this.avaliar(p.value, e)
+      const k = String(p.computed ? this.texto(this.avaliar(p.key, e)) : p.key.name ?? p.key.value)
+      o[k] = this.daProp(k, p.value, e)
     }
     return o
   }
@@ -230,7 +248,10 @@ class Avaliador {
     })
     const c = n.callee as NoJs
     if (c.type === 'Identifier' && GLOBAIS.has(c.name) && !e.has(c.name)) {
-      const a = args()
+      const antes = this.lendo
+      if (c.name === 'md') this.lendo = true
+      let a: unknown[]
+      try { a = args() } finally { this.lendo = antes }
       if (c.name === 'useState') return this.useState(a[0])
       if (c.name === 'h') return { t: a[0] ?? null, p: Object.fromEntries(Object.entries((a[1] ?? {}) as object).map(([k, v]) => [k, this.paraATela(v)])), f: pecasDe(a[2]) }
       if (c.name === 'md') return { m: (Array.isArray(a[0]) ? a[0] : []).map((x) => (typeof x === 'number' ? numeroEscrito(x) : this.texto(x))).join('') }
@@ -284,15 +305,15 @@ const pecasDe = (v: unknown): Peca[] => (Array.isArray(v) ? (v as unknown[]).fla
 })
 
 /** A resposta montada, com as contas feitas no estado de agora. */
-export interface Montada { pecas: Peca[]; valorDe: (v: ValorDaProp | undefined) => unknown }
+export interface Montada { pecas: Peca[]; valorDe: (v: ValorDaProp | undefined, nome?: string) => unknown }
 export function montar(c: Pick<Compilada, 'arvore'>, estado: EstadoDaInterface = { valores: [] }): Montada {
   const a = new Avaliador(estado)
   const tentar = <T>(f: () => T, senao: T): T => { try { return f() } catch { return senao } }
-  const valorDe = (v: ValorDaProp | undefined): unknown => (v === undefined || v === true || typeof v === 'string' ? v : tentar(() => a.paraATela(a.avaliar(v)), undefined))
+  const valorDe = (v: ValorDaProp | undefined, nome = ''): unknown => (v === undefined || v === true || typeof v === 'string' ? v : tentar(() => a.paraATela(a.daProp(nome, v)), undefined))
   const daParte = (x: string | NoJs): string => {
     if (typeof x === 'string') return x
     return tentar(() => {
-      const v = a.avaliar(x)
+      const v = a.daProp('texto', x)
       return typeof v === 'number' ? numeroEscrito(v) : v === null || v === undefined || typeof v === 'boolean' ? '' : typeof v === 'string' ? v : SEM_CONTA
     }, SEM_CONTA)
   }
@@ -300,7 +321,7 @@ export function montar(c: Pick<Compilada, 'arvore'>, estado: EstadoDaInterface =
     if ('js' in n) { tentar(() => a.declarar(n.js), undefined); return [] }
     if ('texto' in n) return [{ m: n.texto.map(daParte).join('') }]
     if ('lista' in n) return tentar(() => pecasDe(a.avaliar(n.lista)), [])
-    return [{ t: n.nome, p: Object.fromEntries(Object.entries(n.props).map(([k, v]) => [k, valorDe(v)])), f: n.filhos.flatMap(peca), i: n.i }]
+    return [{ t: n.nome, p: Object.fromEntries(Object.entries(n.props).map(([k, v]) => [k, valorDe(v, k)])), f: n.filhos.flatMap(peca), i: n.i }]
   }
   return { pecas: c.arvore.flatMap(peca), valorDe }
 }

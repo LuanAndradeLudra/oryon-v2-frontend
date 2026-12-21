@@ -1,7 +1,7 @@
 // A interface em palavras: o que a conferência, a recapitulação, o "Copiar" e o leitor de tela leem no lugar do código. O
 // mesmo arquivo vive no agent-server e no app (ver `compilador.ts`).
 
-import { compilar, MONTANDO, type Compilada } from './compilador'
+import { compilar, GEOMETRIA, MONTANDO, type Compilada } from './compilador'
 import { montar, numeroEscrito, SEM_CONTA, type Peca } from './motor'
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? numeroEscrito(v) : '')
@@ -53,7 +53,8 @@ function linhasDe(n: Peca, cercas: readonly string[]): string[] {
     case 'checkbox': return [`- [ ] ${str(p.rotulo)}${p.detalhe ? ` (${str(p.detalhe)})` : ''}`]
     case 'button': return typeof p.pedido === 'string' ? [`- Posso fazer: ${dentro().join(' ') || p.pedido}`] : []
     case 'cerca': return typeof p.n === 'number' && cercas[p.n] ? [cercas[p.n]] : []
-    case 'divider': case MONTANDO: return []
+    case 'divider': case 'icon': case MONTANDO: return []
+    case 'svg': return [`(Desenho${p.alt ? `: ${str(p.alt)}` : ''})`, ...(n.f.length ? [dentro().join(' · ')] : []), ...(cita ? [cita.trim()] : [])].filter(Boolean)
     default: return dentro()
   }
 }
@@ -73,6 +74,6 @@ export function valoresMostrados(pecas: readonly Peca[]): number[] {
     if (typeof v === 'number' && Number.isFinite(v)) out.push(v)
     else if (v && typeof v === 'object' && nivel < 6) Object.values(v).forEach((x) => ver(x, nivel + 1))
   }
-  pecas.forEach((p) => { if ('t' in p) { ver(p.p, 0); out.push(...valoresMostrados(p.f)) } })
+  pecas.forEach((p) => { if ('t' in p) { ver(Object.fromEntries(Object.entries(p.p).filter(([k]) => !GEOMETRIA.has(k))), 0); out.push(...valoresMostrados(p.f)) } })
   return out
 }

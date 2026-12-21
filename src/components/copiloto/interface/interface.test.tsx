@@ -214,3 +214,49 @@ describe('os componentes', () => {
     calado.mockRestore()
   })
 })
+
+describe('as peças pequenas', () => {
+  const tela = (texto: string, mais = {}) => render(<InterfaceDaResposta texto={texto} {...mais} />)
+  it('a caixa usa só a aparência da casa: cor, medida e espaço fora da lista não passam', () => {
+    const { container } = tela('<box background="teal" padding={5} radius="xl" gap={3}>\n<text size="2xl" weight="semibold" color="white">Oi</text>\n</box>\n<box background="url(https://x.y)" padding={9999} height="9999vh">\n<text color="red;position:fixed">Tchau</text>\n</box>')
+    const [boa, ma] = [...container.querySelectorAll<HTMLElement>('.c5-ui-caixa')]
+    expect(boa.style.background).toBe('var(--ui-f1)')
+    expect(boa.style.padding).toBe('20px')
+    expect(boa).toHaveClass('c5-ui-cheio')
+    expect(ma.style.background).toBe('')
+    expect(ma.style.padding).toBe('64px')
+    expect(ma.style.height).toBe('')
+    expect(container.innerHTML).not.toMatch(/https|fixed/)
+  })
+  it('a faixa proporcional mostra a proporção de verdade, com valor grande e com porcentagem quebrada', () => {
+    const { container } = tela('---js\nconst p = [1430, 5380, 170]\n---\n<row gap={1}>\n{p.map((v) => <box key={v} flex={v} height={20} background="teal"/>)}\n</row>\n<row gap={1}>\n{p.map((v) => <box key={v} width={`${v / 6980 * 100}%`} height={20} background="blue"/>)}\n</row>')
+    const lugares = [...container.querySelectorAll<HTMLElement>('.c5-ui-caixa .c5-ui-peca')]
+    expect(lugares.slice(0, 3).map((x) => x.style.flexGrow)).toEqual(['1430', '5380', '170'])
+    expect(lugares.slice(3).map((x) => x.style.width)).toEqual(['20.49%', '77.08%', '2.44%'])
+    expect(container.querySelector<HTMLElement>('.c5-ui-caixa .c5-ui-caixa')!.style.padding).toBe('0px')
+  })
+  it('o desenho só aceita forma e atributo da lista', () => {
+    const { container } = tela('<svg viewBox="0 0 100 50" alt="Prova">\n<rect x={1} y={2} width={3} height={4} fill="violet"/>\n<path d="M0 0 L9 9" arrow stroke="teal"/>\n<path d="M0 0 url(javascript:1)"/>\n<circle cx={5} cy={5} r={2} fill="url(#x)" transform="matrix(1)"/>\n<text x={5} y={9} fontSize={12}>**Oi** [F1]</text>\n<script>1</script>\n</svg>')
+    const svg = screen.getByRole('img', { name: 'Prova' })
+    expect(svg.querySelector('rect')!.getAttribute('fill')).toBe('var(--ui-f2)')
+    expect(svg.querySelector('path[marker-end]')).not.toBeNull()
+    expect(svg.innerHTML).not.toMatch(/javascript|url\(#x\)|matrix|script/)
+    expect(svg.querySelector('text')!.textContent).toBe('Oi')
+    expect(container.querySelector('script')).toBeNull()
+  })
+  it('caixa e forma com clique funcionam no teclado e mudam a resposta', () => {
+    tela('---js\nconst [n, setN] = useState(1)\n---\n<box border padding={2} aoClicar={() => setN(n + 1)}>\n<text>Vezes: {n}</text>\n</box>')
+    fireEvent.keyDown(screen.getByRole('button'), { key: 'Enter' })
+    fireEvent.click(screen.getByRole('button'))
+    expect(screen.getByRole('button')).toHaveTextContent('Vezes: 3')
+  })
+  it('ícone pelo nome da Lucide, com os apelidos comuns; nome estranho não desenha nada', () => {
+    const { container } = tela('<icon name="calendar-check" size={30} color="teal"/>\n<icon name="AlertTriangle"/>\n<icon name="robot"/>\n<icon name="nao-existe"/>')
+    expect(container.querySelectorAll('svg.c5-ui-icone')).toHaveLength(3)
+  })
+  it('a mesma fonte aparece uma vez em cada pedaço, também dentro do negrito', () => {
+    const { container } = tela('Foram **402 [F1]** e 213 [F1], de 9 [F2].\n\n<box padding={2}>\n<text>Outra vez 402 [F1]</text>\n</box>')
+    expect(container.textContent!.match(/F1/g)).toHaveLength(2)
+    expect(container.textContent).not.toContain('[F')
+  })
+})

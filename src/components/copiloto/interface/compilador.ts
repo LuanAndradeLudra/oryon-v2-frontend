@@ -7,13 +7,31 @@
 
 import { parse, type Node } from 'acorn'
 
+// As peças pequenas: a caixa, o texto e o ícone com tamanho, cor e posição, e as formas do SVG. É o que deixa cada resposta ter
+// um desenho próprio; os componentes de dado são atalhos.
+const NO_ARRANJO = ['flex', 'width', 'span'] as const
+const DA_CAIXA = ['gap', 'padding', 'background', 'color', 'radius', 'border', 'direction', 'align', 'justify', 'wrap', 'columns', 'height', 'minHeight', ...NO_ARRANJO] as const
+const DO_TRACO = ['fill', 'stroke', 'strokeWidth', 'strokeLinecap', 'strokeLinejoin', 'strokeDasharray', 'opacity', 'transform'] as const
+const DO_TEXTO_SVG = ['x', 'y', 'dx', 'dy', 'textAnchor', 'dominantBaseline', 'fontSize', 'fontWeight'] as const
+/** Medida e aparência: não são dado da conta, e ninguém as lê como número. */
+export const GEOMETRIA: ReadonlySet<string> = new Set([
+  ...DA_CAIXA, ...DO_TRACO, ...DO_TEXTO_SVG, 'size', 'weight', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'd', 'points', 'viewBox', 'arrow', 'name',
+])
+
 /** Os componentes e as propriedades que existem. Fora daqui, a tag some e os filhos ficam. */
 export const CATALOGO: Readonly<Record<string, readonly string[]>> = {
-  box: ['titulo', 'sub', 'fonte'], row: [], col: [], divider: [], more: ['titulo'],
-  title: [], text: ['tom'], badge: ['tom'],
+  box: ['titulo', 'sub', 'fonte', 'aoClicar', ...DA_CAIXA], row: [...DA_CAIXA], col: [...DA_CAIXA], divider: [], more: ['titulo'],
+  title: [], text: ['tom', 'size', 'weight', 'color', 'align', ...NO_ARRANJO, ...DO_TRACO, ...DO_TEXTO_SVG], badge: ['tom'],
+  icon: ['name', 'size', 'color'],
+  svg: ['viewBox', 'alt', 'width', 'height', 'fonte'], g: ['aoClicar', ...DO_TRACO],
+  rect: ['x', 'y', 'width', 'height', 'rx', 'ry', 'aoClicar', ...DO_TRACO], circle: ['cx', 'cy', 'r', 'aoClicar', ...DO_TRACO], ellipse: ['cx', 'cy', 'rx', 'ry', ...DO_TRACO],
+  path: ['d', 'arrow', ...DO_TRACO], polyline: ['points', 'arrow', ...DO_TRACO], polygon: ['points', ...DO_TRACO],
   stat: ['rotulo', 'valor', 'formato', 'detalhe', 'tom', 'grande', 'fonte'],
   goal: ['valor', 'meta', 'base', 'rotulo', 'formato', 'fonte'],
-  bars: ['formato', 'dados', 'fonte'], line: ['formato', 'dados', 'fonte'], donut: ['formato', 'dados', 'fonte'], funnel: ['formato', 'dados', 'fonte'],
+  bars: ['formato', 'dados', 'fonte'],
+  // Com `dados`, o gráfico; dentro de um `<svg>`, o traço.
+  line: ['formato', 'dados', 'fonte', 'x1', 'y1', 'x2', 'y2', 'arrow', ...DO_TRACO],
+  donut: ['formato', 'dados', 'fonte'], funnel: ['formato', 'dados', 'fonte'],
   heatmap: ['linhas', 'colunas', 'valores', 'formato', 'fonte'], table: ['colunas', 'linhas', 'fonte'],
   matrix: ['opcoes', 'recomendada', 'linhas'],
   steps: ['dados'], calendar: ['mes', 'dados'], people: ['dados', 'fonte'], message: [],
@@ -154,6 +172,12 @@ function recusa(n: NoJs, nomes: ReadonlySet<string>): string | null {
   return null
 }
 
+/** `stroke-width`, `onClick` e afins: o nome que o modelo traz do HTML ou do React. */
+const APELIDOS: Readonly<Record<string, string>> = { onClick: 'aoClicar', onChange: 'aoMudar', bg: 'background', title: 'titulo', subtitle: 'sub', label: 'alt' }
+const nomeDaProp = (a: string, props: readonly string[] | null): string => {
+  const c = a.replace(/-([a-z])/g, (_, l: string) => l.toUpperCase())
+  return props && !props.includes(c) && APELIDOS[c] && props.includes(APELIDOS[c]) ? APELIDOS[c] : c
+}
 const literal = (s: string): string => JSON.stringify(s).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
 /** O texto entre tags: a quebra de linha da indentação não é conteúdo. */
 const limpar = (t: string): string => (t.trim() ? t.replace(/\n[ \t]+/g, '\n').replace(/^\s*\n+|\n+\s*$/g, '') : '')
@@ -183,12 +207,53 @@ function fimDaChave(s: string, i: number): number {
 
 /** O começo de uma tag dentro do código: `<text …` depois de `=>`, `(`, `?`… e não `a < b`. */
 const ANTES_DE_TAG = /(?:^|[([{,;:?&|=>]|\breturn)\s*$/
-const COMECO_DE_COMPONENTE = new RegExp(`^[ \\t]*(?:<(?:${Object.keys(CATALOGO).filter((c) => c !== 'cerca').join('|')})(?=[\\s/>])|---js[ \\t]*$)`, 'm')
+/** Também a lista que começa pela chave: `{itens.map((x) => <row …`. */
+const COMECO_DE_COMPONENTE = new RegExp(`^[ \\t]*(?:(?:\\{[^\\n]*(?:=>|\\?|&&)[ \\t(]*)?<(?:${Object.keys(CATALOGO).filter((c) => c !== 'cerca').join('|')})(?=[\\s/>])|---js[ \\t]*$)`, 'm')
 const CERCA = /^ {0,3}(`{3,})/
+
+const CERCA_COM_NOME = /^ {0,3}(`{3,})[ \t]*(---js|jsx|tsx|js|javascript|mdx|html|xml|react)?[ \t]*$/i
+const COMECO_NA_LINHA = new RegExp(COMECO_DE_COMPONENTE.source)
+
+/**
+ * O modelo às vezes embrulha o desenho numa cerca de código ("```jsx", "```---js"), e a pessoa via o código no lugar do
+ * desenho (testes de 21/12). A cerca que só embrulha componentes sai; a de código, de artefato e de bloco fica.
+ */
+export function semCercaEmVolta(texto: string): string {
+  if (!texto.includes('```')) return texto
+  const linhas = texto.split('\n')
+  const saida: string[] = []
+  /** O tamanho da cerca aberta, se ela é código de verdade ou só embrulho, e se um `---js` espera o `---`. */
+  let codigo = 0, embrulho = 0, noJs = false
+  linhas.forEach((l, k) => {
+    const crases = CERCA.exec(l)?.[1].length ?? 0
+    if (codigo) { if (crases >= codigo) codigo = 0; saida.push(l); return }
+    if (!crases) {
+      if (/^---js[ \t]*$/.test(l)) noJs = true
+      else if (/^---[ \t]*$/.test(l)) noJs = false
+      saida.push(l)
+      return
+    }
+    const m = CERCA_COM_NOME.exec(l)
+    if (embrulho && m && !m[2] && crases >= embrulho) {
+      // Fechou a cerca sem fechar o código: o `---` que falta entra no lugar dela.
+      if (noJs) saida.push('---')
+      embrulho = 0
+      noJs = false
+      return
+    }
+    const seguinte = linhas.slice(k + 1, k + 4).find((x) => x.trim()) ?? ''
+    if (m?.[2]?.toLowerCase() === '---js') { embrulho = crases; noJs = true; saida.push('---js') }
+    else if (m && COMECO_NA_LINHA.test(seguinte)) embrulho = crases
+    else { codigo = crases; saida.push(l) }
+  })
+  return saida.join('\n')
+}
 
 /** Há interface neste texto? O que está dentro de uma cerca de código ou de artefato não conta. */
 export function temInterface(texto: string): boolean {
-  return COMECO_DE_COMPONENTE.test(texto) && COMECO_DE_COMPONENTE.test(semAsCercas(texto))
+  if (COMECO_DE_COMPONENTE.test(texto) && COMECO_DE_COMPONENTE.test(semAsCercas(texto))) return true
+  const limpo = semCercaEmVolta(texto)
+  return limpo !== texto && COMECO_DE_COMPONENTE.test(semAsCercas(limpo))
 }
 function semAsCercas(texto: string): string {
   let aberta = 0
@@ -202,7 +267,7 @@ function semAsCercas(texto: string): string {
 }
 
 export function compilar(entrada: string): Compilada {
-  const s = String(entrada ?? '').slice(0, MAX_DO_TEXTO).replace(/\r\n?/g, '\n')
+  const s = semCercaEmVolta(String(entrada ?? '').slice(0, MAX_DO_TEXTO).replace(/\r\n?/g, '\n'))
   const avisos = new Set<string>()
   const nomes = new Set(GLOBAIS)
   const usados = new Set<string>()
@@ -222,7 +287,7 @@ export function compilar(entrada: string): Compilada {
     const m = /^<([A-Za-z][\w.]*)/.exec(t.slice(i, i + 60))
     // O nome ainda pode estar chegando ("<b" de "<box").
     if (!m || nivel > MAX_DE_NIVEIS || i + m[0].length >= t.length) return null
-    const nome = m[1]
+    const nome = Object.hasOwn(CATALOGO, m[1]) ? m[1] : m[1].toLowerCase()
     const props = Object.hasOwn(CATALOGO, nome) ? CATALOGO[nome] : null
     if (!props) avisos.add(`componente desconhecido: ${nome.slice(0, 40)}`)
     // A ordem em que o elemento abre: a mesma no servidor e na tela, e a mesma a cada pedaço que chega.
@@ -261,9 +326,10 @@ export function compilar(entrada: string): Compilada {
         }
       }
       if (cod === null || !props || a === 'key') continue
-      if (!props.includes(a)) { avisos.add(`propriedade ignorada: ${nome}.${a}`); continue }
-      cods.push(`${a}:${cod}`)
-      no.props[a] = valor
+      const p = nomeDaProp(a, props)
+      if (!props.includes(p)) { avisos.add(`propriedade ignorada: ${nome}.${a}`); continue }
+      cods.push(`${p}:${cod}`)
+      no.props[p] = valor
     }
     if (props) usados.add(nome)
     const filhos: string[] = []
@@ -282,7 +348,7 @@ export function compilar(entrada: string): Compilada {
         texto(k)
         if (f < 0) { completo = false; return montar(t.length) }
         // Fechou uma tag de fora: esta fecha junto, sem consumir.
-        if (t.slice(k + 2, f).trim() !== nome) { avisos.add(`tag não fechada: ${nome.slice(0, 40)}`); return montar(k) }
+        if (t.slice(k + 2, f).trim().toLowerCase() !== nome.toLowerCase()) { avisos.add(`tag não fechada: ${nome.slice(0, 40)}`); return montar(k) }
         return montar(f + 1)
       }
       if (t[k] === '<' && /[A-Za-z]/.test(t[k + 1] ?? '')) {

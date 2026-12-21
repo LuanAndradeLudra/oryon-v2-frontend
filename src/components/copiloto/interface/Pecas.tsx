@@ -11,8 +11,11 @@ import { emLinha } from '../markdown'
 import { semMovimento } from '../saida'
 import { SeloDeFonte } from '../SeloDeFonte'
 import { TextoRico } from '../TextoRico'
+import { emFundoCheio, estiloDaCaixa, estiloDoTexto, lugarDe, temAparencia, tinta } from './aparencia'
 import { MONTANDO } from './compilador'
 import { DaInterface, F1, fmt, num, SEM_DADO } from './contexto'
+import { Desenho } from './Desenho'
+import { Icone } from './Icones'
 import { SEM_CONTA, type Peca } from './motor'
 
 type Props = Record<string, unknown>
@@ -353,38 +356,40 @@ function Botao({ p, children }: { p: Props; children: ReactNode }) {
 
 const soTexto = (f: readonly Peca[]): string => f.map((x) => ('m' in x ? x.m : soTexto(x.f))).join('')
 /** Texto e selo na mesma linha, dentro de um `<text>`, um `<title>` ou um botão. */
-const naLinha = (f: readonly Peca[]) => f.map((x, i) => ('m' in x ? <Fragment key={i}>{emLinha(x.m, String(i))}</Fragment> : <Uma key={i} n={x} />))
+const naLinha = (f: readonly Peca[]): ReactNode[] => f.map((x, i) => ('m' in x ? <Fragment key={i}>{emLinha(x.m, String(i))}</Fragment> : x.t === 'text' ? <span key={i} className={tom(x.p.tom)} style={estiloDoTexto(x.p)}>{naLinha(x.f)}</span> : <Uma key={i} n={x} />))
 /** Os que ocupam mais altura: o esqueleto já reserva o espaço deles. */
-const ALTOS = new Set(['box', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'matrix', 'steps', 'calendar', 'people'])
+const ALTOS = new Set(['box', 'svg', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'matrix', 'steps', 'calendar', 'people'])
 /** O nome da versão, escrito em negrito na primeira linha, não é parte da mensagem: vai em cima do balão. O negrito do WhatsApp é com um asterisco só. */
 function Mensagem({ texto }: { texto: string }) {
   const m = /^\*\*([^*\n]+)\*\*\s*\n/.exec(texto)
   return <>{m && <h5 className="c5-ui-titulo c5-ui-da-mensagem">{m[1]}</h5>}<PreviaDoWhatsApp texto={texto.slice(m?.[0].length ?? 0).replace(/\*\*([^*]+)\*\*/g, '*$1*').trim()} /></>
 }
-const DE_DADO = new Set(['box', 'stat', 'goal', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'people'])
+const DE_DADO = new Set(['box', 'svg', 'stat', 'goal', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'people'])
 
 function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
   const p = n.p
   const id = useId()
   const { cercas, aoVivo } = useContext(DaInterface)
   switch (n.t) {
-    case 'box': return (
+    case 'box': return temAparencia(p) || funcao(p.aoClicar) ? <Caixa n={n} id={id} /> : (
       <section className="c5-ui-painel" aria-labelledby={str(p.titulo) ? id : undefined}>
         {str(p.titulo) && <header><h4 id={id}><bdi>{str(p.titulo)}</bdi></h4>{str(p.sub) && <p><bdi>{str(p.sub)}</bdi></p>}</header>}
         <ComUmSelo ns={n.f} />
       </section>
     )
-    case 'row': return <ComUmSelo ns={n.f} className="c5-ui-lado" />
-    case 'col': return <div className="c5-ui-pilha"><Varias ns={n.f} /></div>
+    case 'row': return temAparencia(p) ? <Caixa n={n} id={id} naLinha /> : <ComUmSelo ns={n.f} className="c5-ui-lado" />
+    case 'col': return temAparencia(p) ? <Caixa n={n} id={id} /> : <div className="c5-ui-pilha"><Varias ns={n.f} /></div>
+    case 'icon': return <Icone nome={str(p.name)} tamanho={Math.min(96, Math.max(12, num(p.size) ?? 20))} cor={tinta(p.color)} />
+    case 'svg': return <Desenho n={n} />
     case 'more': return <details className="c5-ui-mais"><summary>{str(p.titulo) || 'Ver mais'}</summary><div className="c5-ui-pilha"><Varias ns={n.f} /></div></details>
     case 'divider': return <hr className="c5-ui-divisor" />
     case 'title': return <h5 className="c5-ui-titulo">{naLinha(n.f)}</h5>
-    case 'text': return <p className={cn('c5-ui-texto', tom(p.tom))}>{naLinha(n.f)}</p>
+    case 'text': return <p className={cn('c5-ui-texto', tom(p.tom))} style={estiloDoTexto(p)}>{naLinha(n.f)}</p>
     case 'badge': return <span className={cn('c5-ui-etiqueta', tom(p.tom))}>{naLinha(n.f)}</span>
     case 'stat': return <Dado p={p} />
     case 'goal': return <Meta p={p} />
     case 'bars': return <Barras p={p} />
-    case 'line': return <Linha p={p} />
+    case 'line': return Array.isArray(p.dados) ? <Linha p={p} /> : null
     case 'donut': return <Rosca p={p} />
     case 'funnel': return <Funil p={p} />
     case 'heatmap': return <Calor p={p} />
@@ -402,6 +407,24 @@ function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
     case 'cerca': return <>{cercas[num(p.n) ?? -1] ?? null}</>
     default: return <Varias ns={n.f} />
   }
+}
+
+/** A caixa com a aparência que o modelo escolheu. Com `aoClicar`, ela é um botão. */
+function Caixa({ n, id, naLinha: deitada = false }: { n: Exclude<Peca, { m: string }>; id: string; naLinha?: boolean }) {
+  const p = n.p
+  const clicar = funcao(p.aoClicar)
+  const colunas = num(p.columns)
+  return (
+    <div
+      className={cn('c5-ui-caixa', colunas && 'c5-ui-grade', colunas && colunas <= 4 && 'c5-ui-grade-solta', emFundoCheio(p) && 'c5-ui-cheio', clicar && 'c5-ui-clicavel')}
+      style={{ ...estiloDaCaixa(p, deitada), ...(deitada && p.align === undefined && n.f.some((x) => 't' in x && (x.t === 'stat' || x.t === 'col')) ? { alignItems: 'flex-start' } : {}) }}
+      {...(str(p.titulo) ? { 'aria-labelledby': id } : {})}
+      {...(clicar ? { role: 'button', tabIndex: 0, onClick: () => clicar(), onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); clicar() } } } : {})}
+    >
+      {str(p.titulo) && <header className="c5-ui-cab"><h4 id={id}><bdi>{str(p.titulo)}</bdi></h4>{str(p.sub) && <p><bdi>{str(p.sub)}</bdi></p>}</header>}
+      <ComUmSelo ns={n.f} />
+    </div>
+  )
 }
 
 /** A fonte que o painel ou a linha já mostra: as peças de dentro não repetem o selo. */
@@ -446,7 +469,11 @@ export function Varias({ ns }: { ns: readonly Peca[] }) {
       for (; i < ns.length && miudo(ns[i]); i += 1) grupo.push(<Uma key={i} n={ns[i]} />)
       i -= 1
       out.push(<div key={inicio} className="c5-ui-peca c5-ui-botoes">{grupo}</div>)
-    } else out.push(<div key={chegando(ns[i]) ? 'montando' : i} className={cn('c5-ui-peca', 'm' in ns[i] && 'c5-ui-fala')}><Uma n={ns[i]} /></div>)
+    } else {
+      const n = ns[i]
+      const el = 't' in n ? n : null
+      out.push(<div key={chegando(n) ? 'montando' : i} className={cn('c5-ui-peca', !el && 'c5-ui-fala', el?.t === 'icon' && 'c5-ui-do-icone')} style={el ? lugarDe(el.p) : undefined}><Uma n={n} /></div>)
+    }
   }
   return <>{out}</>
 }

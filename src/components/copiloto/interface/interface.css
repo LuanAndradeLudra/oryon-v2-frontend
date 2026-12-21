@@ -1,8 +1,8 @@
 /* ═══ A resposta em interface (docs/ui-generativa/ARQUITETURA-OPENAI.md) ═══
    Dados: o teal da marca primeiro; as outras quatro só separam ou destacam. A paleta foi medida nos dois temas (contraste de
    3 para 1 na superfície e vizinhas distinguíveis com daltonismo). Verde, âmbar e vermelho são só de estado. */
-.c5 { --ui-d1:#14A594; --ui-d2:#8B7CF0; --ui-d3:#C98A1B; --ui-d4:#3D8BE0; --ui-d5:#D65F8E; --ui-trilho:#2A3131; --ui-curva:cubic-bezier(.22, 1, .36, 1); }
-[data-theme="light"] .c5 { --ui-d1:#0D9488; --ui-d2:#6D5BD0; --ui-d3:#B8690B; --ui-d4:#2F7FD0; --ui-d5:#C2447F; --ui-trilho:#E3E8E8; }
+.c5 { --ui-d1:#14A594; --ui-d2:#8B7CF0; --ui-d3:#C98A1B; --ui-d4:#3D8BE0; --ui-d5:#D65F8E; --ui-f1:#0F766E; --ui-f2:#6D5BD0; --ui-f3:#96590B; --ui-f4:#2763B8; --ui-f5:#AD3A70; --ui-f6:#15803D; --ui-f7:#B4322F; --ui-superficie:#1C2121; --ui-trilho:#2A3131; --ui-curva:cubic-bezier(.22, 1, .36, 1); }
+[data-theme="light"] .c5 { --ui-d1:#0D9488; --ui-d2:#6D5BD0; --ui-d3:#B8690B; --ui-d4:#2F7FD0; --ui-d5:#C2447F; --ui-superficie:#F4F7F7; --ui-trilho:#E3E8E8; }
 
 .c5-ui { container:c5-ui / inline-size; display:grid; gap:18px; min-width:0; }
 .c5-ui p, .c5-ui h4, .c5-ui h5, .c5-ui figure { margin:0; }
@@ -38,6 +38,27 @@
 .c5-ui-mais[open] > summary::before { transform:rotate(45deg); }
 .c5-ui-mais > summary:hover { color:var(--tx); }
 .c5-ui-mais > .c5-ui-pilha { padding-top:10px; }
+
+/* As peças pequenas: a caixa, o ícone e o desenho que o modelo compõe */
+.c5-ui-caixa { min-width:0; overflow:hidden; }
+.c5-ui-caixa > .c5-ui-peca { min-width:0; }
+.c5-ui-caixa .c5-ui-fala .c5-resposta { font-size:inherit; color:inherit; }
+.c5-ui-grade { grid-template-columns:repeat(var(--ui-colunas), minmax(0, 1fr)); }
+.c5-ui-grade > .c5-ui-peca, .c5-ui-grade > .c5-ui-peca > .c5-ui-caixa { height:100%; box-sizing:border-box; }
+.c5-ui-cab h4 { font-size:15px; font-weight:600; }
+.c5-ui-cab p { font-size:13px; color:var(--tx3); }
+.c5-ui-cheio .c5-ui-rot, .c5-ui-cheio .c5-ui-sub, .c5-ui-cheio .c5-ui-cab p { color:rgba(255, 255, 255, .86); }
+.c5-ui-icone { display:block; flex:none; }
+.c5-ui-do-icone { flex:none; }
+.c5-ui-moldura { overflow-x:auto; }
+.c5-ui-desenho { display:block; width:100%; height:auto; }
+.c5-ui-desenho text { font-family:var(--fonte); }
+.c5-ui-desenho > * { animation:c5-ui-surge .4s var(--ui-curva) both; }
+.c5-ui-desenho .c5-ui-risca { stroke-dasharray:1; animation:c5-ui-risca .8s var(--ui-curva) both; }
+.c5-ui-clicavel { cursor:pointer; transition:filter var(--dur-1) ease, transform var(--dur-1) ease; }
+.c5-ui-clicavel:hover { filter:brightness(1.12); }
+.c5-ui-clicavel:active { transform:scale(.99); }
+.c5-ui-clicavel:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
 
 /* O que ainda chega: o lugar dele, com o brilho que anda. */
 .c5-ui-montando { height:44px; border-radius:12px; background:linear-gradient(100deg, var(--hover) 35%, var(--ui-trilho) 50%, var(--hover) 65%) 0 0 / 300% 100%; animation:c5-ui-brilho 1.6s linear infinite; }
@@ -184,13 +205,15 @@
   .c5-ui-barras { grid-template-columns:fit-content(40%) minmax(60px, 1fr) max-content; column-gap:10px; }
   .c5-ui-funil button, .c5-ui-funil .c5-ui-etapa { grid-template-columns:92px minmax(0, 1fr) 58px; gap:8px; }
   .c5 .c5-ui-tabela .c5-ui-criterios th, .c5 .c5-ui-tabela .c5-ui-criterios td { padding:9px 6px; }
+  .c5-ui-grade-solta { grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); }
   .c5-ui-nota i { width:9px; }
   .c5 .c5-ui-calor tr > :first-child { width:44px; }
 }
 @keyframes c5-ui-entra { from { opacity:0; transform:translateY(8px); } }
+@keyframes c5-ui-surge { from { opacity:0; } }
 @keyframes c5-ui-brilho { from { background-position:100% 0; } to { background-position:0 0; } }
 @keyframes c5-ui-cresce { from { width:0; } }
 @keyframes c5-ui-risca { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
 @media (prefers-reduced-motion:reduce) {
-  .c5-ui-peca, .c5-ui-montando, .c5-ui-meta i, .c5-ui-trilho i, .c5-ui-corpo i, .c5 .c5-ui-calor td i, .c5-ui-linha .c5-ui-agora { animation:none; transition:none; }
+  .c5-ui-desenho > *, .c5-ui-desenho .c5-ui-risca, .c5-ui-peca, .c5-ui-montando, .c5-ui-meta i, .c5-ui-trilho i, .c5-ui-corpo i, .c5 .c5-ui-calor td i, .c5-ui-linha .c5-ui-agora { animation:none; transition:none; }
 }

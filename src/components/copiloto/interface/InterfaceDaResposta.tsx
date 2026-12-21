@@ -31,6 +31,15 @@ function caixasDe(pecas: readonly Peca[]): Map<Peca, string> {
   return out
 }
 
+/** A mesma fonte, citada de novo no mesmo pedaço da resposta, não ganha outro selo: vira ruído em volta dos números. */
+function semRepetirFonte(pecas: readonly Peca[]): Peca[] {
+  const limpar = (p: Peca, vistas: Set<string>): Peca => {
+    if (!('m' in p)) return p.t === 'message' || p.t === 'svg' ? p : { ...p, f: p.f.map((x) => limpar(x, vistas)) }
+    return { m: p.m.replace(/\s?\[(F\d{1,3})\]/g, (selo, f: string) => { if (vistas.has(f)) return ''; vistas.add(f); return selo }) }
+  }
+  return pecas.map((p) => limpar(p, new Set()))
+}
+
 export function InterfaceDaResposta({ texto, cercas = SEM_CERCAS, ui, aoPedir, aoVivo = false, guarda }: {
   texto: string
   /** Os blocos e artefatos no meio da resposta, na ordem dos `lugarDaCerca` do texto. */
@@ -46,8 +55,9 @@ export function InterfaceDaResposta({ texto, cercas = SEM_CERCAS, ui, aoPedir, a
   const [estado, setEstado] = useState<EstadoGuardado>(() => lerGuardado(guarda))
   const mudar = useCallback((novo: EstadoGuardado) => { setEstado(novo); guardar(guarda, novo) }, [guarda])
   const c = useMemo(() => compilar(texto), [texto])
-  const { pecas } = useMemo(() => montar(c, { valores: estado.valores, aoMudar: (valores) => mudar({ valores, marcas: estado.marcas }) }), [c, estado, mudar])
+  const montada = useMemo(() => montar(c, { valores: estado.valores, aoMudar: (valores) => mudar({ valores, marcas: estado.marcas }) }), [c, estado, mudar])
   const semFonte = useMemo(() => new Map((ui?.semFonte ?? []).map((a) => [a.i, a.numeros])), [ui])
+  const pecas = useMemo(() => semRepetirFonte(montada.pecas), [montada])
   const caixas = useMemo(() => caixasDe(pecas), [pecas])
   const marcar = useCallback((chave: string, v: boolean) => mudar({ valores: estado.valores, marcas: { ...estado.marcas, [chave]: v } }), [estado, mudar])
   const contexto = useMemo(() => ({ pedir: aoPedir, semFonte, cercas, aoVivo, caixas, marcas: estado.marcas, marcar }), [aoPedir, semFonte, cercas, aoVivo, caixas, estado, marcar])
