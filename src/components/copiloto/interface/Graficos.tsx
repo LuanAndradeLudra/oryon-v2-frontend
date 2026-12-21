@@ -40,7 +40,7 @@ export function Barras({ p }: { p: Props }) {
           <li key={i}>
             <button type="button" aria-expanded={aberta === i} onClick={() => setAberta(aberta === i ? null : i)}>
               <span className="c5-ui-nome"><bdi>{str(q.rotulo)}</bdi>{q.detalhe !== undefined && <small>{str(q.detalhe)}</small>}</span>
-              <b className={cn('c5-num', tom(q.tom))}>{fmt(q.valor, p.formato)}</b>
+              <b className={cn('c5-num', tom(q.tom))}>{fmt(q.valor, q.formato ?? p.formato)}</b>
               <span className="c5-ui-trilho" aria-hidden="true">
                 <i className={cn(q.destaque === true && 'c5-ui-dest', v[i] < 0 && 'c5-ui-negativa')} style={css({ '--de': `${v[i] < 0 ? zero - larg : zero}%`, '--p': `${larg}%`, '--a': `${Math.min(k, 12) * 45}ms` })} />
                 {antes[i] !== null && <u style={css({ '--p': `${zero + (antes[i]! / faixa) * 100}%` })} />}
@@ -53,7 +53,7 @@ export function Barras({ p }: { p: Props }) {
       {comAntes && <p className="c5-ui-legenda"><u aria-hidden="true" /> antes</p>}
       {vistas.length < d.length || todas ? <Comandos><Comando aoClicar={() => setTodas(!todas)}>{todas ? 'Mostrar menos' : `Mostrar os outros ${d.length - vistas.length}`}</Comando></Comandos> : null}
       {x && aberta !== null && (
-        <Detalhe titulo={`${str(x.rotulo)}: ${fmt(x.valor, p.formato)}`} texto={str(x.explica)} pedido={x.pedido}>
+        <Detalhe titulo={`${str(x.rotulo)}: ${fmt(x.valor, x.formato ?? p.formato)}`} texto={str(x.explica)} pedido={x.pedido}>
           <p>{[
             soma > 0 && `${F1.format((v[aberta] / soma) * 100)}% do total de ${fmt(soma, p.formato)}`,
             antes[aberta] !== null && `antes: ${fmt(antes[aberta], p.formato)}`,
@@ -157,6 +157,7 @@ export function Linha({ p }: { p: Props }) {
           <span>{longos[ativo]}</span><b className="c5-num">{fmt(v[ativo], p.formato)}</b>{antes[ativo] !== null && <span className="c5-num">antes {fmt(antes[ativo], p.formato)}</span>}
         </div>
       )}
+      {d.some((q) => str(q.detalhe)) && <ul className="c5-ui-notas">{d.map((q, i) => str(q.detalhe) && <li key={i}><b>{str(q.rotulo)}:</b> {emLinha(str(q.detalhe), 'n')}</li>)}</ul>}
       {(temAntes || perto) && <figcaption className="c5-ui-legenda">{[temAntes && 'Linha cheia: agora. Pontilhada: antes.', perto && `O gráfico começa perto de ${fmt(Math.round(base), p.formato)}, para a diferença aparecer.`].filter(Boolean).join(' ')}</figcaption>}
     </figure>
   )
@@ -165,10 +166,10 @@ export function Linha({ p }: { p: Props }) {
 const FATIAS = 5
 export function Rosca({ p }: { p: Props }) {
   const [ativa, setAtiva] = useState<number | null>(null)
-  const lidas = objetos(p.dados).map((x) => ({ rotulo: str(x.rotulo), valor: Math.max(0, num(x.valor) ?? 0), quem: '' })).sort((a, b) => b.valor - a.valor)
+  const lidas = objetos(p.dados).map((x) => ({ rotulo: str(x.rotulo), valor: Math.max(0, num(x.valor) ?? 0), quem: '', detalhe: str(x.detalhe) })).sort((a, b) => b.valor - a.valor)
   // Nada some: o que passa de cinco fatias vira "Outros", com a soma e os nomes.
   const resto = lidas.length > FATIAS ? lidas.slice(FATIAS - 1) : []
-  const d = resto.length ? [...lidas.slice(0, FATIAS - 1), { rotulo: `Outros ${resto.length}`, valor: resto.reduce((a, x) => a + x.valor, 0), quem: resto.map((x) => `${x.rotulo} (${fmt(x.valor, p.formato)})`).join(', ') }] : lidas
+  const d = resto.length ? [...lidas.slice(0, FATIAS - 1), { rotulo: `Outros ${resto.length}`, valor: resto.reduce((a, x) => a + x.valor, 0), quem: resto.map((x) => `${x.rotulo} (${fmt(x.valor, p.formato)})${x.detalhe ? `: ${x.detalhe}` : ''}`).join(', '), detalhe: '' }] : lidas
   const total = d.reduce((a, x) => a + x.valor, 0)
   if (!total) return null
   const partes = d.map((x) => (x.valor / total) * 100)
@@ -184,7 +185,7 @@ export function Rosca({ p }: { p: Props }) {
         </div>
         <ul>{d.map((x, k) => (
           <li key={k}><button type="button" aria-pressed={ativa === k} onClick={() => setAtiva(ativa === k ? null : k)} onPointerEnter={(e) => { if (e.pointerType === 'mouse') setAtiva(k) }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setAtiva(null) }}>
-            <i style={{ background: cor(k) }} /><bdi>{x.rotulo}</bdi><b className="c5-num">{fmt(x.valor, p.formato)}</b>{p.formato !== 'porcento' && <span className="c5-num c5-ui-rot">{F1.format(partes[k])}%</span>}
+            <i style={{ background: cor(k) }} /><span><bdi>{x.rotulo}</bdi>{x.detalhe && <small>{x.detalhe}</small>}</span><b className="c5-num">{fmt(x.valor, p.formato)}</b>{p.formato !== 'porcento' && <span className="c5-num c5-ui-rot">{F1.format(partes[k])}%</span>}
           </button></li>
         ))}</ul>
       </div>

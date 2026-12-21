@@ -11,6 +11,7 @@ import type { InterfaceGravada } from './tipos'
 import { resumo } from './valores'
 
 const SEM_CERCAS: readonly ReactNode[] = []
+const MAX_SEM_PROVA = 6
 
 /** A chave de cada caixa de marcar sem código: o rótulo e a vez dele, para valer mesmo que uma lista mude de ordem. */
 function caixasDe(pecas: readonly Peca[]): Map<Peca, string> {
@@ -52,19 +53,20 @@ export function InterfaceDaResposta({ texto, cercas = SEM_CERCAS, ui, aoPedir, a
   // Os valores dos `useState` da resposta, na ordem. Mudou um, a resposta inteira é montada de novo.
   const [estado, setEstado] = useState<EstadoGuardado>(() => lerGuardado(guarda))
   const mudar = useCallback((novo: EstadoGuardado) => { setEstado(novo); guardar(guarda, novo) }, [guarda])
-  const c = useMemo(() => compilar(texto), [texto])
+  const c = useMemo(() => compilar(texto, { aoVivo }), [texto, aoVivo])
   const montada = useMemo(() => montar(c, { valores: estado.valores, aoMudar: (valores) => mudar({ valores, marcas: estado.marcas }) }), [c, estado, mudar])
   const semFonte = useMemo(() => new Map((ui?.semFonte ?? []).map((a) => [a.i, a.numeros])), [ui])
   const pecas = useMemo(() => semRepetirFonte(montada.pecas), [montada])
   const caixas = useMemo(() => caixasDe(pecas), [pecas])
   const marcar = useCallback((chave: string, v: boolean) => mudar({ valores: estado.valores, marcas: { ...estado.marcas, [chave]: v } }), [estado, mudar])
   const contexto = useMemo(() => ({ pedir: aoPedir, semFonte, cercas, aoVivo, caixas, marcas: estado.marcas, marcar }), [aoPedir, semFonte, cercas, aoVivo, caixas, estado, marcar])
-  const doTexto = semFonte.get(-1)
+  // A troca de rótulo vem com o nome ("Outubro Rosa: 271") e aparece na peça. O resto é conta ou estimativa do Copiloto: uma linha só, no fim.
+  const semProva = [...new Set([...semFonte.values()].flat().filter((n) => !n.includes(':')))]
   return (
     <DaInterface.Provider value={contexto}>
       <div className="c5-ui">
         <Varias ns={pecas} />
-        {doTexto && <p className="c5-ui-ressalva">Confira antes de usar: não achei {doTexto.join(', ')} nos dados que li.</p>}
+        {semProva.length > 0 && <p className="c5-ui-origem">{semProva.length === 1 ? 'Conta ou estimativa do Copiloto, que não está pronta nos dados' : 'Contas ou estimativas do Copiloto, que não estão prontas nos dados'}: {semProva.slice(0, MAX_SEM_PROVA).join(' · ')}{semProva.length > MAX_SEM_PROVA && ` e mais ${semProva.length - MAX_SEM_PROVA}`}.</p>}
       </div>
     </DaInterface.Provider>
   )

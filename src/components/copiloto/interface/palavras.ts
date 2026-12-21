@@ -2,6 +2,8 @@
 // mesmo arquivo vive no agent-server e no app (ver `compilador.ts`).
 
 import { compilar, GEOMETRIA, MONTANDO, type Compilada } from './compilador'
+import { CONTRATOS, type Campos } from './contrato'
+import { comUnidade } from './normalizar'
 import { montar, numeroEscrito, SEM_CONTA, type Peca } from './motor'
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? numeroEscrito(v) : '')
@@ -9,8 +11,28 @@ const objetos = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v
 const valor = (v: unknown, f?: unknown): string => (typeof v === 'number' && Number.isFinite(v) ? numeroEscrito(v, f) : str(v) || (v === null ? 'sem dado' : SEM_CONTA))
 const juntar = (...x: Array<string | false | undefined>): string => x.filter(Boolean).join(' · ')
 
-/** `cercas`: o texto de cada bloco no lugar dele (`<cerca n={0}/>`). */
+/** Todo texto que o contrato da peça manda mostrar, na ordem em que foi escrito. */
+export function textosDaPeca(p: Record<string, unknown>, campos: Campos): string[] {
+  return Object.entries(campos).flatMap(([k, c]): string[] => {
+    const v = p[k]
+    if (v === undefined || v === null) return []
+    if (c.tipo === 'texto') return typeof v === 'string' ? [v] : []
+    if (c.solta && Array.isArray(v)) return (v as unknown[]).flat().filter((x): x is string => typeof x === 'string' && /\p{L}/u.test(x))
+    if (c.de && c.tipo === 'lista' && Array.isArray(v)) return (v as Array<Record<string, unknown>>).flatMap((x) => textosDaPeca(x, c.de!))
+    return c.de && typeof v === 'object' ? textosDaPeca(v as Record<string, unknown>, c.de) : []
+  })
+}
+/** As linhas da peça, com o que elas deixaram de dizer no fim: a versão em palavras também não perde nada. */
 function linhasDe(n: Peca, cercas: readonly string[]): string[] {
+  const linhas = asLinhasDe(n, cercas)
+  if ('m' in n || !n.t || !Object.hasOwn(CONTRATOS, n.t)) return linhas
+  const dito = linhas.join('\n')
+  const falta = [...new Set(textosDaPeca(n.p, CONTRATOS[n.t].props))].filter((t) => t.trim() && !dito.includes(t.trim()))
+  const titulo = typeof n.p.titulo === 'string' && falta.includes(n.p.titulo) ? n.p.titulo : null
+  return [...(titulo ? [`**${titulo}**`] : []), ...linhas, ...falta.filter((t) => t !== titulo).map((t) => `- ${t}`)]
+}
+/** `cercas`: o texto de cada bloco no lugar dele (`<cerca n={0}/>`). */
+function asLinhasDe(n: Peca, cercas: readonly string[]): string[] {
   if ('m' in n) return n.m.trim() ? [n.m.trim()] : []
   const p = n.p
   const dentro = (): string[] => n.f.flatMap((x) => linhasDe(x, cercas))
@@ -38,7 +60,7 @@ function linhasDe(n: Peca, cercas: readonly string[]): string[] {
     case 'simulator': {
       const campos = objetos(p.campos)
       const v = typeof p.conta === 'function' ? (p.conta as (x: object) => unknown)(Object.fromEntries(campos.map((x) => [str(x.id), x.valor]))) : null
-      return [...campos.map((x) => `- ${str(x.rotulo)}: ${valor(x.valor, x.formato)}${str(x.sufixo)} (${x.suposto === true ? 'suposição; ' : ''}a pessoa pode mudar)`), `- ${str(p.rotulo) || 'Resultado'}: ${valor(v, f)}${p.meta === undefined ? '' : `; meta: ${valor(p.meta, f)}`}${cita}`]
+      return [...campos.map((x) => `- ${str(x.rotulo)}: ${comUnidade((q) => valor(x.valor, q), x.formato, x.sufixo)} (${x.suposto === true ? 'suposição; ' : ''}a pessoa pode mudar)`), `- ${str(p.rotulo) || 'Resultado'}: ${valor(v, f)}${p.meta === undefined ? '' : `; meta: ${valor(p.meta, f)}`}${cita}`]
     }
     case 'bars': case 'donut': case 'funnel': return [...itens((x) => `${str(x.rotulo)}: ${valor(x.valor, f)}${x.detalhe ? ` (${str(x.detalhe)})` : ''}`), ...(cita ? [cita.trim()] : [])]
     case 'line': return [...itens((x) => `${str(x.rotulo)}: ${valor(x.valor, f)}${x.antes === undefined || x.antes === null ? '' : ` (antes: ${valor(x.antes, f)})`}`), ...(cita ? [cita.trim()] : [])]
@@ -63,7 +85,7 @@ function linhasDe(n: Peca, cercas: readonly string[]): string[] {
     case 'calendar': return itens((x) => `dia ${str(x.dia)}: ${str(x.rotulo)}`)
     case 'people': return itens((x) => juntar(`${str(x.nome)}${x.valor === undefined ? '' : `: ${valor(x.valor, f)}`}`, str(x.detalhe)))
     case 'palette': return [...itens((x) => juntar(str(x.cor), str(x.nome), str(x.uso), typeof x.parte === 'number' && `${valor(x.parte, 'porcento')} da tela`)), ...(cita ? [cita.trim()] : [])]
-    case 'slider': return [`- ${str(p.rotulo)}: ${valor(p.valor)}${str(p.sufixo)} (a pessoa pode mudar)`]
+    case 'slider': return [`- ${str(p.rotulo)}: ${comUnidade((q) => valor(p.valor, q), undefined, p.sufixo)} (a pessoa pode mudar)`]
     case 'choice': return [`- ${str(p.rotulo) || 'Opções'}: ${(Array.isArray(p.opcoes) ? p.opcoes : []).map((o) => str(o && typeof o === 'object' ? (o as Record<string, unknown>).rotulo : o)).join(', ')}`]
     case 'checkbox': return [`- [ ] ${str(p.rotulo)}${p.detalhe ? ` (${str(p.detalhe)})` : ''}`]
     case 'button': return typeof p.pedido === 'string' ? [`- Posso fazer: ${dentro().join(' ') || p.pedido}`] : []

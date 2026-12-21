@@ -4,7 +4,9 @@
 // e objetos simples, uma lista fechada de funções e o estado da resposta. Nada alcança a página, a rede ou o protótipo de um
 // objeto. O orçamento de passos vale para cada montagem: a conta que não acaba para nele, e só a peça dela fica sem valor.
 
-import { GLOBAIS, type Compilada, type NoDaFonte, type NoJs, type ValorDaProp } from './compilador'
+import { CAMPOS_LIDOS, CONTRATOS, mesmoPapel } from './contrato'
+import { normalizar, pecaDaSobra } from './normalizar'
+import { filhosDe, GLOBAIS, type Compilada, type NoDaFonte, type NoJs, type ValorDaProp } from './compilador'
 
 /** A peça montada: o que `h(…)` e `md(…)` devolvem. `i`: o elemento, na ordem em que abre no texto (só os que não vêm de uma lista). */
 export type Peca = { t: string | null; p: Record<string, unknown>; f: Peca[]; i?: number } | { m: string }
@@ -18,7 +20,7 @@ const MAX_DO_RESULTADO = 2_000
 const MAX_DO_TEXTO = 4_000
 
 /** As propriedades que a pessoa lê. */
-const LIDAS: ReadonlySet<string> = new Set(['titulo', 'sub', 'rotulo', 'detalhe', 'valor', 'nome', 'texto', 'quando', 'ganho', 'alt', 'pedido', 'sufixo', 'resumo', 'significa', 'fazer', 'parado', 'segue', 'comparado', 'hora', 'dia', 'pros', 'contras', 'uso'])
+const LIDAS: ReadonlySet<string> = new Set([...CAMPOS_LIDOS, 'alt', 'texto'])
 const FUNCOES_DE_MATH: ReadonlySet<string> = new Set(['abs', 'ceil', 'floor', 'max', 'min', 'pow', 'round', 'sign', 'sqrt', 'trunc', 'sin', 'cos', 'tan', 'atan2', 'hypot'])
 const DE_LISTA: ReadonlySet<string> = new Set(['map', 'filter', 'reduce', 'slice', 'join', 'includes', 'indexOf', 'find', 'findIndex', 'some', 'every', 'concat', 'flat', 'flatMap', 'at', 'lastIndexOf'])
 const DE_TEXTO: ReadonlySet<string> = new Set(['toUpperCase', 'toLowerCase', 'slice', 'includes', 'trim', 'startsWith', 'endsWith', 'split', 'replace', 'padStart'])
@@ -183,7 +185,12 @@ class Avaliador {
     if (Array.isArray(o)) return k === 'length' ? o.length : typeof k === 'number' ? o[k] : this.desisto(k)
     if (typeof o === 'string') return k === 'length' ? o.length : typeof k === 'number' ? o[k] : this.desisto(k)
     // Só o que o próprio objeto tem: nada do protótipo.
-    if (typeof o === 'object' && (typeof k === 'string' || typeof k === 'number')) return Object.hasOwn(o, k) ? (o as Record<string, unknown>)[k] : undefined
+    if (typeof o === 'object' && (typeof k === 'string' || typeof k === 'number')) {
+      if (Object.hasOwn(o, k)) return (o as Record<string, unknown>)[k]
+      // O dado escreveu `label`, e a conta pede `rotulo`: é o mesmo papel.
+      const outro = typeof k === 'string' ? mesmoPapel(k, (c) => Object.hasOwn(o, c)) : null
+      return outro === null ? undefined : (o as Record<string, unknown>)[outro]
+    }
     return this.desisto(k)
   }
   /** Uma lista que dobra a cada conta, ou um texto sem fim, para aqui. */
@@ -308,6 +315,8 @@ const pecasDe = (v: unknown): Peca[] => (Array.isArray(v) ? (v as unknown[]).fla
   return [{ m: typeof x === 'number' ? numeroEscrito(x) : String(x) }]
 })
 
+const identificadores = (n: NoJs): string[] => (n.type === 'Identifier' ? [n.name as string] : filhosDe(n).flatMap(identificadores))
+
 /** A resposta montada, com as contas feitas no estado de agora. */
 export interface Montada { pecas: Peca[]; valorDe: (v: ValorDaProp | undefined, nome?: string) => unknown }
 export function montar(c: Pick<Compilada, 'arvore'>, estado: EstadoDaInterface = { valores: [] }): Montada {
@@ -325,7 +334,15 @@ export function montar(c: Pick<Compilada, 'arvore'>, estado: EstadoDaInterface =
     if ('js' in n) { tentar(() => a.declarar(n.js), undefined); return [] }
     if ('texto' in n) return [{ m: n.texto.map(daParte).join('') }]
     if ('lista' in n) return tentar(() => pecasDe(a.avaliar(n.lista)), [])
-    return [{ t: n.nome, p: Object.fromEntries(Object.entries(n.props).map(([k, v]) => [k, valorDe(v, k)])), f: n.filhos.flatMap(peca), i: n.i }]
+    if ('sobra' in n) { const x = pecaDaSobra(tentar(() => a.avaliar(n.sobra), null)); return x ? [{ ...x, f: [] }] : [] }
+    const p = Object.fromEntries(Object.entries(n.props).map(([k, v]) => [k, valorDe(v, k)]))
+    // A conta sobre os dados não fechou (`dados={itens.map(…)}` com um campo torto): valem os dados como foram declarados.
+    const l = n.nome ? CONTRATOS[n.nome]?.lista : undefined
+    if (l && n.props[l] !== undefined && typeof n.props[l] === 'object' && (p[l] === undefined || (Array.isArray(p[l]) && !p[l].length))) {
+      const cru = identificadores(n.props[l] as NoJs).map((x) => a.raiz.get(x)).find((x) => Array.isArray(x) && x.length > 0)
+      if (cru) p[l] = cru
+    }
+    return [{ t: n.nome, p, f: n.filhos.flatMap(peca), i: n.i }]
   }
-  return { pecas: c.arvore.flatMap(peca), valorDe }
+  return { pecas: normalizar(c.arvore.flatMap(peca)), valorDe }
 }

@@ -7,6 +7,7 @@ import { createContext, Fragment, useContext, useId, type ReactNode } from 'reac
 import { useInRouterContext, useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { PreviaDoWhatsApp } from '../Artefatos'
+import { avisar } from '../avisos'
 import { Contem } from '../desenhoSeguro'
 import { emLinha } from '../markdown'
 import { SeloDeFonte } from '../SeloDeFonte'
@@ -14,8 +15,10 @@ import { TextoRico } from '../TextoRico'
 import { emFundoCheio, estiloDaCaixa, estiloDoTexto, lugarDe, temAparencia, tinta } from './aparencia'
 import { MONTANDO } from './compilador'
 import { Cabe } from './Cabe'
+import { CONTRATOS } from './contrato'
 import { Numero } from './Comuns'
 import { DaInterface, fmt, num } from './contexto'
+import { comUnidade } from './normalizar'
 import { Desenho } from './Desenho'
 import { Barras, Funil, Linha, Rosca, Tabela } from './Graficos'
 import { Icone } from './Icones'
@@ -101,8 +104,9 @@ function Criterios({ p }: { p: Props }) {
       <tbody>{objetos(p.linhas).map((l, i) => (
         <tr key={i}><th scope="row">{str(l.rotulo)}</th>{opcoes.map((_, k) => {
           const v = lista(l.valores)[k]
-          const nota = num(Array.isArray(v) ? v[0] : v)
-          const palavra = Array.isArray(v) ? str(v[1]) : nota === null ? str(v) : ''
+          const par = Array.isArray(v) ? v : [v]
+          const nota = num(par.find((q) => num(q) !== null))
+          const palavra = par.filter((q) => num(q) === null).map(str).filter(Boolean).join(', ')
           return (
             <td key={k} className={k === p.recomendada ? 'c5-ui-rec' : undefined}>
               {nota !== null && <span className="c5-ui-nota" role="img" aria-label={`${nota} de 3`}>{[1, 2, 3].map((q) => <i key={q} className={q <= nota ? 'c5-ui-cheia' : undefined} />)}</span>}
@@ -206,7 +210,7 @@ function Deslizar({ p }: { p: Props }) {
   const min = num(p.min) ?? 0
   const max = Math.max(num(p.max) ?? 100, min + 0.0001)
   const v = Math.min(max, Math.max(min, num(p.valor) ?? min))
-  const escrito = `${fmt(v)}${str(p.sufixo)}`
+  const escrito = comUnidade((q) => fmt(v, q), undefined, p.sufixo)
   return (
     <label className="c5-ui-deslizar">
       <span><span>{str(p.rotulo)}</span><b className="c5-num">{escrito}</b></span>
@@ -260,13 +264,25 @@ const ALTOS = new Set(['box', 'svg', 'bars', 'line', 'donut', 'funnel', 'heatmap
 /** O nome da versão, escrito em negrito na primeira linha, não é parte da mensagem: vai em cima do balão. O negrito do WhatsApp é com um asterisco só. */
 function Mensagem({ texto }: { texto: string }) {
   const m = /^\*\*([^*\n]+)\*\*\s*\n/.exec(texto)
-  return <>{m && <h5 className="c5-ui-titulo c5-ui-da-mensagem">{m[1]}</h5>}<PreviaDoWhatsApp texto={texto.slice(m?.[0].length ?? 0).replace(/\*\*([^*]+)\*\*/g, '*$1*').trim()} /></>
+  const corpo = texto.slice(m?.[0].length ?? 0).replace(/\*\*([^*]+)\*\*/g, '*$1*').trim()
+  const copiar = () => void navigator.clipboard?.writeText(corpo).then(() => avisar('Mensagem copiada'), () => {})
+  return (
+    <div className="c5-ui-mensagem">
+      <header>{m && <h5 className="c5-ui-titulo c5-ui-da-mensagem">{m[1]}</h5>}<button type="button" className="c5-ui-acao" onClick={copiar}><Icone nome="copy" tamanho={14} />Copiar</button></header>
+      <PreviaDoWhatsApp texto={corpo} />
+    </div>
+  )
 }
 const GRANDES = new Set(['2xl', '3xl', '4xl', '5xl'])
 /** Ao vivo, a linha já nasce como cartões no primeiro número: esperar o segundo trocaria o arranjo no meio. */
 const soNumeros = (f: readonly Peca[], aoVivo = false): boolean => {
   const n = f.filter((x) => 't' in x && x.t === 'stat').length
   return n > (aoVivo ? 0 : 1) && f.every((x) => 't' in x && (x.t === 'stat' || x.t === MONTANDO))
+}
+/** O número solto vira item do grupo, sem perder o que tinha de moldura. */
+const doNumeroSolto = (p: Props): Props => {
+  const nome = str(p.rotulo) || str(p.titulo)
+  return { ...p, rotulo: nome, nota: [str(p.detalhe), nome === str(p.titulo) ? '' : str(p.titulo), str(p.sub)].filter(Boolean).join(' · ') || undefined, detalhe: undefined }
 }
 const DE_DADO = new Set(['box', 'svg', 'stat', 'goal', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'people', 'numbers', 'stages', 'flow', 'timeline', 'schedule', 'compare', 'simulator', 'palette'])
 
@@ -282,7 +298,7 @@ function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
       </section>
     )
     // Números soltos numa linha viram cartões iguais: ninguém precisa acertar a largura de cada um.
-    case 'row': if (soNumeros(n.f, aoVivo)) return <ComUmSelo ns={[{ t: 'numbers', p: { dados: n.f.filter((x) => 't' in x && x.t === 'stat').map((x) => ({ ...(x as { p: Props }).p, nota: (x as { p: Props }).p.detalhe, detalhe: undefined })) }, f: [] }]} />
+    case 'row': if (soNumeros(n.f, aoVivo)) return <ComUmSelo ns={[{ t: 'numbers', p: { dados: n.f.filter((x) => 't' in x && x.t === 'stat').map((x) => doNumeroSolto((x as { p: Props }).p)) }, f: [] }]} />
       return temAparencia(p) ? <Caixa n={n} id={id} naLinha /> : <ComUmSelo ns={n.f} className="c5-ui-lado" />
     case 'col': return temAparencia(p) ? <Caixa n={n} id={id} /> : <div className="c5-ui-pilha"><Varias ns={n.f} /></div>
     case 'icon': return <Icone nome={str(p.name)} tamanho={Math.min(96, Math.max(12, num(p.size) ?? 20))} cor={tinta(p.color)} />
@@ -359,18 +375,32 @@ function ComUmSelo({ ns, className }: { ns: readonly Peca[]; className?: string 
   return unica ? <FonteDeFora.Provider value={unica}>{dentro}<span className="c5-ui-fonte"><SeloDeFonte codigo={unica} /></span></FonteDeFora.Provider> : dentro
 }
 
+/** A moldura de toda peça de dado: o nome, o período ou a unidade, e a fonte, sempre no mesmo lugar. */
+function Moldura({ n, fonte, children }: { n: Exclude<Peca, { m: string }>; fonte: string | null; children: ReactNode }) {
+  const id = useId()
+  const temContrato = n.t !== null && Object.hasOwn(CONTRATOS, n.t) && 'titulo' in CONTRATOS[n.t].props
+  const [titulo, sub] = temContrato ? [str(n.p.titulo), str(n.p.sub)] : ['', '']
+  const selo = fonte && <span className="c5-ui-fonte"><SeloDeFonte codigo={fonte} /></span>
+  if (!titulo && !sub) return <>{children}{selo}</>
+  return (
+    <section className="c5-ui-moldura-da-peca" aria-labelledby={titulo ? id : undefined}>
+      <header><div>{titulo && <h4 id={id}><bdi>{titulo}</bdi></h4>}{sub && <p><bdi>{sub}</bdi></p>}</div>{selo}</header>
+      {children}
+    </section>
+  )
+}
+
 function Uma({ n }: { n: Peca }) {
   const { semFonte } = useContext(DaInterface)
   const deFora = useContext(FonteDeFora)
   if ('m' in n) return <TextoRico texto={n.m.replaceAll(SEM_CONTA, '–')} />
-  const faltam = n.i === undefined ? undefined : semFonte.get(n.i)
+  const trocados = (n.i === undefined ? [] : semFonte.get(n.i) ?? []).filter((x) => x.includes(':'))
   const fonte = fonteDe(n)
   return (
     // Uma peça que quebra some sozinha; o resto da resposta fica.
     <Contem reserva={null}>
-      {fonte ? <FonteDeFora.Provider value={fonte}><Desenhada n={n} /></FonteDeFora.Provider> : <Desenhada n={n} />}
-      {fonte && fonte !== deFora && <span className="c5-ui-fonte"><SeloDeFonte codigo={fonte} /></span>}
-      {faltam && <p className="c5-ui-ressalva">Confira antes de usar: não achei {faltam.join(', ')} nos dados que li.</p>}
+      <Moldura n={n} fonte={fonte !== deFora ? fonte : null}>{fonte ? <FonteDeFora.Provider value={fonte}><Desenhada n={n} /></FonteDeFora.Provider> : <Desenhada n={n} />}</Moldura>
+      {trocados.length > 0 && <p className="c5-ui-ressalva">Confira: nos dados, {trocados.length === 1 ? 'este número é' : 'estes números são'} de outro item ({trocados.join('; ')}).</p>}
     </Contem>
   )
 }

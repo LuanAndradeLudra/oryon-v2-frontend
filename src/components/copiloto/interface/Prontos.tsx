@@ -7,7 +7,8 @@ import { emLinha } from '../markdown'
 import { Comando, Comandos, Detalhe, Numero } from './Comuns'
 import { DaInterface, F1, fmt, num } from './contexto'
 import { Icone } from './Icones'
-import { css, funcao, horasDe, lista, minutosDe, objetos, str, tom, type Props } from './valores'
+import { comUnidade } from './normalizar'
+import { css, funcao, horasDe, jaDito, lista, minutosDe, objetos, str, tom, type Props } from './valores'
 
 /** A frase da diferença, e se ela é boa. Porcentagem muda em pontos; o resto, em porcentagem. */
 function diferenca(v: number, de: number, formato: unknown, menorMelhor: boolean): { texto: string; tom: string; sobe: boolean } | null {
@@ -46,7 +47,7 @@ export function Numeros({ p }: { p: Props }) {
               ? <span className={cn('c5-ui-dif', q.melhor !== undefined || bate !== null ? tom(dif.tom) : undefined)}>{dif.texto !== 'igual' && <Icone nome={dif.sobe ? 'arrow-up' : 'arrow-down'} tamanho={13} />}{dif.texto} <span>{dif.texto === 'igual' ? `a ${quem}` : `contra ${quem}`}</span></span>
               : <span className="c5-ui-dif"><span>{dif.texto === 'igual' ? 'igual' : `${dif.texto} ${dif.sobe ? 'acima' : 'abaixo'}`}{quem ? `; ${quem}: ` : ' de '}{fmt(antes, q.formato)}</span></span>)}
             {meta !== null && <span className={cn('c5-ui-dif', tom(bate ? 'bom' : 'ruim'))}><Icone nome={bate ? 'check' : 'flag'} tamanho={13} />{bate ? 'Na meta' : 'Fora da meta'} <span>de {fmt(meta, q.formato)}</span></span>}
-            {!dif && meta === null && str(q.nota) && <span className="c5-ui-dif"><span>{str(q.nota)}</span></span>}
+            {str(q.nota) && <span className="c5-ui-dif"><span>{str(q.nota)}</span></span>}
           </>
         )
         return temMais
@@ -169,7 +170,7 @@ export function LinhaDoTempo({ p }: { p: Props }) {
       const dentro = (
         <>
           <b><bdi>{str(x.titulo)}</bdi></b>
-          {(x.valor !== undefined || str(x.detalhe)) && <small>{x.valor !== undefined && <strong className="c5-num">{fmt(x.valor, x.formato)} </strong>}{emLinha(str(x.detalhe), 't')}</small>}
+          {((x.valor !== undefined && !jaDito(x.valor, x.formato, x.titulo, x.detalhe)) || str(x.detalhe)) && <small>{x.valor !== undefined && !jaDito(x.valor, x.formato, x.titulo, x.detalhe) && <strong className="c5-num">{fmt(x.valor, x.formato)} </strong>}{emLinha(str(x.detalhe), 't')}</small>}
           {aberto === i && <small className="c5-ui-mais-texto">{emLinha(mais, 'm')}</small>}
         </>
       )
@@ -213,6 +214,7 @@ export function Escala({ p }: { p: Props }) {
               <div key={k} className={cn('c5-ui-turno', k === reforco && 'c5-ui-cheio')} data-vazio={!nomes.length || undefined} data-apagado={(quem !== null && !nomes.includes(quem)) || undefined} data-aceso={(quem !== null && nomes.includes(quem)) || undefined}>
                 <small className="c5-num">{str(t.hora)}</small>
                 {nomes.length ? nomes.map((n) => <span key={n} data-quem={quem === n || undefined}><bdi>{n}</bdi></span>) : <span>{str(t.nota) || 'sem turno'}</span>}
+                {nomes.length > 0 && str(t.nota) && <small>{emLinha(str(t.nota), 'n')}</small>}
               </div>
             )
           })}
@@ -277,7 +279,7 @@ export function Simulador({ p }: { p: Props }) {
         const min = num(x.min) ?? 0
         const max = Math.max(num(x.max) ?? inicio[id] * 2, min + 0.0001, inicio[id])
         const agora = Math.min(max, Math.max(min, v[id]))
-        const escrito = `${fmt(agora, x.formato)}${str(x.sufixo)}`
+        const escrito = comUnidade((q) => fmt(agora, q), x.formato, x.sufixo)
         return (
           <label key={id} className="c5-ui-deslizar">
             <span><span>{str(x.rotulo)}{x.suposto === true && <em>suposição</em>}</span><b className="c5-num">{escrito}</b></span>

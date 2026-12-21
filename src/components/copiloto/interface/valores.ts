@@ -13,6 +13,8 @@ export const funcao = (v: unknown): ((x?: unknown) => void) | undefined => (type
 
 const TOM: Record<string, string> = { bom: 'c5-ui-bom', atencao: 'c5-ui-atencao', ruim: 'c5-ui-ruim', fraco: 'c5-ui-fraco' }
 export const tom = (t: unknown) => (typeof t === 'string' && Object.hasOwn(TOM, t) ? TOM[t] : undefined)
+/** O número já está escrito num destes textos: mostrar de novo ao lado só repete ("93" embaixo de "Pico de 93 pedidos"). */
+export const jaDito = (v: unknown, formato: unknown, ...textos: unknown[]): boolean => { const n = fmt(v, formato); return typeof v === 'number' && textos.some((t) => new RegExp(`(?:^|[^\\d.,])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\d]|[.,]\\d)`).test(str(t))) }
 export const cor = (i: number) => `var(--ui-d${(i % 5) + 1})`
 /** Um número para o texto: a chave guardada no navegador não leva o que está escrito. */
 export const resumo = (t: string): string => { let h = 5381; for (let i = 0; i < t.length; i += 1) h = (h * 33 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36) }

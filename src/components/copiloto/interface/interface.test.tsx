@@ -79,11 +79,15 @@ describe('a interface no chat', () => {
     expect(screen.getByRole('button', { name: 'Planejar' })).toBeDisabled()
   })
 
-  it('o número sem leitura leva o aviso na peça dele, e o do texto, no fim', () => {
+  it('o número sem prova vai numa linha só, no fim, sem alarme; o de outro item é aviso, na peça dele', () => {
     const texto = '<stat rotulo="A" valor={2}/>\n<stat rotulo="B" valor={9}/>\nForam 77.'
-    const { container } = render(<InterfaceDaResposta texto={texto} ui={{ v: 1, semFonte: [{ i: 1, numeros: ['9'] }, { i: -1, numeros: ['77'] }] }} />)
-    const avisos = [...container.querySelectorAll('.c5-ui-ressalva')]
-    expect(avisos.map((x) => x.textContent)).toEqual([expect.stringContaining('não achei 9 nos'), expect.stringContaining('não achei 77 nos')])
+    const { container, unmount } = render(<InterfaceDaResposta texto={texto} ui={{ v: 1, semFonte: [{ i: 1, numeros: ['9'] }, { i: -1, numeros: ['77', '9'] }] }} />)
+    expect(container.querySelector('.c5-ui-ressalva')).toBeNull()
+    expect([...container.querySelectorAll('.c5-ui-origem')].map((x) => x.textContent)).toEqual([expect.stringMatching(/estimativas do Copiloto.*: 9 · 77\.$/)])
+    unmount()
+    const outro = render(<InterfaceDaResposta texto={texto} ui={{ v: 1, semFonte: [{ i: 1, numeros: ['B: 9'] }] }} />).container
+    const avisos = [...outro.querySelectorAll('.c5-ui-ressalva')]
+    expect(avisos.map((x) => x.textContent)).toEqual([expect.stringContaining('é de outro item (B: 9)')])
     expect(avisos[0].closest('.c5-ui-peca')!.textContent).toContain('B')
   })
 
@@ -347,6 +351,12 @@ describe('os componentes prontos', () => {
     fireEvent.click(botao(/^Caio/))
     expect(container.querySelectorAll('.c5-ui-turno[data-apagado]')).toHaveLength(2)
     expect(container.querySelectorAll('.c5-ui-turno[data-aceso]')).toHaveLength(1)
+  })
+  it('a unidade do controle fica no lugar certo', () => {
+    const { container } = ver('<simulator rotulo="Receita" campos={[{id:"d", rotulo:"Diária", valor:412, min:300, max:600, sufixo:"R$"},{id:"n", rotulo:"Prazo", valor:30, min:10, max:70, sufixo:"dias"},{id:"t", rotulo:"Taxa", valor:22, min:10, max:70, formato:"porcento", sufixo:"%"}]} conta={(v) => v.d * v.n}/>')
+    const texto = container.textContent!.replace(/\s/g, ' ')
+    for (const t of ['R$ 412', '30 dias', '22%']) expect(texto).toContain(t)
+    expect(texto).not.toMatch(/412R\$|%%/)
   })
   it('o simulador refaz a conta, diz o que falta, aplica o atalho e volta ao de hoje', () => {
     ver('<simulator rotulo="Encomendas" meta={300} campos={[{id:"p", rotulo:"Pedidos", valor:600, min:300, max:1200},{id:"t", rotulo:"Compram", valor:30, min:10, max:70, sufixo:"%"}]} conta={(v) => v.p * v.t / 100} atalhos={[{rotulo:"Vender melhor", valores:{t:51}}]}/>')

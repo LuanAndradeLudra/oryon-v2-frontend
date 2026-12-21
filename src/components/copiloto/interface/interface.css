@@ -83,6 +83,16 @@
 .c5-ui-montando { height:44px; border-radius:12px; background:linear-gradient(100deg, var(--hover) 35%, var(--ui-trilho) 50%, var(--hover) 65%) 0 0 / 300% 100%; animation:c5-ui-brilho 1.6s linear infinite; }
 .c5-ui-montando.c5-ui-alto { height:120px; }
 
+/* A moldura de toda peça de dado: nome, período ou unidade, e a fonte no canto. */
+.c5-ui-moldura-da-peca { display:grid; gap:12px; min-width:0; }
+.c5-ui-moldura-da-peca > header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.c5-ui-moldura-da-peca h4 { font-size:14px; font-weight:600; line-height:1.4; color:var(--tx); }
+.c5-ui-moldura-da-peca header p { font-size:12px; line-height:1.45; color:var(--tx3); }
+.c5-ui-moldura-da-peca header .c5-ui-fonte { margin:0; }
+.c5-ui-mensagem > header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
+.c5-ui-mensagem > header > .c5-ui-acao { margin-left:auto; }
+.c5-ui-origem { font-size:12px; line-height:1.5; color:var(--tx3); }
+.c5-ui-notas { display:grid; gap:4px; padding:0; list-style:none; font-size:12px; line-height:1.5; color:var(--tx2); }
 /* Texto */
 .c5-ui-titulo { font-size:14px; font-weight:600; }
 .c5-ui-da-mensagem { margin-bottom:8px; }

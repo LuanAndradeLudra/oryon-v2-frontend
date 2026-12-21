@@ -6,6 +6,8 @@
 // passa na validação sai, com um aviso, e o resto da resposta fica.
 
 import { parse, type Node } from 'acorn'
+import { CONTRATOS, PROPS_DO_CONTRATO } from './contrato'
+import { lerDados, textosSoltos } from './leitor'
 
 // As peças pequenas: a caixa, o texto e o ícone com tamanho, cor e posição, e as formas do SVG. É o que deixa cada resposta ter
 // um desenho próprio; os componentes de dado são atalhos.
@@ -26,20 +28,9 @@ export const CATALOGO: Readonly<Record<string, readonly string[]>> = {
   svg: ['viewBox', 'alt', 'width', 'height', 'fonte'], g: ['aoClicar', ...DO_TRACO],
   rect: ['x', 'y', 'width', 'height', 'rx', 'ry', 'aoClicar', ...DO_TRACO], circle: ['cx', 'cy', 'r', 'aoClicar', ...DO_TRACO], ellipse: ['cx', 'cy', 'rx', 'ry', ...DO_TRACO],
   path: ['d', 'arrow', ...DO_TRACO], polyline: ['points', 'arrow', ...DO_TRACO], polygon: ['points', ...DO_TRACO],
-  stat: ['rotulo', 'valor', 'formato', 'detalhe', 'tom', 'grande', 'fonte'],
-  goal: ['valor', 'meta', 'base', 'rotulo', 'formato', 'fonte'],
-  // Os que cuidam do próprio arranjo e da interação: quem escreve só diz o conteúdo.
-  numbers: ['dados', 'comparado', 'fonte'], stages: ['dados', 'fonte'], flow: ['dados', 'testar', 'fonte'], timeline: ['dados', 'fonte'], schedule: ['dados', 'fonte'],
-  compare: ['opcoes', 'escolhida', 'fonte'], simulator: ['campos', 'conta', 'rotulo', 'formato', 'meta', 'atalhos', 'fonte'],
-  bars: ['formato', 'dados', 'fonte'],
-  // Com `dados`, o gráfico; dentro de um `<svg>`, o traço.
-  line: ['formato', 'dados', 'fonte', 'x1', 'y1', 'x2', 'y2', 'arrow', ...DO_TRACO],
-  donut: ['formato', 'dados', 'fonte'], funnel: ['formato', 'dados', 'fonte'],
-  heatmap: ['linhas', 'colunas', 'valores', 'formato', 'fonte'], table: ['colunas', 'linhas', 'fonte'],
-  matrix: ['opcoes', 'recomendada', 'linhas'],
-  steps: ['dados', 'marcar'], calendar: ['mes', 'dados'], people: ['dados', 'fonte'], message: [],
-  // As cores de um site ou de uma marca: só aqui o código da cor vale.
-  palette: ['dados', 'fonte'],
+  // As peças de dado: `contrato.ts`. A `line` sem `dados` é o traço dentro de um `<svg>`.
+  ...PROPS_DO_CONTRATO,
+  line: [...PROPS_DO_CONTRATO.line, 'x1', 'y1', 'x2', 'y2', 'arrow', ...DO_TRACO], message: [],
   slider: ['rotulo', 'valor', 'aoMudar', 'min', 'max', 'passo', 'sufixo'], choice: ['rotulo', 'valor', 'aoMudar', 'opcoes'],
   checkbox: ['rotulo', 'detalhe', 'valor', 'aoMudar'], button: ['aoClicar', 'pedido', 'abrir'],
   // Só a tela escreve esta: o lugar de um bloco ou de um artefato no meio da resposta.
@@ -72,8 +63,8 @@ export type NoJs = Node & Record<string, any>
 
 export type ValorDaProp = string | true | NoJs
 export interface Elemento { i: number; nome: string | null; props: Record<string, ValorDaProp>; filhos: NoDaFonte[] }
-/** A resposta como ela foi escrita, para a conferência e para as palavras. `lista`: `{itens.map(…)}`, já sem JSX. */
-export type NoDaFonte = { texto: Array<string | NoJs> } | { lista: NoJs } | { js: NoJs } | Elemento
+/** A resposta como ela foi escrita, para a conferência e para as palavras. `lista`: `{itens.map(…)}`, já sem JSX. `sobra`: um dado declarado que nada usou. */
+export type NoDaFonte = { texto: Array<string | NoJs> } | { lista: NoJs } | { js: NoJs } | { sobra: NoJs } | Elemento
 
 export interface Compilada {
   avisos: string[]
@@ -183,6 +174,8 @@ const nomeDaProp = (a: string, props: readonly string[] | null): string => {
   const c = a.replace(/-([a-z])/g, (_, l: string) => l.toUpperCase())
   return props && !props.includes(c) && APELIDOS[c] && props.includes(APELIDOS[c]) ? APELIDOS[c] : c
 }
+/** Classe, estilo e afins: texto que ninguém lê. */
+const DE_APARENCIA = /class|style|estilo|^(?:id|key|ref|role|variant|on[A-Z]|data-|aria-)/
 const literal = (s: string): string => JSON.stringify(s).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
 /** O texto entre tags: a quebra de linha da indentação não é conteúdo. */
 const limpar = (t: string): string => (t.trim() ? t.replace(/\n[ \t]+/g, '\n').replace(/^\s*\n+|\n+\s*$/g, '') : '')
@@ -284,7 +277,8 @@ function semAsCercas(texto: string): string {
   }).join('\n')
 }
 
-export function compilar(entrada: string): Compilada {
+/** `aoVivo`: o texto ainda chega, e o que está aberto espera. Sem isso, o que ficou aberto fecha onde parou. */
+export function compilar(entrada: string, { aoVivo = false }: { aoVivo?: boolean } = {}): Compilada {
   const s = semCercaEmVolta(String(entrada ?? '').slice(0, MAX_DO_TEXTO).replace(/\r\n?/g, '\n'))
   const avisos = new Set<string>()
   const nomes = new Set(GLOBAIS)
@@ -311,11 +305,13 @@ export function compilar(entrada: string): Compilada {
     // A ordem em que o elemento abre: a mesma no servidor e na tela, e a mesma a cada pedaço que chega.
     const no: Elemento = { i: nome === 'cerca' ? -1 : contador++, nome: props ? nome : null, props: {}, filhos: [] }
     const cods: string[] = []
+    const semLugar: string[] = []
     let k = i + m[0].length
     let sozinho = false
     for (;;) {
       while (/\s/.test(t[k] ?? '')) k += 1
-      if (k >= t.length) return null
+      // A resposta cortada no meio da tag ainda mostra o que a tag já disse.
+      if (k >= t.length) { if (aoVivo || !Object.keys(no.props).length) return null; sozinho = true; break }
       if (t[k] === '/' && t[k + 1] === '>') { sozinho = true; k += 2; break }
       if (t[k] === '>') { k += 1; break }
       const a = /^[A-Za-z_][\w-]*/.exec(t.slice(k, k + 60))?.[0]
@@ -336,20 +332,53 @@ export function compilar(entrada: string): Compilada {
           k = f + 1
         } else if (t[k] === '{') {
           const f = fimDaChave(t, k)
-          if (f < 0) return null
-          const e = expressao(t.slice(k + 1, f), `${nome}.${a}`, { cru, nivel })
+          const p = props && nomeDaProp(a, props)
+          const daLista = !cru && p ? CONTRATOS[nome]?.props[p]?.tipo === 'lista' : false
+          if (f < 0) {
+            // A lista ainda chega, ou uma aspa que não fechou escondeu o fim dela: o que já deu para ler vale.
+            const x = daLista ? dados(t.slice(k + 1), !aoVivo) : null
+            const { lista, aoVivo: minimo = 0 } = CONTRATOS[nome] ?? {}
+            if (!x || (!x.inteiro && (p !== lista || !minimo || x.itens < minimo))) return null
+            no.props[p!] = x.no
+            cods.push(`${p}:[]`)
+            const fecho = x.inteiro ? /^\s*\}/.exec(t.slice(k + 1 + x.fim)) : null
+            if (!x.inteiro) { completo = false; if (props) usados.add(nome); return { cod: `h(${literal(nome)},{},[])`, fim: t.length, no } }
+            k += 1 + x.fim + (fecho?.[0].length ?? 0)
+            continue
+          }
+          const dentro = t.slice(k + 1, f)
+          const e = expressao(dentro, `${nome}.${a}`, { cru, nivel, calado: daLista })
           cod = e?.cod ?? null
           if (e?.no) valor = e.no
+          else if (daLista) {
+            // Uma chave a mais engana quem só conta chaves: primeiro vale onde a lista de fato fecha.
+            const inteira = dados(t.slice(k + 1), false)
+            const fecho = inteira?.inteiro ? /^\s*\}/.exec(t.slice(k + 1 + inteira.fim)) : null
+            if (inteira && fecho) { no.props[p!] = inteira.no; cods.push(`${p}:[]`); avisos.add(`${nome}.${a}: reparada`); k += 1 + inteira.fim + fecho[0].length; continue }
+            const x = dados(dentro, true)
+            const textos = x ? [] : textosSoltos(dentro)
+            if (x) { valor = x.no; cod = '[]'; avisos.add(`${nome}.${a}: reparada`) } else if (textos.length) { valor = emLista(textos); cod = '[]'; avisos.add(`${nome}.${a}: só os textos`) } else avisos.add(`${nome}.${a}: não deu para ler`)
+          }
           k = f + 1
         }
       }
       if (cod === null || !props || a === 'key') continue
       const p = nomeDaProp(a, props)
-      if (!props.includes(p)) { avisos.add(`propriedade ignorada: ${nome}.${a}`); continue }
+      if (!props.includes(p)) {
+        // A frase numa propriedade que a peça não tem ainda é conteúdo: vai para o subtítulo.
+        if (Object.hasOwn(CONTRATOS, nome) && typeof valor === 'string' && /\S\s+\S/.test(valor) && !DE_APARENCIA.test(a)) semLugar.push(valor)
+        avisos.add(`propriedade ignorada: ${nome}.${a}`)
+        continue
+      }
       cods.push(`${p}:${cod}`)
       no.props[p] = valor
     }
     if (props) usados.add(nome)
+    if (semLugar.length && props?.includes('sub') && (no.props.sub === undefined || typeof no.props.sub === 'string')) {
+      const sub = [no.props.sub, ...semLugar].filter(Boolean).join(' · ')
+      cods.push(`sub:${literal(sub)}`)
+      no.props.sub = sub
+    }
     const filhos: string[] = []
     const montar = (fim: number) => ({ cod: `h(${props ? literal(nome) : 'null'},{${cods.join(',')}},[${filhos.join(',')}])`, fim, no })
     if (sozinho) return montar(k)
@@ -441,6 +470,12 @@ export function compilar(entrada: string): Compilada {
     }
   }
 
+  /** Os dados de uma peça, item por item (`leitor.ts`). O resultado passa pela mesma lista de construções permitidas. */
+  function dados(fonte: string, acabou: boolean): ReturnType<typeof lerDados> {
+    const x = lerDados(fonte, (t) => expressao(t, '', { calado: true })?.no ?? null, acabou)
+    return x && !recusa(x.no, nomes) ? x : null
+  }
+
   /** Texto Markdown com `{conta}` no meio. A chave que não é código (a variável `{{1}}` de um modelo) fica como texto. */
   function markdown(t: string, { cru = false, nivel = 0, fim = false } = {}): { cod: string; partes: Array<string | NoJs> } | null {
     const cods: string[] = []
@@ -479,13 +514,34 @@ export function compilar(entrada: string): Compilada {
       if (cod === null) { avisos.add('js: tag dentro do código'); return }
       const raiz = parse(cod, { ecmaVersion: 2022 }) as NoJs
       const m = raiz.body.some((n: NoJs) => !['VariableDeclaration', 'FunctionDeclaration', 'EmptyStatement'].includes(n.type)) ? 'só declarações' : recusa(raiz, nomes)
-      if (m) { avisos.add(`js: ${m}`); return }
+      if (m) { porPartes(fonte, m); return }
       const novos = declaradosEm(raiz.body)
       // Declarar de novo o mesmo nome trocaria o valor de quem já o usou.
       if (novos.some((n) => nomes.has(n))) { avisos.add('js: nome repetido'); return }
       novos.forEach((n) => nomes.add(n))
       arvore.push({ js: raiz })
-    } catch (e) { avisos.add(`js: ${e instanceof Error ? e.message.slice(0, 80) : 'erro'}`) }
+    } catch (e) { porPartes(fonte, e instanceof Error ? e.message.slice(0, 80) : 'erro') }
+  }
+  /** Uma declaração com erro não leva as outras: cada uma é lida sozinha, e a de dados, item por item. */
+  const porPartes = (fonte: string, motivo: string): void => {
+    avisos.add(`js: ${motivo}`)
+    const inicios = [...fonte.matchAll(/^[ \t]*(?:const|let|var|function)\s/gm)].map((m) => m.index)
+    if (!inicios.length) return
+    for (const [k, i] of inicios.entries()) {
+      const parte = fonte.slice(i, inicios[k + 1] ?? fonte.length).trim()
+      const m = /^(?:const|let|var)\s+([\p{L}_$][\p{L}\p{N}_$]*)\s*=\s*/u.exec(parte)
+      let no: NoJs | null = null
+      try { no = parse(parte, { ecmaVersion: 2022 }) as NoJs; if (recusa(no, nomes)) no = null } catch { no = null }
+      if (!no && m) {
+        const x = dados(parte.slice(m[0].length), true)
+        if (x) no = { type: 'Program', start: 0, end: 0, body: [{ type: 'VariableDeclaration', start: 0, end: 0, kind: 'const', declarations: [{ type: 'VariableDeclarator', start: 0, end: 0, id: { type: 'Identifier', start: 0, end: 0, name: m[1] }, init: x.no }] }] } as NoJs
+      }
+      if (!no) continue
+      const novos = declaradosEm(no.body)
+      if (novos.some((n) => nomes.has(n))) continue
+      novos.forEach((n) => nomes.add(n))
+      arvore.push({ js: no })
+    }
   }
 
   let i = 0
@@ -504,6 +560,14 @@ export function compilar(entrada: string): Compilada {
     } else if (/^---js[ \t]*$/.test(linha)) {
       soltarTexto(de, i)
       const f = quebra < 0 ? null : /^---[ \t]*$/m.exec(s.slice(quebra + 1))
+      if (!f && !aoVivo) {
+        // O bloco que nunca fechou vai até a primeira peça, ou até o fim.
+        const resto = quebra < 0 ? '' : s.slice(quebra + 1)
+        const ate = [...resto.matchAll(/^[ \t]*<[a-z]/gm)][0]?.index ?? resto.length
+        porBloco(resto.slice(0, ate))
+        i = de = s.length - resto.length + ate
+        continue
+      }
       if (!f) { completo = false; arvore.push(chegando(s, i)); i = de = s.length; break }
       porBloco(s.slice(quebra + 1, quebra + 1 + f.index))
       i = de = Math.min(s.length, quebra + 1 + f.index + f[0].length)
@@ -547,5 +611,32 @@ export function compilar(entrada: string): Compilada {
     if (resto) completo = false
     soltarTexto(de, resto ? de + resto.index : s.length, true)
   }
-  return { avisos: [...avisos], completo, arvore, usados: [...usados] }
+  return { avisos: [...avisos], completo, arvore: aoVivo ? arvore : comSobras(arvore), usados: [...usados] }
+}
+
+const emLista = (textos: readonly string[]): NoJs => ({ type: 'ArrayExpression', start: 0, end: 0, elements: textos.map((value) => ({ type: 'Literal', start: 0, end: 0, value, raw: JSON.stringify(value) })) }) as unknown as NoJs
+
+const nomesUsados = (n: NoJs): string[] => (n.type === 'Identifier' ? [n.name]
+  : n.type === 'VariableDeclarator' ? (n.init ? nomesUsados(n.init) : [])
+  : n.type === 'Property' ? [...(n.computed ? nomesUsados(n.key) : []), ...nomesUsados(n.value)]
+  : n.type === 'MemberExpression' ? [...nomesUsados(n.object), ...(n.computed ? nomesUsados(n.property) : [])]
+  : filhosDe(n).flatMap(nomesUsados))
+/**
+ * O dado que a resposta declarou e nunca usou ("const frentes = […]", sem peça que o mostre) também foi escrito para a pessoa:
+ * um plano de 90 dias se perdeu assim. Ele entra no lugar onde foi declarado, e a forma dele escolhe a peça (`normalizar.ts`).
+ */
+function comSobras(arvore: readonly NoDaFonte[]): NoDaFonte[] {
+  const usados = new Set<string>()
+  const ver = (n: NoDaFonte): void => {
+    if ('js' in n) nomesUsados(n.js).forEach((x) => usados.add(x))
+    else if ('lista' in n) nomesUsados(n.lista).forEach((x) => usados.add(x))
+    else if ('texto' in n) n.texto.forEach((x) => { if (typeof x !== 'string') nomesUsados(x).forEach((y) => usados.add(y)) })
+    else if (!('sobra' in n)) { Object.values(n.props).forEach((v) => { if (typeof v === 'object') nomesUsados(v).forEach((x) => usados.add(x)) }); n.filhos.forEach(ver) }
+  }
+  arvore.forEach(ver)
+  return arvore.flatMap((n): NoDaFonte[] => {
+    if (!('js' in n)) return [n]
+    const sobras = (n.js.body as NoJs[]).flatMap((d) => (d.type === 'VariableDeclaration' ? d.declarations as NoJs[] : [])).filter((d) => d.id?.type === 'Identifier' && d.init?.type === 'ArrayExpression' && !usados.has(d.id.name))
+    return [n, ...sobras.map((d) => ({ sobra: d.init as NoJs }))]
+  })
 }
