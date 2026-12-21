@@ -1,8 +1,9 @@
 // O desenho que o modelo compõe com formas do SVG. Elemento e atributo só da lista (`aparencia.ts`): não há script, estilo, link
 // nem imagem de fora. Enquanto a resposta chega, o desenho se forma peça por peça.
 
-import { Fragment, useId, type ReactNode } from 'react'
+import { Fragment, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
+import { ajustarDesenho } from './ajustarDesenho'
 import { atributosDoSvg, caixaDoDesenho, tinta } from './aparencia'
 import { MONTANDO } from './compilador'
 import type { Peca } from './motor'
@@ -15,6 +16,18 @@ const PONTAS = ['teal', 'violet', 'amber', 'blue', 'pink', 'green', 'orange', 'r
 export function Desenho({ n }: { n: Elemento }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '')
   const caixa = caixaDoDesenho(n.p.viewBox) ?? [0, 0, 680, 260]
+  const ref = useRef<SVGSVGElement>(null)
+  // A cada pedaço que chega, e de novo quando a fonte do app termina de carregar.
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    ajustarDesenho(el, caixa)
+    let vale = true
+    const deNovo = () => { if (vale) ajustarDesenho(el, caixa) }
+    void document.fonts?.ready.then(deNovo)
+    document.fonts?.addEventListener?.('loadingdone', deNovo)
+    return () => { vale = false; document.fonts?.removeEventListener?.('loadingdone', deNovo) }
+  })
   const alt = typeof n.p.alt === 'string' ? n.p.alt : ''
   const no = (x: Peca, k: number): ReactNode => {
     if ('m' in x) return null
@@ -43,7 +56,7 @@ export function Desenho({ n }: { n: Elemento }) {
   return (
     // No celular o desenho largo rola para o lado, em vez de encolher o texto até sumir.
     <div className="c5-ui-moldura">
-    <svg className="c5-ui-desenho" viewBox={caixa.join(' ')} style={{ minWidth: caixa[2] > 440 ? Math.round(caixa[2] * 0.8) : undefined, maxHeight: 560 }} role={n.f.some((x) => temClique(x)) ? 'group' : 'img'} aria-label={alt || 'Desenho'}>
+    <svg ref={ref} className="c5-ui-desenho" viewBox={caixa.join(' ')} style={{ minWidth: caixa[2] > 440 ? Math.round(Math.min(caixa[2], 680) * 0.95) : undefined, maxHeight: 560 }} role={n.f.some((x) => temClique(x)) ? 'group' : 'img'} aria-label={alt || 'Desenho'}>
       {temPonta(n.f) && <defs>{PONTAS.map((c) => <marker key={c} id={`${id}-${c}`} viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1.5 8 5 1 8.5" fill="none" stroke={tinta(c)} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></marker>)}</defs>}
       {n.f.map(no)}
     </svg>

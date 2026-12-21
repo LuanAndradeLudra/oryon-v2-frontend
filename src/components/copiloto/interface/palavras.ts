@@ -26,6 +26,20 @@ function linhasDe(n: Peca, cercas: readonly string[]): string[] {
     case 'message': return ['Mensagem:', ...dentro().map((l) => `> ${l.replace(/\n/g, '\n> ')}`)]
     case 'stat': return [`- ${str(p.rotulo) || 'Valor'}: ${valor(p.valor, f)}${p.detalhe ? ` (${str(p.detalhe)})` : ''}${cita}`]
     case 'goal': return [`- ${valor(p.valor, f)}; ${str(p.rotulo) || 'meta'}: ${valor(p.meta, f)}${cita}`]
+    case 'numbers': return [...itens((x) => `${str(x.rotulo)}: ${valor(x.valor, x.formato)}${x.antes === undefined || x.antes === null ? '' : ` (${str(p.comparado) || 'antes'}: ${valor(x.antes, x.formato)})`}${x.meta === undefined || x.meta === null ? '' : ` (meta: ${valor(x.meta, x.formato)})`}${x.detalhe ? `. ${str(x.detalhe)}` : ''}`), ...(cita ? [cita.trim()] : [])]
+    case 'stages': return [...itens((x) => juntar(`${str(x.nome)}${x.valor === undefined ? '' : `: ${valor(x.valor)}`}`, str(x.estado), x.parado !== undefined && `parado ${str(x.parado)}`, str(x.significa), str(x.fazer))), ...(cita ? [cita.trim()] : [])]
+    case 'flow': return objetos(p.dados).map((x, i) => {
+      const d = x.desvio && typeof x.desvio === 'object' ? (x.desvio as Record<string, unknown>) : null
+      return `${i + 1}. ${juntar(str(x.titulo), str(x.detalhe))}${d ? ` Se ${str(d.quando) || 'sim'}: ${juntar(str(d.titulo), str(d.detalhe))}.` : ''}`
+    })
+    case 'timeline': return [...itens((x) => juntar(str(x.quando), str(x.titulo), x.valor !== undefined && valor(x.valor, x.formato), str(x.detalhe))), ...(cita ? [cita.trim()] : [])]
+    case 'schedule': return itens((x) => `${str(x.dia)}: ${objetos(x.turnos).map((t) => `${str(t.hora)} ${(Array.isArray(t.quem) ? t.quem : [t.quem]).map(str).filter(Boolean).join(' e ') || 'ninguém'}`).join('; ')}`)
+    case 'compare': return objetos(p.opcoes).map((x, i) => `- ${str(x.titulo)}${i === p.escolhida ? ' (recomendo)' : ''}: ${juntar(str(x.resumo), ...[x.pros, x.contras].map((l, k) => Array.isArray(l) && l.length > 0 && `${k ? 'contra' : 'a favor'}: ${l.map(str).join(', ')}`))}`)
+    case 'simulator': {
+      const campos = objetos(p.campos)
+      const v = typeof p.conta === 'function' ? (p.conta as (x: object) => unknown)(Object.fromEntries(campos.map((x) => [str(x.id), x.valor]))) : null
+      return [...campos.map((x) => `- ${str(x.rotulo)}: ${valor(x.valor, x.formato)}${str(x.sufixo)} (${x.suposto === true ? 'suposição; ' : ''}a pessoa pode mudar)`), `- ${str(p.rotulo) || 'Resultado'}: ${valor(v, f)}${p.meta === undefined ? '' : `; meta: ${valor(p.meta, f)}`}${cita}`]
+    }
     case 'bars': case 'donut': case 'funnel': return [...itens((x) => `${str(x.rotulo)}: ${valor(x.valor, f)}${x.detalhe ? ` (${str(x.detalhe)})` : ''}`), ...(cita ? [cita.trim()] : [])]
     case 'line': return [...itens((x) => `${str(x.rotulo)}: ${valor(x.valor, f)}${x.antes === undefined || x.antes === null ? '' : ` (antes: ${valor(x.antes, f)})`}`), ...(cita ? [cita.trim()] : [])]
     case 'heatmap': {

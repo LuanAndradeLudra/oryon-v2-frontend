@@ -8,11 +8,9 @@ import { guardar, lerGuardado, type EstadoGuardado } from './guardado'
 import { montar, type Peca } from './motor'
 import { Varias } from './Pecas'
 import type { InterfaceGravada } from './tipos'
+import { resumo } from './valores'
 
 const SEM_CERCAS: readonly ReactNode[] = []
-
-/** Um número para o texto: a chave guardada no navegador não leva o que está escrito. */
-const resumo = (t: string): string => { let h = 5381; for (let i = 0; i < t.length; i += 1) h = (h * 33 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36) }
 
 /** A chave de cada caixa de marcar sem código: o rótulo e a vez dele, para valer mesmo que uma lista mude de ordem. */
 function caixasDe(pecas: readonly Peca[]): Map<Peca, string> {

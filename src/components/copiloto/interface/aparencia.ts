@@ -11,8 +11,8 @@ const TINTA: Readonly<Record<string, string>> = {
   surface: 'var(--ui-superficie)', white: '#fff', none: 'none', transparent: 'transparent', current: 'currentColor', currentColor: 'currentColor',
 }
 /** Cor de preenchimento: mais funda, para o texto branco em cima ter contraste nos dois temas. */
-const FUNDO: Readonly<Record<string, string>> = { ...TINTA, teal: 'var(--ui-f1)', violet: 'var(--ui-f2)', amber: 'var(--ui-f3)', blue: 'var(--ui-f4)', pink: 'var(--ui-f5)', green: 'var(--ui-f6)', orange: 'var(--ui-f3)', red: 'var(--ui-f7)' }
-const CHEIAS = new Set(['teal', 'violet', 'amber', 'blue', 'pink', 'green', 'orange', 'red'])
+const FUNDO: Readonly<Record<string, string>> = { ...TINTA, teal: 'var(--ui-f1)', violet: 'var(--ui-f2)', amber: 'var(--ui-f3)', blue: 'var(--ui-f4)', pink: 'var(--ui-f5)', green: 'var(--ui-f6)', orange: 'var(--ui-f3)', muted: 'var(--ui-f8)', faint: 'var(--ui-f8)', red: 'var(--ui-f7)' }
+const CHEIAS = new Set(['teal', 'violet', 'amber', 'blue', 'pink', 'green', 'orange', 'red', 'muted', 'faint'])
 const da = (mapa: Readonly<Record<string, string>>, v: unknown): string | undefined => (typeof v === 'string' && Object.hasOwn(mapa, v) ? mapa[v] : undefined)
 export const tinta = (v: unknown): string | undefined => da(TINTA, v)
 export const fundo = (v: unknown): string | undefined => da(FUNDO, v)

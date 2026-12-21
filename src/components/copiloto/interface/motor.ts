@@ -18,7 +18,7 @@ const MAX_DO_RESULTADO = 2_000
 const MAX_DO_TEXTO = 4_000
 
 /** As propriedades que a pessoa lê. */
-const LIDAS: ReadonlySet<string> = new Set(['titulo', 'sub', 'rotulo', 'detalhe', 'valor', 'nome', 'texto', 'quando', 'ganho', 'alt', 'pedido', 'sufixo'])
+const LIDAS: ReadonlySet<string> = new Set(['titulo', 'sub', 'rotulo', 'detalhe', 'valor', 'nome', 'texto', 'quando', 'ganho', 'alt', 'pedido', 'sufixo', 'resumo', 'significa', 'fazer', 'parado', 'segue', 'comparado', 'hora', 'dia', 'pros', 'contras'])
 const FUNCOES_DE_MATH: ReadonlySet<string> = new Set(['abs', 'ceil', 'floor', 'max', 'min', 'pow', 'round', 'sign', 'sqrt', 'trunc', 'sin', 'cos', 'tan', 'atan2', 'hypot'])
 const DE_LISTA: ReadonlySet<string> = new Set(['map', 'filter', 'reduce', 'slice', 'join', 'includes', 'indexOf', 'find', 'findIndex', 'some', 'every', 'concat', 'flat', 'flatMap', 'at', 'lastIndexOf'])
 const DE_TEXTO: ReadonlySet<string> = new Set(['toUpperCase', 'toLowerCase', 'slice', 'includes', 'trim', 'startsWith', 'endsWith', 'split', 'replace', 'padStart'])
@@ -65,7 +65,11 @@ class Avaliador {
     }]
   }
   /** As funções que saem para a tela (`aoMudar`, `aoClicar`), cada uma protegida. */
-  paraATela(v: unknown): unknown { return typeof v === 'function' ? this.acao(v as () => unknown) : v }
+  paraATela(v: unknown, nome = ''): unknown { return typeof v !== 'function' ? v : nome === 'conta' ? this.soConta(v as () => unknown) : this.acao(v as () => unknown) }
+  /** A função que só calcula (a `conta` do simulador): devolve o número, e o que não der certo é nulo. */
+  private soConta(f: (...a: unknown[]) => unknown): (...a: unknown[]) => number | null {
+    return (...a) => { this.passos = 0; try { const v = f(...a); return typeof v === 'number' && Number.isFinite(v) ? v : null } catch { return null } }
+  }
 
   declarar(programa: NoJs): void {
     for (const n of programa.body as NoJs[]) this.instrucao(n, this.raiz)
@@ -253,7 +257,7 @@ class Avaliador {
       let a: unknown[]
       try { a = args() } finally { this.lendo = antes }
       if (c.name === 'useState') return this.useState(a[0])
-      if (c.name === 'h') return { t: a[0] ?? null, p: Object.fromEntries(Object.entries((a[1] ?? {}) as object).map(([k, v]) => [k, this.paraATela(v)])), f: pecasDe(a[2]) }
+      if (c.name === 'h') return { t: a[0] ?? null, p: Object.fromEntries(Object.entries((a[1] ?? {}) as object).map(([k, v]) => [k, this.paraATela(v, k)])), f: pecasDe(a[2]) }
       if (c.name === 'md') return { m: (Array.isArray(a[0]) ? a[0] : []).map((x) => (typeof x === 'number' ? numeroEscrito(x) : this.texto(x))).join('') }
       if (c.name === 'Number' || c.name === 'parseFloat') return Number(a[0])
       if (c.name === 'parseInt') return Math.trunc(Number(a[0]))
@@ -309,7 +313,7 @@ export interface Montada { pecas: Peca[]; valorDe: (v: ValorDaProp | undefined, 
 export function montar(c: Pick<Compilada, 'arvore'>, estado: EstadoDaInterface = { valores: [] }): Montada {
   const a = new Avaliador(estado)
   const tentar = <T>(f: () => T, senao: T): T => { try { return f() } catch { return senao } }
-  const valorDe = (v: ValorDaProp | undefined, nome = ''): unknown => (v === undefined || v === true || typeof v === 'string' ? v : tentar(() => a.paraATela(a.daProp(nome, v)), undefined))
+  const valorDe = (v: ValorDaProp | undefined, nome = ''): unknown => (v === undefined || v === true || typeof v === 'string' ? v : tentar(() => a.paraATela(a.daProp(nome, v), nome), undefined))
   const daParte = (x: string | NoJs): string => {
     if (typeof x === 'string') return x
     return tentar(() => {

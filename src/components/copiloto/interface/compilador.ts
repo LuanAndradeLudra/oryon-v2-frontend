@@ -28,15 +28,18 @@ export const CATALOGO: Readonly<Record<string, readonly string[]>> = {
   path: ['d', 'arrow', ...DO_TRACO], polyline: ['points', 'arrow', ...DO_TRACO], polygon: ['points', ...DO_TRACO],
   stat: ['rotulo', 'valor', 'formato', 'detalhe', 'tom', 'grande', 'fonte'],
   goal: ['valor', 'meta', 'base', 'rotulo', 'formato', 'fonte'],
+  // Os que cuidam do próprio arranjo e da interação: quem escreve só diz o conteúdo.
+  numbers: ['dados', 'comparado', 'fonte'], stages: ['dados', 'fonte'], flow: ['dados', 'testar'], timeline: ['dados', 'fonte'], schedule: ['dados'],
+  compare: ['opcoes', 'escolhida'], simulator: ['campos', 'conta', 'rotulo', 'formato', 'meta', 'atalhos', 'fonte'],
   bars: ['formato', 'dados', 'fonte'],
   // Com `dados`, o gráfico; dentro de um `<svg>`, o traço.
   line: ['formato', 'dados', 'fonte', 'x1', 'y1', 'x2', 'y2', 'arrow', ...DO_TRACO],
   donut: ['formato', 'dados', 'fonte'], funnel: ['formato', 'dados', 'fonte'],
   heatmap: ['linhas', 'colunas', 'valores', 'formato', 'fonte'], table: ['colunas', 'linhas', 'fonte'],
   matrix: ['opcoes', 'recomendada', 'linhas'],
-  steps: ['dados'], calendar: ['mes', 'dados'], people: ['dados', 'fonte'], message: [],
+  steps: ['dados', 'marcar'], calendar: ['mes', 'dados'], people: ['dados', 'fonte'], message: [],
   slider: ['rotulo', 'valor', 'aoMudar', 'min', 'max', 'passo', 'sufixo'], choice: ['rotulo', 'valor', 'aoMudar', 'opcoes'],
-  checkbox: ['rotulo', 'detalhe', 'valor', 'aoMudar'], button: ['aoClicar', 'pedido'],
+  checkbox: ['rotulo', 'detalhe', 'valor', 'aoMudar'], button: ['aoClicar', 'pedido', 'abrir'],
   // Só a tela escreve esta: o lugar de um bloco ou de um artefato no meio da resposta.
   cerca: ['n'],
 }
@@ -207,8 +210,8 @@ function fimDaChave(s: string, i: number): number {
 
 /** O começo de uma tag dentro do código: `<text …` depois de `=>`, `(`, `?`… e não `a < b`. */
 const ANTES_DE_TAG = /(?:^|[([{,;:?&|=>]|\breturn)\s*$/
-/** Também a lista que começa pela chave: `{itens.map((x) => <row …`. */
-const COMECO_DE_COMPONENTE = new RegExp(`^[ \\t]*(?:(?:\\{[^\\n]*(?:=>|\\?|&&)[ \\t(]*)?<(?:${Object.keys(CATALOGO).filter((c) => c !== 'cerca').join('|')})(?=[\\s/>])|---js[ \\t]*$)`, 'm')
+/** Também a lista que começa pela chave: `{itens.map((x) => <row …`, e o componente entre chaves (`{<bars …/>}`). */
+const COMECO_DE_COMPONENTE = new RegExp(`^[ \\t]*(?:(?:\\{(?:[^\\n]*(?:=>|\\?|&&))?[ \\t(]*)?<(?:${Object.keys(CATALOGO).filter((c) => c !== 'cerca').join('|')})(?=[\\s/>])|---js[ \\t]*$)`, 'm')
 const CERCA = /^ {0,3}(`{3,})/
 
 const CERCA_COM_NOME = /^ {0,3}(`{3,})[ \t]*(---js|jsx|tsx|js|javascript|mdx|html|xml|react)?[ \t]*$/i
@@ -504,6 +507,21 @@ export function compilar(entrada: string): Compilada {
       i = de = Math.min(s.length, quebra + 1 + f.index + f[0].length)
       if (s[i] === '\n') { i += 1; de = i }
       continue
+    } else if (/^\s*\{(?!\{)/.test(linha)) {
+      // Uma lista de componentes solta no texto. Sem componente dentro, é uma conta no meio da frase.
+      const abre = s.indexOf('{', i)
+      const f = fimDaChave(s, abre)
+      const dentro = f < 0 ? '' : s.slice(abre + 1, f)
+      const e = /<[A-Za-z]/.test(dentro) ? expressao(dentro, 'lista') : null
+      if (e?.no) {
+        soltarTexto(de, i)
+        arvore.push({ lista: e.no })
+        i = de = f + 1
+        if (s[i] === '\n') { i += 1; de = i }
+        continue
+      }
+      // Ainda chega: espera, em vez de mostrar o código.
+      if (f < 0 && COMECO_DE_COMPONENTE.test(s.slice(i))) { soltarTexto(de, i); completo = false; arvore.push(chegando(s, i)); i = de = s.length; break }
     } else if (/^\s*<[A-Za-z]/.test(linha)) {
       soltarTexto(de, i)
       const r = elemento(s, s.indexOf('<', i), false, 0)

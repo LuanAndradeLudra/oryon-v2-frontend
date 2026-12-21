@@ -1,5 +1,5 @@
 // A resposta em interface na tela: os componentes, o estado, a troca da que chega pela gravada, a conferência e os botões.
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { limparSessao } from '@/lib/limpezaDaSessao'
@@ -258,5 +258,122 @@ describe('as peças pequenas', () => {
     const { container } = tela('Foram **402 [F1]** e 213 [F1], de 9 [F2].\n\n<box padding={2}>\n<text>Outra vez 402 [F1]</text>\n</box>')
     expect(container.textContent!.match(/F1/g)).toHaveLength(2)
     expect(container.textContent).not.toContain('[F')
+  })
+})
+
+// Os componentes que cuidam do próprio arranjo (21/12): o que cada um calcula e o que acontece ao tocar.
+describe('os componentes prontos', () => {
+  const pedir = vi.fn()
+  beforeEach(() => pedir.mockClear())
+  const ver = (texto: string) => render(<MemoryRouter><InterfaceDaResposta texto={texto} aoPedir={pedir} /></MemoryRouter>)
+  const botao = (nome: string | RegExp) => screen.getByRole('button', { name: nome })
+  const barra = (c: HTMLElement, i: number) => c.querySelectorAll<HTMLElement>('.c5-ui-barras i')[i].style
+
+  it('barra negativa sai do zero para a esquerda, e a positiva para a direita', () => {
+    const { container } = ver('<bars dados={[{rotulo:"Ganhou", valor:30},{rotulo:"Perdeu", valor:-10}]}/>')
+    expect([barra(container, 0).getPropertyValue('--de'), barra(container, 0).getPropertyValue('--p')]).toEqual(['25%', '75%'])
+    expect([barra(container, 1).getPropertyValue('--de'), barra(container, 1).getPropertyValue('--p')]).toEqual(['0%', '25%'])
+    expect(container.querySelector('.c5-ui-negativa')).toBeTruthy()
+  })
+  it('muitas barras: mostra oito, e o resto a um toque; maior primeiro reordena', () => {
+    const { container } = ver('<bars dados={[3,9,1,4,8,2,7,5,6,10,11,12].map((v) => ({rotulo:"Item " + v, valor:v}))}/>')
+    expect(container.querySelectorAll('.c5-ui-barras > li')).toHaveLength(8)
+    fireEvent.click(botao('Maior primeiro'))
+    expect(container.querySelector('.c5-ui-barras > li')!.textContent).toContain('Item 12')
+    fireEvent.click(botao('Mostrar os outros 4'))
+    expect(container.querySelectorAll('.c5-ui-barras > li')).toHaveLength(12)
+  })
+  it('tocar numa barra diz a parte do total e a posição', () => {
+    ver('<bars dados={[{rotulo:"Pix", valor:30},{rotulo:"Cartão", valor:10}]}/>')
+    fireEvent.click(botao(/Cartão/))
+    expect(screen.getByText(/25% do total de 40 · 2º de 2/)).toBeInTheDocument()
+  })
+  it('a rosca com mais de cinco partes junta o resto em "Outros", com a soma e os nomes', () => {
+    ver('<donut dados={[50,20,10,8,6,4,2].map((v) => ({rotulo:"P" + v, valor:v}))}/>')
+    fireEvent.click(botao(/Outros 3/))
+    expect(botao(/Outros 3/).textContent).toContain('12')
+    expect(screen.getByText('Outros 3: P6 (6), P4 (4), P2 (2)')).toBeInTheDocument()
+  })
+  it('a linha sem nenhum valor diz que não tem dado, e o negativo não vira NaN', () => {
+    const { container, unmount } = ver('<line dados={[{rotulo:"Jan", valor:null},{rotulo:"Fev", valor:null}]}/>')
+    expect(container.querySelector('svg.c5-ui-linha, .c5-ui-linha svg')).toBeNull()
+    unmount()
+    const outra = ver('<line dados={[{rotulo:"Jan", valor:-5},{rotulo:"Fev", valor:12}]}/>')
+    expect(outra.container.querySelector('.c5-ui-linha svg')).toBeTruthy()
+    expect(outra.container.innerHTML).not.toContain('NaN')
+  })
+  it('a tabela ordena por número, tempo e dinheiro, e volta à ordem original', () => {
+    const { container } = ver('<table colunas={["Quem","Espera"]} linhas={[["Ana","16 min 54 s"],["Beto","16 s"],["Caio","2 h 5 min"]]}/>')
+    const nomes = () => [...container.querySelectorAll('tbody tr')].map((l) => l.querySelector('td')!.textContent)
+    fireEvent.click(botao(/Espera/))
+    const uma = nomes()
+    fireEvent.click(botao(/Espera/))
+    expect([uma, nomes()].map((x) => x.join())).toEqual(expect.arrayContaining(['Beto,Ana,Caio', 'Caio,Ana,Beto']))
+    fireEvent.click(botao(/Espera/))
+    expect(nomes()).toEqual(['Ana', 'Beto', 'Caio'])
+  })
+  it('números: a diferença e a meta são calculadas aqui, e tocar abre o detalhe com o pedido', () => {
+    const { container } = ver('<numbers comparado="maio" dados={[{rotulo:"Vendas", valor:120, antes:100, melhor:"maior"},{rotulo:"Espera", valor:420, formato:"segundos", meta:300, melhor:"menor", detalhe:"Pico de manhã", pedido:"Veja a espera por hora"}]}/>')
+    expect(container.textContent).toContain('20%')
+    expect(screen.getByText(/Fora da meta/)).toBeInTheDocument()
+    expect(screen.queryByText('Pico de manhã')).toBeNull()
+    fireEvent.click(botao(/Espera/))
+    expect(screen.getByText('Pico de manhã')).toBeInTheDocument()
+    fireEvent.click(botao('Perguntar sobre isto'))
+    expect(pedir).toHaveBeenCalledWith('Veja a espera por hora')
+  })
+  it('etapas: a que pede revisão já vem aberta, e tocar em outra troca o detalhe', () => {
+    ver('<stages dados={[{nome:"Novo", valor:8, significa:"Acabou de chegar"},{nome:"Pós", valor:1, estado:"rever", significa:"Quase vazia", fazer:"Tirar do funil"},{nome:"Compareceu", valor:33, estado:"ganho", significa:"Veio"}]}/>')
+    expect(screen.getByText('Quase vazia')).toBeInTheDocument()
+    fireEvent.click(botao(/Novo/))
+    expect(screen.getByText('Acabou de chegar')).toBeInTheDocument()
+    expect(screen.queryByText('Quase vazia')).toBeNull()
+  })
+  it('o fluxo é testável: a resposta leva à próxima pergunta, e o desvio encerra', () => {
+    const flow = '<flow dados={[{titulo:"É urgente?", desvio:{quando:"sim", titulo:"Chamar na hora"}},{titulo:"Envolve dinheiro?", desvio:{quando:"sim", titulo:"Financeiro"}},{titulo:"A IA resolve"}]}/>'
+    ver(flow)
+    fireEvent.click(botao('não'))
+    expect(screen.getByRole('group', { name: 'Envolve dinheiro?' })).toBeInTheDocument()
+    fireEvent.click(botao('sim'))
+    expect(screen.getByText('Resultado: Financeiro')).toBeInTheDocument()
+    fireEvent.click(botao('Testar outro caso'))
+    fireEvent.click(botao('não'))
+    fireEvent.click(botao('não'))
+    expect(screen.getByText('Resultado: A IA resolve')).toBeInTheDocument()
+  })
+  it('a escala soma as horas de cada pessoa e filtra por ela', () => {
+    const { container } = ver('<schedule dados={[{dia:"Seg", pico:true, turnos:[{hora:"7h às 13h", quem:["Ana","Beto"]},{hora:"13h às 19h", quem:["Caio"]}]},{dia:"Ter", turnos:[{hora:"7h às 13h", quem:["Ana"]}]}]}/>')
+    expect(botao(/^Ana/).textContent).toContain('12')
+    fireEvent.click(botao(/^Caio/))
+    expect(container.querySelectorAll('.c5-ui-turno[data-apagado]')).toHaveLength(2)
+    expect(container.querySelectorAll('.c5-ui-turno[data-aceso]')).toHaveLength(1)
+  })
+  it('o simulador refaz a conta, diz o que falta, aplica o atalho e volta ao de hoje', () => {
+    ver('<simulator rotulo="Encomendas" meta={300} campos={[{id:"p", rotulo:"Pedidos", valor:600, min:300, max:1200},{id:"t", rotulo:"Compram", valor:30, min:10, max:70, sufixo:"%"}]} conta={(v) => v.p * v.t / 100} atalhos={[{rotulo:"Vender melhor", valores:{t:51}}]}/>')
+    expect(screen.getByText('Faltam 120 para a meta')).toBeInTheDocument()
+    fireEvent.click(botao('Vender melhor'))
+    expect(screen.getByText('Passa da meta em 6')).toBeInTheDocument()
+    fireEvent.click(botao('Voltar ao de hoje'))
+    expect(screen.getByText('Faltam 120 para a meta')).toBeInTheDocument()
+  })
+  it('comparação marca a recomendada, e o botão abre a tela ou manda o pedido', () => {
+    ver('<compare escolhida={0} opcoes={[{titulo:"Forno", pros:["Quente"], contras:[], pedido:"Planeje o forno"},{titulo:"Fora", pros:[], contras:["Frio"]}]}/>\n\n<button abrir="funis">Abrir Funis</button>')
+    expect(screen.getByRole('region', { name: 'Forno' }).textContent).toContain('Recomendo')
+    fireEvent.click(botao('Escolher este'))
+    expect(pedir).toHaveBeenCalledWith('Planeje o forno')
+    expect(screen.getByText('Abrir Funis')).toBeInTheDocument()
+  })
+  it('o valor que a resposta supôs aparece escrito como suposição', () => {
+    ver('<simulator campos={[{id:"a", rotulo:"Preço", valor:18000, min:1, max:30000, suposto:true}]} conta={(v) => v.a}/>')
+    expect(screen.getByText('suposição')).toBeInTheDocument()
+  })
+  it('com a aba em segundo plano, o número não fica parado em zero', () => {
+    vi.useFakeTimers()
+    const quadros = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
+    try {
+      const { container } = ver('<numbers dados={[{rotulo:"Vendas", valor:79}]}/>')
+      act(() => { vi.advanceTimersByTime(1000) })
+      expect(container.querySelector('.c5-num [aria-hidden]')!.textContent).toBe('79')
+    } finally { quadros.mockRestore(); vi.useRealTimers() }
   })
 })

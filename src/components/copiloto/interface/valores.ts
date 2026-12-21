@@ -1,0 +1,41 @@
+// O que os componentes da resposta usam para ler as propriedades: quem escreve é o modelo, e tudo pode faltar ou vir torto.
+
+import type { CSSProperties } from 'react'
+import { fmt } from './contexto'
+
+export type Props = Record<string, unknown>
+export const css = (o: Record<string, string>) => o as CSSProperties
+export const objetos = (v: unknown): Props[] => (Array.isArray(v) ? v.filter((x): x is Props => Boolean(x) && typeof x === 'object' && !Array.isArray(x)) : [])
+export const lista = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+/** O texto de uma propriedade. A citação `[F1]` sai: a peça já tem o selo da fonte. */
+export const str = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s*\[F\d{1,3}\]/g, '') : typeof v === 'number' ? fmt(v) : '')
+export const funcao = (v: unknown): ((x?: unknown) => void) | undefined => (typeof v === 'function' ? (v as (x?: unknown) => void) : undefined)
+
+const TOM: Record<string, string> = { bom: 'c5-ui-bom', atencao: 'c5-ui-atencao', ruim: 'c5-ui-ruim', fraco: 'c5-ui-fraco' }
+export const tom = (t: unknown) => (typeof t === 'string' && Object.hasOwn(TOM, t) ? TOM[t] : undefined)
+export const cor = (i: number) => `var(--ui-d${(i % 5) + 1})`
+/** Um número para o texto: a chave guardada no navegador não leva o que está escrito. */
+export const resumo = (t: string): string => { let h = 5381; for (let i = 0; i < t.length; i += 1) h = (h * 33 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36) }
+
+/** As telas do app que a resposta pode abrir. Nome fora da lista não vira botão. */
+const TELAS: Readonly<Record<string, string>> = {
+  inicio: '/home', dashboard: '/dashboard', conversas: '/conversations', contatos: '/contacts', funis: '/pipelines', campanhas: '/campaigns',
+  planos: '/planos', agentes: '/agents', equipe: '/team', automacoes: '/automations', configuracoes: '/settings', suporte: '/support',
+}
+export const telaDe = (v: unknown): string | null => {
+  const t = str(v).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  return Object.hasOwn(TELAS, t) ? TELAS[t] : null
+}
+/** "Horário das 7h às 13h" → 6. Nulo: não dá para saber. */
+export function horasDe(v: unknown): number | null {
+  const m = /(\d{1,2})(?:h|:)?(\d{2})?\s*(?:às|as|a|-|–|até)\s*(\d{1,2})(?:h|:)?(\d{2})?/i.exec(str(v))
+  if (!m) return null
+  const h = Number(m[3]) + Number(m[4] ?? 0) / 60 - Number(m[1]) - Number(m[2] ?? 0) / 60
+  return h > 0 && h <= 24 ? h : null
+}
+/** Os minutos do dia em "09:30", "9h30" ou "9h". Nulo: não é hora. */
+export function minutosDe(v: unknown): number | null {
+  const m = /^\s*(\d{1,2})\s*(?:h|:)\s*(\d{2})?\b/i.exec(str(v))
+  const t = m ? Number(m[1]) * 60 + Number(m[2] ?? 0) : null
+  return t !== null && t < 1440 ? t : null
+}
