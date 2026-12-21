@@ -5,10 +5,11 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { SeloDeFonte } from './SeloDeFonte'
 
-function emLinha(s: string, chave: string): ReactNode[] {
+/** Negrito, itálico, código e selo de fonte dentro de uma linha. */
+export function emLinha(s: string, chave: string): ReactNode[] {
   const partes: ReactNode[] = []
   // Onda 5, §6.3: `[F3]` é a citação da fonte do número.
-  const re = /(`[^`]+`|\*\*[^*]+\*\*|\[F\d{1,3}\])/g
+  const re = /(`[^`]+`|\*\*[^*]+\*\*|(?<![\p{L}\p{N}*])\*(?![\s*])[^*\n]{1,600}(?<!\s)\*(?![\p{L}\p{N}*])|\[F\d{1,3}\])/gu
   let ultimo = 0
   let m: RegExpExecArray | null
   let n = 0
@@ -19,7 +20,8 @@ function emLinha(s: string, chave: string): ReactNode[] {
       ? <SeloDeFonte key={`${chave}-${n++}`} codigo={t.slice(1, -1)} />
       : t.startsWith('`')
       ? <code key={`${chave}-${n++}`} className="rounded bg-surface-800 px-1 py-0.5 text-[0.9em] text-surface-100">{t.slice(1, -1)}</code>
-      : <strong key={`${chave}-${n++}`} className="font-semibold text-surface-50">{t.slice(2, -2)}</strong>)
+      : !t.startsWith('**') ? <em key={`${chave}-${n++}`}>{emLinha(t.slice(1, -1), `${chave}-${n}i`)}</em>
+      : <strong key={`${chave}-${n++}`} className="font-semibold text-surface-50">{emLinha(t.slice(2, -2), `${chave}-${n}n`)}</strong>)
     ultimo = m.index + t.length
   }
   if (ultimo < s.length) partes.push(s.slice(ultimo))
@@ -51,9 +53,12 @@ const LINHA_DA_PASTA = /^[ \t]*(?:[-*][ \t]+)?(?:(?:os|o)[ \t]+)?arquivos?[ \t]+
 /** No meio da frase ("o relatório está pronto em /mnt/session/outputs/"), sai só o "em <pasta>". */
 const EM_PASTA = /[ \t]*(?:em|na pasta)[ \t]+`?\/mnt\/session\/outputs\/?`?(?=[ \t.,;:!?)]|$)/gim
 
+/** O endereço interno de um objeto (`[Ver a campanha](oryon://campanhas/<id>)`) não abre no chat: fica só o texto do link. */
+const LINK_INTERNO = /\[([^\]\n]{1,200})\]\(oryon:\/\/[^)\s]{0,300}\)/g
+
 /** Troca `/mnt/session/outputs/pasta/relatorio.pdf` por `relatorio.pdf`, sem levar a pontuação final da frase. */
 export function semCaminhoTecnico(texto: string): string {
-  return texto.replace(LINHA_DA_PASTA, '').replace(EM_PASTA, '').replace(CAMINHO_DE_SAIDA, (caminho) => {
+  return texto.replace(LINK_INTERNO, '$1').replace(LINHA_DA_PASTA, '').replace(EM_PASTA, '').replace(CAMINHO_DE_SAIDA, (caminho) => {
     const pontuacao = caminho.match(/[.,;:!?]+$/)?.[0] ?? ''
     const limpo = caminho.slice(0, caminho.length - pontuacao.length)
     return (limpo.split('/').pop() || limpo) + pontuacao

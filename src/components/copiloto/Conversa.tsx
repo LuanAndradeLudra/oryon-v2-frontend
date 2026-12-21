@@ -44,9 +44,11 @@ import { IconeC5 } from './IconesDoCopiloto'
 import { IconeRamo, Marca } from './Marca'
 import { avisar } from './avisos'
 import { apagarRascunhos, gravarRascunho, lerRascunho } from './rascunhos'
+import { guardaDaConversa } from './interface/guardado'
 import './v5.css'
 import './v5-app.css'
 import './blocos/blocos.css'
+import './interface/interface.css'
 
 // Onda 6, §4: a folha do documento traz os gráficos (recharts); só carrega quando a pessoa abre um documento.
 const FolhaDoDocumento = lazy(() => import('./FolhaDoDocumento'))
@@ -802,7 +804,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
               const ultimo = i === turnosNaTela.length - 1
               const v = conversaId ? versoes.find((x) => x.seq === t.seq) : undefined
               const navegacao = v ? { atual: v.atual, total: v.ids.length, aoIr: (i: number) => { if (v.ids[i]) aoMudarConversa(v.ids[i]) } } : undefined
-              return <DesenhosDaConversa.Provider key={i} value={desenhos}><Turno t={t} documentos={c.estado.documentos} documentoAberto={documentoNaFolha?.documentoId ?? null} ultimo={ultimo} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} artefatoAberto={mostrado} arquivoAberto={arquivoNaFolha?.id ?? null} encaixado={ultimo && Boolean(pendente)} versoes={navegacao} previas={previas} versoesDosArquivos={versoesDosArquivos} /></DesenhosDaConversa.Provider>
+              return <DesenhosDaConversa.Provider key={i} value={desenhos}><Turno t={t} documentos={c.estado.documentos} documentoAberto={documentoNaFolha?.documentoId ?? null} ultimo={ultimo} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} artefatoAberto={mostrado} arquivoAberto={arquivoNaFolha?.id ?? null} encaixado={ultimo && Boolean(pendente)} versoes={navegacao} previas={previas} versoesDosArquivos={versoesDosArquivos} guarda={guardaDaConversa(pessoa, conversaId)} /></DesenhosDaConversa.Provider>
             })}
             {conversaId && !c.conectado && turnosNaTela.length === 0 && <EsqueletoDaConversa />}
             {conversaId && c.caiu && <div className="c5-faixa" role="status"><Marca estado="vivo" tamanho={16} /><span>Reconectando… o que eu já fiz continua salvo.</span></div>}

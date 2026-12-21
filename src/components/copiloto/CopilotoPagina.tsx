@@ -38,6 +38,7 @@ import { aquecerCopiloto } from './aquecer'
 import './v5.css'
 import './v5-app.css'
 import './blocos/blocos.css'
+import './interface/interface.css'
 
 interface ListaDaBarra {
   /** A primeira página (nula até chegar). */

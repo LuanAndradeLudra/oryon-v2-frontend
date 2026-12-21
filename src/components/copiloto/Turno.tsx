@@ -17,11 +17,12 @@ import { CartaoPerguntas, type RespostaDoCartao } from './CartaoPerguntas'
 import { SEQ_SAINDO } from './saindo'
 import { separarResposta, textoAoVivo, textoDoRebaixamento, type TurnoNaTela } from './estado'
 import { OrigemDosNumeros } from './Origem'
+import { ParteDaResposta } from './ParteDaResposta'
+import { partesDaResposta } from './partesDaResposta'
 import { CartaoDoFormulario, type ChamarDoFormulario } from './Formulario'
 import { codigosDasFontes, fontesPorCodigo } from './fontes'
 import { FontesDoTurno } from './SeloDeFonte'
 import type { EstadoDaPrevia } from './previas'
-import { TextoRico } from './TextoRico'
 import { CartaoDeArtefato, MontandoArtefato } from './Artefatos'
 import { CartaoDoDocumento } from './CartaoDoDocumento'
 import type { DocumentoNaTela } from './documentos'
@@ -29,7 +30,6 @@ import type { Artefato } from './leitorDeArtefatos'
 import { BlocoNaResposta, PlantaDoBloco } from './blocos/Blocos'
 import { Desenho } from './blocos/Desenho'
 import { useDesenhosDaConversa } from './blocos/desenhos'
-import { segmentosAoVivo, segmentosDaResposta } from './blocos/segmentos'
 import { mensagemEmTexto } from './blocos/texto'
 import { tamanhoLegivel } from './anexosNaCaixa'
 import { GLIFO_DO_ARQUIVO, NOME_DO_VISUALIZADOR, visualizadorDoArquivo, type ArquivoDoCopiloto } from './arquivosGerados'
@@ -89,20 +89,6 @@ function useDepoisDe(ativo: boolean, ms: number) {
 }
 /** Quanto o texto fica pronto antes de a tela dizer que está conferindo os valores. */
 const ESPERA_DO_CONFERINDO_MS = 600
-
-/** O texto que ainda está sendo escrito: sem animação; o texto gravado o substitui. */
-function TextoAoVivo({ blocos }: { blocos: Array<{ bloco: number; texto: string }> }) {
-  return (
-    <>
-      {blocos.map((b) => segmentosAoVivo(b.texto).map((sg, i) => (
-        // O cartão do artefato e o bloco só aparecem com a mensagem gravada; até lá, "montando".
-        sg.tipo === 'texto' ? <TextoRico key={`${b.bloco}-${i}`} texto={sg.texto} />
-          : sg.tipo === 'montando_bloco' ? <PlantaDoBloco key={`${b.bloco}-${i}`} visual={sg.visual} />
-            : <MontandoArtefato key={`${b.bloco}-${i}`} />
-      )))}
-    </>
-  )
-}
 
 export function LinhaAguarda() {
   return <div className="c5-aguarda c5-entra"><Marca estado="espera" tamanho={14} /><span>Esperando a sua decisão na caixa abaixo</span><IconeC5 nome="chev" className="c5-seta-baixo" /></div>
@@ -196,8 +182,10 @@ function Pedido({ t, aoEditar, versoes }: { t: TurnoNaTela; aoEditar?: (texto: s
   )
 }
 
-export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, documentos, documentoAberto = null, encaixado = false, versoes, previas = {}, versoesDosArquivos = {} }: {
+export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, documentos, documentoAberto = null, encaixado = false, versoes, previas = {}, versoesDosArquivos = {}, guarda }: {
   t: TurnoNaTela
+  /** Onde fica, neste navegador, o que a pessoa mexeu nas respostas (`guardaDaConversa`). */
+  guarda?: string
   /** Onda 4, §5: a versão de cada arquivo da conversa, pelo id ("versão 2 de 3"). */
   versoesDosArquivos?: Record<string, { versao: number; de: number }>
   versoes?: VersoesDoPedido
@@ -260,20 +248,21 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
           .map((a) => <CartaoAprovacao key={a.acaoId} a={a} previa={previas[a.acaoId]} aoBuscarPrevia={() => acoes.buscarPrevia?.(a.acaoId)} aoDecidir={(d) => acoes.decidir(a.acaoId, d)} aoPedir={(pedido) => acoes.repetir(pedido, undefined, { avancado: true })} desfazerBloqueado={acoes.cartaoAberto} />)}
         {mostrarAguarda && <LinhaAguarda />}
 
-        {resposta.map((m) => segmentosDaResposta(m.texto, m.seq, m.blocos).map((sg, i) => {
-          const chave = `${m.seq}-${i}`
-          if (sg.tipo === 'texto') return <TextoRico key={chave} texto={sg.texto} className={m.seq >= aoVivoDesde ? 'c5-texto-novo' : undefined} />
-          if (sg.tipo === 'bloco') return <BlocoNaResposta key={chave} b={sg.bloco} conferir={sg.conferir} aoPedir={acoes.pedirDoBloco} />
-          if (sg.tipo !== 'artefato') return <MontandoArtefato key={chave} />
-          const a = sg.artefato
-          return <CartaoDeArtefato key={chave} a={a} versao={acoes.versaoDoArtefato(a)} aberto={artefatoAberto?.chave === a.chave && artefatoAberto.seq === a.seq} aoAbrir={() => acoes.abrirArtefato(a)} />
-        }))}
+        {partesDaResposta(resposta, aoVivo).map((p) => (
+          <ParteDaResposta key={p.chave} parte={p} nova={(p.mensagem?.seq ?? 0) >= aoVivoDesde} guarda={guarda && `${guarda}${t.seq}|`} aoPedir={acoes.pedirDoBloco} desenhar={(sg, chave) => {
+            if (sg.tipo === 'bloco') return <BlocoNaResposta key={chave} b={sg.bloco} conferir={sg.conferir} aoPedir={acoes.pedirDoBloco} />
+            // O cartão do artefato e o bloco só aparecem com a mensagem gravada; até lá, a planta deles.
+            if (sg.tipo === 'montando_bloco') return <PlantaDoBloco key={chave} visual={sg.visual} />
+            if (sg.tipo !== 'artefato' || !p.mensagem) return <MontandoArtefato key={chave} />
+            const a = sg.artefato
+            return <CartaoDeArtefato key={chave} a={a} versao={acoes.versaoDoArtefato(a)} aberto={artefatoAberto?.chave === a.chave && artefatoAberto.seq === a.seq} aoAbrir={() => acoes.abrirArtefato(a)} />
+          }} />
+        ))}
 
         {(resposta.length > 0 || t.fim) && soltos.map((d) => <Desenho key={d.id} id={d.id} />)}
 
         {documentos?.filter((d) => d.turnoSeq === t.seq).map((d) => <CartaoDoDocumento key={d.documentoId} d={d} aberto={documentoAberto === d.documentoId} aoAbrir={() => acoes.abrirDocumento?.(d)} />)}
 
-        {aoVivo.length > 0 && <TextoAoVivo blocos={aoVivo} />}
         {emAndamento && t.tentando !== undefined && <div role="status" className="c5-fim-turno"><Marca estado="vivo" tamanho={14} />Tentando de novo…</div>}
         {conferindo && <div role="status" className="c5-fim-turno"><Marca estado="vivo" tamanho={14} />Conferindo os valores…</div>}
 

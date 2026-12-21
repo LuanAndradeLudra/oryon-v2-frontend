@@ -139,7 +139,8 @@ export interface ItemDaFila {
 /** Fase 12: Configurações do Copiloto → Personalização (o /perfil.md na memória da pessoa). */
 export interface PerfilDoCopiloto {
   tamanho: 'curtas' | 'equilibradas' | 'detalhadas'
-  formato: 'tabela' | 'grafico' | 'texto'
+  /** 21/12: tomou o lugar de `formato` (tabela, gráfico ou texto). */
+  visual: 'completo' | 'simples'
   sobre: string
 }
 

@@ -3,6 +3,8 @@
 
 import { textoLegivel } from '../leitorDeArtefatos'
 import { numeroEmPortugues, valorEmTexto, type Formato } from '../documentos'
+import { lugarDaCerca, textoDaInterface } from '../interface/palavras'
+import type { InterfaceGravada } from '../interface/tipos'
 import type { ResultadoDaLeitura } from './ponte'
 import { semCercas } from './segmentos'
 import type { BlocoDoChat, BlocoGravado, ItemDeNumeros, Medida, Periodo } from './tipos'
@@ -77,12 +79,16 @@ export const estimativaEscrita = (e: { de: number; ate?: number; unidade: string
   `${numeroEmPortugues(e.de)}${e.ate === undefined ? '' : ` a ${numeroEmPortugues(e.ate)}`} ${e.unidade}`
 
 /** A mensagem inteira em texto (copiar a resposta, exportar a conversa): cada bloco em palavras, sem cerca nenhuma. */
-export function mensagemEmTexto(m: { texto: string; blocos?: readonly BlocoGravado[] }): string {
+export function mensagemEmTexto(m: { texto: string; blocos?: readonly BlocoGravado[]; ui?: InterfaceGravada }): string {
+  const cercas: string[] = []
   let out = ''
   let de = 0
   for (const b of m.blocos ?? []) {
-    out += semCercas(m.texto.slice(de, b.inicio)) + (b.bloco ? textoDoBloco(b.bloco) : '')
+    const escrito = b.bloco ? textoDoBloco(b.bloco) : ''
+    // Na interface, o bloco entra pelo lugar dele: uma chave no texto dele não é código.
+    out += semCercas(m.texto.slice(de, b.inicio)) + (m.ui ? lugarDaCerca(cercas.push(escrito) - 1) : escrito)
     de = b.fim
   }
-  return textoLegivel(out + semCercas(m.texto.slice(de))).replace(/\n{3,}/g, '\n\n')
+  out = textoLegivel(out + semCercas(m.texto.slice(de)))
+  return (m.ui ? textoDaInterface(out, cercas) : out).replace(/\n{3,}/g, '\n\n')
 }

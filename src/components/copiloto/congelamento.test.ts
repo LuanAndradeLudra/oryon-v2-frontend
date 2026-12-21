@@ -25,7 +25,7 @@ function rodarComPrazo<T>(corpo: string, dados: unknown, prazoMs: number): Promi
         resolveDir: workerData.raiz, loader: 'ts',
       },
       bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', logLevel: 'silent',
-      alias: { '@': path.join(workerData.raiz, 'src') },
+      alias: { '@': path.join(workerData.raiz, 'src'), 'lucide-react-original': path.join(workerData.raiz, 'node_modules/lucide-react') },
       // Só carregam quando há desenho escrito (CSS e o kit da caixa isolada): ficam fora do pacote.
       external: ['./CaixaDoDesenho', '@/components/genui/*'],
       define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{"MODE":"test"}' },
