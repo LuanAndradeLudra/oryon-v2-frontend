@@ -38,6 +38,8 @@ export const CATALOGO: Readonly<Record<string, readonly string[]>> = {
   heatmap: ['linhas', 'colunas', 'valores', 'formato', 'fonte'], table: ['colunas', 'linhas', 'fonte'],
   matrix: ['opcoes', 'recomendada', 'linhas'],
   steps: ['dados', 'marcar'], calendar: ['mes', 'dados'], people: ['dados', 'fonte'], message: [],
+  // As cores de um site ou de uma marca: só aqui o código da cor vale.
+  palette: ['dados', 'fonte'],
   slider: ['rotulo', 'valor', 'aoMudar', 'min', 'max', 'passo', 'sufixo'], choice: ['rotulo', 'valor', 'aoMudar', 'opcoes'],
   checkbox: ['rotulo', 'detalhe', 'valor', 'aoMudar'], button: ['aoClicar', 'pedido', 'abrir'],
   // Só a tela escreve esta: o lugar de um bloco ou de um artefato no meio da resposta.

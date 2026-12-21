@@ -18,7 +18,7 @@ const MAX_DO_RESULTADO = 2_000
 const MAX_DO_TEXTO = 4_000
 
 /** As propriedades que a pessoa lê. */
-const LIDAS: ReadonlySet<string> = new Set(['titulo', 'sub', 'rotulo', 'detalhe', 'valor', 'nome', 'texto', 'quando', 'ganho', 'alt', 'pedido', 'sufixo', 'resumo', 'significa', 'fazer', 'parado', 'segue', 'comparado', 'hora', 'dia', 'pros', 'contras'])
+const LIDAS: ReadonlySet<string> = new Set(['titulo', 'sub', 'rotulo', 'detalhe', 'valor', 'nome', 'texto', 'quando', 'ganho', 'alt', 'pedido', 'sufixo', 'resumo', 'significa', 'fazer', 'parado', 'segue', 'comparado', 'hora', 'dia', 'pros', 'contras', 'uso'])
 const FUNCOES_DE_MATH: ReadonlySet<string> = new Set(['abs', 'ceil', 'floor', 'max', 'min', 'pow', 'round', 'sign', 'sqrt', 'trunc', 'sin', 'cos', 'tan', 'atan2', 'hypot'])
 const DE_LISTA: ReadonlySet<string> = new Set(['map', 'filter', 'reduce', 'slice', 'join', 'includes', 'indexOf', 'find', 'findIndex', 'some', 'every', 'concat', 'flat', 'flatMap', 'at', 'lastIndexOf'])
 const DE_TEXTO: ReadonlySet<string> = new Set(['toUpperCase', 'toLowerCase', 'slice', 'includes', 'trim', 'startsWith', 'endsWith', 'split', 'replace', 'padStart'])

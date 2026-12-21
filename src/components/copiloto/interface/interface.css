@@ -110,6 +110,20 @@
 /* Números */
 .c5-ui-numeros { display:grid; grid-template-columns:repeat(var(--c), minmax(0, 1fr)); gap:10px; --c:2; }
 .c5-ui-numeros[data-n="1"] { --c:1; } .c5-ui-numeros[data-n="3"] { --c:3; }
+/* As cores de um site: a amostra tem borda, para o branco e o preto aparecerem nos dois temas. */
+.c5-ui-cores { display:grid; grid-template-columns:repeat(auto-fill, minmax(128px, 1fr)); gap:10px; padding:0; list-style:none; }
+.c5-ui-cores li { display:grid; min-width:0; }
+.c5-ui-cores button { display:grid; align-content:start; gap:2px; min-width:0; padding:8px 8px 12px; border:1px solid var(--borda); border-radius:16px; background:var(--ui-superficie); text-align:left; font-size:13px; overflow-wrap:anywhere; transition:border-color var(--dur-2) ease; }
+.c5-ui-cores button:hover, .c5-ui-cores button[aria-expanded="true"] { border-color:var(--borda2); }
+.c5-ui-cores i { display:block; height:64px; margin-bottom:8px; border:1px solid var(--borda2); border-radius:10px; background:var(--amostra); }
+.c5-ui-cores b, .c5-ui-cores code, .c5-ui-cores small { padding:0 4px; }
+.c5-ui-cores b { font-weight:600; }
+.c5-ui-cores code { font-family:inherit; font-size:12px; color:var(--tx2); }
+.c5-ui-cores small { font-size:12px; line-height:1.45; color:var(--tx3); }
+.c5-ui-faixa-de-cores { display:flex; height:20px; overflow:hidden; border:1px solid var(--borda2); border-radius:8px; }
+.c5-ui-faixa-de-cores > i { flex:var(--p) 1 0; min-width:2px; background:var(--amostra); }
+.c5-ui-contraste { display:flex; flex-wrap:wrap; gap:8px; }
+.c5-ui-contraste > span { padding:6px 12px; border:1px solid var(--borda2); border-radius:8px; background:var(--amostra); font-size:13px; font-weight:600; }
 /* Cinco: três em cima e dois embaixo, sem buraco. */
 .c5-ui-numeros[data-n="5"] { --c:6; } .c5-ui-numeros[data-n="5"] > * { grid-column:span 2; } .c5-ui-numeros[data-n="5"] > :nth-child(n+4) { grid-column:span 3; }
 /* O cartão que abre avisa que abre. */

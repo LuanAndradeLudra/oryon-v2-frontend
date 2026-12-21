@@ -363,6 +363,24 @@ describe('os componentes prontos', () => {
     expect(pedir).toHaveBeenCalledWith('Planeje o forno')
     expect(screen.getByText('Abrir Funis')).toBeInTheDocument()
   })
+  it('a paleta mostra a cor de verdade, copia o código e diz se serve para texto; código torto não entra', () => {
+    const copiar = vi.fn(async () => undefined)
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText: copiar } }))
+    try {
+      const { container } = ver('<palette dados={[{cor:"#5C8360", nome:"Marca", uso:"cabeçalho", parte:10},{cor:"#fff", parte:34.3},{cor:"red;background:url(x)"},{cor:"#12345"}]}/>')
+      const amostras = [...container.querySelectorAll<HTMLElement>('.c5-ui-cores i')].map((e) => e.style.getPropertyValue('--amostra'))
+      expect(amostras).toEqual(['#5c8360', '#ffffff'])
+      expect(screen.getByRole('img', { name: 'Marca: 10%; #ffffff: 34,3%' })).toBeInTheDocument()
+      fireEvent.click(botao(/Marca/))
+      expect(screen.getByText(/Branco em cima: 4,31 para 1, só para título grande/)).toBeInTheDocument()
+      fireEvent.click(botao('Copiar código'))
+      expect(copiar).toHaveBeenCalledWith('#5c8360')
+    } finally { vi.unstubAllGlobals() }
+  })
+  it('no desenho livre, a cor em código só vale quando o próprio desenho a escreve', () => {
+    const { container } = ver('<svg viewBox="0 0 200 100" alt="Cores">\n<rect x="0" y="0" width="40" height="40" fill="#5c8360"/>\n<rect x="50" y="0" width="40" height="40" fill="#ff0000"/>\n<text x="0" y="60">#5C8360, marca</text>\n</svg>')
+    expect([...container.querySelectorAll('rect')].map((r) => r.getAttribute('fill') === '#5c8360')).toEqual([true, false])
+  })
   it('o fluxo que termina em perda não fica com a cor de concluído', () => {
     const { container, unmount } = ver('<flow testar={false} dados={[{titulo:"Agendado"},{titulo:"Não veio", tom:"ruim"}]}/>')
     expect(container.querySelector('.c5-ui-fim')).toBeNull()

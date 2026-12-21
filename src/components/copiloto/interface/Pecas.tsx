@@ -21,6 +21,7 @@ import { Barras, Funil, Linha, Rosca, Tabela } from './Graficos'
 import { Icone } from './Icones'
 import { useLargura } from './medir'
 import { SEM_CONTA, type Peca } from './motor'
+import { PaletaDeCores } from './PaletaDeCores'
 import { Comparar, Escala, Etapas, Fluxo, LinhaDoTempo, Numeros, Simulador } from './Prontos'
 import { cor, css, funcao, lista, objetos, resumo, str, telaDe, tom, type Props } from './valores'
 
@@ -255,7 +256,7 @@ const soTexto = (f: readonly Peca[]): string => f.map((x) => ('m' in x ? x.m : s
 /** Texto e selo na mesma linha, dentro de um `<text>`, um `<title>` ou um botão. */
 const naLinha = (f: readonly Peca[]): ReactNode[] => f.map((x, i) => ('m' in x ? <Fragment key={i}>{emLinha(x.m, String(i))}</Fragment> : x.t === 'text' ? <span key={i} className={tom(x.p.tom)} style={estiloDoTexto(x.p)}>{naLinha(x.f)}</span> : <Uma key={i} n={x} />))
 /** Os que ocupam mais altura: o esqueleto já reserva o espaço deles. */
-const ALTOS = new Set(['box', 'svg', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'matrix', 'steps', 'calendar', 'people', 'numbers', 'stages', 'flow', 'timeline', 'schedule', 'compare', 'simulator'])
+const ALTOS = new Set(['box', 'svg', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'matrix', 'steps', 'calendar', 'people', 'numbers', 'stages', 'flow', 'timeline', 'schedule', 'compare', 'simulator', 'palette'])
 /** O nome da versão, escrito em negrito na primeira linha, não é parte da mensagem: vai em cima do balão. O negrito do WhatsApp é com um asterisco só. */
 function Mensagem({ texto }: { texto: string }) {
   const m = /^\*\*([^*\n]+)\*\*\s*\n/.exec(texto)
@@ -263,7 +264,7 @@ function Mensagem({ texto }: { texto: string }) {
 }
 const GRANDES = new Set(['2xl', '3xl', '4xl', '5xl'])
 const soNumeros = (f: readonly Peca[]): boolean => f.length > 1 && f.every((x) => 't' in x && x.t === 'stat')
-const DE_DADO = new Set(['box', 'svg', 'stat', 'goal', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'people', 'numbers', 'stages', 'flow', 'timeline', 'schedule', 'compare', 'simulator'])
+const DE_DADO = new Set(['box', 'svg', 'stat', 'goal', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'people', 'numbers', 'stages', 'flow', 'timeline', 'schedule', 'compare', 'simulator', 'palette'])
 
 function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
   const p = n.p
@@ -308,6 +309,7 @@ function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
     case 'steps': return <Passos p={p} />
     case 'calendar': return <Calendario p={p} />
     case 'people': return <Pessoas p={p} />
+    case 'palette': return <PaletaDeCores p={p} />
     case 'message': return <Mensagem texto={soTexto(n.f).trim()} />
     case 'slider': return <Deslizar p={p} />
     case 'choice': return <Escolha p={p} />

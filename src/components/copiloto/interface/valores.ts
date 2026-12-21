@@ -39,3 +39,10 @@ export function minutosDe(v: unknown): number | null {
   const t = m ? Number(m[1]) * 60 + Number(m[2] ?? 0) : null
   return t !== null && t < 1440 ? t : null
 }
+/** "#5C8360" ou "#fff", em seis dígitos. A transparência sai: a amostra é a cor cheia. Nulo: não é cor. */
+export function corDe(v: unknown): string | null {
+  const m = /^#([\da-f]{3,8})$/i.exec(String(v ?? '').trim())
+  if (!m || m[1].length === 5 || m[1].length === 7) return null
+  const h = m[1].toLowerCase()
+  return `#${h.length <= 4 ? [...h.slice(0, 3)].map((x) => x + x).join('') : h.slice(0, 6)}`
+}

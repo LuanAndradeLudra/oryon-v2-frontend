@@ -62,6 +62,7 @@ function linhasDe(n: Peca, cercas: readonly string[]): string[] {
     case 'steps': return objetos(p.dados).map((x, i) => `${i + 1}. ${juntar(str(x.quando), str(x.titulo), str(x.detalhe), str(x.ganho))}`)
     case 'calendar': return itens((x) => `dia ${str(x.dia)}: ${str(x.rotulo)}`)
     case 'people': return itens((x) => juntar(`${str(x.nome)}${x.valor === undefined ? '' : `: ${valor(x.valor, f)}`}`, str(x.detalhe)))
+    case 'palette': return [...itens((x) => juntar(str(x.cor), str(x.nome), str(x.uso), typeof x.parte === 'number' && `${valor(x.parte, 'porcento')} da tela`)), ...(cita ? [cita.trim()] : [])]
     case 'slider': return [`- ${str(p.rotulo)}: ${valor(p.valor)}${str(p.sufixo)} (a pessoa pode mudar)`]
     case 'choice': return [`- ${str(p.rotulo) || 'Opções'}: ${(Array.isArray(p.opcoes) ? p.opcoes : []).map((o) => str(o && typeof o === 'object' ? (o as Record<string, unknown>).rotulo : o)).join(', ')}`]
     case 'checkbox': return [`- [ ] ${str(p.rotulo)}${p.detalhe ? ` (${str(p.detalhe)})` : ''}`]
