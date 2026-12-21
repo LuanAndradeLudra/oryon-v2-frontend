@@ -14,6 +14,7 @@ import { Atividade } from './Atividade'
 import { BotoesDeAvaliacao, PerguntaDoMotivo } from './Avaliacao'
 import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
 import { CartaoPerguntas, type RespostaDoCartao } from './CartaoPerguntas'
+import { SEQ_SAINDO } from './saindo'
 import { separarResposta, textoAoVivo, textoDoRebaixamento, type TurnoNaTela } from './estado'
 import { OrigemDosNumeros } from './Origem'
 import { CartaoDoFormulario, type ChamarDoFormulario } from './Formulario'
@@ -242,7 +243,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   return (
     <FontesDoTurno.Provider value={{ porCodigo: fontesPorCodigo(t.conferencia?.fontes), conhecidos: codigosDasFontes(t.conferencia?.fontes) }}>
     <article className="c5-turno-wrap" aria-label={`Pedido: ${t.pedido}`}>
-      <Pedido t={t} versoes={versoes} aoEditar={acoes.editar ? (v) => acoes.editar!(t.seq, v) : undefined} />
+      <Pedido t={t} versoes={versoes} aoEditar={acoes.editar && t.seq !== SEQ_SAINDO ? (v) => acoes.editar!(t.seq, v) : undefined} />
       <div className="c5-turno c5-entra">
         {t.rotina && <SeloDaRotina />}
         {t.ponto && <PontoDaConversa p={t.ponto} />}
