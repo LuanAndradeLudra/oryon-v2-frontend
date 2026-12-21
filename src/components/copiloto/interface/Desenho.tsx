@@ -4,7 +4,7 @@
 import { Fragment, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { ajustarDesenho } from './ajustarDesenho'
-import { atributosDoSvg, caixaDoDesenho, tinta } from './aparencia'
+import { atributosDoSvg, caixaDoDesenho, tinta, tintaDeLetra } from './aparencia'
 import { MONTANDO } from './compilador'
 import type { Peca } from './motor'
 
@@ -37,7 +37,7 @@ export function Desenho({ n }: { n: Elemento }) {
     if (x.t === null || x.t === MONTANDO) return x.t === null ? <Fragment key={k}>{x.f.map(no)}</Fragment> : null
     const a = atributosDoSvg(x.p)
     const clicar = typeof x.p.aoClicar === 'function' ? { onClick: () => (x.p.aoClicar as () => void)(), className: 'c5-ui-clicavel', role: 'button', tabIndex: 0, onKeyDown: (e: { key: string; preventDefault: () => void }) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (x.p.aoClicar as () => void)() } } } : {}
-    if (x.t === 'text') return <text key={k} fill="var(--tx)" fontSize={13} {...a}>{texto(x.f)}</text>
+    if (x.t === 'text') { const letra = tintaDeLetra(x.p.fill ?? x.p.color) ?? 'var(--tx)'; return <text key={k} fontSize={14} {...a} fill={letra} data-letra={letra}>{texto(x.f)}</text> }
     if (x.t === 'title') return <title key={k}>{texto(x.f)}</title>
     if (x.t === 'g') return <g key={k} {...a} {...clicar}>{x.f.map(no)}</g>
     if (!FORMAS.has(x.t)) return null

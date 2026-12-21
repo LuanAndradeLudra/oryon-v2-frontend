@@ -8,21 +8,28 @@ type Props = Record<string, unknown>
 const TINTA: Readonly<Record<string, string>> = {
   teal: 'var(--ui-d1)', violet: 'var(--ui-d2)', amber: 'var(--ui-d3)', blue: 'var(--ui-d4)', pink: 'var(--ui-d5)',
   green: 'var(--ok)', orange: 'var(--warn)', red: 'var(--danger)', text: 'var(--tx)', muted: 'var(--tx2)', faint: 'var(--tx3)', line: 'var(--borda2)', track: 'var(--ui-trilho)',
-  surface: 'var(--ui-superficie)', white: '#fff', none: 'none', transparent: 'transparent', current: 'currentColor', currentColor: 'currentColor',
+  surface: 'var(--ui-superficie)', white: 'var(--ui-sobre)', none: 'none', transparent: 'transparent', current: 'currentColor', currentColor: 'currentColor',
 }
 /** Cor de preenchimento: mais funda, para o texto branco em cima ter contraste nos dois temas. */
-const FUNDO: Readonly<Record<string, string>> = { ...TINTA, teal: 'var(--ui-f1)', violet: 'var(--ui-f2)', amber: 'var(--ui-f3)', blue: 'var(--ui-f4)', pink: 'var(--ui-f5)', green: 'var(--ui-f6)', orange: 'var(--ui-f3)', muted: 'var(--ui-f8)', faint: 'var(--ui-f8)', red: 'var(--ui-f7)' }
+const FUNDO: Readonly<Record<string, string>> = { ...TINTA, teal: 'var(--ui-f1)', violet: 'var(--ui-f2)', amber: 'var(--ui-f3)', blue: 'var(--ui-f4)', pink: 'var(--ui-f5)', green: 'var(--ui-f6)', orange: 'var(--ui-f3)', muted: 'var(--ui-f8)', faint: 'var(--ui-f8)', red: 'var(--ui-f7)', white: 'var(--ui-celula)' }
 const CHEIAS = new Set(['teal', 'violet', 'amber', 'blue', 'pink', 'green', 'orange', 'red', 'muted', 'faint'])
 const da = (mapa: Readonly<Record<string, string>>, v: unknown): string | undefined => (typeof v === 'string' && Object.hasOwn(mapa, v) ? mapa[v] : undefined)
 export const tinta = (v: unknown): string | undefined => da(TINTA, v)
+/** A cor de uma letra. O branco só se lê sobre cor cheia, e lá `--tx` já é branco; a cor de fundo ou de linha não serve para ler. */
+const SO_DE_FORMA = new Set(['white', 'surface', 'track', 'line', 'none', 'transparent'])
+export const tintaDeLetra = (v: unknown): string | undefined => (SO_DE_FORMA.has(String(v)) ? 'var(--tx)' : tinta(v))
 export const fundo = (v: unknown): string | undefined => da(FUNDO, v)
 
 const n = (v: unknown): number | null => { const x = typeof v === 'string' && v.trim() ? Number(v) : v; return typeof x === 'number' && Number.isFinite(x) ? x : null }
 const entre = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v))
+/** A medida da casa mais perto da pedida (a escala do `interface.css`). */
+const daEscala = (x: number, escala: readonly number[]): number => escala.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a))
+const ESPACOS = [0, 2, 4, 8, 12, 16, 24] as const
 /** Espaço em passos de 4 px, como no Tailwind. */
-const passo = (v: unknown): number | undefined => { const x = n(v); return x === null ? undefined : entre(x, 0, 16) * 4 }
-const RAIO: Readonly<Record<string, number>> = { none: 0, sm: 6, md: 10, lg: 14, xl: 18, '2xl': 24, full: 999 }
-const raio = (v: unknown): number | undefined => (typeof v === 'string' && Object.hasOwn(RAIO, v) ? RAIO[v] : n(v) === null ? undefined : entre(n(v)!, 0, 999))
+const passo = (v: unknown): number | undefined => { const x = n(v); return x === null ? undefined : daEscala(entre(x, 0, 16) * 4, ESPACOS) }
+const RAIOS = [0, 8, 16, 999] as const
+const RAIO: Readonly<Record<string, number>> = { none: 0, sm: 8, md: 8, lg: 16, xl: 16, '2xl': 16, full: 999 }
+const raio = (v: unknown): number | undefined => (typeof v === 'string' && Object.hasOwn(RAIO, v) ? RAIO[v] : n(v) === null ? undefined : daEscala(entre(n(v)!, 0, 999), RAIOS))
 /** Medida: número em px ou porcentagem. */
 export const medida = (v: unknown, max = 900): string | undefined => {
   if (typeof v === 'string' && /^\d{1,3}(?:\.\d+)?%$/.test(v.trim())) return v.trim()
@@ -42,11 +49,11 @@ export function estiloDaCaixa(p: Props, naLinha: boolean): CSSProperties {
   const faixa = n(p.height) !== null && n(p.height)! <= 32
   const e: CSSProperties = {
     ...(colunas ? { display: 'grid', '--ui-colunas': String(entre(Math.round(colunas), 1, 12)) } as CSSProperties : { display: 'flex', flexDirection: linha ? 'row' : 'column' }),
-    gap: passo(p.gap) ?? (linha ? 16 : 10),
+    gap: passo(p.gap) ?? (linha ? 16 : 8),
     padding: passo(p.padding) ?? (cor && p.background !== 'transparent' && p.background !== 'none' && !faixa ? 16 : 0),
     background: cor,
-    color: tinta(p.color) ?? (CHEIAS.has(String(p.background)) ? '#fff' : undefined),
-    borderRadius: raio(p.radius) ?? (cor || p.border ? 14 : undefined),
+    color: tintaDeLetra(p.color) ?? (CHEIAS.has(String(p.background)) ? 'var(--ui-sobre)' : undefined),
+    borderRadius: raio(p.radius) ?? (cor || p.border ? 16 : undefined),
     border: p.border ? `1px solid ${tinta(p.border) ?? 'var(--borda2)'}` : undefined,
     alignItems: da(ALINHAR, p.align) ?? (linha && !colunas ? 'center' : undefined),
     justifyContent: da(ALINHAR, p.justify),
@@ -67,14 +74,14 @@ export function lugarDe(p: Props): CSSProperties | undefined {
   return { ...(flex === null ? {} : { flexGrow: Math.max(0, flex), flexShrink: 1, flexBasis: '0px' }), ...(span === null ? {} : { gridColumn: `span ${entre(Math.round(span), 1, 12)}` }), ...(width ? { width, flexShrink: width.endsWith('%') ? 1 : 0, maxWidth: '100%' } : {}) }
 }
 
-const TAMANHO: Readonly<Record<string, [number, number]>> = { xs: [12, 1.4], sm: [13, 1.5], md: [14, 1.55], base: [14, 1.55], lg: [17, 1.45], xl: [21, 1.3], '2xl': [28, 1.15], '3xl': [40, 1.05], '4xl': [58, 1], '5xl': [76, 0.95] }
+const TAMANHO: Readonly<Record<string, [number, number]>> = { xs: [12, 1.4], sm: [12, 1.4], md: [14, 1.5], base: [14, 1.5], lg: [20, 1.3], xl: [20, 1.3], '2xl': [32, 1.15], '3xl': [32, 1.15], '4xl': [32, 1.15], '5xl': [32, 1.15] }
 const PESO: Readonly<Record<string, number>> = { normal: 400, regular: 400, medium: 500, semibold: 600, bold: 600 }
 export function estiloDoTexto(p: Props): CSSProperties | undefined {
   const t = typeof p.size === 'string' && Object.hasOwn(TAMANHO, p.size) ? TAMANHO[p.size] : null
   const e: CSSProperties = {
-    ...(t ? { fontSize: t[0], lineHeight: t[1], ...(t[0] >= 28 ? { letterSpacing: '-.03em' } : {}) } : {}),
+    ...(t ? { fontSize: t[0], lineHeight: t[1], ...(t[0] >= 32 ? { letterSpacing: '-.03em' } : {}) } : {}),
     ...(typeof p.weight === 'string' && Object.hasOwn(PESO, p.weight) ? { fontWeight: PESO[p.weight] } : {}),
-    ...(tinta(p.color) ? { color: tinta(p.color) } : {}),
+    ...(tintaDeLetra(p.color) ? { color: tintaDeLetra(p.color) } : {}),
     ...(p.align === 'center' || p.align === 'right' || p.align === 'left' ? { textAlign: p.align } : {}),
   }
   return Object.keys(e).length ? e : undefined

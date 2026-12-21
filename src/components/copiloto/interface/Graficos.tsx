@@ -30,6 +30,7 @@ export function Barras({ p }: { p: Props }) {
   const vistas = todas ? ordem : ordem.slice(0, d.length > MUITOS + 2 ? MUITOS : d.length)
   const x = aberta === null ? null : d[aberta]
   const comAntes = antes.some((a) => a !== null)
+  const comDestaque = d.some((q) => q.destaque === true)
   return (
     <div className="c5-ui-grafico">
       {d.length > 4 && !jaOrdenada && <Comandos><Comando ativo={!maiores} aoClicar={() => setMaiores(false)}>Ordem original</Comando><Comando ativo={maiores} aoClicar={() => setMaiores(true)}>Maior primeiro</Comando></Comandos>}
@@ -42,7 +43,7 @@ export function Barras({ p }: { p: Props }) {
               <span className="c5-ui-nome"><bdi>{str(q.rotulo)}</bdi>{q.detalhe !== undefined && <small>{str(q.detalhe)}</small>}</span>
               <b className={cn('c5-num', tom(q.tom))}>{fmt(q.valor, q.formato ?? p.formato)}</b>
               <span className="c5-ui-trilho" aria-hidden="true">
-                <i className={cn(q.destaque === true && 'c5-ui-dest', v[i] < 0 && 'c5-ui-negativa')} style={css({ '--de': `${v[i] < 0 ? zero - larg : zero}%`, '--p': `${larg}%`, '--a': `${Math.min(k, 12) * 45}ms` })} />
+                <i className={cn(comDestaque && q.destaque !== true && 'c5-ui-resto', v[i] < 0 && 'c5-ui-negativa')} style={css({ '--de': `${v[i] < 0 ? zero - larg : zero}%`, '--p': `${larg}%`, '--a': `${Math.min(k, 12) * 45}ms` })} />
                 {antes[i] !== null && <u style={css({ '--p': `${zero + (antes[i]! / faixa) * 100}%` })} />}
                 {piso < 0 && <s style={css({ '--p': `${zero}%` })} />}
               </span>

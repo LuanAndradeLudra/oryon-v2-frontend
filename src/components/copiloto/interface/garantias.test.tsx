@@ -1,9 +1,12 @@
 // A garantia da tela: todo campo que o contrato promete mostrar aparece para a pessoa, direto ou com um toque. Peça nova sem
 // lugar para um campo falha aqui, e não numa conversa.
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fireEvent, render } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { CONTRATOS, type Campos } from './contrato'
+import { Icone } from './Icones'
 import { InterfaceDaResposta } from './InterfaceDaResposta'
 
 /** Uma peça com todos os campos preenchidos por palavras únicas. */
@@ -39,5 +42,14 @@ describe('todo campo do contrato aparece na tela', () => {
     }
     visto += [...container.querySelectorAll('[aria-label],[title]')].map((e) => ` ${e.getAttribute('aria-label') ?? ''} ${e.getAttribute('title') ?? ''}`).join('')
     expect(palavrasDe(p).filter((t) => !visto.includes(t))).toEqual([])
+  })
+})
+
+describe('os ícones', () => {
+  it('todo ícone escrito nos componentes existe na lista', () => {
+    const pasta = join(process.cwd(), 'src/components/copiloto/interface')
+    const nomes = new Set(readdirSync(pasta).filter((f) => f.endsWith('.tsx') && !f.includes('.test.')).flatMap((f) => [...readFileSync(join(pasta, f), 'utf8').matchAll(/(?:<Icone nome=|icone: )(?:"|')([\w-]+)/g)].map((m) => m[1])))
+    expect(nomes.size).toBeGreaterThan(3)
+    expect([...nomes].filter((nome) => !render(<Icone nome={nome} tamanho={16} />).container.querySelector('svg'))).toEqual([])
   })
 })

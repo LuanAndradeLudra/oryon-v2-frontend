@@ -150,6 +150,8 @@ function normalizada(t: string, p: Objeto): Objeto {
     if (props[k]?.tipo === 'dado' && typeof v === 'string' && props.formato && p.formato === undefined) { const f = numeroDoTexto(semCitacao(v))?.formato; if (f) out.formato = f }
   }
   if (fonte) out.fonte ??= fonte
+  // "Custo parado, em reais": a unidade dita no nome da peça vale para os números dela.
+  if (props.formato && out.formato === undefined && /\bem reais\b|\(R\$\)/i.test(`${emTexto(out.titulo)} ${emTexto(out.sub)}`)) out.formato = 'reais'
   for (const [k, c] of Object.entries(props)) {
     if (c.tipo !== 'lista' || !c.de || !Array.isArray(out[k])) continue
     const itens = (out[k] as Objeto[]).map((x) => semUnidadeErrada(x, out.formato))

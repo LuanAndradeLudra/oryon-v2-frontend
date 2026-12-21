@@ -10,17 +10,17 @@ import { Icone } from './Icones'
 import { comUnidade } from './normalizar'
 import { css, funcao, horasDe, jaDito, lista, minutosDe, objetos, str, tom, type Props } from './valores'
 
-/** A frase da diferença, e se ela é boa. Porcentagem muda em pontos; o resto, em porcentagem. */
+/** A frase da diferença, e se ela é boa. Porcentagem muda em pontos; o resto, em porcentagem, menos com valor negativo: de -3 para -19 são 16 a menos, e não "533%". */
 function diferenca(v: number, de: number, formato: unknown, menorMelhor: boolean): { texto: string; tom: string; sobe: boolean } | null {
   if (v === de) return { texto: 'igual', tom: 'fraco', sobe: true }
   const d = v - de
-  const texto = formato === 'porcento' ? `${F1.format(Math.abs(d))} ${Math.abs(d) === 1 ? 'ponto' : 'pontos'}` : de === 0 ? fmt(Math.abs(d), formato) : `${F1.format(Math.abs(d / de) * 100)}%`
+  const texto = formato === 'porcento' ? `${F1.format(Math.abs(d))} ${Math.abs(d) === 1 ? 'ponto' : 'pontos'}` : de <= 0 || v < 0 ? fmt(Math.abs(d), formato) : `${F1.format(Math.abs(d / de) * 100)}%`
   return { texto, tom: d > 0 === !menorMelhor ? 'bom' : 'ruim', sobe: d > 0 }
 }
 
 /** "outubro", "o mês passado", "02/10 a 31/10": outra data do mesmo dado. O resto ("com lembrete") é outro grupo. */
 const OUTRA_DATA = /\b(?:janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)(?![\p{L}])|\b(?:m[eê]s|meses|semanas?|dias?|anos?|per[ií]odo|trimestre|semestre|quinzena|ontem|antes|anterior(?:es)?|passad[oa]s?|[uú]ltim[oa]s?)(?![\p{L}])|\d{1,2}\/\d{1,2}|\b20\d{2}\b/iu
-/** Números lado a lado: cartões iguais, com a diferença e a meta calculadas aqui. */
+/** Os números: o primeiro é o principal, e os outros ficam ao lado, menores. A diferença e a meta são calculadas aqui. */
 export function Numeros({ p }: { p: Props }) {
   const d = objetos(p.dados)
   const [aberto, setAberto] = useState<number | null>(null)
@@ -28,32 +28,36 @@ export function Numeros({ p }: { p: Props }) {
   const quem = str(p.comparado)
   // Só entre datas do mesmo dado existe subir, cair, melhorar e piorar. Entre grupos, ou sem dizer com o quê, a diferença é só diferença.
   const noTempo = OUTRA_DATA.test(quem)
+  // Com vários números, o "contra outubro" é dito uma vez só, embaixo.
+  const umaVez = noTempo && d.filter((q) => num(q.valor) !== null && num(q.antes) !== null).length > 1
   const x = aberto === null ? null : d[aberto]
+  const um = (q: Props, i: number) => {
+    const v = num(q.valor)
+    const antes = num(q.antes)
+    const meta = num(q.meta)
+    const menor = q.melhor === 'menor'
+    const dif = v !== null && antes !== null ? diferenca(v, antes, q.formato, menor) : null
+    const bate = v !== null && meta !== null ? (menor ? v <= meta : v >= meta) : null
+    const classe = cn('c5-ui-numero', i === 0 && 'c5-ui-principal')
+    const dentro = (
+      <>
+        <bdi className="c5-ui-rotulo">{str(q.rotulo)}</bdi>
+        <Numero v={q.valor} formato={q.formato} className={tom(q.tom)} />
+        {dif && (noTempo
+          ? <span className={cn('c5-ui-dif', q.melhor !== undefined || bate !== null ? tom(dif.tom) : undefined)}>{dif.texto !== 'igual' && <Icone nome={dif.sobe ? 'arrow-up' : 'arrow-down'} tamanho={12} />}{dif.texto}{!umaVez && <span>{dif.texto === 'igual' ? `a ${quem}` : `contra ${quem}`}</span>}</span>
+          : <span className="c5-ui-dif"><span>{dif.texto === 'igual' ? 'igual' : `${dif.texto} ${dif.sobe ? 'acima' : 'abaixo'}`}{quem ? `; ${quem}: ` : ' de '}{fmt(antes, q.formato)}</span></span>)}
+        {meta !== null && <span className={cn('c5-ui-dif', tom(bate ? 'bom' : 'ruim'))}><Icone nome={bate ? 'check' : 'flag'} tamanho={12} />{bate ? 'Na meta' : 'Fora da meta'} <span>de {fmt(meta, q.formato)}</span></span>}
+        {str(q.nota) && <span className="c5-ui-dif"><span>{str(q.nota)}</span></span>}
+      </>
+    )
+    return str(q.detalhe) || str(q.pedido)
+      ? <button key={i} type="button" className={classe} aria-expanded={aberto === i} onClick={() => setAberto(aberto === i ? null : i)}>{dentro}</button>
+      : <div key={i} className={classe}>{dentro}</div>
+  }
   return (
     <div className="c5-ui-grafico">
-      <div className="c5-ui-numeros" data-n={d.length === 1 ? 1 : d.length === 5 ? 5 : d.length % 3 === 0 ? 3 : 2}>{d.map((q, i) => {
-        const v = num(q.valor)
-        const antes = num(q.antes)
-        const meta = num(q.meta)
-        const menor = q.melhor === 'menor'
-        const dif = v !== null && antes !== null ? diferenca(v, antes, q.formato, menor) : null
-        const bate = v !== null && meta !== null ? (menor ? v <= meta : v >= meta) : null
-        const temMais = Boolean(str(q.detalhe) || str(q.pedido))
-        const dentro = (
-          <>
-            <bdi className="c5-ui-rotulo">{str(q.rotulo)}</bdi>
-            <Numero v={q.valor} formato={q.formato} />
-            {dif && (noTempo
-              ? <span className={cn('c5-ui-dif', q.melhor !== undefined || bate !== null ? tom(dif.tom) : undefined)}>{dif.texto !== 'igual' && <Icone nome={dif.sobe ? 'arrow-up' : 'arrow-down'} tamanho={13} />}{dif.texto} <span>{dif.texto === 'igual' ? `a ${quem}` : `contra ${quem}`}</span></span>
-              : <span className="c5-ui-dif"><span>{dif.texto === 'igual' ? 'igual' : `${dif.texto} ${dif.sobe ? 'acima' : 'abaixo'}`}{quem ? `; ${quem}: ` : ' de '}{fmt(antes, q.formato)}</span></span>)}
-            {meta !== null && <span className={cn('c5-ui-dif', tom(bate ? 'bom' : 'ruim'))}><Icone nome={bate ? 'check' : 'flag'} tamanho={13} />{bate ? 'Na meta' : 'Fora da meta'} <span>de {fmt(meta, q.formato)}</span></span>}
-            {str(q.nota) && <span className="c5-ui-dif"><span>{str(q.nota)}</span></span>}
-          </>
-        )
-        return temMais
-          ? <button key={i} type="button" className="c5-ui-cartao c5-ui-numero" aria-expanded={aberto === i} onClick={() => setAberto(aberto === i ? null : i)}>{dentro}</button>
-          : <div key={i} className="c5-ui-cartao c5-ui-numero">{dentro}</div>
-      })}</div>
+      <div className="c5-ui-numeros">{um(d[0], 0)}{d.length > 1 && <div className="c5-ui-faixa">{d.slice(1).map((q, i) => um(q, i + 1))}</div>}</div>
+      {umaVez && <p className="c5-ui-legenda">Variação contra {quem}</p>}
       {x && <Detalhe titulo={str(x.rotulo)} texto={str(x.detalhe)} pedido={x.pedido} />}
     </div>
   )
@@ -74,7 +78,7 @@ export function Etapas({ p }: { p: Props }) {
     const fim = FIM[str(q.estado)]
     return (
       <li key={i} data-estado={str(q.estado) || undefined}>
-        <button type="button" aria-pressed={aberta === i} onClick={() => setAberta(aberta === i ? null : i)}>
+        <button type="button" className="c5-ui-celula" aria-pressed={aberta === i} onClick={() => setAberta(aberta === i ? null : i)}>
           <span className="c5-ui-etq">{fim ? <Icone nome={fim.icone} tamanho={13} /> : ordem}{q.estado === 'rever' && <em>rever</em>}{fim && <em>{fim.nome}</em>}</span>
           <span className="c5-ui-etapa-nome"><bdi>{str(q.nome)}</bdi></span>
           {q.valor !== undefined && <b className="c5-num">{fmt(q.valor)}</b>}
@@ -202,16 +206,13 @@ export function Escala({ p }: { p: Props }) {
     <div className="c5-ui-grafico">
       <Comandos>{[...pessoas].map(([n, s]) => <Comando key={n} ativo={quem === n} aoClicar={() => setQuem(quem === n ? null : n)}>{n} <span className="c5-num">{s.horas === null ? `${s.turnos} ${s.turnos === 1 ? 'turno' : 'turnos'}` : `${F1.format(s.horas)} h`}</span></Comando>)}</Comandos>
       <ul className="c5-ui-escala" style={{ '--n': String(d.length) } as CSSProperties}>{d.map((x, i) => {
-        // No dia de pico, o turno com mais gente é o que o olho procura.
-        const cheios = objetos(x.turnos).map((t) => nomesDe(t).length)
-        const reforco = x.pico === true ? cheios.indexOf(Math.max(...cheios)) : -1
         return (
         <li key={i} data-pico={x.pico === true || undefined}>
           <b><bdi>{str(x.dia)}</bdi>{x.pico === true && <em>pico</em>}</b>
           {objetos(x.turnos).map((t, k) => {
             const nomes = nomesDe(t)
             return (
-              <div key={k} className={cn('c5-ui-turno', k === reforco && 'c5-ui-cheio')} data-vazio={!nomes.length || undefined} data-apagado={(quem !== null && !nomes.includes(quem)) || undefined} data-aceso={(quem !== null && nomes.includes(quem)) || undefined}>
+              <div key={k} className="c5-ui-celula c5-ui-turno" data-vazio={!nomes.length || undefined} data-apagado={(quem !== null && !nomes.includes(quem)) || undefined} data-aceso={(quem !== null && nomes.includes(quem)) || undefined}>
                 <small className="c5-num">{str(t.hora)}</small>
                 {nomes.length ? nomes.map((n) => <span key={n} data-quem={quem === n || undefined}><bdi>{n}</bdi></span>) : <span>{str(t.nota) || 'sem turno'}</span>}
                 {nomes.length > 0 && str(t.nota) && <small>{emLinha(str(t.nota), 'n')}</small>}
@@ -236,7 +237,7 @@ export function Comparar({ p }: { p: Props }) {
     <div className="c5-ui-comparar" data-n={Math.min(3, d.length)}>{d.map((x, i) => {
       const n = x.numero && typeof x.numero === 'object' ? (x.numero as Props) : null
       return (
-        <section key={i} className="c5-ui-cartao" data-escolhida={i === escolhida || undefined} aria-labelledby={`${id}${i}`}>
+        <section key={i} className="c5-ui-celula" data-escolhida={i === escolhida || undefined} aria-labelledby={`${id}${i}`}>
           <header><h5 id={`${id}${i}`}><bdi>{str(x.titulo)}</bdi></h5>{i === escolhida && <em>Recomendo</em>}</header>
           {n && <p className="c5-ui-comparar-n"><b className="c5-num">{fmt(n.valor, n.formato)}</b> {str(n.rotulo)}</p>}
           {str(x.resumo) && <p>{emLinha(str(x.resumo), 'r')}</p>}
@@ -265,7 +266,7 @@ export function Simulador({ p }: { p: Props }) {
   const parte = (n: number) => css({ '--p': `${Math.max(0, Math.min(100, (n / teto) * 100))}%` })
   const falta = r !== null && meta !== null ? arred(meta) - arred(r) : null
   return (
-    <div className="c5-ui-cartao c5-ui-simulador">
+    <div className="c5-ui-simulador">
       <div className="c5-ui-resultado" aria-live="polite">
         <span className="c5-ui-rotulo">{str(p.rotulo) || 'Resultado'}</span>
         <strong className="c5-num">{r === null ? '–' : fmt(arred(r), p.formato)}</strong>

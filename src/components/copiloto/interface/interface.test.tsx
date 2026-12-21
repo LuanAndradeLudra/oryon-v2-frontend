@@ -182,7 +182,7 @@ describe('o que a bateria de 21/12 mostrou', () => {
   })
   it('a citação não aparece crua numa peça, e o nome da versão fica fora do balão', () => {
     const { container } = render(<InterfaceDaResposta texto={'<stat rotulo="A" valor={2} detalhe="antes 3 [F1]" fonte="F1"/>\n<message>\n**Versão 1 · Acolhedora**\nOlá, {{1}}! Sentimos **sua falta**.\n</message>'} />)
-    expect(container.querySelector('.c5-ui-dado')!.textContent).toBe('A22antes 3')
+    expect(container.querySelector('.c5-ui-numero')!.textContent).toBe('A22antes 3')
     expect(screen.getByRole('heading', { name: 'Versão 1 · Acolhedora' })).toBeInTheDocument()
     expect(container.querySelector('.c5-bolha')!.textContent).toContain('Sentimos *sua falta*')
     expect(container.querySelector('.c5-bolha')!.textContent).not.toContain('Versão')
@@ -225,10 +225,10 @@ describe('as peças pequenas', () => {
     const { container } = tela('<box background="teal" padding={5} radius="xl" gap={3}>\n<text size="2xl" weight="semibold" color="white">Oi</text>\n</box>\n<box background="url(https://x.y)" padding={9999} height="9999vh">\n<text color="red;position:fixed">Tchau</text>\n</box>')
     const [boa, ma] = [...container.querySelectorAll<HTMLElement>('.c5-ui-caixa')]
     expect(boa.style.background).toBe('var(--ui-f1)')
-    expect(boa.style.padding).toBe('20px')
+    expect(boa.style.padding).toBe('16px')
     expect(boa).toHaveClass('c5-ui-cheio')
     expect(ma.style.background).toBe('')
-    expect(ma.style.padding).toBe('64px')
+    expect(ma.style.padding).toBe('24px')
     expect(ma.style.height).toBe('')
     expect(container.innerHTML).not.toMatch(/https|fixed/)
   })
@@ -454,4 +454,46 @@ describe('os componentes prontos', () => {
       expect(container.querySelector('.c5-num [aria-hidden]')!.textContent).toBe('79')
     } finally { quadros.mockRestore(); vi.useRealTimers() }
   })
+})
+
+// A linguagem visual (onda 2): uma moldura por peça, um número principal e a cor pelo papel.
+describe('a linguagem visual', () => {
+  const ver = (texto: string, mais = {}) => render(<MemoryRouter><InterfaceDaResposta texto={texto} {...mais} /></MemoryRouter>).container
+  it('toda peça de dado tem a mesma moldura; dentro de outra, ela não desenha a dela', () => {
+    const c = ver('<bars titulo="Vendas" sub="novembro" fonte="F1" dados={[{rotulo:"A", valor:3}]}/>\n\n<box titulo="Fora">\n<bars titulo="Dentro" dados={[{rotulo:"B", valor:3}]}/>\n</box>')
+    const painel = c.querySelector('.c5-ui-painel')!
+    expect(painel).toHaveAccessibleName('Vendas')
+    expect(painel.querySelector(':scope > header')!.textContent).toMatch(/Vendas.*novembro.*F1/)
+    expect([...c.querySelectorAll('.c5-ui-painel')].map((e) => e.classList.contains('c5-ui-raso'))).toEqual([false, false, true])
+  })
+  it('sem título, a fonte vai no pé da moldura, uma vez só', () => {
+    const c = ver('<bars fonte="F2" dados={[{rotulo:"A", valor:3}]}/>')
+    expect(c.querySelector('.c5-ui-painel > header')).toBeNull()
+    expect(c.querySelectorAll('.c5-ui-fonte')).toHaveLength(1)
+  })
+  it('o primeiro número é o principal, e o "contra outubro" é dito uma vez', () => {
+    const c = ver('<numbers comparado="outubro" dados={[{rotulo:"Vendas", valor:12, antes:10},{rotulo:"Ticket", valor:9, antes:10},{rotulo:"Nota", valor:4}]}/>')
+    expect(c.querySelector('.c5-ui-principal')!.textContent).toContain('Vendas')
+    expect(c.querySelectorAll('.c5-ui-faixa > .c5-ui-numero')).toHaveLength(2)
+    expect(c.textContent!.match(/contra outubro/g)).toHaveLength(1)
+  })
+  it('com um destaque, ele fica na cor da marca e o resto em cinza; sem destaque, todas iguais', () => {
+    const c = ver('<bars dados={[{rotulo:"A", valor:3, destaque:true},{rotulo:"B", valor:2}]}/>\n\n<bars dados={[{rotulo:"C", valor:3},{rotulo:"D", valor:2}]}/>')
+    expect([...c.querySelectorAll('.c5-ui-trilho i')].map((i) => i.classList.contains('c5-ui-resto'))).toEqual([false, true, false, false])
+  })
+  it('letra branca só sobre cor cheia: numa caixa clara ela vira a cor do texto', () => {
+    const c = ver('<box background="surface">\n<text color="white">Some no claro</text>\n</box>\n\n<svg viewBox="0 0 200 60" alt="x">\n<rect x={0} y={0} width={180} height={50} fill="surface"/>\n<text x={10} y={30} fill="white">Oi</text>\n</svg>')
+    expect(c.querySelector<HTMLElement>('.c5-ui-texto')!.style.color).toBe('var(--tx)')
+    expect(c.querySelector('svg text')!.getAttribute('fill')).toBe('var(--tx)')
+  })
+})
+it('o número sozinho não repete o título, e a caixa transparente não tira a moldura de quem está nela', () => {
+  const { container } = render(<MemoryRouter><InterfaceDaResposta texto={'<stat titulo="Sexta a domingo" rotulo="Pedidos" valor={1164}/>\n\n<box background="transparent">\n<bars dados={[{rotulo:"A", valor:1}]}/>\n</box>'} /></MemoryRouter>)
+  expect(container.textContent!.match(/Sexta a domingo/g)).toHaveLength(1)
+  expect(container.querySelectorAll('.c5-ui-painel:not(.c5-ui-raso)')).toHaveLength(2)
+})
+it('com valor negativo, a variação é em unidades, e não em porcentagem', () => {
+  const { container } = render(<MemoryRouter><InterfaceDaResposta texto={'<numbers comparado="outubro" dados={[{rotulo:"Saldo", valor:-19, antes:-3}]}/>'} /></MemoryRouter>)
+  expect(container.textContent).toMatch(/16\s*contra outubro/)
+  expect(container.textContent).not.toContain('%')
 })

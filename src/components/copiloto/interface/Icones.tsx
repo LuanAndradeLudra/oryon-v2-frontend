@@ -2,7 +2,7 @@
 
 import { createElement } from 'react'
 import {
-  Activity, AlertTriangle, ArrowDown, ArrowRight, ArrowUp, Award, Baby, Bell, Bone, Bot, Brain, Building2, Calendar, CalendarCheck, CalendarX, Check, CheckCircle2, Clock, Coffee, Compass,
+  Activity, AlertTriangle, ArrowDown, ArrowRight, ArrowUp, Award, Baby, Bell, Bone, Bot, Brain, Building2, Calendar, CalendarCheck, CalendarX, Check, CheckCircle2, Clock, Coffee, Compass, Copy,
   CreditCard, DollarSign, DoorOpen, Droplet, Ear, Eye, FileText, Filter, Flag, Flame, Frown, Gift, Headphones, Heart, HeartPulse, Home, Hourglass, Inbox, Laptop, Leaf, Lightbulb, Link, ListChecks, Lock, MapPin,
   Megaphone, Meh, MessageCircle, MinusCircle, Moon, Package, Pause, Percent, Phone, Pill, PiggyBank, Play, PlusCircle, Rocket, RefreshCw, Repeat, Scale, Search, Send, Settings, ShieldCheck, ShoppingBag, Smile,
   Sparkles, Star, Stethoscope, Sun, Syringe, Tag, Target, ThumbsDown, ThumbsUp, Timer, TrendingDown, TrendingUp, Trophy, User, UserCheck, UserPlus, UserX, Users, Wallet, Wrench, X, XCircle, Zap,
@@ -10,7 +10,7 @@ import {
 } from 'lucide-react-original'
 
 const LISTA: Record<string, LucideIcon> = {
-  Activity, AlertTriangle, ArrowDown, ArrowRight, ArrowUp, Award, Baby, Bell, Bone, Bot, Brain, Building2, Calendar, CalendarCheck, CalendarX, Check, CheckCircle2, Clock, Coffee, Compass,
+  Activity, AlertTriangle, ArrowDown, ArrowRight, ArrowUp, Award, Baby, Bell, Bone, Bot, Brain, Building2, Calendar, CalendarCheck, CalendarX, Check, CheckCircle2, Clock, Coffee, Compass, Copy,
   CreditCard, DollarSign, DoorOpen, Droplet, Ear, Eye, FileText, Filter, Flag, Flame, Frown, Gift, Headphones, Heart, HeartPulse, Home, Hourglass, Inbox, Laptop, Leaf, Lightbulb, Link, ListChecks, Lock, MapPin,
   Megaphone, Meh, MessageCircle, MinusCircle, Moon, Package, Pause, Percent, Phone, Pill, PiggyBank, Play, PlusCircle, Rocket, RefreshCw, Repeat, Scale, Search, Send, Settings, ShieldCheck, ShoppingBag, Smile,
   Sparkles, Star, Stethoscope, Sun, Syringe, Tag, Target, ThumbsDown, ThumbsUp, Timer, TrendingDown, TrendingUp, Trophy, User, UserCheck, UserPlus, UserX, Users, Wallet, Wrench, X, XCircle, Zap,

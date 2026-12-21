@@ -56,7 +56,7 @@ const RAMO: Campos = { quando: T, titulo: T, detalhe: T, icone: ICONE, tom: TOM,
 
 export const CONTRATOS: Readonly<Record<string, Contrato>> = {
   numbers: {
-    planta: 'cartoes', lista: 'dados',
+    planta: 'cartoes', lista: 'dados', aoVivo: 1,
     props: { ...MOLDURA, comparado: T, dados: lista({ rotulo: T, valor: D, formato: F, antes: D, meta: D, melhor: { tipo: 'escolha', opcoes: ['maior', 'menor'] }, detalhe: T, nota: T, pedido: PEDIDO, fonte: { tipo: 'fonte' } }) },
   },
   stages: {

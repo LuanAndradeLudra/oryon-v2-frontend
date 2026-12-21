@@ -1,12 +1,21 @@
 // O desenho livre é escrito sem ver a letra. Depois de desenhado, cada texto é medido: o que passa da caixa dele encolhe até
 // caber, o que entra na caixa vizinha para antes dela, e o que sai do quadro faz o quadro crescer.
 
+import { contraste } from '@/components/settings/sections/contrasteDoRelatorio'
+
 const FOLGA = 7
 const MENOR_LETRA = 10.5
 
+/** Preto ou branco, o que se lê melhor sobre uma cor de fora da casa (a amostra de um site). */
+function legivelSobre(cor: string): string {
+  const h = cor.length === 4 ? `#${[...cor.slice(1)].map((x) => x + x).join('')}` : cor
+  return contraste(h, '#ffffff') >= contraste(h, '#000000') ? '#ffffff' : '#000000'
+}
+
 export function ajustarDesenho(svg: SVGSVGElement, quadro: readonly [number, number, number, number]): void {
   if (typeof svg.getBBox !== 'function') return
-  const formas = [...svg.querySelectorAll<SVGGraphicsElement>('rect, circle, ellipse')].filter((f) => f.getAttribute('fill') !== 'none' || f.hasAttribute('stroke')).map((f) => f.getBBox()).filter((b) => b.width > 24 && b.height > 14)
+  const desenhadas = [...svg.querySelectorAll<SVGGraphicsElement>('rect, circle, ellipse')].filter((f) => f.getAttribute('fill') !== 'none' || f.hasAttribute('stroke')).map((f) => ({ b: f.getBBox(), cor: f.getAttribute('fill') ?? '' })).filter(({ b }) => b.width > 24 && b.height > 14)
+  const formas = desenhadas.map((f) => f.b)
   for (const t of svg.querySelectorAll<SVGTextElement>('text')) {
     const cheio = Number(t.dataset.cheio ?? (parseFloat(getComputedStyle(t).fontSize) || 13))
     t.dataset.cheio = String(cheio)
@@ -16,6 +25,9 @@ export function ajustarDesenho(svg: SVGSVGElement, quadro: readonly [number, num
     if (!b.width) continue
     const [cx, cy] = [b.x + b.width / 2, b.y + b.height / 2]
     const dentro = formas.filter((f) => cx > f.x && cx < f.x + f.width && cy > f.y && cy < f.y + f.height).sort((a, z) => a.width * a.height - z.width * z.height)[0]
+    // Sobre cor cheia, a letra é branca; fora dela, vale a cor escolhida. Quem escreveu não viu o fundo nem o tema.
+    const cor = desenhadas.find((f) => f.b === dentro)?.cor ?? ''
+    t.setAttribute('fill', /^var\(--ui-f\d\)$/.test(cor) ? 'var(--ui-sobre)' : /^#[\da-f]{3,6}$/i.test(cor) ? legivelSobre(cor) : t.dataset.letra ?? 'var(--tx)')
     let cabe = Infinity
     if (dentro) cabe = dentro.width - 2 * FOLGA
     else {

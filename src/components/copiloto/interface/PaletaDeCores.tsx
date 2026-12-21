@@ -25,7 +25,7 @@ export function PaletaDeCores({ p }: { p: Props }) {
       {partes.length > 1 && <div className="c5-ui-faixa-de-cores" role="img" aria-label={partes.map((q) => `${q.nome || q.cor}: ${fmt(q.parte, 'porcento')}`).join('; ')}>{partes.map((q, i) => <i key={i} style={css({ '--p': String(q.parte), '--amostra': q.cor })} />)}</div>}
       <ul className="c5-ui-cores">{d.map((q, i) => (
         <li key={i}>
-          <button type="button" aria-expanded={aberta === i} onClick={() => setAberta(aberta === i ? null : i)}>
+          <button type="button" className="c5-ui-celula" aria-expanded={aberta === i} onClick={() => setAberta(aberta === i ? null : i)}>
             <i aria-hidden="true" style={css({ '--amostra': q.cor })} />
             {q.nome && <b><bdi>{q.nome}</bdi></b>}
             <code className="c5-num">{q.cor}</code>

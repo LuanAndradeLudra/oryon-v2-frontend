@@ -28,25 +28,8 @@ import { PaletaDeCores } from './PaletaDeCores'
 import { Comparar, Escala, Etapas, Fluxo, LinhaDoTempo, Numeros, Simulador } from './Prontos'
 import { cor, css, funcao, lista, objetos, resumo, str, telaDe, tom, type Props } from './valores'
 
-function Dado({ p }: { p: Props }) {
-  const rotulo = str(p.rotulo)
-  const detalhe = str(p.detalhe)
-  if (!p.grande) {
-    return (
-      <div className="c5-ui-dado">
-        {rotulo && <span className="c5-ui-rot">{rotulo}</span>}
-        <Numero v={p.valor} formato={p.formato} className={detalhe ? undefined : tom(p.tom)} />
-        {detalhe && <span className={cn('c5-ui-sub', tom(p.tom))}>{detalhe}</span>}
-      </div>
-    )
-  }
-  return (
-    <div className="c5-ui-heroi">
-      <Numero v={p.valor} formato={p.formato} />
-      <div>{rotulo && <p>{rotulo}</p>}{detalhe && <p className={cn('c5-ui-sub', tom(p.tom))}>{detalhe}</p>}</div>
-    </div>
-  )
-}
+/** Sozinho, o número tem a própria moldura: o título e o período já estão nela. */
+const Dado = ({ p }: { p: Props }) => <Numeros p={{ dados: [doNumeroSolto({ ...p, titulo: undefined, sub: undefined })] }} />
 
 /** A meta: o nome e o valor em cima, a régua, e embaixo o que falta. Nada fica solto por cima da régua. */
 function Meta({ p }: { p: Props }) {
@@ -268,8 +251,8 @@ function Mensagem({ texto }: { texto: string }) {
   const copiar = () => void navigator.clipboard?.writeText(corpo).then(() => avisar('Mensagem copiada'), () => {})
   return (
     <div className="c5-ui-mensagem">
-      <header>{m && <h5 className="c5-ui-titulo c5-ui-da-mensagem">{m[1]}</h5>}<button type="button" className="c5-ui-acao" onClick={copiar}><Icone nome="copy" tamanho={14} />Copiar</button></header>
-      <PreviaDoWhatsApp texto={corpo} />
+      {m && <h5 className="c5-ui-titulo c5-ui-da-mensagem">{m[1]}</h5>}
+      <div><PreviaDoWhatsApp texto={corpo} /><button type="button" className="c5-ui-copiar" aria-label="Copiar mensagem" title="Copiar" onClick={copiar}><Icone nome="copy" tamanho={16} /></button></div>
     </div>
   )
 }
@@ -291,13 +274,9 @@ function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
   const id = useId()
   const { cercas, aoVivo } = useContext(DaInterface)
   switch (n.t) {
-    case 'box': return temAparencia(p) || funcao(p.aoClicar) ? <Caixa n={n} id={id} /> : (
-      <section className="c5-ui-painel" aria-labelledby={str(p.titulo) ? id : undefined}>
-        {str(p.titulo) && <header><h4 id={id}><bdi>{str(p.titulo)}</bdi></h4>{str(p.sub) && <p><bdi>{str(p.sub)}</bdi></p>}</header>}
-        <ComUmSelo ns={n.f} />
-      </section>
-    )
-    // Números soltos numa linha viram cartões iguais: ninguém precisa acertar a largura de cada um.
+    // A caixa sem aparência é a moldura de fora (`Moldura`): aqui só o que vai dentro.
+    case 'box': return semMoldura(n) ? <Caixa n={n} id={id} /> : <Varias ns={n.f} />
+    // Números soltos numa linha viram um grupo só, com o principal e os outros ao lado.
     case 'row': if (soNumeros(n.f, aoVivo)) return <ComUmSelo ns={[{ t: 'numbers', p: { dados: n.f.filter((x) => 't' in x && x.t === 'stat').map((x) => doNumeroSolto((x as { p: Props }).p)) }, f: [] }]} />
       return temAparencia(p) ? <Caixa n={n} id={id} naLinha /> : <ComUmSelo ns={n.f} className="c5-ui-lado" />
     case 'col': return temAparencia(p) ? <Caixa n={n} id={id} /> : <div className="c5-ui-pilha"><Varias ns={n.f} /></div>
@@ -345,6 +324,7 @@ function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
 function Caixa({ n, id, naLinha: deitada = false }: { n: Exclude<Peca, { m: string }>; id: string; naLinha?: boolean }) {
   const p = n.p
   const clicar = funcao(p.aoClicar)
+  const dentro = useContext(NaMoldura)
   const colunas = num(p.columns)
   // Cartões vizinhos têm a mesma altura, com qualquer tamanho de texto.
   const cartoes = deitada && p.align === undefined && n.f.filter((x) => 't' in x && x.t === 'box' && x.f.length > 0).length > 1
@@ -356,7 +336,8 @@ function Caixa({ n, id, naLinha: deitada = false }: { n: Exclude<Peca, { m: stri
       {...(clicar ? { role: 'button', tabIndex: 0, onClick: () => clicar(), onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); clicar() } } } : {})}
     >
       {str(p.titulo) && <header className="c5-ui-cab"><h4 id={id}><bdi>{str(p.titulo)}</bdi></h4>{str(p.sub) && <p><bdi>{str(p.sub)}</bdi></p>}</header>}
-      <ComUmSelo ns={n.f} />
+      {/* A caixa com fundo ou borda já é o contorno do que está nela. */}
+      <NaMoldura.Provider value={dentro || Boolean(p.border) || (p.background !== undefined && !/^(?:none|transparent)$/.test(str(p.background)))}><ComUmSelo ns={n.f} /></NaMoldura.Provider>
     </div>
   )
 }
@@ -365,6 +346,9 @@ function Caixa({ n, id, naLinha: deitada = false }: { n: Exclude<Peca, { m: stri
 const FonteDeFora = createContext<string | null>(null)
 const fonteDe = (n: Peca): string | null => ('t' in n && n.t && DE_DADO.has(n.t) && typeof n.p.fonte === 'string' && /^F\d{1,3}$/.test(n.p.fonte) ? n.p.fonte : null)
 const fontesDe = (ns: readonly Peca[]): string[] => ns.flatMap((n) => ('t' in n ? [...(fonteDe(n) ? [fonteDe(n)!] : []), ...fontesDe(n.f)] : []))
+
+/** A fonte que todas as peças de um grupo dividem. */
+const unicaDe = (ns: readonly Peca[]): string | null => { const f = fontesDe(ns); return f.length > 0 && new Set(f).size === 1 ? f[0] : null }
 
 /** Duas ou mais peças da mesma fonte levam um selo só, no fim do grupo. */
 function ComUmSelo({ ns, className }: { ns: readonly Peca[]; className?: string }) {
@@ -375,17 +359,25 @@ function ComUmSelo({ ns, className }: { ns: readonly Peca[]; className?: string 
   return unica ? <FonteDeFora.Provider value={unica}>{dentro}<span className="c5-ui-fonte"><SeloDeFonte codigo={unica} /></span></FonteDeFora.Provider> : dentro
 }
 
-/** A moldura de toda peça de dado: o nome, o período ou a unidade, e a fonte, sempre no mesmo lugar. */
-function Moldura({ n, fonte, children }: { n: Exclude<Peca, { m: string }>; fonte: string | null; children: ReactNode }) {
+/** Dentro de uma moldura: a peça não desenha outra. */
+const NaMoldura = createContext(false)
+const temContrato = (n: Exclude<Peca, { m: string }>): boolean => n.t !== null && Object.hasOwn(CONTRATOS, n.t)
+/** A caixa com aparência escolhida, ou que é um botão, cuida do próprio contorno. */
+const semMoldura = (n: Exclude<Peca, { m: string }>): boolean => temAparencia(n.p) || Boolean(funcao(n.p.aoClicar))
+
+/** A moldura de toda peça de dado: uma superfície, com o nome, o período ou a unidade e a fonte sempre no mesmo lugar. */
+function Moldura({ n, fonte, aviso, children }: { n: Exclude<Peca, { m: string }>; fonte: string | null; aviso: ReactNode; children: ReactNode }) {
   const id = useId()
-  const temContrato = n.t !== null && Object.hasOwn(CONTRATOS, n.t) && 'titulo' in CONTRATOS[n.t].props
-  const [titulo, sub] = temContrato ? [str(n.p.titulo), str(n.p.sub)] : ['', '']
+  const dentro = useContext(NaMoldura)
   const selo = fonte && <span className="c5-ui-fonte"><SeloDeFonte codigo={fonte} /></span>
-  if (!titulo && !sub) return <>{children}{selo}</>
+  if (!temContrato(n) && (n.t !== 'box' || semMoldura(n))) return <>{children}{selo}{aviso}</>
+  const [titulo, sub] = [str(n.p.titulo), str(n.p.sub)]
   return (
-    <section className="c5-ui-moldura-da-peca" aria-labelledby={titulo ? id : undefined}>
-      <header><div>{titulo && <h4 id={id}><bdi>{titulo}</bdi></h4>}{sub && <p><bdi>{sub}</bdi></p>}</div>{selo}</header>
-      {children}
+    <section className={cn('c5-ui-painel', dentro && 'c5-ui-raso')} aria-labelledby={titulo ? id : undefined}>
+      {(titulo || sub) && <header><div>{titulo && <h4 id={id}><bdi>{titulo}</bdi></h4>}{sub && <p><bdi>{sub}</bdi></p>}</div>{selo}</header>}
+      <NaMoldura.Provider value>{children}</NaMoldura.Provider>
+      {!titulo && !sub && selo && <p className="c5-ui-legenda">Fonte {selo}</p>}
+      {aviso}
     </section>
   )
 }
@@ -395,12 +387,12 @@ function Uma({ n }: { n: Peca }) {
   const deFora = useContext(FonteDeFora)
   if ('m' in n) return <TextoRico texto={n.m.replaceAll(SEM_CONTA, '–')} />
   const trocados = (n.i === undefined ? [] : semFonte.get(n.i) ?? []).filter((x) => x.includes(':'))
-  const fonte = fonteDe(n)
+  const fonte = fonteDe(n) ?? (n.t === 'box' ? unicaDe(n.f) : null)
+  const aviso = trocados.length > 0 && <p className="c5-ui-ressalva">Confira: nos dados, {trocados.length === 1 ? 'este número é' : 'estes números são'} de outro item ({trocados.join('; ')}).</p>
   return (
     // Uma peça que quebra some sozinha; o resto da resposta fica.
     <Contem reserva={null}>
-      <Moldura n={n} fonte={fonte !== deFora ? fonte : null}>{fonte ? <FonteDeFora.Provider value={fonte}><Desenhada n={n} /></FonteDeFora.Provider> : <Desenhada n={n} />}</Moldura>
-      {trocados.length > 0 && <p className="c5-ui-ressalva">Confira: nos dados, {trocados.length === 1 ? 'este número é' : 'estes números são'} de outro item ({trocados.join('; ')}).</p>}
+      <Moldura n={n} fonte={fonte !== deFora ? fonte : null} aviso={aviso}>{fonte ? <FonteDeFora.Provider value={fonte}><Desenhada n={n} /></FonteDeFora.Provider> : <Desenhada n={n} />}</Moldura>
     </Contem>
   )
 }
