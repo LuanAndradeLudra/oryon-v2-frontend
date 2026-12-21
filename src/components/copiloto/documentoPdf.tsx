@@ -10,6 +10,7 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { contraste, textoNoBranco } from '@/components/settings/sections/contrasteDoRelatorio'
 import { CORES_NEUTRAS, combinarRodape, marcaDaEmpresaApi, type CoresDaMarca, type EstiloDaMarca, type MarcaDaEmpresa } from '@/services/marcaDaEmpresa'
+import { copilotoApi } from './api'
 import { BlocoDoDocumentoView, ModoDoDocumento, type Paleta } from './BlocosDoDocumento'
 import { nomeDeArquivo, type DocumentoNaTela } from './documentos'
 import { blocosDoTexto } from './markdown'
@@ -83,6 +84,8 @@ interface Papel {
   logo: string | null
   rodape: string
   data: string
+  /** As capturas do documento, já buscadas (id → imagem em data URL; `null` é a que não veio). */
+  imagens?: Record<string, string | null>
 }
 
 /** O texto de um artefato (Markdown) no mesmo papel: cada parágrafo, lista ou tabela é um bloco da paginação. */
@@ -96,10 +99,10 @@ function PapelDoTexto({ titulo, markdown, papel }: { titulo: string; markdown: s
 }
 
 function PapelDoDocumento({ doc, papel }: { doc: DocumentoNaTela; papel: Papel }) {
-  return <MolduraDoPapel papel={papel}>{doc.blocos.map((b) => <div key={b.id} data-pdf="bloco"><BlocoDoDocumentoView b={b} /></div>)}</MolduraDoPapel>
+  return <MolduraDoPapel papel={papel} imagens={papel.imagens}>{doc.blocos.map((b) => <div key={b.id} data-pdf="bloco"><BlocoDoDocumentoView b={b} /></div>)}</MolduraDoPapel>
 }
 
-function MolduraDoPapel({ papel, children }: { papel: Papel; children: ReactNode }) {
+function MolduraDoPapel({ papel, children, imagens }: { papel: Papel; children: ReactNode; imagens?: Record<string, string | null> }) {
   const paleta = paletaDoPapel(papel.cores)
   const moderno = papel.estilo === 'moderno'
   const titulo = textoNoBranco(papel.cores.primaria)
@@ -108,7 +111,7 @@ function MolduraDoPapel({ papel, children }: { papel: Papel; children: ReactNode
   return (
     <div data-theme="light">
       <div className="c5 c5-papel" style={{ ...tokens, width: LARGURA_DO_PAPEL_PX, background: '#FFFFFF', color: paleta.tx, fontFamily: familia(papel.fonte) }}>
-        <ModoDoDocumento value={{ paleta, papel: true, largura: LARGURA_DO_PAPEL_PX - 2 }}>
+        <ModoDoDocumento value={{ paleta, papel: true, largura: LARGURA_DO_PAPEL_PX - 2, imagens }}>
           <div data-pdf="cabecalho" className="c5-papel-cabecalho" style={moderno ? { borderTop: `6px solid ${papel.cores.primaria}` } : { borderBottom: `1px solid ${papel.cores.secundaria}` }}>
             {papel.logo ? <img src={papel.logo} alt="" style={{ height: 36, maxWidth: 140, objectFit: 'contain' }} /> : <span />}
             <span style={{ color: titulo, fontSize: 12 }}>{papel.data}</span>
@@ -142,6 +145,19 @@ async function carregarPapel(): Promise<{ papel: Papel; semMarca: boolean }> {
   }
 }
 
+/** As capturas dos blocos de imagem, buscadas antes de desenhar o papel; o que falha vira `null` (o bloco mostra a legenda). */
+async function buscarImagens(doc: DocumentoNaTela, conversaId: string | undefined): Promise<Record<string, string | null>> {
+  const ids = [...new Set(doc.blocos.flatMap((b) => (b.tipo === 'imagem' ? [b.captura] : [])))]
+  const saida: Record<string, string | null> = {}
+  for (const id of ids) {
+    try { saida[id] = conversaId ? await lerComoDataUrl(await copilotoApi.baixarCaptura(conversaId, id)) : null } catch { saida[id] = null }
+  }
+  return saida
+}
+
+/** Espera as imagens do papel terminarem de carregar (o html2canvas só desenha o que já está pronto). */
+const esperarAsImagens = (raiz: HTMLElement) => Promise.all([...raiz.querySelectorAll('img')].map((img) => (img.complete || typeof img.decode !== 'function' ? Promise.resolve() : img.decode().catch(() => undefined)))).then(() => undefined)
+
 const esperarOPapel = () => new Promise<void>((resolve) => {
   const fontes = (document as Document & { fonts?: { ready?: Promise<unknown> } }).fonts?.ready ?? Promise.resolve()
   void fontes.catch(() => undefined).then(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
@@ -163,8 +179,8 @@ export interface ResultadoDoPdf {
 }
 
 /** Gera e baixa o PDF do documento. `aoAndar(feitos, total)` conta os blocos já desenhados. */
-export function exportarPdf(doc: DocumentoNaTela, aoAndar?: (feitos: number, total: number) => void): Promise<ResultadoDoPdf> {
-  return montarPdf((papel) => <PapelDoDocumento doc={doc} papel={papel} />, `${nomeDeArquivo(doc.titulo)}-v${doc.versao}.pdf`, aoAndar)
+export function exportarPdf(doc: DocumentoNaTela, aoAndar?: (feitos: number, total: number) => void, conversaId?: string): Promise<ResultadoDoPdf> {
+  return montarPdf((papel) => <PapelDoDocumento doc={doc} papel={papel} />, `${nomeDeArquivo(doc.titulo)}-v${doc.versao}.pdf`, aoAndar, () => buscarImagens(doc, conversaId))
 }
 
 /** O mesmo PDF com a marca, para um artefato em Markdown (relatório, análise, plano): pedido do João em 18/12. */
@@ -172,8 +188,9 @@ export function exportarPdfDoTexto(titulo: string, markdown: string, aoAndar?: (
   return montarPdf((papel) => <PapelDoTexto titulo={titulo} markdown={markdown} papel={papel} />, `${nomeDeArquivo(titulo)}.pdf`, aoAndar)
 }
 
-async function montarPdf(desenhar: (papel: Papel) => ReactNode, nome: string, aoAndar?: (feitos: number, total: number) => void): Promise<ResultadoDoPdf> {
-  const [{ default: html2canvas }, { jsPDF }, { papel, semMarca }] = await Promise.all([import('html2canvas'), import('jspdf'), carregarPapel()])
+async function montarPdf(desenhar: (papel: Papel) => ReactNode, nome: string, aoAndar?: (feitos: number, total: number) => void, imagensDoDocumento?: () => Promise<Record<string, string | null>>): Promise<ResultadoDoPdf> {
+  const [{ default: html2canvas }, { jsPDF }, { papel: base, semMarca }, imagens] = await Promise.all([import('html2canvas'), import('jspdf'), carregarPapel(), imagensDoDocumento?.()])
+  const papel: Papel = imagens ? { ...base, imagens } : base
   const palco = document.createElement('div')
   // Fora da vista, mas desenhado (o html2canvas precisa do layout).
   palco.style.cssText = `position:fixed;left:-${LARGURA_DO_PAPEL_PX + 200}px;top:0;width:${LARGURA_DO_PAPEL_PX}px;pointer-events:none;`
@@ -183,6 +200,7 @@ async function montarPdf(desenhar: (papel: Papel) => ReactNode, nome: string, ao
   try {
     flushSync(() => raiz.render(desenhar(papel)))
     await esperarOPapel()
+    await esperarAsImagens(palco)
     const blocos = [...palco.querySelectorAll<HTMLElement>('[data-pdf="bloco"]')]
     const cabecalho = palco.querySelector<HTMLElement>('[data-pdf="cabecalho"]')
     const rodape = palco.querySelector<HTMLElement>('[data-pdf="rodape"]')
