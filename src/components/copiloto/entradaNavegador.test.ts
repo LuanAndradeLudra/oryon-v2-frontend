@@ -17,49 +17,39 @@ function painel() {
     acks.push(() => resolve({ ativa: 1, guias: [], voltar: false, avancar: false }))
   }))
   const canal = { enviar, conectado: () => true } as unknown as ReturnType<typeof criarCanal>
-  const fechar = ouvirEntrada(el, tela, canal, 1, 'https://exemplo.com/', vi.fn(), vi.fn(), vi.fn())
-  const mover = (clientX: number) => el.dispatchEvent(new MouseEvent('mousemove', { clientX, clientY: 150 }))
-  const rolar = (deltaY: number) => el.dispatchEvent(new WheelEvent('wheel', { clientX: 400, clientY: 300, deltaY }))
-  return { el, enviar, acks, fechar, mover, rolar }
+  const fechar = ouvirEntrada(el, tela, canal, 1)
+  const rolar = (deltaY: number) => el.dispatchEvent(new WheelEvent('wheel', { clientX: 400, clientY: 300, deltaY, cancelable: true }))
+  return { el, enviar, acks, fechar, rolar }
 }
 
 afterEach(() => { vi.useRealTimers() })
 
-describe('entrada com respostas lentas no WebSocket', () => {
-  it('envia hover já no primeiro movimento, limita a janela e retoma só a posição recente', async () => {
-    const { el, enviar, acks, mover, fechar } = painel()
-    mover(200)
-    expect(enviar).toHaveBeenCalledWith('mover', { guia: 1, largura: 800, altura: 600, x: .25, y: .25 })
-    for (let i = 1; i <= 100; i++) {
-      mover(80 + i * 4)
-      await vi.advanceTimersByTimeAsync(1)
-    }
-    expect(enviar).toHaveBeenCalledTimes(5)
-    acks[0]()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(enviar).toHaveBeenCalledTimes(6)
-    expect(enviar.mock.calls.at(-1)?.[1].x).toBe(.6)
-    el.dispatchEvent(new MouseEvent('mouseleave'))
-    acks[1]()
-    await vi.advanceTimersByTimeAsync(16)
-    expect(enviar.mock.calls.at(-1)?.[1]).toMatchObject({ fora: true, x: 0, y: 0 })
-    fechar()
-  })
-
-  it('conserva vagas para rolar e clicar mesmo com cinco movimentos em trânsito', async () => {
-    const { el, enviar, mover, rolar, fechar } = painel()
-    for (let i = 0; i < 5; i++) {
-      mover(80 + i)
-      await vi.advanceTimersByTimeAsync(16)
-    }
-    rolar(75)
+describe('a janela do navegador só rola (20/12: assistir, não operar)', () => {
+  it('não envia clique, movimento, saída do mouse nem digitação', async () => {
+    const { el, enviar, fechar } = painel()
+    el.dispatchEvent(new MouseEvent('mousemove', { clientX: 200, clientY: 150 }))
     el.dispatchEvent(new MouseEvent('click', { clientX: 400, clientY: 300 }))
-    expect(enviar.mock.calls.slice(5).map(([acao]) => acao)).toEqual(['rolar', 'clicar'])
+    el.dispatchEvent(new MouseEvent('mouseleave'))
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }))
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    await vi.advanceTimersByTimeAsync(100)
+    expect(enviar).not.toHaveBeenCalled()
     fechar()
   })
 
-  it('combina deltas sem inverter o sentido e solta a fila no ACK sem esperar outro quadro', async () => {
-    const { enviar, acks, mover, rolar, fechar } = painel()
+  it('rola pela roda e pelas teclas de rolagem, no ponto (roda) ou no centro (teclado)', async () => {
+    const { el, enviar, fechar, rolar } = painel()
+    rolar(75)
+    expect(enviar).toHaveBeenLastCalledWith('rolar', { guia: 1, largura: 800, altura: 600, x: 0.5, y: 0.5, delta: 75 })
+    await vi.advanceTimersByTimeAsync(16)
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', cancelable: true }))
+    expect(enviar).toHaveBeenLastCalledWith('rolar', { guia: 1, largura: 800, altura: 600, x: 0.5, y: 0.5, delta: 540 })
+    expect(enviar.mock.calls.map(([acao]) => acao)).toEqual(['rolar', 'rolar'])
+    fechar()
+  })
+
+  it('combina deltas sem inverter o sentido e solta a fila no ACK', async () => {
+    const { enviar, acks, rolar, fechar } = painel()
     for (let i = 0; i < 7; i++) {
       rolar(10)
       await vi.advanceTimersByTimeAsync(16)
@@ -67,7 +57,6 @@ describe('entrada com respostas lentas no WebSocket', () => {
     rolar(20)
     rolar(50)
     rolar(-30)
-    mover(400)
     expect(enviar).toHaveBeenCalledTimes(7)
     acks[0]()
     await vi.advanceTimersByTimeAsync(0)
@@ -75,13 +64,10 @@ describe('entrada com respostas lentas no WebSocket', () => {
     acks[1]()
     await vi.advanceTimersByTimeAsync(16)
     expect(enviar.mock.calls[8][1].delta).toBe(-30)
-    acks[2]()
-    await vi.advanceTimersByTimeAsync(16)
-    expect(enviar.mock.calls[9][0]).toBe('mover')
-    mover(600)
     fechar()
-    acks[3]()
+    rolar(10)
+    acks[2]()
     await vi.advanceTimersByTimeAsync(200)
-    expect(enviar).toHaveBeenCalledTimes(10)
+    expect(enviar).toHaveBeenCalledTimes(9)
   })
 })
