@@ -354,6 +354,16 @@
 .c5-doc-recomendacao { display:flex; flex-direction:column; gap:4px; padding:12px 14px; border-radius:var(--r-md); border:1px solid var(--borda2); border-left:3px solid var(--brand); background:var(--raise); }
 .c5-doc-rotulo { font-size:12px; font-weight:600; color:var(--tx2); text-transform:uppercase; letter-spacing:.04em; }
 .c5-doc-acao { margin:0; font-size:15px; font-weight:500; color:var(--tx); }
+.c5-doc-paleta { margin:0; padding:0; list-style:none; display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:12px; }
+.c5-doc-cor { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.c5-doc-amostra { display:block; height:44px; border-radius:var(--r-md); border:1px solid var(--tx3); }
+.c5-doc-cor-txt { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.c5-doc-cor-nome { font-size:13px; font-weight:600; color:var(--tx); }
+.c5-doc-cor-hex { align-self:flex-start; padding:0; border:0; background:none; font:inherit; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; color:var(--tx); cursor:pointer; text-decoration:underline; text-underline-offset:2px; }
+.c5-doc-cor-hex:is(code) { cursor:default; text-decoration:none; }
+.c5-doc-imagem { margin:0; display:flex; flex-direction:column; gap:6px; min-width:0; }
+.c5-doc-img { display:block; max-width:100%; height:auto; border-radius:var(--r-md); border:1px solid var(--borda2); }
+.c5-doc-img-espera { aspect-ratio:16/10; border-radius:var(--r-md); background:var(--hover); }
 .c5-doc-esqueleto { height:220px; border-radius:var(--r-md); background:var(--hover); }
 .c5-doc-nums summary { cursor:pointer; font-size:13px; color:var(--tx2); }
 .c5-doc-nums .c5-tabela-wrap { margin-top:6px; max-height:260px; overflow:auto; }

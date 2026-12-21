@@ -491,6 +491,15 @@ export const copilotoApi = {
     }
     return res.blob()
   },
+  /** Internet: uma captura de tela da conversa (`GET /copiloto/conversas/:id/capturas/:capturaId`, JPEG), como o arquivo: blob com o login. */
+  baixarCaptura: async (conversaId: string, capturaId: string): Promise<Blob> => {
+    const token = await getAgentToken()
+    const res = await fetch(`${COPILOTO_BASE}/copiloto/conversas/${encodeURIComponent(conversaId)}/capturas/${encodeURIComponent(capturaId)}`, { headers: { Authorization: `Bearer ${token}` } })
+    if (!res.ok) throw new ErroDoCopiloto('Não deu para abrir a imagem agora.', res.status)
+    const blob = await res.blob()
+    if (!/^image\/(jpeg|png|webp)$/.test(blob.type)) throw new ErroDoCopiloto('A captura não veio como imagem.', 415)
+    return blob
+  },
   /**
    * Onda 6: o logo da prévia do kit da marca, pelo id (`GET /copiloto/logos/:id`, com o login da pessoa). Só vale imagem
    * PNG, JPEG ou WebP: o que o gateway mandar com outro tipo é recusado aqui.

@@ -166,7 +166,7 @@ export default function FolhaDoDocumento({ doc, conversaId, ocupado, aoPedirMuda
     setGerando({ feitos: 0, total: mostrado.blocos.length + 1 })
     try {
       const { exportarPdf } = await import('./documentoPdf')
-      const r = await exportarPdf(mostrado, (feitos, total) => setGerando({ feitos, total }))
+      const r = await exportarPdf(mostrado, (feitos, total) => setGerando({ feitos, total }), conversaId)
       avisar(r.semMarca ? 'PDF baixado, sem a marca da empresa (não consegui ler o kit)' : 'PDF baixado', 'baixar')
     } catch {
       avisar('Não consegui gerar o PDF agora', 'fechar', true)
@@ -258,7 +258,7 @@ export default function FolhaDoDocumento({ doc, conversaId, ocupado, aoPedirMuda
                 <div key={b.id} className="c5-doc-item">
                   {editando && edicao
                     ? <EditorDoBloco bloco={edicao.inicial} aviso={edicao.aviso} aoSalvar={(c) => salvar(b.id, c)} aoCancelar={() => setEdicao(null)} />
-                    : <BlocoDoDocumentoView b={b} />}
+                    : <BlocoDoDocumentoView b={b} conversaId={conversaId} />}
                   {naAtual && ehEditavel(b) && !editando && (
                     <div className="c5-doc-acoes">
                       <button type="button" className="c5-lnk" disabled={edicao !== null} title={edicao ? 'Salve ou cancele o trecho que está aberto' : undefined} onClick={() => { setPedindo(null); setEdicao({ blocoId: b.id, inicial: b, base: atual.versao, aviso: null }) }}>Editar<span className="sr-only"> {NOME_DO_BLOCO[b.tipo].toLowerCase()}</span></button>
