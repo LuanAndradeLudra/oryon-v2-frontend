@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { semCaminhoTecnico } from './markdown'
+import { emLinha, semCaminhoTecnico } from './markdown'
 import { TextoRico } from './TextoRico'
 
 /** O caminho interno do arquivo gerado não aparece na resposta: só o nome (o cartão do arquivo continua abrindo e baixando). */
+
+describe('itálico', () => {
+  it('*frase* vira itálico; conta com asterisco e negrito seguem como eram', () => {
+    const { container } = render(<p>{emLinha('*Período: novembro* e 2 * 3 * 4, 2*3*4, **forte** e *sem fecho', 'k')}</p>)
+    expect(container.innerHTML).toContain('<em>Período: novembro</em> e 2 * 3 * 4, 2*3*4, <strong')
+    expect(container.textContent).toContain('*sem fecho')
+  })
+})
 
 describe('semCaminhoTecnico', () => {
   it('o endereço interno de um objeto sai, e o texto do link fica', () => {

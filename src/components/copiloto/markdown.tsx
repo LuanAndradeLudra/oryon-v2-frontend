@@ -5,11 +5,11 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { SeloDeFonte } from './SeloDeFonte'
 
-/** Negrito, código e selo de fonte dentro de uma linha. */
+/** Negrito, itálico, código e selo de fonte dentro de uma linha. */
 export function emLinha(s: string, chave: string): ReactNode[] {
   const partes: ReactNode[] = []
   // Onda 5, §6.3: `[F3]` é a citação da fonte do número.
-  const re = /(`[^`]+`|\*\*[^*]+\*\*|\[F\d{1,3}\])/g
+  const re = /(`[^`]+`|\*\*[^*]+\*\*|(?<![\p{L}\p{N}*])\*(?![\s*])[^*\n]{1,600}(?<!\s)\*(?![\p{L}\p{N}*])|\[F\d{1,3}\])/gu
   let ultimo = 0
   let m: RegExpExecArray | null
   let n = 0
@@ -20,6 +20,7 @@ export function emLinha(s: string, chave: string): ReactNode[] {
       ? <SeloDeFonte key={`${chave}-${n++}`} codigo={t.slice(1, -1)} />
       : t.startsWith('`')
       ? <code key={`${chave}-${n++}`} className="rounded bg-surface-800 px-1 py-0.5 text-[0.9em] text-surface-100">{t.slice(1, -1)}</code>
+      : !t.startsWith('**') ? <em key={`${chave}-${n++}`}>{emLinha(t.slice(1, -1), `${chave}-${n}i`)}</em>
       : <strong key={`${chave}-${n++}`} className="font-semibold text-surface-50">{emLinha(t.slice(2, -2), `${chave}-${n}n`)}</strong>)
     ultimo = m.index + t.length
   }

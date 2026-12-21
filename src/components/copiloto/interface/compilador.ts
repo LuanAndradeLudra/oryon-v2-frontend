@@ -217,6 +217,9 @@ const COMECO_NA_LINHA = new RegExp(COMECO_DE_COMPONENTE.source)
 /**
  * O modelo às vezes embrulha o desenho numa cerca de código ("```jsx", "```---js"), e a pessoa via o código no lugar do
  * desenho (testes de 21/12). A cerca que só embrulha componentes sai; a de código, de artefato e de bloco fica.
+ *
+ * Também escreve os dados numa cerca ("```js" com `const dados = …`) e o componente que os usa logo depois: ela vira o bloco
+ * `---js`. Sem componente depois, é código de verdade; com o texto ainda chegando ali, espera em vez de piscar o código.
  */
 export function semCercaEmVolta(texto: string): string {
   if (!texto.includes('```')) return texto
@@ -224,6 +227,15 @@ export function semCercaEmVolta(texto: string): string {
   const saida: string[] = []
   /** O tamanho da cerca aberta, se ela é código de verdade ou só embrulho, e se um `---js` espera o `---`. */
   let codigo = 0, embrulho = 0, noJs = false
+  const ultimoComponente = linhas.reduce((u, l, k) => (COMECO_NA_LINHA.test(l) ? k : u), -1)
+  /** A cerca aberta em `k` guarda os dados de um componente que vem depois dela? */
+  const deDados = (k: number, crases: number): boolean => {
+    if (!/^\s*(?:(?:const|let|function)\s|\/\/)/.test(linhas.slice(k + 1, k + 4).find((x) => x.trim()) ?? '')) return false
+    let f = k + 1
+    while (f < linhas.length && (CERCA.exec(linhas[f])?.[1].length ?? 0) < crases) f += 1
+    if (f >= linhas.length || ultimoComponente > f) return true
+    return linhas.length - f < 6 && /^\s*(?:<[a-z]*)?$/.test(linhas.slice(f + 1).join('\n'))
+  }
   linhas.forEach((l, k) => {
     const crases = CERCA.exec(l)?.[1].length ?? 0
     if (codigo) { if (crases >= codigo) codigo = 0; saida.push(l); return }
@@ -244,6 +256,7 @@ export function semCercaEmVolta(texto: string): string {
     const seguinte = linhas.slice(k + 1, k + 4).find((x) => x.trim()) ?? ''
     if (m?.[2]?.toLowerCase() === '---js') { embrulho = crases; noJs = true; saida.push('---js') }
     else if (m && COMECO_NA_LINHA.test(seguinte)) embrulho = crases
+    else if (m && /^(?:jsx?|tsx|javascript)$/i.test(m[2] ?? '') && deDados(k, crases)) { embrulho = crases; noJs = true; saida.push('---js') }
     else { codigo = crases; saida.push(l) }
   })
   return saida.join('\n')
