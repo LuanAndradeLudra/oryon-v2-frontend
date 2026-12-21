@@ -18,6 +18,8 @@
   --saida: cubic-bezier(.23,1,.32,1);
   /* Movimento: 120 ms resposta ao toque/hover · 180 ms menus, avisos, abas · 260 ms painéis, gaveta, modais, mensagens */
   --dur-1:120ms; --dur-2:180ms; --dur-3:260ms;
+  /* O painel ao lado, na ida e na volta (`PAINEL_MS` em saida.tsx acompanha a duração). */
+  --painel:320ms cubic-bezier(.32,.72,0,1);
   color-scheme: dark;
 }
 [data-theme="light"] .c5 {
@@ -308,7 +310,7 @@
 .c5-uso-grande b { font-size:28px; font-weight:500; }
 
 /* Folha do artefato */
-.c5-folha { position:relative; width:var(--c5-larg-folha, clamp(420px, 44cqw, 640px)); max-width:calc(100% - 360px); flex-shrink:0; background:var(--bg); border-left:1px solid var(--borda); display:flex; flex-direction:column; min-width:0; animation:c5-folha var(--dur-3) var(--saida) both; transition:width var(--dur-3) var(--saida); }
+.c5-folha { position:relative; width:var(--c5-larg-folha, clamp(420px, 44cqw, 640px)); max-width:calc(100% - 360px); flex-shrink:0; background:var(--bg); border-left:1px solid var(--borda); display:flex; flex-direction:column; min-width:0; transition:width var(--painel), margin-right var(--painel), transform var(--painel); }
 /* A borda que arrasta: 12 px de área, um traço discreto que acende ao passar, focar ou arrastar. */
 .c5-alca-folha { left:-6px; width:12px; display:grid; place-items:center; touch-action:none; outline:0; }
 .c5-alca-folha::after { content:""; width:2px; height:32px; border-radius:2px; background:var(--borda2, rgba(148,163,163,.35)); transition:background var(--dur-1, 120ms) ease, height var(--dur-2, 180ms) var(--saida, ease); }
@@ -317,7 +319,6 @@
 .c5-arrastando, .c5-arrastando * { cursor:col-resize !important; user-select:none; }
 .c5-arrastando iframe { pointer-events:none; }
 .c5-arrastando .c5-folha, .c5-arrastando .c5-painel-lateral { transition:none; }
-.c5-folha.c5-saindo { animation:c5-folha-sai .18s ease both; }
 .c5-folha-topo { display:flex; align-items:center; gap:10px; height:56px; flex-shrink:0; padding:0 8px 0 14px; border-bottom:1px solid var(--borda); }
 .c5-folha-topo .c5-glifo { width:32px; height:32px; }
 .c5-folha-topo .c5-t { min-width:0; display:flex; flex-direction:column; line-height:1.3; }
@@ -384,9 +385,6 @@
 @keyframes c5-modal { from { opacity:0; transform:translate(-50%, -6px) scale(.98); } to { opacity:1; transform:translate(-50%, 0); } }
 @keyframes c5-modal-centro { from { opacity:0; transform:translate(-50%, -48%) scale(.98); } to { opacity:1; transform:translate(-50%, -50%); } }
 @keyframes c5-folha { from { opacity:0; transform:translateX(16px); } to { opacity:1; transform:none; } }
-@keyframes c5-folha-sai { to { opacity:0; transform:translateX(12px); } }
-@keyframes c5-folha-abre { from { width:0; opacity:0; } }
-@keyframes c5-folha-fecha { to { width:0; opacity:0; } }
 @keyframes c5-menu-sai { to { opacity:0; transform:scale(.98); } }
 @keyframes c5-some { to { opacity:0; } }
 @keyframes c5-gaveta { from { transform:translateX(-100%); } to { transform:none; } }
@@ -514,7 +512,14 @@
 @keyframes c5-doca { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
 
 /* ─── Quebras pelo tamanho do palco ─── */
-@container c5 (max-width:1439px) { .c5-app.c5-com-folha { grid-template-columns:minmax(0,1fr) auto; } .c5-app.c5-com-folha .c5-barra { display:none; } }
+/* Sem largura para os três, a barra dá lugar ao painel: recolhe para a esquerda no mesmo movimento, e volta quando ele fecha. */
+@container c5 (min-width:1024px) and (max-width:1439px) {
+  .c5-app:not(.c5-barra-recolhida) { transition:grid-template-columns var(--painel); }
+  .c5-arrastando .c5-app { transition:none; }
+  .c5-app:not(.c5-barra-recolhida) .c5-barra { width:var(--c5-larg-barra,168px); justify-self:end; transition:visibility var(--painel); }
+  .c5-app.c5-com-folha:not(.c5-barra-recolhida) { grid-template-columns:0px minmax(0,1fr) auto; }
+  .c5-app.c5-com-folha:not(.c5-barra-recolhida) .c5-barra { visibility:hidden; }
+}
 @container c5 (max-width:1023px) {
   .c5-app, .c5-app.c5-com-folha, .c5-app.c5-barra-recolhida { grid-template-columns:var(--c5-larg-barra,168px) minmax(0,1fr); }
   .c5-app.c5-com-folha .c5-barra { display:flex; }
@@ -566,11 +571,17 @@
 /* ─── Saídas (L3): quem fecha fica um instante na tela, sem receber clique ─── */
 .c5-menu.c5-saindo { animation:c5-menu-sai 120ms ease-in both; pointer-events:none; }
 .c5-modal.c5-saindo, .c5-fundo-modal.c5-saindo, .c5-menu-fundo.c5-saindo { animation:c5-some 160ms ease-in both; pointer-events:none; }
-/* O painel ao lado abre e fecha pela largura: a conversa acompanha, sem salto. Por cima da conversa, desliza. */
-.c5-abrindo > .c5-folha:not(.c5-flutuante):not(.c5-cheia) { animation:c5-folha-abre var(--dur-3) var(--saida) both; }
+/* O painel ao lado tem um movimento só: entra inteiro pela direita e sai pelo mesmo caminho, na mesma curva. Ele fica com a
+   largura final (nada dentro se rearruma) e a conversa acompanha; por cima dela, ou em largura total, desliza a tela toda.
+   É transição, não animação: fechar no meio da abertura volta de onde está. */
 .c5-envolve { display:contents; }
-.c5-saindo-envolve > .c5-folha:not(.c5-flutuante):not(.c5-cheia) { animation:c5-folha-fecha 180ms var(--saida) both; pointer-events:none; }
-.c5-saindo-envolve > .c5-folha.c5-flutuante, .c5-saindo-envolve > .c5-folha.c5-cheia { animation:c5-folha-sai 180ms ease both; pointer-events:none; }
+.c5-conversa:has(> :is(.c5-abrindo, .c5-saindo-envolve)) { overflow:clip; }
+.c5-saindo-envolve > .c5-folha { margin-right:calc(-1 * min(var(--c5-larg-folha, clamp(420px, 44cqw, 640px)), 100% - 360px)); pointer-events:none; }
+.c5-saindo-envolve > .c5-folha:is(.c5-flutuante, .c5-cheia) { position:absolute; inset:0; z-index:40; margin-right:0; transform:translateX(100%); }
+@starting-style {
+  .c5-abrindo > .c5-folha { margin-right:calc(-1 * min(var(--c5-larg-folha, clamp(420px, 44cqw, 640px)), 100% - 360px)); }
+  .c5-abrindo > .c5-folha:is(.c5-flutuante, .c5-cheia) { margin-right:0; transform:translateX(100%); }
+}
 
 /* ─── Lista de tarefas (L4) ─── */
 .c5-atividade .c5-passo { font-weight:600; color:var(--tx); margin-right:6px; font-variant-numeric:tabular-nums; }
