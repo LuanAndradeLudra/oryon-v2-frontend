@@ -63,6 +63,17 @@ describe('o pedido aparece no ato do envio', () => {
     expect(await screen.findByText('Foi bem.')).toBeTruthy()
   })
 
+  it('o contador não volta a zero quando o turno de verdade chega', async () => {
+    const { g, quando } = gatewayLento()
+    render(<Pagina inicial={null} />)
+    pedir('Como foi novembro?')
+    await quando('conversa', { status: 201, corpo: { id: 'nova-1', nivel: 'auto' } })
+    await act(async () => { await new Promise((r) => setTimeout(r, 1_100)) })
+    await quando('pedido', { status: 202 })
+    await g.emitir(['turno', { pedido: 'Como foi novembro?' }])
+    expect(turno('Como foi novembro?')[0].textContent).toMatch(/Pensando.*[1-9] s/)
+  })
+
   it('o envio falhou: volta ao início com o texto na caixa e o motivo', async () => {
     const { quando } = gatewayLento()
     render(<Pagina inicial={null} />)

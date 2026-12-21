@@ -238,7 +238,12 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   // O pedido aparece na conversa no ato do envio; o turno de verdade, quando chega pela trilha, toma o lugar dele.
   const [saindo, setSaindo] = useState<PedidoSaindo | null>(null)
   const provisorio = useMemo(() => (saindo && nTurnos <= saindo.turnosAntes ? turnoSaindo(saindo) : null), [saindo, nTurnos])
-  const turnosNaTela = provisorio ? [...c.estado.turnos, provisorio] : c.estado.turnos
+  // Enquanto trabalha, o tempo conta desde o envio: o turno de verdade chega depois e faria o contador voltar a zero.
+  const [envio, setEnvio] = useState<{ posicao: number; em: string } | null>(null)
+  const turnosNaTela = useMemo(() => {
+    const reais = c.estado.turnos.map((t, i) => (envio && i === envio.posicao && !t.fim && t.inicioEm > envio.em ? { ...t, inicioEm: envio.em } : t))
+    return provisorio ? [...reais, provisorio] : reais
+  }, [c.estado.turnos, provisorio, envio])
   const noInicio = !conversaId && turnosNaTela.length === 0
   const refDaCaixa = useRef<HTMLDivElement>(null)
   const marcarPartida = useCaixaQueDesce(refDaCaixa, noInicio)
@@ -352,7 +357,9 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     // Com um trabalho em andamento o pedido vai para a fila do servidor: aí ele aparece na fila, não na conversa.
     if (!c.trabalhando) {
       if (noInicio) marcarPartida()
-      setSaindo({ texto: t, em: new Date().toISOString(), turnosAntes, anexos: anexosDoPedido ? [] : anexos.filter((a) => a.estado === 'pronto' && a.id).map((a) => ({ id: a.id!, nome: a.nome, tamanho: a.tamanho })) })
+      const em = new Date().toISOString()
+      setEnvio({ posicao: turnosAntes, em })
+      setSaindo({ texto: t, em, turnosAntes, anexos: anexosDoPedido ? [] : anexos.filter((a) => a.estado === 'pronto' && a.id).map((a) => ({ id: a.id!, nome: a.nome, tamanho: a.tamanho })) })
     }
     setEnviando(true)
     setErro(null)

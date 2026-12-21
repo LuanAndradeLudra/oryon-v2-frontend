@@ -5,7 +5,7 @@
 // ato, num turno provisório que o turno de verdade substitui no mesmo lugar (a chave na lista é a posição, então o
 // componente continua o mesmo e nada pisca). Se o envio falha, ele sai e o texto volta para a caixa.
 
-import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
 import type { TurnoNaTela } from './estado'
 import { semMovimento } from './saida'
 
@@ -41,10 +41,10 @@ export function useCaixaQueDesce(caixa: RefObject<HTMLDivElement | null>, noInic
       { duration: 420, easing: 'cubic-bezier(.22, 1, .36, 1)' },
     )
   }, [noInicio, caixa])
-  return useCallback(() => {
+  return () => {
     const el = caixa.current
     if (!el) return
     const r = el.getBoundingClientRect()
     partida.current = { topo: r.top, esquerda: r.left, foco: el.contains(document.activeElement) }
-  }, [caixa])
+  }
 }
