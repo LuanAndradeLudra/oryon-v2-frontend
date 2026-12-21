@@ -5,7 +5,8 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { SeloDeFonte } from './SeloDeFonte'
 
-function emLinha(s: string, chave: string): ReactNode[] {
+/** Negrito, código e selo de fonte dentro de uma linha. */
+export function emLinha(s: string, chave: string): ReactNode[] {
   const partes: ReactNode[] = []
   // Onda 5, §6.3: `[F3]` é a citação da fonte do número.
   const re = /(`[^`]+`|\*\*[^*]+\*\*|\[F\d{1,3}\])/g

@@ -10,13 +10,15 @@ import { aplicarDesenho, type DesenhoNaTela } from './blocos/desenhos'
 import { semCercas } from './blocos/segmentos'
 import { mensagemEmTexto } from './blocos/texto'
 import { lerBlocos, type BlocoGravado } from './blocos/tipos'
+import { textoDaInterface } from './interface/palavras'
+import { lerInterface, type InterfaceGravada } from './interface/tipos'
 import { lerFiltros, lerPeriodo, limpo } from './fontes'
 import { lerRefDoPlano, type RefDoPlano } from './planos'
 import { lerDocumento, type DocumentoNaTela } from './documentos'
 
 export type ItemDaTrilha =
-  /** `blocos`: os blocos visuais que o gateway validou, pela posição da cerca no `texto`. */
-  | { tipo: 'mensagem'; seq: number; texto: string; blocos?: BlocoGravado[] }
+  /** `blocos`: os blocos visuais que o gateway validou, pela posição da cerca no `texto`. `ui`: a resposta é em interface. `bloco`: o do texto ao vivo que ela fechou. */
+  | { tipo: 'mensagem'; seq: number; texto: string; blocos?: BlocoGravado[]; ui?: InterfaceGravada; bloco?: number }
   | { tipo: 'etapa'; seq: number; id: string; nome?: string; texto: string; icone: string; menor: boolean; fonte: string | null; erro: boolean }
   | { tipo: 'passo'; seq: number; texto: string }
   | { tipo: 'aviso'; seq: number; texto: string }
@@ -442,7 +444,8 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       if (s(ev.texto).trim()) {
         // Onda 2, §8: a reescrita da conferência substitui a resposta anterior, e a anterior sai da tela.
         const substituida = typeof ev.substitui === 'number' ? ev.substitui : null
-        t.itens = [...t.itens.filter((x) => x.tipo !== 'mensagem' || x.seq !== substituida), { tipo: 'mensagem', seq: ev.seq, texto: s(ev.texto), ...(Array.isArray(ev.blocos) ? { blocos: lerBlocos(ev.blocos, s(ev.texto).length) } : {}) }]
+        const ui = lerInterface(ev.ui)
+        t.itens = [...t.itens.filter((x) => x.tipo !== 'mensagem' || x.seq !== substituida), { tipo: 'mensagem', seq: ev.seq, texto: s(ev.texto), ...(Array.isArray(ev.blocos) ? { blocos: lerBlocos(ev.blocos, s(ev.texto).length) } : {}), ...(ui ? { ui } : {}), ...(typeof ev.bloco === 'number' ? { bloco: ev.bloco } : {}) }]
         t.conferencia = null // texto novo ainda não foi conferido
         // A mensagem gravada vale no lugar do texto ao vivo do bloco que ela fechou (o `bloco` do evento; sem ele, o mais antigo aberto).
         t.parcial = semOBloco(t.parcial, ev.bloco)
@@ -590,7 +593,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
 
 export const aplicarEventos = (estado: EstadoDaConversa, evs: EventoDaTrilha[]) => evs.reduce(aplicarEvento, estado)
 
-export interface MensagemDaResposta { seq: number; texto: string; blocos?: BlocoGravado[] }
+export interface MensagemDaResposta { seq: number; texto: string; blocos?: BlocoGravado[]; ui?: InterfaceGravada; bloco?: number }
 
 /**
  * A resposta do turno e a trilha antes dela. As mensagens antes de uma ferramenta são andamento
@@ -612,9 +615,9 @@ export function separarResposta(t: TurnoNaTela): { trilha: ItemDaTrilha[]; respo
   const andamento = finais.filter((m) => !resposta.includes(m))
   const trilha = [...antesDaRevisao, ...itens.slice(0, ultimaEtapa + 1), ...andamento, ...itens.slice(ultimaEtapa + 1).filter((x) => x.tipo !== 'mensagem')]
   return {
-    // O bloco é da resposta: na trilha, a mensagem de andamento sai só com o texto.
-    trilha: trilha.map((x) => (x.tipo === 'mensagem' ? { ...x, texto: semCercas(x.texto) } : x)),
-    resposta: resposta.map((m) => ({ seq: m.seq, texto: m.texto, ...(m.blocos ? { blocos: m.blocos } : {}) })),
+    // O bloco e a interface são da resposta: na trilha, a mensagem de andamento sai só em palavras.
+    trilha: trilha.map((x) => (x.tipo === 'mensagem' ? { ...x, texto: x.ui ? textoDaInterface(semCercas(x.texto)) : semCercas(x.texto) } : x)),
+    resposta: resposta.map((m) => ({ seq: m.seq, texto: m.texto, ...(m.blocos ? { blocos: m.blocos } : {}), ...(m.ui ? { ui: m.ui } : {}), ...(m.bloco === undefined ? {} : { bloco: m.bloco }) })),
   }
 }
 

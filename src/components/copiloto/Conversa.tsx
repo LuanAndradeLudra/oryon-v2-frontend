@@ -47,6 +47,7 @@ import { apagarRascunhos, gravarRascunho, lerRascunho } from './rascunhos'
 import './v5.css'
 import './v5-app.css'
 import './blocos/blocos.css'
+import './interface/interface.css'
 
 // Onda 6, §4: a folha do documento traz os gráficos (recharts); só carrega quando a pessoa abre um documento.
 const FolhaDoDocumento = lazy(() => import('./FolhaDoDocumento'))
