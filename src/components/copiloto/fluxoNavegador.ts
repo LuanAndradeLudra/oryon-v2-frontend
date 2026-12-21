@@ -33,6 +33,8 @@ export interface FonteDeVideo {
   video: HTMLVideoElement
   assinarTela: (fn: (tela: TamanhoDaPagina) => void) => () => void
   ligar: (aoQuadros: (porSegundo: number) => void) => () => void
+  /** Só com o diagnóstico ligado: o gesto (em fração da moldura) e o resumo das medidas do gesto até a imagem. */
+  medicao?: { gesto: (fx: number, fy: number) => void; resumo: () => string }
 }
 
 /** Os sufixos de dois níveis mais comuns: o domínio registrável fica com três partes ("clinica.com.br"). */

@@ -4,7 +4,8 @@ import type { criarCanal } from './canalNavegador'
 import { ouvirEntrada } from './entradaNavegador'
 import { gatewayFalso, VIDEO_ABERTO, webRtcFalso, type Resposta } from './gatewayFalso'
 import { pontoNaImagem } from './geometriaNavegador'
-import { conectarVideo, criarFonteDeVideo } from './webrtcNavegador'
+import { conectarVideo, criarFonteDeVideo, criarMedidorDeGesto, PARADO_MS } from './webrtcNavegador'
+import { recorteDoVideo } from './geometriaNavegador'
 
 vi.mock('@/services/agentsApi', () => ({ getAgentToken: async () => 'token-de-teste' }))
 
@@ -49,9 +50,13 @@ describe('o vídeo do navegador por WebRTC', () => {
     pc.mudarEstado('connected')
     for (let t = 0; t <= 1_000; t += 40) quadro(t)
     expect(aoQuadros).toHaveBeenLastCalledWith(25)
-    await vi.advanceTimersByTimeAsync(10_000)
+    // Sem colchão de espera no receptor.
+    expect(pc.transceptores[0].receptor).toEqual({ jitterBufferTarget: 0, playoutDelayHint: 0 })
+    await vi.advanceTimersByTimeAsync(PARADO_MS - 100)
     expect(aoFalhar).not.toHaveBeenCalled()
     conexao.fechar()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(aoFalhar).not.toHaveBeenCalled()
   })
 
   it('espera a coleta dos candidatos até 1,5 s, sem trickle', async () => {
@@ -115,13 +120,12 @@ describe('o vídeo do navegador por WebRTC', () => {
     expect(g.de('DELETE', '/navegador/video/' + VIDEO_ABERTO.corpo.sessao)).toHaveLength(1)
   })
 
-  it('`failed` cai na hora; `disconnected` só depois de 5 s sem voltar', async () => {
-    const { rtc, video, quadro, aoFalhar } = cenario()
-    conectarVideo('c1', video, { aoFalhar })
+  it('antes do primeiro quadro: `failed` cai na hora; `disconnected` só depois de 5 s sem voltar', async () => {
+    const { rtc, video, aoFalhar } = cenario()
+    const conexao = conectarVideo('c1', video, { aoFalhar })
     await andar()
+    conexao.mostrar(false) // só a regra da conexão: o prazo do primeiro quadro fica parado
     const [pc] = rtc.conexoes
-    pc.entregarTrilha()
-    quadro(0)
     pc.mudarEstado('disconnected')
     await vi.advanceTimersByTimeAsync(4_000)
     pc.mudarEstado('connected')
@@ -132,6 +136,59 @@ describe('o vídeo do navegador por WebRTC', () => {
     expect(aoFalhar.mock.calls).toEqual([['conexao']])
     pc.mudarEstado('failed')
     expect(aoFalhar).toHaveBeenCalledTimes(1)
+  })
+
+  it('o vídeo que já tocava e cai ganha UMA nova oferta na hora; o primeiro quadro dela rearma para a próxima queda', async () => {
+    const { rtc, g, video, quadro, aoFalhar } = cenario()
+    const aoPrimeiro = vi.fn()
+    conectarVideo('c1', video, { aoFalhar, aoPrimeiro })
+    await andar()
+    rtc.conexoes[0].entregarTrilha()
+    quadro(0)
+    rtc.conexoes[0].mudarEstado('failed')
+    await andar()
+    expect(aoFalhar).not.toHaveBeenCalled()
+    expect(rtc.conexoes).toHaveLength(2)
+    expect(rtc.conexoes[0].fechada).toBe(true)
+    expect(g.de('POST', '/navegador/video')).toHaveLength(2)
+    expect(g.de('DELETE', '/navegador/video/' + VIDEO_ABERTO.corpo.sessao)).toHaveLength(1)
+    // O último quadro segue no vídeo (o srcObject não foi solto) até o primeiro quadro novo.
+    expect(video.srcObject).toEqual({ id: 'fluxo' })
+    rtc.conexoes[1].entregarTrilha()
+    quadro(100)
+    expect(aoPrimeiro).toHaveBeenCalledTimes(2)
+    // A gravação reinicia (o servidor redimensionou): o vídeo para de chegar e volta por uma nova oferta.
+    await vi.advanceTimersByTimeAsync(PARADO_MS)
+    await andar()
+    expect(rtc.conexoes).toHaveLength(3)
+    expect(aoFalhar).not.toHaveBeenCalled()
+  })
+
+  it('se a nova oferta rápida também falha, a queda vale uma vez (e entra a espera crescente de quem chamou)', async () => {
+    const { rtc, g, video, quadro, aoFalhar } = cenario(VIDEO_ABERTO, { status: 502, corpo: { erro: 'video_falhou' } })
+    conectarVideo('c1', video, { aoFalhar })
+    await andar()
+    rtc.conexoes[0].entregarTrilha()
+    quadro(0)
+    rtc.conexoes[0].mudarEstado('disconnected')
+    await andar()
+    expect(aoFalhar.mock.calls).toEqual([['recusado']])
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(g.de('POST', '/navegador/video')).toHaveLength(2)
+    expect(aoFalhar).toHaveBeenCalledTimes(1)
+  })
+
+  it('a nova oferta rápida que não traz quadro em 6 s também vale como queda, uma vez só', async () => {
+    const { rtc, video, quadro, aoFalhar } = cenario()
+    conectarVideo('c1', video, { aoFalhar })
+    await andar()
+    rtc.conexoes[0].entregarTrilha()
+    quadro(0)
+    rtc.conexoes[0].mudarEstado('failed')
+    await andar()
+    rtc.conexoes[1].mudarEstado('failed')
+    expect(aoFalhar.mock.calls).toEqual([['conexao']])
+    expect(rtc.conexoes).toHaveLength(2)
   })
 
   it('`fechar` encerra a conexão, chama o DELETE da sessão e solta o vídeo', async () => {
@@ -253,5 +310,52 @@ describe('a geometria com o recorte do vídeo', () => {
     area.dispatchEvent(new MouseEvent('mousemove', { clientX: 280, clientY: 185 }))
     expect(enviar).toHaveBeenCalledWith('mover', { guia: 1, x: 0.5, y: 0.5, largura: 720, altura: 540 })
     parar()
+  })
+})
+
+describe('o recorte genérico do vídeo', () => {
+  it('a largura é videoWidth/largura da página: vídeo de 1440×1080 com a página no canto, ou do tamanho da página', () => {
+    expect(recorteDoVideo({ videoWidth: 1440, videoHeight: 1080 }, { largura: 720, altura: 540 })).toEqual({ largura: '200%', altura: '200%' })
+    expect(recorteDoVideo({ videoWidth: 1440, videoHeight: 1080 }, { largura: 1440, altura: 1080 })).toEqual({ largura: '100%', altura: '100%' })
+    expect(recorteDoVideo({ videoWidth: 960, videoHeight: 600 }, { largura: 960, altura: 600 })).toEqual({ largura: '100%', altura: '100%' })
+    expect(recorteDoVideo({ videoWidth: 0, videoHeight: 0 }, { largura: 960, altura: 600 })).toEqual({ largura: '100%', altura: '100%' })
+  })
+})
+
+describe('a medição do gesto até a imagem (diagnóstico)', () => {
+  const recorte = (cor: number) => new Uint8ClampedArray(24 * 24 * 4).fill(cor)
+
+  it('o primeiro quadro que muda o recorte, até 1,5 s depois do gesto, vira a amostra; o resumo traz p50, p95 e n', () => {
+    let atual = recorte(10), relogio = 0
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    const m = criarMedidorDeGesto({ recortar: () => atual, agora: () => relogio })
+    expect(m.resumo()).toBe('gesto→imagem sem amostras')
+    for (let i = 1; i <= 10; i++) {
+      relogio = i * 10_000
+      atual = recorte(10)
+      m.gesto(100, 100)
+      m.quadro(relogio + 16) // igual: ainda não respondeu
+      atual = recorte(10 + 3) // mudança pequena demais
+      m.quadro(relogio + 33)
+      atual = recorte(200)
+      m.quadro(relogio + 10 * i + 40)
+      m.quadro(relogio + 10 * i + 60) // depois da amostra, nada mais conta
+    }
+    expect(m.resumo()).toBe('gesto→imagem p50 90 ms · p95 140 ms · n 10')
+    expect(info).toHaveBeenCalledTimes(1)
+    // Sem mudança em 1,5 s, o gesto expira sem amostra.
+    relogio = 500_000
+    atual = recorte(10)
+    m.gesto(1, 1)
+    atual = recorte(200)
+    m.quadro(relogio + 1_600)
+    expect(m.resumo()).toContain('n 10')
+  })
+
+  it('canvas contaminado (outra origem): a medição fica indisponível, sem quebrar o vídeo', () => {
+    const m = criarMedidorDeGesto({ recortar: () => { throw new DOMException('tainted', 'SecurityError') }, agora: () => 0 })
+    m.gesto(10, 10)
+    m.quadro(20)
+    expect(m.resumo()).toBe('medição indisponível')
   })
 })
