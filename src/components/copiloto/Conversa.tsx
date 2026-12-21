@@ -6,7 +6,7 @@
 // ação dizendo o que fazer de diferente. A folha do artefato fica ao lado (ou por cima, quando estreito);
 // os arquivos gerados (PDF, HTML, imagem) abrem na mesma folha, um de cada vez.
 
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { useCobrancaOculta } from '@/hooks/useCobrancaOculta'
@@ -24,6 +24,7 @@ import { aquecerCopiloto } from './aquecer'
 import { DesenhosDaConversa, useDesenhos } from './blocos/desenhos'
 import { AnunciosDaConversa } from './AnunciosDaConversa'
 import { ComSaida } from './saida'
+import { ESPERA_DO_TURNO_MS, turnoSaindo, useCaixaQueDesce, type PedidoSaindo } from './saindo'
 import { acoesAbertas, arquivosDaConversa, conversaEmMarkdown, esperandoVoce, separarResposta, turnoDaMensagem } from './estado'
 import { FolhaDoArquivo, FolhaDoArtefato } from './Artefatos'
 import type { TrechoDoPedido } from './FolhaDoDocumento'
@@ -234,6 +235,24 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const erroVisivel = erro ?? c.erro
   const ocupado = enviando || c.trabalhando || filaEsperando !== null
   const enviandoAgora = useRef(false)
+  // O pedido aparece na conversa no ato do envio; o turno de verdade, quando chega pela trilha, toma o lugar dele.
+  const [saindo, setSaindo] = useState<PedidoSaindo | null>(null)
+  const provisorio = useMemo(() => (saindo && nTurnos <= saindo.turnosAntes ? turnoSaindo(saindo) : null), [saindo, nTurnos])
+  // Enquanto trabalha, o tempo conta desde o envio: o turno de verdade chega depois e faria o contador voltar a zero.
+  const [envio, setEnvio] = useState<{ posicao: number; em: string } | null>(null)
+  const turnosNaTela = useMemo(() => {
+    const reais = c.estado.turnos.map((t, i) => (envio && i === envio.posicao && !t.fim && t.inicioEm > envio.em ? { ...t, inicioEm: envio.em } : t))
+    return provisorio ? [...reais, provisorio] : reais
+  }, [c.estado.turnos, provisorio, envio])
+  const noInicio = !conversaId && turnosNaTela.length === 0
+  const refDaCaixa = useRef<HTMLDivElement>(null)
+  const marcarPartida = useCaixaQueDesce(refDaCaixa, noInicio)
+  useLayoutEffect(() => { if (saindo) irParaOFim(nTurnos > 0) }, [saindo, irParaOFim]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!saindo || enviando) return
+    const espera = window.setTimeout(() => setSaindo(null), ESPERA_DO_TURNO_MS)
+    return () => window.clearTimeout(espera)
+  }, [saindo, enviando])
   // A conversa que este envio acabou de criar, até a página trocar o `conversaId` (a fila usa ela).
   const idRecemCriado = useRef<string | null>(null)
   const textoEmEnvio = useRef('')
@@ -335,6 +354,13 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     const turnosAntes = conversaId ? nTurnos : 0
     const limpou = pedido === texto
     if (limpou) setTexto('')
+    // Com um trabalho em andamento o pedido vai para a fila do servidor: aí ele aparece na fila, não na conversa.
+    if (!c.trabalhando) {
+      if (noInicio) marcarPartida()
+      const em = new Date().toISOString()
+      setEnvio({ posicao: turnosAntes, em })
+      setSaindo({ texto: t, em, turnosAntes, anexos: anexosDoPedido ? [] : anexos.filter((a) => a.estado === 'pronto' && a.id).map((a) => ({ id: a.id!, nome: a.nome, tamanho: a.tamanho })) })
+    }
     setEnviando(true)
     setErro(null)
     setFilaParada(false)
@@ -356,12 +382,13 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
         irParaANova(nova)
       }
       // Entrou na fila, atrás de outro trabalho: nenhum turno vai aparecer agora.
-      if (aceito.fila) setNaFilaAgora((l) => [...l, { id: aceito.fila!.id, texto: t, criadoEm: '' }])
+      if (aceito.fila) { setSaindo(null); setNaFilaAgora((l) => [...l, { id: aceito.fila!.id, texto: t, criadoEm: '' }]) }
       else setFilaEsperando({ texto: t, turnosAntes })
       // O que está na caixa agora é de outro rascunho: só sai quando o envio foi dele.
       if (!anexosDoPedido) esvaziarExtras()
       irParaOFim(true)
     } catch (e) {
+      setSaindo(null)
       // Não enviou: o texto volta para onde estava (a fila ou a caixa), para a pessoa não perder o que escreveu.
       if (daFila) setFila((f) => [daFila, ...f])
       // O custo da tarefa mudou desde que a pessoa o viu: mostra o valor novo e pede a confirmação de novo (sem erro solto).
@@ -664,7 +691,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       aoMudarMencoes={setMencoes}
       modos={modos}
       aoMudarModos={setModos}
-      paletaAbaixo={!conversaId && c.estado.turnos.length === 0}
+      paletaAbaixo={noInicio}
       anexos={anexos}
       aoAnexar={anexar}
       aoTirarAnexo={tirarAnexo}
@@ -739,7 +766,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const confirmarTarefa = <ConfirmarTarefa aberta={tarefaPedida !== null} pedido={tarefaPedida?.pedido ?? ''} franquia={franquia} tetoNovoPct={tarefaPedida?.tetoNovoPct ?? null} aoConfirmar={comecarTarefa} aoFechar={() => setTarefaPedida(null)} />
 
   // Ainda sem conversa: a marca lenta, a saudação, a caixa no centro, "Agora na conta" e tarefas.
-  if (!conversaId && c.estado.turnos.length === 0) {
+  if (noInicio) {
     const nome = user?.firstName?.trim().split(/\s+/)[0]
     return (
       <div className="c5-conversa">
@@ -748,7 +775,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
           <div className="c5-vazio">
             <Marca estado="lento" tamanho={36} />
             <h1>{saudacao(new Date().getHours())}{nome ? `, ${nome}` : ''}</h1>
-            <div className="c5-vazio-caixa">{caixa}</div>
+            <div ref={refDaCaixa} className="c5-vazio-caixa">{caixa}</div>
             {erroVisivel && <div className="c5-faixa c5-erro-f" style={{ width: 'min(620px, 100%)' }}><IconeC5 nome="fechar" tamanho={16} /><span>{erroVisivel.message}</span></div>}
             {!compacto && <AgoraNaConta aoPedir={(t) => void enviar(t)} paraVoce={paraVoce} />}
             {!compacto && <DicaDasFormas />}
@@ -770,13 +797,14 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
           <div className="c5-coluna">
             {origem?.tipo === 'ramo' && <div className="c5-faixa c5-faixa-ramo"><IconeRamo /><span>Ramificada de “{origem.titulo ?? 'outra conversa'}”. A original continua como estava.</span><button type="button" className="c5-lnk c5-acao" onClick={() => aoMudarConversa(origem.id)}>Ver a original</button></div>}
             {c.estado.contaminada && <div className="c5-faixa"><IconeC5 nome="espera" tamanho={16} /><span>Nesta conversa eu li mensagens de clientes. Mudanças de risco alto vão sempre esperar a sua aprovação.</span></div>}
-            {c.estado.turnos.map((t, i) => {
-              const ultimo = i === c.estado.turnos.length - 1
+            {/* A chave é a posição: os turnos só crescem, e o provisório vira o de verdade sem remontar. */}
+            {turnosNaTela.map((t, i) => {
+              const ultimo = i === turnosNaTela.length - 1
               const v = conversaId ? versoes.find((x) => x.seq === t.seq) : undefined
               const navegacao = v ? { atual: v.atual, total: v.ids.length, aoIr: (i: number) => { if (v.ids[i]) aoMudarConversa(v.ids[i]) } } : undefined
-              return <DesenhosDaConversa.Provider key={t.seq} value={desenhos}><Turno t={t} documentos={c.estado.documentos} documentoAberto={documentoNaFolha?.documentoId ?? null} ultimo={ultimo} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} artefatoAberto={mostrado} arquivoAberto={arquivoNaFolha?.id ?? null} encaixado={ultimo && Boolean(pendente)} versoes={navegacao} previas={previas} versoesDosArquivos={versoesDosArquivos} /></DesenhosDaConversa.Provider>
+              return <DesenhosDaConversa.Provider key={i} value={desenhos}><Turno t={t} documentos={c.estado.documentos} documentoAberto={documentoNaFolha?.documentoId ?? null} ultimo={ultimo} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} artefatoAberto={mostrado} arquivoAberto={arquivoNaFolha?.id ?? null} encaixado={ultimo && Boolean(pendente)} versoes={navegacao} previas={previas} versoesDosArquivos={versoesDosArquivos} /></DesenhosDaConversa.Provider>
             })}
-            {conversaId && !c.conectado && c.estado.turnos.length === 0 && <EsqueletoDaConversa />}
+            {conversaId && !c.conectado && turnosNaTela.length === 0 && <EsqueletoDaConversa />}
             {conversaId && c.caiu && <div className="c5-faixa" role="status"><Marca estado="vivo" tamanho={16} /><span>Reconectando… o que eu já fiz continua salvo.</span></div>}
             <div ref={fim} />
           </div>
@@ -799,7 +827,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
           </div>
         )}
         {navegador.quadro && <LinhaDoNavegador quadro={navegador.quadro} aberto={navegador.aberto} aoAbrir={navegador.abrir} />}
-        <div className="c5-rodape">{caixa}</div>
+        <div ref={refDaCaixa} className="c5-rodape">{caixa}</div>
         {confirmarTarefa}
         <AnunciosDaConversa estado={c.estado} aoVivoDesde={c.aoVivoDesde} />
       </div>
