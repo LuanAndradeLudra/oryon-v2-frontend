@@ -369,15 +369,17 @@ describe('a geometria com o recorte do vídeo', () => {
     expect(pontoNaImagem(m, 280, 185)).toBeNull()
   })
 
-  it('a entrada manda o mesmo formato de hoje, com a moldura no lugar da imagem', () => {
+  it('a rolagem manda o mesmo formato de hoje, com a moldura no lugar da imagem (e o movimento não sai)', () => {
     const area = document.createElement('div')
     const m = moldura()
     area.appendChild(m)
     const enviar = vi.fn(async () => ({ ativa: 1, guias: [], voltar: false, avancar: false }) as GuiasDoNavegador)
     const canal = { enviar, conectado: () => true } as unknown as ReturnType<typeof criarCanal>
-    const parar = ouvirEntrada(area, m as unknown as HTMLCanvasElement, canal, 1, 'https://exemplo.com/', vi.fn(), vi.fn(), vi.fn())
+    const parar = ouvirEntrada(area, m, canal, 1)
     area.dispatchEvent(new MouseEvent('mousemove', { clientX: 280, clientY: 185 }))
-    expect(enviar).toHaveBeenCalledWith('mover', { guia: 1, x: 0.5, y: 0.5, largura: 720, altura: 540 })
+    expect(enviar).not.toHaveBeenCalled()
+    area.dispatchEvent(new WheelEvent('wheel', { clientX: 280, clientY: 185, deltaY: 10, cancelable: true }))
+    expect(enviar).toHaveBeenCalledWith('rolar', { guia: 1, x: 0.5, y: 0.5, largura: 720, altura: 540, delta: 20 })
     parar()
   })
 })

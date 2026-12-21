@@ -18,8 +18,8 @@
 .nv { display:flex; flex-direction:column; min-height:0; flex:1; position:relative; container:nav / inline-size; }
 .nv-bt { display:inline-grid; place-items:center; padding:0; width:29px; height:29px; flex:none; border-radius:7px; color:var(--tx2); }
 .nv-bt svg { width:16px; height:16px; stroke-width:1.8; }
-.nv-guia .nv-bt,.nv-zoom .nv-bt { width:22px; height:22px; }
-.nv-guia .nv-bt svg,.nv-zoom .nv-bt svg { width:13px; height:13px; }
+.nv-guia .nv-bt { width:22px; height:22px; }
+.nv-guia .nv-bt svg { width:13px; height:13px; }
 .nv-bt:hover:not(:disabled) { background:color-mix(in srgb,var(--tx) 9%,transparent); color:var(--tx); }
 .c5 .nv-bt:disabled,.c5 .nv button:disabled { cursor:default; opacity:.4; }
 .nv-ferramentas { display:flex; flex:none; align-items:center; gap:1px; padding:8px 10px 9px 7px; background:var(--raise); border-bottom:1px solid var(--borda); }
@@ -32,19 +32,13 @@
 .nv-area { position:relative; flex:1; min-height:0; display:grid; place-items:center; background:var(--bg); overflow:hidden; }
 .nv-area .c5-nav-tela { container-type:size; position:absolute; inset:0; touch-action:none; }
 .nv-area img, .nv-video { object-fit:contain; display:block; width:100%; height:100%; pointer-events:none; user-select:none; }
-.nv-area [data-manual=true] { cursor:default; }
+.nv-area [data-rolar=true] { cursor:default; }
 .nv-inicio { width:min(88%,460px); text-align:center; padding-bottom:clamp(0px,8vh,85px); }
 .nv-astro { width:70px; aspect-ratio:1; border-radius:22px; background:linear-gradient(145deg,color-mix(in srgb,var(--brand) 17%,var(--bg)),var(--raise)); display:grid; place-items:center; margin:0 auto; color:var(--brand); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brand) 14%,transparent); }
-.nv-inicio h2 { margin:17px 0 23px; font:600 23px/1.25 var(--fonte); letter-spacing:-.035em; }
-.nv-inicio p { font-size:12px; color:var(--tx3); margin:12px 0; }
-.nv-pesquisar { height:49px; background:var(--raise); margin:0; border-color:var(--borda2); border-radius:25px; padding:0 9px 0 17px; gap:11px; box-shadow:0 6px 18px #0001; }
-.c5 .nv-pesquisar input { font-size:14px; }
-.nv-pesquisar .nv-bt { width:30px; height:30px; background:var(--acao-bg); color:var(--acao-tx); }
-.nv-rodape,.nv-erro,.nv-externo,.nv-zoom { display:flex; align-items:center; gap:6px; }
+.nv-rodape,.nv-erro,.nv-externo { display:flex; align-items:center; gap:6px; }
 .nv-rodape { height:33px; padding:0 10px; border-top:1px solid var(--borda); color:var(--tx2); background:var(--raise); font-size:11px; flex:none; }
 .nv-rodape .c5-navegador-end { font-size:11px; max-width:65%; }
 .nv-rodape .c5-selo-externo { font-size:10px; }
-.nv-zoom { gap:3px; font-variant-numeric:tabular-nums; }
 .nv-status { margin-left:auto; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .nv-status:not(:empty)::before { content:''; display:inline-block; width:6px; height:6px; border-radius:50%; margin-right:6px; background:var(--brand); }
 .nv-erro { justify-content:space-between; background:var(--raise); border-bottom:1px solid var(--borda); color:var(--danger); font-size:12px; padding:3px 10px; }
@@ -56,24 +50,15 @@
 @container nav (max-width:450px) {
   .nv-rodape { gap:4px; padding:0 5px; }
   .nv-status { min-width:0; }
-  .nv-inicio input { font-size:12px; }
   .nv-rodape .c5-navegador-end { max-width:calc(100% - 110px); }
 }
 
-.nv-campo { position:absolute; z-index:2; box-sizing:border-box; min-height:24px; background:var(--raise); color:var(--tx); border:1px solid var(--brand); border-radius:6px; padding:0 8px; outline:none; }
 
 .nv-sobreposicao {
   position:absolute; inset:0; margin:auto; pointer-events:none;
   width:min(100cqw, calc(100cqh * var(--proporcao, 1)));
   height:min(100cqh, calc(100cqw / var(--proporcao, 1)));
 }
-.nv-campo { pointer-events:auto; }
-.nv-controle {
-  white-space:nowrap; margin:auto 0 7px 4px; padding:4px 8px; border:1px solid var(--borda);
-  color:var(--tx); border-radius:7px; font-size:12px; background:var(--raise);
-}
-.nv-controle:hover { background:var(--hover); }
-.nv-controle:disabled { opacity:.6; }
 
 /* Vídeo (WebRTC): a moldura é a área da página, na proporção dela; o vídeo de 1440×1080 fica ancorado no topo à esquerda. */
 .nv-moldura {
@@ -86,3 +71,17 @@
 .nv-moldura[data-oculto] { z-index:-1; }
 /* O último quadro, por cima, enquanto o vídeo que caiu volta (some no primeiro quadro novo). */
 .nv-moldura>.nv-foto-video { position:absolute; left:0; top:0; max-width:none; pointer-events:none; }
+
+/* Janela de assistir (20/12): o endereço só exibido, no mesmo formato da barra; a ação principal é pôr a página no pedido. */
+.nv-end-so-leitura { margin-left:3px; padding-right:11px; color:var(--tx2); font-size:12px; cursor:default; }
+.nv-endereco { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; user-select:text; }
+.nv-sem-endereco { color:var(--tx3); }
+.nv-ferramentas>.nv-bt { margin-left:4px; }
+.nv-usar {
+  display:inline-flex; align-items:center; gap:6px; flex:none; height:29px; margin-left:4px; padding:0 11px; border-radius:7px;
+  background:var(--acao-bg); color:var(--acao-tx); font-size:12px; font-weight:500; white-space:nowrap;
+}
+.nv-usar svg { width:15px; height:15px; stroke-width:1.8; }
+.nv-usar:disabled { opacity:.45; cursor:default; }
+.nv-vazio { max-width:300px; margin:16px auto 0; font-size:13px; line-height:1.5; color:var(--tx2); }
+@container nav (max-width:450px) { .nv-usar span { display:none; } .nv-usar { padding:0 8px; } }

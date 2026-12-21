@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { Conversa } from './Conversa'
-import { destinoDaBarra, Navegador } from './Navegador'
+import { enderecoWeb, Navegador, pedidoDaPagina } from './Navegador'
 import { gatewayFalso, VIDEO_ABERTO, webRtcFalso, type Chamada, type Resposta } from './gatewayFalso'
 import { lerPonteiro, TEMPOS_DO_VIDEO } from './PainelDoNavegador'
 import { lerPagina, lerQuadro } from './fluxoNavegador'
@@ -45,14 +45,12 @@ describe('o painel do navegador', () => {
     parar()
   })
 
-  it('mantém o sentido e o alvo dos gestos, envia a edição antes do scroll e o clique depois', async () => {
+  it('rola para ler, mas não envia clique, movimento nem digitação (a janela é para assistir)', async () => {
     vi.stubGlobal('WebSocket', undefined)
     vi.stubGlobal('ResizeObserver', undefined)
     const endereco = 'https://exemplo.com/'
     const estado = { ativa: 1, voltar: false, avancar: false, guias: [{ id: 1, titulo: 'Página', endereco }] }
-    const campo = { id: 'campo', x: .1, y: .1, largura: .4, altura: .1, fonte: 14, valor: '', limite: 100, pesquisa: false }
-    const enviar = vi.spyOn(copilotoApi, 'controlarNavegador').mockImplementation(async (_, acao) =>
-      acao === 'clicar' ? { ...estado, campo } : estado)
+    const enviar = vi.spyOn(copilotoApi, 'controlarNavegador').mockResolvedValue(estado)
     const q = { src: 'data:image/jpeg;base64,AAAA', antes: '', dominio: 'exemplo.com', endereco }
     const { container } = render(<Navegador conversaId="teste" quadro={q} aoFechar={vi.fn()}>{null}</Navegador>)
     const img = container.querySelector('img')!
@@ -61,21 +59,24 @@ describe('o painel do navegador', () => {
     fireEvent.load(img)
     const area = container.querySelector('.nv-area')!
     await waitFor(() => expect(area.getAttribute('tabindex')).toBe('0'))
-    fireEvent.click(area, { clientX: 100, clientY: 150 })
-    expect(enviar.mock.calls.at(-1)?.[1]).toBe('clicar')
-    const editor = await screen.findByLabelText('Texto no site')
     enviar.mockClear()
-    fireEvent.change(editor, { target: { value: 'ação' } })
+    fireEvent.mouseMove(area, { clientX: 100, clientY: 150 })
+    fireEvent.click(area, { clientX: 100, clientY: 150 })
+    fireEvent.mouseLeave(area)
+    fireEvent.keyDown(area, { key: 'a' })
+    fireEvent.keyDown(area, { key: 'Enter' })
+    await act(async () => { await new Promise((r) => setTimeout(r, 80)) })
+    expect(enviar).not.toHaveBeenCalled()
+    expect(screen.queryByLabelText('Texto no site')).toBeNull()
+    expect(container.querySelector('input, textarea')).toBeNull()
     for (const deltaY of [5, 10, -5]) fireEvent.wheel(area, { clientX: 100, clientY: 200, deltaY })
     fireEvent.wheel(area, { clientX: 200, clientY: 200, deltaY: -10 })
-    fireEvent.click(area, { clientX: 200, clientY: 200 })
-    await waitFor(() => expect(enviar).toHaveBeenCalledTimes(5))
-    expect(enviar.mock.calls.map(([, acao]) => acao)).toEqual(['digitar', 'rolar', 'rolar', 'rolar', 'clicar'])
-    expect(enviar.mock.calls[0][2]).toMatchObject({ campo: 'campo', valor: 'ação' })
-    expect(enviar.mock.calls.slice(1, 4).map(([, , dados]) => [dados?.x, dados?.delta])).toEqual([[.25, 30], [.25, -10], [.5, -20]])
+    await waitFor(() => expect(enviar).toHaveBeenCalledTimes(3))
+    expect(enviar.mock.calls.map(([, acao]) => acao)).toEqual(['rolar', 'rolar', 'rolar'])
+    expect(enviar.mock.calls.map(([, , dados]) => [dados?.x, dados?.delta])).toEqual([[.25, 30], [.25, -10], [.5, -20]])
   })
 
-  it('consulta a posse, só libera ao confirmar e ignora mensagens atrasadas', async () => {
+  it('sem "Assumir", sem barra editável, voltar, recarregar, zoom nem "+"; o canal não pede a posse', async () => {
     const enviados: unknown[] = []
     class Socket {
       static OPEN = 1
@@ -84,32 +85,38 @@ describe('o painel do navegador', () => {
       onmessage?: (ev: { data: string }) => void
       constructor() { socket = this }
       send(dados: string) { enviados.push(JSON.parse(dados)) }
-      emitir(controle: string, geracao: number, acao?: string) {
-        act(() => this.onmessage?.({ data: JSON.stringify({ tipo: 'controle', controle, geracao, acao }) }))
-      }
       close() {}
     }
     let socket!: Socket
     vi.stubGlobal('WebSocket', Socket)
     vi.spyOn(copilotoApi, 'canalNavegador').mockResolvedValue({ ingresso: 'teste' })
-    vi.spyOn(copilotoApi, 'controlarNavegador').mockResolvedValue({ guias: [], ativa: 0, voltar: false, avancar: false })
-    render(<Navegador ocupado conversaId="teste" quadro={null} aoFechar={vi.fn()}>{null}</Navegador>)
+    vi.spyOn(copilotoApi, 'controlarNavegador').mockResolvedValue({ guias: [{ id: 1, titulo: 'Preços', endereco: 'https://exemplo.com/p' }], ativa: 1, voltar: true, avancar: true })
+    const q = { src: 'data:image/jpeg;base64,AAAA', antes: '', dominio: 'exemplo.com', endereco: 'https://exemplo.com/p' }
+    const { container } = render(<Navegador ocupado legenda="Lendo a página" conversaId="teste" quadro={q} aoFechar={vi.fn()} aoUsarNoPedido={vi.fn()}>{null}</Navegador>)
     await waitFor(() => expect(socket).toBeTruthy())
     socket.onopen?.()
-    expect(enviados).toEqual([{ tipo: 'controle' }])
-    socket.emitir('copiloto', 1, 'Lendo a página')
+    expect(enviados).toEqual([])
+    await screen.findByRole('tab', { name: 'Preços' })
     expect(screen.getByText('Lendo a página')).toBeTruthy()
-    const barra = screen.getByLabelText('Endereço do site') as HTMLInputElement
-    fireEvent.click(screen.getByText('Assumir'))
-    expect(barra.readOnly).toBe(true)
-    expect(enviados.at(-1)).toEqual({ tipo: 'controle', controle: 'usuario' })
-    socket.emitir('usuario', 2)
-    socket.emitir('copiloto', 1)
-    expect(barra.readOnly).toBe(false)
-    fireEvent.click(screen.getByText('Devolver ao Copiloto'))
-    expect(enviados.at(-1)).toEqual({ tipo: 'controle', controle: 'copiloto' })
-    socket.emitir('copiloto', 3)
-    expect(barra.readOnly).toBe(true)
+    expect(container.querySelector('input, textarea, form')).toBeNull()
+    expect(container.querySelector('.nv-endereco')?.textContent).toBe('https://exemplo.com/p')
+    for (const nome of ['Assumir', 'Devolver ao Copiloto', 'Voltar', 'Avançar', 'Recarregar', 'Nova guia', 'Diminuir zoom', 'Aumentar zoom', 'Fechar guia Preços']) {
+      expect(screen.queryByRole('button', { name: nome })).toBeNull()
+    }
+  })
+
+  it('"Abrir no meu navegador" abre o endereço numa aba nova da pessoa, só para http(s)', async () => {
+    vi.spyOn(copilotoApi, 'controlarNavegador').mockResolvedValue({ guias: [], ativa: 0, voltar: false, avancar: false })
+    const abrir = vi.spyOn(window, 'open').mockReturnValue(null)
+    const q = (endereco: string) => ({ src: 'data:image/jpeg;base64,AAAA', antes: '', dominio: 'exemplo.com', endereco })
+    const { rerender } = render(<Navegador conversaId="teste" quadro={q('https://exemplo.com/a?b=1')} aoFechar={vi.fn()}>{null}</Navegador>)
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir no meu navegador' }))
+    expect(abrir).toHaveBeenCalledWith('https://exemplo.com/a?b=1', '_blank', 'noopener,noreferrer')
+    rerender(<Navegador conversaId="teste" quadro={q('ftp://exemplo.com/a')} aoFechar={vi.fn()}>{null}</Navegador>)
+    expect((screen.getByRole('button', { name: 'Abrir no meu navegador' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(enderecoWeb('javascript:alert(1)')).toBe('')
+    expect(enderecoWeb('http://a.com/')).toBe('http://a.com/')
+    expect(pedidoDaPagina('Preços', 'https://a.com/p')).toBe('Analise esta página: Preços — https://a.com/p')
   })
 
   it('mantém o último desenho visível se um JPEG falha e retoma no próximo', async () => {
@@ -147,27 +154,40 @@ describe('o painel do navegador', () => {
     expect(pontoNaImagem(img, 420, 250)).toMatchObject({ x: 0.25, y: 0.5 })
   })
 
-  it('separa pesquisa de endereço e descarta protocolos e credenciais inadequados', () => {
-    expect(destinoDaBarra(' exemplo.com.br/a ')).toBe('https://exemplo.com.br/a')
-    expect(destinoDaBarra('café e chá')).toBe('https://www.google.com/search?q=caf%C3%A9%20e%20ch%C3%A1')
-    expect(destinoDaBarra('javascript:alert(1)')).toBe('')
-    expect(destinoDaBarra('https://nome:senha@exemplo.com')).toBe('')
-  })
-  it('abre um site pela barra e alterna para o PDF sem encerrar a página', async () => {
+  it('o globo abre o painel vazio, sem busca, e alterna para o PDF sem encerrar a página', async () => {
     const g = gateway()
     render(<MemoryRouter><Conversa conversaId="c1" aoMudarConversa={() => {}} cabecalho={{ recentes: [], aoEscolher: vi.fn(), aoNova: vi.fn() }} /></MemoryRouter>)
     await g.emitir(['turno', { pedido: 'Monte o relatório' }], ['arquivo', { id: 'p1', nome: 'relatorio.pdf', mime: 'application/pdf', tamanho: 500 }], ['fim_turno', { motivo: 'end_turn' }])
     fireEvent.click(screen.getByRole('button', { name: 'Abrir o navegador' }))
-    const campo = await screen.findByLabelText('Endereço do site')
-    fireEvent.change(campo, { target: { value: 'exemplo.com.br' } })
-    fireEvent.submit(campo.closest('form')!)
-    await waitFor(() => expect(g.de('POST', '/navegador/abrir')[0]?.corpo).toEqual({ endereco: 'https://exemplo.com.br/' }))
+    const janela = await screen.findByRole('region', { name: /na internet/ })
+    expect(within(janela).getByText('O Copiloto mostra aqui as páginas que abre. Para ele abrir uma página, cole o link no chat.')).toBeTruthy()
+    expect(janela.querySelector('input, form')).toBeNull()
+    expect((within(janela).getByRole('button', { name: 'Abrir no meu navegador' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((within(janela).getByRole('button', { name: 'Usar esta página no pedido' }) as HTMLButtonElement).disabled).toBe(true)
     await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco: 'https://exemplo.com.br/' })
     fireEvent.click(screen.getByRole('button', { name: /Artefatos/ }))
     fireEvent.click(await screen.findByRole('menuitemradio', { name: /relatorio.pdf/ }))
     expect(await screen.findByRole('region', { name: 'Arquivo: relatorio.pdf' })).toBeTruthy()
     expect(g.de('POST', '/navegador/fechar')).toHaveLength(0)
   })
+
+  it('"Usar esta página no pedido" põe o rascunho na caixa, sem enviar, e dá foco nela', async () => {
+    const endereco = 'https://exemplo.com.br/precos'
+    const g = gatewayFalso((c) => (c.caminho.endsWith('/navegador/controle') ? { corpo: { ativa: 1, voltar: false, avancar: false, guias: [{ id: 1, titulo: 'Tabela de preços', endereco }] } } : responder(c)))
+    tela()
+    await g.emitir(['turno', { pedido: 'Veja o preço no site' }], ['ferramenta_propria', { id: 'u1', nome: 'abrir_pagina', rotulo: 'Abriu uma página' }], ['fim_turno', { motivo: 'end_turn' }])
+    await g.emitirNoNavegador('quadro', { imagem: QUADRO, endereco })
+    const janela = await screen.findByRole('region', { name: /na internet/ })
+    await within(janela).findByRole('tab', { name: 'Tabela de preços' })
+    const antes = g.chamadas.length
+    fireEvent.click(within(janela).getByRole('button', { name: 'Usar esta página no pedido' }))
+    const caixa = document.getElementById('copiloto-pedido') as HTMLTextAreaElement
+    await waitFor(() => expect(caixa.value).toBe('Analise esta página: Tabela de preços — https://exemplo.com.br/precos'))
+    await waitFor(() => expect(document.activeElement).toBe(caixa))
+    // Nada saiu: o pedido espera a pessoa conferir e enviar.
+    expect(g.chamadas.slice(antes).filter((c) => c.metodo === 'POST')).toEqual([])
+  })
+
   it('só abre a janela depois que o Copiloto usa o navegador, e mostra o quadro com o endereço', async () => {
     const g = gateway()
     tela()
@@ -184,7 +204,7 @@ describe('o painel do navegador', () => {
     expect(screen.getByRole('button', { name: /Navegador ao vivo/ }).textContent).toContain('exemplo.com.br')
   })
 
-  it('o domínio vem em destaque, com o selo "Site externo", e o controle manual fica bloqueado durante o turno (M3)', async () => {
+  it('o domínio vem em destaque, com o selo "Site externo", e a página não é operável (M3)', async () => {
     const g = gateway()
     tela()
     await g.emitir(['turno', { pedido: 'Veja o preço no site' }], ['ferramenta_propria', { id: 'u1', nome: 'abrir_pagina', rotulo: 'Abriu uma página' }])
@@ -198,7 +218,7 @@ describe('o painel do navegador', () => {
     expect(img.getAttribute('draggable')).toBe('false')
     expect(img.closest('a, button, [role=button], [tabindex]')).toBeNull()
     expect(janela.querySelectorAll('a')).toHaveLength(0)
-    expect(within(janela).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Nova guia', 'Fechar', 'Voltar', 'Avançar', 'Recarregar', 'Copiar endereço', 'Diminuir zoom', '100%', 'Aumentar zoom'])
+    expect(within(janela).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Fechar', 'Abrir no meu navegador', 'Usar esta página no pedido'])
   })
 
   it('fase 1 ao vivo: o cursor vai ao item, com contorno e pulso, e a legenda diz o que o Copiloto faz; o cursor não intercepta a página', async () => {
@@ -222,7 +242,7 @@ describe('o painel do navegador', () => {
     await g.emitirNoNavegador('ponteiro', { acao: 'apontar', x: 'longe', y: 1, largura: 1, altura: 1, tela: { largura: 1024, altura: 640 } })
     expect(janela.querySelector('.c5-nav-clique')).toBeTruthy()
     expect(janela.querySelector('.c5-nav-camada')?.getAttribute('aria-hidden')).toBe('true')
-    expect(within(janela).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Nova guia', 'Fechar', 'Voltar', 'Avançar', 'Recarregar', 'Copiar endereço', 'Diminuir zoom', '100%', 'Aumentar zoom'])
+    expect(within(janela).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Fechar', 'Abrir no meu navegador', 'Usar esta página no pedido'])
   })
 
   it('fechar o painel avisa o gateway (sem cursor nem pausas) e não apaga a linha; reabrir volta ao normal', async () => {
@@ -331,7 +351,7 @@ describe('o vídeo WebRTC no painel (caminho B)', () => {
     expect(janela.querySelector('strong')?.textContent).toBe('exemplo.com.br')
     expect(within(janela).getByText('Site externo')).toBeTruthy()
     expect(janela.querySelector('.c5-nav-cursor[data-escondido]')).toBeTruthy()
-    expect(within(janela).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Nova guia', 'Fechar', 'Voltar', 'Avançar', 'Recarregar', 'Copiar endereço', 'Diminuir zoom', '100%', 'Aumentar zoom'])
+    expect(within(janela).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Fechar', 'Abrir no meu navegador', 'Usar esta página no pedido'])
     await waitFor(() => expect(rtc.conexoes[0]?.remoteDescription?.sdp).toBe(VIDEO_ABERTO.corpo.sdp))
     expect(janela.querySelector('.nv-status')?.getAttribute('title')).toBe('WebRTC')
     // Outra página e outro tamanho: o endereço e o recorte mudam; a conexão de vídeo é a mesma.

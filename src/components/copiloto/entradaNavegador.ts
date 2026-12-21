@@ -1,74 +1,41 @@
-import type { GuiasDoNavegador } from './api'
 import type { criarCanal } from './canalNavegador'
 import { pontoNaImagem } from './geometriaNavegador'
 
 type Ponto = NonNullable<ReturnType<typeof pontoNaImagem>>
-type Movimento = Ponto & { fora?: true }
-type Entrada = { ponto: Ponto; delta: number } | { ponto: Ponto; clique: number }
+type Rolagem = { ponto: Ponto; delta: number }
 
-export function ouvirEntrada(el: HTMLDivElement, tela: HTMLCanvasElement | HTMLImageElement,
-  canal: ReturnType<typeof criarCanal>, guia: number, endereco: string,
-  concluirEdicao: () => void, aoClique: (resposta: GuiasDoNavegador) => void, avisar: (texto: string) => void) {
-  let vivo = true, emVoo = 0, movendo = 0, timer = 0, ultimoClique = 0, proximo = 0
-  let posicao: Movimento | null = null
-  let dentro: Ponto | null = null
-  const fila: Entrada[] = []
+// A janela do navegador é para assistir (20/12): a pessoa só rola para ler (roda, teclas de rolagem, toque).
+// Clique, movimento e digitação não saem daqui; navegar é com o Copiloto.
+export function ouvirEntrada(el: HTMLDivElement, tela: HTMLElement, canal: ReturnType<typeof criarCanal>, guia: number) {
+  let vivo = true, emVoo = 0, timer = 0, proximo = 0
+  const fila: Rolagem[] = []
   function ponto(e: { clientX: number; clientY: number }) {
     return tela.dataset.pronta && pontoNaImagem(tela, e.clientX, e.clientY)
   }
 
-  // O movimento mais recente substitui todos os intermediários. A janela cobre
-  // a latência da rede, deixando vagas livres para a roda, o clique e o teclado.
-  // Um único relógio para mouse e roda também limita telas de 120/144 Hz.
+  // Um único relógio também limita telas de 120/144 Hz; a janela de envios cobre a latência da rede.
   function agendar() {
-    if (!vivo || (!fila.length && !posicao)) return
+    if (!vivo || !fila.length) return
     const ws = canal.conectado()
-    if (emVoo >= (ws ? 7 : 1) || (!fila.length && movendo >= 5)) return
+    if (emVoo >= (ws ? 7 : 1)) return
     const espera = Math.ceil(proximo - performance.now())
-    if (espera > 0 && !(fila.length && 'clique' in fila[0])) {
+    if (espera > 0) {
       if (!timer) timer = window.setTimeout(() => { timer = 0; agendar() }, espera)
       return
     }
-    const entrada = fila.shift()
-    const alvo = entrada ? entrada.ponto : posicao!
-    const clique = entrada && 'clique' in entrada ? entrada.clique : null
-    if (!entrada) { movendo++; posicao = null }
+    const { ponto: alvo, delta } = fila.shift()!
     proximo = performance.now() + (ws ? 16 : 50)
     emVoo++
-    const pedido = !entrada ? canal.enviar('mover', { guia, ...alvo })
-      : 'clique' in entrada ? canal.enviar('clicar', { guia, ...alvo, endereco })
-      : canal.enviar('rolar', { guia, ...alvo, delta: entrada.delta })
-    void pedido.then(r => {
-      if (vivo && clique === ultimoClique) aoClique(r)
-    }, erro => {
-      if (vivo && clique === ultimoClique) avisar(erro.message)
-    }).finally(() => {
-      if (!entrada) movendo--
+    void canal.enviar('rolar', { guia, ...alvo, delta }).catch(() => undefined).finally(() => {
       emVoo--
       agendar()
     })
-    if (fila.length || posicao) agendar()
-  }
-  function sair() {
-    if (!dentro) return
-    posicao = { ...dentro, x: 0, y: 0, fora: true }
-    dentro = null
-    agendar()
-  }
-  function apontar(e: MouseEvent) {
-    const p = ponto(e)
-    if (!p || e.target instanceof HTMLInputElement) { sair(); return }
-    dentro = posicao = p
-    agendar()
+    if (fila.length) agendar()
   }
   function rolar(p: Ponto, delta: number) {
-    concluirEdicao()
-    ultimoClique++ // não reabrir um campo solicitado antes da rolagem
-    dentro = p
-    posicao = null
     const anterior = fila.at(-1)
     // Não fundir trocas de sentido ou de alvo, inclusive em listas aninhadas.
-    if (anterior && 'delta' in anterior && Math.sign(anterior.delta) === Math.sign(delta) &&
+    if (anterior && Math.sign(anterior.delta) === Math.sign(delta) &&
         anterior.ponto.x === p.x && anterior.ponto.y === p.y &&
         anterior.ponto.largura === p.largura && anterior.ponto.altura === p.altura) {
       const soma = anterior.delta + delta
@@ -116,22 +83,6 @@ export function ouvirEntrada(el: HTMLDivElement, tela: HTMLCanvasElement | HTMLI
     }
     y = t.clientY
   }
-  function clicar(e: MouseEvent) {
-    if (e.target instanceof HTMLInputElement) return
-    const p = ponto(e)
-    if (!p) return
-    el.focus({ preventScroll: true })
-    concluirEdicao()
-    posicao = null
-    avisar('')
-    if (fila.length >= 16) { avisar('Aguarde a página responder e tente de novo.'); return }
-    fila.push({ ponto: p, clique: ++ultimoClique })
-    dentro = p
-    if (!timer || fila.length === 1) agendar()
-  }
-  el.addEventListener('click', clicar)
-  el.addEventListener('mousemove', apontar, { passive: true })
-  el.addEventListener('mouseleave', sair)
   el.addEventListener('wheel', girar, { passive: false })
   el.addEventListener('keydown', tecla)
   el.addEventListener('touchstart', toque)
@@ -139,9 +90,6 @@ export function ouvirEntrada(el: HTMLDivElement, tela: HTMLCanvasElement | HTMLI
   return () => {
     vivo = false
     window.clearTimeout(timer)
-    el.removeEventListener('click', clicar)
-    el.removeEventListener('mousemove', apontar)
-    el.removeEventListener('mouseleave', sair)
     el.removeEventListener('wheel', girar)
     el.removeEventListener('keydown', tecla)
     el.removeEventListener('touchstart', toque)

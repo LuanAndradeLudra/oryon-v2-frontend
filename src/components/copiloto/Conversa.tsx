@@ -525,6 +525,15 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   // O navegador ao vivo passa na frente enquanto a página está aberta; fechado, volta o que estava no painel.
   const navegadorNaFolha = navegador.aberto || navegadorManual
   const fecharNavegador = () => { navegador.fechar(); setNavegadorManual(false) }
+  // "Usar esta página no pedido": o rascunho vai para a caixa (o mesmo texto da caixa, sem enviar) e ela ganha o foco.
+  const usarPaginaNoPedido = (pedido: string) => {
+    setTexto((atual) => (atual.trim() ? `${atual.trimEnd()}\n${pedido}` : pedido))
+    requestAnimationFrame(() => {
+      const campo = document.getElementById('copiloto-pedido') as HTMLTextAreaElement | null
+      campo?.focus()
+      campo?.setSelectionRange(campo.value.length, campo.value.length)
+    })
+  }
   const mostrarRecurso = () => {
     if (!navegadorNaFolha) return
     navegador.ocultar()
@@ -796,7 +805,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       </div>
       {/* Fechar o painel anima: ele continua na tela por um instante enquanto a conversa volta a ocupar o espaço. */}
       <ComSaida chave={navegadorNaFolha ? 'n:navegador' : grupoAberto ? `a:${grupoAberto.chave}` : documentoNaFolha && conversaId && !arquivoNaFolha ? `d:${documentoNaFolha.documentoId}` : arquivoNaFolha ? `f:${arquivoNaFolha.id}` : null}>{navegadorNaFolha ? (
-        <PainelDoNavegador key={conversaId} ocupado={ocupado} quadro={navegador.quadro} conversaId={conversaId} ponteiro={navegador.ponteiro} legenda={navegador.legenda} aoFechar={fecharNavegador} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
+        <PainelDoNavegador key={conversaId} ocupado={ocupado} quadro={navegador.quadro} conversaId={conversaId} ponteiro={navegador.ponteiro} legenda={navegador.legenda} aoFechar={fecharNavegador} aoUsarNoPedido={c.estado.encerrada ? undefined : usarPaginaNoPedido} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
       ) : grupoAberto ? (
         <FolhaDoArtefato
           key={grupoAberto.chave}
