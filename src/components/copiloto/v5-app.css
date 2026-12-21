@@ -360,7 +360,7 @@
 .c5-doc-cor-txt { display:flex; flex-direction:column; gap:2px; min-width:0; }
 .c5-doc-cor-nome { font-size:13px; font-weight:600; color:var(--tx); }
 .c5-doc-cor-hex { align-self:flex-start; padding:0; border:0; background:none; font:inherit; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; color:var(--tx); cursor:pointer; text-decoration:underline; text-underline-offset:2px; }
-code.c5-doc-cor-hex { cursor:default; text-decoration:none; }
+.c5-doc-cor-hex:is(code) { cursor:default; text-decoration:none; }
 .c5-doc-imagem { margin:0; display:flex; flex-direction:column; gap:6px; min-width:0; }
 .c5-doc-img { display:block; max-width:100%; height:auto; border-radius:var(--r-md); border:1px solid var(--borda2); }
 .c5-doc-img-espera { aspect-ratio:16/10; border-radius:var(--r-md); background:var(--hover); }
