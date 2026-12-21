@@ -1,7 +1,7 @@
 // O que as peças da interface recebem de quem as mostra, e o número como a pessoa lê.
 
 import { createContext, type ReactNode } from 'react'
-import type { Peca } from './motor'
+import { tempoEscrito, type Peca } from './motor'
 
 export interface ContextoDaInterface {
   /** Manda um pedido novo ao Copiloto. Sem ela (a conversa encerrou, há decisão aberta), os botões de pedido esperam. */
@@ -30,6 +30,7 @@ export const SEM_DADO = 'sem dado'
 export function fmt(v: unknown, formato?: unknown): string {
   const n = num(v)
   if (n === null) return typeof v === 'string' && v ? v : SEM_DADO
+  if (formato === 'segundos') return tempoEscrito(n)
   if (formato === 'porcento') return `${F1.format(n)}%`
   if (formato === 'reais') return (Math.abs(n) < 1000 && n % 1 ? REAIS_E_CENTAVOS : REAIS).format(n)
   return formato === 'minutos' ? `${F1.format(n)} min` : F1.format(n)

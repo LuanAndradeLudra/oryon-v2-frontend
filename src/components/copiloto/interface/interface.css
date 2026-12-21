@@ -45,6 +45,7 @@
 
 /* Texto */
 .c5-ui-titulo { font-size:14px; font-weight:600; }
+.c5-ui-da-mensagem { margin-bottom:8px; }
 .c5-ui-texto { font-size:14px; line-height:1.55; }
 .c5-ui-etiqueta { display:inline-block; padding:2px 10px; border:1px solid var(--borda2); border-radius:99px; font-size:12px; }
 

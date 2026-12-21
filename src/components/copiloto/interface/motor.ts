@@ -23,7 +23,14 @@ const DE_TEXTO: ReadonlySet<string> = new Set(['toUpperCase', 'toLowerCase', 'sl
 
 const F = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 })
 const F1 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 })
+/** O tempo como a pessoa fala: 1014 segundos são "16 min 54 s". */
+export function tempoEscrito(segundos: number): string {
+  const s = Math.round(Math.abs(segundos))
+  const partes = s < 60 ? [[s, 's']] : s < 3600 ? [[Math.floor(s / 60), 'min'], [s % 60, 's']] : [[Math.floor(s / 3600), 'h'], [Math.round((s % 3600) / 60), 'min']]
+  return `${segundos < 0 ? '−' : ''}${partes.filter(([n], i) => i === 0 || n).map(([n, u]) => `${n} ${u}`).join(' ')}`
+}
 export function numeroEscrito(v: number, formato?: unknown): string {
+  if (formato === 'segundos') return tempoEscrito(v)
   if (formato === 'porcento') return `${F1.format(v)}%`
   if (formato === 'reais') return `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: v % 1 ? 2 : 0 })}`
   return formato === 'minutos' ? `${F1.format(v)} min` : F.format(v)

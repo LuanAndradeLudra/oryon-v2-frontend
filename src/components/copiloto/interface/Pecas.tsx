@@ -3,7 +3,7 @@
 //
 // A cor segue a regra da casa: teal na série principal, a segunda cor só no destaque, e verde, âmbar e vermelho só para estado.
 
-import { Fragment, useContext, useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
+import { createContext, Fragment, useContext, useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { PreviaDoWhatsApp } from '../Artefatos'
 import { Contem } from '../desenhoSeguro'
@@ -19,7 +19,8 @@ type Props = Record<string, unknown>
 const css = (o: Record<string, string>) => o as CSSProperties
 const objetos = (v: unknown): Props[] => (Array.isArray(v) ? v.filter((x): x is Props => Boolean(x) && typeof x === 'object' && !Array.isArray(x)) : [])
 const lista = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
-const str = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? fmt(v) : '')
+/** O texto de uma propriedade. A citação `[F1]` sai: a peça já tem o selo da fonte. */
+const str = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s*\[F\d{1,3}\]/g, '') : typeof v === 'number' ? fmt(v) : '')
 const funcao = (v: unknown): ((x?: unknown) => void) | undefined => (typeof v === 'function' ? (v as (x?: unknown) => void) : undefined)
 
 const TOM: Record<string, string> = { bom: 'c5-ui-bom', atencao: 'c5-ui-atencao', ruim: 'c5-ui-ruim', fraco: 'c5-ui-fraco' }
@@ -154,6 +155,8 @@ function Funil({ p }: { p: Props }) {
   const d = objetos(p.dados)
   const [aberta, setAberta] = useState<number | null>(null)
   if (!d.length) return null
+  // O funil só vale quando cada etapa cabe na anterior. Senão (o valor parado em cada etapa), são barras: larguras de verdade.
+  if (d.some((x, i) => i > 0 && (num(x.valor) ?? 0) > (num(d[i - 1].valor) ?? 0))) return <Barras p={p} />
   const maior = num(d[0].valor) || 1
   const perda = (i: number) => (i ? (num(d[i - 1].valor) ?? 0) - (num(d[i].valor) ?? 0) : 0)
   const pior = d.reduce((m, _, i) => (perda(i) > perda(m) ? i : m), 0)
@@ -353,6 +356,11 @@ const soTexto = (f: readonly Peca[]): string => f.map((x) => ('m' in x ? x.m : s
 const naLinha = (f: readonly Peca[]) => f.map((x, i) => ('m' in x ? <Fragment key={i}>{emLinha(x.m, String(i))}</Fragment> : <Uma key={i} n={x} />))
 /** Os que ocupam mais altura: o esqueleto já reserva o espaço deles. */
 const ALTOS = new Set(['box', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'matrix', 'steps', 'calendar', 'people'])
+/** O nome da versão, escrito em negrito na primeira linha, não é parte da mensagem: vai em cima do balão. O negrito do WhatsApp é com um asterisco só. */
+function Mensagem({ texto }: { texto: string }) {
+  const m = /^\*\*([^*\n]+)\*\*\s*\n/.exec(texto)
+  return <>{m && <h5 className="c5-ui-titulo c5-ui-da-mensagem">{m[1]}</h5>}<PreviaDoWhatsApp texto={texto.slice(m?.[0].length ?? 0).replace(/\*\*([^*]+)\*\*/g, '*$1*').trim()} /></>
+}
 const DE_DADO = new Set(['box', 'stat', 'goal', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'people'])
 
 function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
@@ -363,10 +371,10 @@ function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
     case 'box': return (
       <section className="c5-ui-painel" aria-labelledby={str(p.titulo) ? id : undefined}>
         {str(p.titulo) && <header><h4 id={id}><bdi>{str(p.titulo)}</bdi></h4>{str(p.sub) && <p><bdi>{str(p.sub)}</bdi></p>}</header>}
-        <Varias ns={n.f} />
+        <ComUmSelo ns={n.f} />
       </section>
     )
-    case 'row': return <div className="c5-ui-lado"><Varias ns={n.f} /></div>
+    case 'row': return <ComUmSelo ns={n.f} className="c5-ui-lado" />
     case 'col': return <div className="c5-ui-pilha"><Varias ns={n.f} /></div>
     case 'more': return <details className="c5-ui-mais"><summary>{str(p.titulo) || 'Ver mais'}</summary><div className="c5-ui-pilha"><Varias ns={n.f} /></div></details>
     case 'divider': return <hr className="c5-ui-divisor" />
@@ -385,7 +393,7 @@ function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
     case 'steps': return <Passos p={p} />
     case 'calendar': return <Calendario p={p} />
     case 'people': return <Pessoas p={p} />
-    case 'message': return <PreviaDoWhatsApp texto={soTexto(n.f).trim()} />
+    case 'message': return <Mensagem texto={soTexto(n.f).trim()} />
     case 'slider': return <Deslizar p={p} />
     case 'choice': return <Escolha p={p} />
     case 'checkbox': return <Marcar n={n} />
@@ -396,16 +404,31 @@ function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
   }
 }
 
+/** A fonte que o painel ou a linha já mostra: as peças de dentro não repetem o selo. */
+const FonteDeFora = createContext<string | null>(null)
+const fonteDe = (n: Peca): string | null => ('t' in n && n.t && DE_DADO.has(n.t) && typeof n.p.fonte === 'string' && /^F\d{1,3}$/.test(n.p.fonte) ? n.p.fonte : null)
+const fontesDe = (ns: readonly Peca[]): string[] => ns.flatMap((n) => ('t' in n ? [...(fonteDe(n) ? [fonteDe(n)!] : []), ...fontesDe(n.f)] : []))
+
+/** Duas ou mais peças da mesma fonte levam um selo só, no fim do grupo. */
+function ComUmSelo({ ns, className }: { ns: readonly Peca[]; className?: string }) {
+  const deFora = useContext(FonteDeFora)
+  const fontes = fontesDe(ns)
+  const unica = fontes.length > 1 && new Set(fontes).size === 1 && fontes[0] !== deFora ? fontes[0] : null
+  const dentro = className ? <div className={className}><Varias ns={ns} /></div> : <Varias ns={ns} />
+  return unica ? <FonteDeFora.Provider value={unica}>{dentro}<span className="c5-ui-fonte"><SeloDeFonte codigo={unica} /></span></FonteDeFora.Provider> : dentro
+}
+
 function Uma({ n }: { n: Peca }) {
   const { semFonte } = useContext(DaInterface)
+  const deFora = useContext(FonteDeFora)
   if ('m' in n) return <TextoRico texto={n.m.replaceAll(SEM_CONTA, '–')} />
   const faltam = n.i === undefined ? undefined : semFonte.get(n.i)
-  const fonte = n.t && DE_DADO.has(n.t) && typeof n.p.fonte === 'string' && /^F\d{1,3}$/.test(n.p.fonte) ? n.p.fonte : null
+  const fonte = fonteDe(n)
   return (
     // Uma peça que quebra some sozinha; o resto da resposta fica.
     <Contem reserva={null}>
-      <Desenhada n={n} />
-      {fonte && <span className="c5-ui-fonte"><SeloDeFonte codigo={fonte} /></span>}
+      {fonte ? <FonteDeFora.Provider value={fonte}><Desenhada n={n} /></FonteDeFora.Provider> : <Desenhada n={n} />}
+      {fonte && fonte !== deFora && <span className="c5-ui-fonte"><SeloDeFonte codigo={fonte} /></span>}
       {faltam && <p className="c5-ui-ressalva">Confira antes de usar: não achei {faltam.join(', ')} nos dados que li.</p>}
     </Contem>
   )

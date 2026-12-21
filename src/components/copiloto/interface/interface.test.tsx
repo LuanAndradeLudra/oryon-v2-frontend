@@ -170,6 +170,26 @@ describe('o que a bateria de 21/12 mostrou', () => {
     expect(container.textContent).toContain('19 de 20 (95%)')
     expect(container.textContent).not.toContain('Math')
   })
+  it('segundos viram tempo falado, e o funil que cresce vira barras', () => {
+    const { container } = render(<InterfaceDaResposta texto={'<stat rotulo="Espera" valor={1014} formato="segundos"/>\n<funnel formato="reais" dados={[{ rotulo: "Oferecido", valor: 1430 }, { rotulo: "Agendado", valor: 5380 }]}/>'} />)
+    expect(container.textContent).toContain('16 min 54 s')
+    expect(container.querySelector('.c5-ui-funil')).toBeNull()
+    expect(container.querySelectorAll('.c5-ui-barras li')).toHaveLength(2)
+  })
+  it('a citação não aparece crua numa peça, e o nome da versão fica fora do balão', () => {
+    const { container } = render(<InterfaceDaResposta texto={'<stat rotulo="A" valor={2} detalhe="antes 3 [F1]" fonte="F1"/>\n<message>\n**Versão 1 · Acolhedora**\nOlá, {{1}}! Sentimos **sua falta**.\n</message>'} />)
+    expect(container.querySelector('.c5-ui-dado')!.textContent).toBe('A22antes 3')
+    expect(screen.getByRole('heading', { name: 'Versão 1 · Acolhedora' })).toBeInTheDocument()
+    expect(container.querySelector('.c5-bolha')!.textContent).toContain('Sentimos *sua falta*')
+    expect(container.querySelector('.c5-bolha')!.textContent).not.toContain('Versão')
+  })
+  it('peças da mesma fonte levam um selo só; de fontes diferentes, um cada', () => {
+    const selos = (texto: string) => { const { container, unmount } = render(<InterfaceDaResposta texto={texto} />); const n = container.querySelectorAll('.c5-ui-fonte').length; unmount(); return n }
+    const s = (f: string) => `<stat rotulo="A" valor={2} fonte="${f}"/>`
+    expect(selos(`<box titulo="T">\n<row>\n${s('F1')}\n${s('F1')}\n</row>\n${s('F1')}\n</box>`)).toBe(1)
+    expect(selos(`<box titulo="T">\n${s('F1')}\n${s('F2')}\n</box>`)).toBe(2)
+    expect(selos(`<box titulo="T" fonte="F1">\n${s('F1')}\n${s('F1')}\n</box>`)).toBe(1)
+  })
   it('o mapa de calor do dia inteiro tira só as horas vazias das pontas', () => {
     const horas = Array.from({ length: 24 }, (_, h) => `${h}h`)
     const valores = [horas.map((_, h) => (h === 7 || h === 20 ? 5 : 0))]
