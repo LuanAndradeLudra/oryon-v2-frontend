@@ -20,7 +20,7 @@ import { aplicarAtividade, type AtividadeNaInternet } from './atividadeWeb'
 export type ItemDaTrilha =
   /** `blocos`: os blocos visuais que o gateway validou, pela posição da cerca no `texto`. `ui`: a resposta é em interface. `bloco`: o do texto ao vivo que ela fechou. */
   | { tipo: 'mensagem'; seq: number; texto: string; blocos?: BlocoGravado[]; ui?: InterfaceGravada; bloco?: number }
-  | { tipo: 'etapa'; seq: number; id: string; nome?: string; texto: string; icone: string; menor: boolean; fonte: string | null; erro: boolean }
+  | { tipo: 'etapa'; seq: number; id: string; nome?: string; texto: string; icone: string; menor: boolean; fonte: string | null; erro: boolean; pronta?: boolean }
   | { tipo: 'passo'; seq: number; texto: string }
   | { tipo: 'aviso'; seq: number; texto: string }
   | { tipo: 'revisao'; seq: number; porOrigem: boolean }
@@ -144,6 +144,8 @@ export interface EtapaDoPlano {
   texto: string
   /** 'nao_feito': o turno acabou (parado, recusado, erro) antes desta etapa (fase 3 da auditoria, I10). */
   estado: 'pendente' | 'fazendo' | 'feito' | 'nao_feito'
+  /** O `seq` em que a etapa começou: o que ele fez a partir daí aparece dentro dela. */
+  desde?: number
 }
 
 /** Onda 4, §6: o que o segundo modelo achou que não fecha (a pergunta do contrato e o trecho da resposta). */
@@ -200,6 +202,8 @@ export interface TurnoNaTela {
   agente: string
   rebaixado: string | null
   plano: EtapaDoPlano[]
+  /** O `seq` do último plano que ainda tinha etapa andando. */
+  planoAndouEm?: number
   itens: ItemDaTrilha[]
   aprovacoes: AprovacaoNaTela[]
   perguntas: PerguntaNaTela[]
@@ -470,7 +474,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       }]
       break
     case 'resultado':
-      if (ev.erro) t.itens = t.itens.map((x) => (x.tipo === 'etapa' && x.id === ev.usoId ? { ...x, erro: true } : x))
+      t.itens = t.itens.map((x) => (x.tipo === 'etapa' && x.id === ev.usoId ? { ...x, pronta: true, ...(ev.erro ? { erro: true } : {}) } : x))
       break
     case 'atividade':
       t.web = aplicarAtividade(t.web, ev)
@@ -541,7 +545,13 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       t.plano = t.plano.map((e) => (e.estado === 'feito' ? e : { ...e, estado: 'nao_feito' }))
       break
     case 'plano':
-      t.plano = ((ev.etapas as EtapaDoPlano[] | undefined) ?? []).map((e) => ({ texto: s(e.texto), estado: e.estado }))
+      t.plano = ((ev.etapas as EtapaDoPlano[] | undefined) ?? []).map((e, i) => {
+        const texto = s(e.texto)
+        const antes = t.plano[i]?.texto === texto ? t.plano[i].desde : t.plano.find((x) => x.texto === texto)?.desde
+        const desde = antes ?? (e.estado === 'fazendo' || e.estado === 'feito' ? ev.seq : undefined)
+        return { texto, estado: e.estado, ...(desde === undefined ? {} : { desde }) }
+      })
+      if (t.plano.some((e) => e.estado === 'fazendo')) t.planoAndouEm = ev.seq
       break
     case 'aprovacao':
       t.aprovacoes = [...t.aprovacoes, {
@@ -624,7 +634,10 @@ export function separarResposta(t: TurnoNaTela): { trilha: ItemDaTrilha[]; respo
   // Depois da avaliação do arquivo (rubrica), só o que veio depois dela é a entrega: no C1 de 17/12 a resposta saiu em
   // duas, uma contando "o que mudou" e outra a entrega. As de antes vão para a trilha, como andamento.
   const depoisDaAvaliacao = t.entregaSeq === undefined ? [] : finais.filter((m) => m.seq > t.entregaSeq!)
-  const resposta = depoisDaAvaliacao.length ? depoisDaAvaliacao : finais
+  // Com o trabalho andando, a frase escrita antes de o plano avançar é andamento ("Vou olhar…"), e não a resposta.
+  const andou = t.fim ? undefined : t.planoAndouEm
+  const candidatas = depoisDaAvaliacao.length ? depoisDaAvaliacao : finais
+  const resposta = andou === undefined ? candidatas : candidatas.filter((m) => m.seq > andou)
   const andamento = finais.filter((m) => !resposta.includes(m))
   const trilha = [...antesDaRevisao, ...itens.slice(0, ultimaEtapa + 1), ...andamento, ...itens.slice(ultimaEtapa + 1).filter((x) => x.tipo !== 'mensagem')]
   return {

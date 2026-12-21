@@ -35,6 +35,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { PEDIDO_DE_RETOMAR, Turno, type AcoesDoTurno } from './Turno'
 import { ConfirmarTarefa } from './Tarefa'
 import { PainelDeAtividade } from './PainelDeAtividade'
+import { useSeguirResposta } from './seguirResposta'
 import { atividadeAbreSozinha, guardarAtividadeSozinha } from './atividadeWeb'
 import { LinhaDoNavegador, PainelDoNavegador, usouONavegadorAgora, useNavegadorAoVivo } from './PainelDoNavegador'
 import { usePrevias } from './previas'
@@ -157,9 +158,6 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const [erro, setErro] = useState<ErroDoCopiloto | null>(null)
   const [nivelInicial, setNivelInicial] = useState<NivelDaConversa>(() => lerPadroes().nivel)
   const [modoInicial, setModoInicial] = useState<ModoDaConversa>(() => lerPadroes().modo)
-  const fim = useRef<HTMLDivElement>(null)
-  const rolagem = useRef<HTMLDivElement>(null)
-  const colado = useRef(true)
   const [temNovas, setTemNovas] = useState(false)
   // A fila da tela: o envio que está saindo, e o gateway antigo, que recusa um segundo trabalho (409 `ja_trabalhando`).
   // A fila de verdade fica no servidor (`c.estado.fila`).
@@ -204,27 +202,17 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   }
   const proximoDaFila = useRef(1)
 
-  const irParaOFim = useCallback((suave = false) => {
-    fim.current?.scrollIntoView?.({ block: 'end', behavior: suave ? 'smooth' : 'auto' })
-    colado.current = true
-    setTemNovas(false)
-  }, [])
+  const { rolagem, coluna, irParaOFim, aoRolar, recomecar, aoComecarPedido, estado: seguindo } = useSeguirResposta({ ativo: c.trabalhando, aoFicarParaTras: setTemNovas })
 
   useEffect(() => {
     if (preparado) { setTexto(preparado); aoUsarPreparado?.() }
   }, [preparado, aoUsarPreparado])
 
-  useEffect(() => {
-    if (colado.current) irParaOFim()
-    else setTemNovas(true)
-  }, [c.estado.ultimoSeq, irParaOFim])
-
-  const aoRolar = () => {
-    const el = rolagem.current
-    if (!el) return
-    colado.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100
-    if (colado.current) setTemNovas(false)
-  }
+  // Abrindo a conversa, a tela vai ao fim. Com o trabalho andando, quem acompanha é o `useSeguirResposta`; quando ele termina,
+  // nada pula: a pessoa continua onde estava lendo.
+  const aoVivoNaTela = c.estado.ultimoSeq >= c.aoVivoDesde
+  useEffect(() => { if (!aoVivoNaTela && seguindo.current.colado) irParaOFim() }, [c.estado.ultimoSeq, aoVivoNaTela, irParaOFim, seguindo])
+  useEffect(() => { aoComecarPedido() }, [nTurnos, aoComecarPedido])
 
   const trabalhavaAntes = useRef(false)
   useEffect(() => {
@@ -252,7 +240,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const noInicio = !conversaId && turnosNaTela.length === 0
   const refDaCaixa = useRef<HTMLDivElement>(null)
   const marcarPartida = useCaixaQueDesce(refDaCaixa, noInicio)
-  useLayoutEffect(() => { if (saindo) irParaOFim(nTurnos > 0) }, [saindo, irParaOFim]) // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { if (saindo) { irParaOFim(nTurnos > 0); recomecar() } }, [saindo, irParaOFim, recomecar]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!saindo || enviando) return
     const espera = window.setTimeout(() => setSaindo(null), ESPERA_DO_TURNO_MS)
@@ -826,7 +814,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       <div className="c5-principal">
         {topo}
         <div ref={rolagem} onScroll={aoRolar} className="c5-rolagem">
-          <div className="c5-coluna">
+          <div ref={coluna} className="c5-coluna">
             {origem?.tipo === 'ramo' && <div className="c5-faixa c5-faixa-ramo"><IconeRamo /><span>Ramificada de “{origem.titulo ?? 'outra conversa'}”. A original continua como estava.</span><button type="button" className="c5-lnk c5-acao" onClick={() => aoMudarConversa(origem.id)}>Ver a original</button></div>}
             {c.estado.contaminada && <div className="c5-faixa"><IconeC5 nome="espera" tamanho={16} /><span>Nesta conversa eu li mensagens de clientes. Mudanças de risco alto vão sempre esperar a sua aprovação.</span></div>}
             {/* A chave é a posição: os turnos só crescem, e o provisório vira o de verdade sem remontar. */}
@@ -838,12 +826,11 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
             })}
             {conversaId && !c.conectado && turnosNaTela.length === 0 && <EsqueletoDaConversa />}
             {conversaId && c.caiu && <div className="c5-faixa" role="status"><Marca estado="vivo" tamanho={16} /><span>Reconectando… o que eu já fiz continua salvo.</span></div>}
-            <div ref={fim} />
           </div>
         </div>
         {temNovas && (
           <button type="button" className="c5-novas" onClick={() => irParaOFim(true)}>
-            <span style={{ display: 'inline-grid' }}><IconeC5 nome="chev" tamanho={14} /></span> Novas mensagens
+            <span style={{ display: 'inline-grid' }}><IconeC5 nome="chev" tamanho={14} /></span> Ir para o fim
           </button>
         )}
         {(erroVisivel || filaPresa) && (

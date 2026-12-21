@@ -20,6 +20,8 @@
   --dur-1:120ms; --dur-2:180ms; --dur-3:260ms;
   /* O painel ao lado, na ida e na volta (`PAINEL_MS` em saida.tsx acompanha a duração). */
   --painel:320ms cubic-bezier(.32,.72,0,1);
+  /* O que cresce e encolhe no meio da conversa (a lista de etapas): começa e termina devagar, para o texto não ser puxado. */
+  --altura:380ms cubic-bezier(.4,0,.2,1);
   color-scheme: dark;
 }
 [data-theme="light"] .c5 {
@@ -116,17 +118,37 @@
 .c5-atividade > button { display:inline-flex; align-items:center; gap:6px; color:inherit; border-radius:var(--r-sm); padding:2px 4px; margin:-2px -4px; }
 .c5-atividade > button:hover { color:var(--tx2); }
 .c5-atividade b { color:var(--tx2); font-weight:500; }
-.c5-atividade .c5-chev { transition:transform var(--dur-2) var(--saida); }
+.c5-chev { transition:transform var(--dur-2) var(--saida), opacity var(--dur-1) ease; }
 .c5-atividade.c5-aberta .c5-chev { transform:rotate(180deg); }
-.c5-etapas { margin:0 0 0 9px; padding:2px 0 2px 19px; border-left:1px solid var(--borda2); display:grid; grid-template-rows:1fr; transition:grid-template-rows var(--dur-3) var(--saida), opacity .2s ease; }
-.c5-etapas.c5-recolhida { grid-template-rows:0fr; opacity:0; visibility:hidden; transition:grid-template-rows var(--dur-3) var(--saida), opacity .2s ease, visibility 0s linear var(--dur-3); }
-.c5-etapas ul { margin:0; padding:0; overflow:hidden; display:flex; flex-direction:column; gap:7px; font-size:13px; color:var(--tx3); }
-.c5-etapas li { list-style:none; display:flex; align-items:center; gap:8px; }
-.c5-etapas li .c5-p { width:14px; height:14px; display:grid; place-items:center; color:var(--tx3); }
-.c5-etapas li .c5-p i { width:5px; height:5px; border-radius:50%; background:currentColor; }
-.c5-etapas li.c5-agora { color:var(--tx); }
-.c5-etapas li.c5-agora .c5-p i { background:var(--brand); box-shadow:0 0 0 3px color-mix(in srgb, var(--brand) 25%, transparent);  }
-.c5-etapas li.c5-feito .c5-p { color:var(--tx2); }
+/* A linha do que ele faz agora: o texto troca com um passo curto, e o tempo não empurra nada. */
+.c5-troca { display:inline-block; min-width:0; animation:c5-troca var(--dur-3) var(--saida) both; }
+.c5-tempo::before { content:"· "; }
+/* A lista abre, fecha e cresce pela altura: o que está embaixo desce aos poucos. */
+.c5-dobra { display:grid; grid-template-rows:1fr; transition:grid-template-rows var(--altura), opacity var(--dur-3) ease; }
+.c5-dobra > div { min-height:0; overflow:hidden; }
+.c5-dobra.c5-recolhida { grid-template-rows:0fr; opacity:0; visibility:hidden; transition:grid-template-rows var(--altura), opacity var(--dur-2) ease, visibility 0s linear 380ms; }
+.c5-etapas { margin:8px 0 0 9px; padding-left:19px; border-left:1px solid var(--borda2); font-size:13px; line-height:1.5; color:var(--tx3); }
+.c5-etapas ul { margin:0; padding:0; }
+.c5-etapas li { list-style:none; display:grid; grid-template-rows:1fr auto; transition:color var(--dur-3) ease, grid-template-rows var(--altura), margin var(--altura), opacity var(--dur-3) ease; }
+.c5-etapas li.c5-saiu { grid-template-rows:0fr auto; margin-bottom:-8px; opacity:0; visibility:hidden; }
+.c5-etapas li.c5-nova { animation:c5-cresce-linha var(--altura) backwards; }
+.c5-l { display:flex; align-items:center; gap:8px; min-width:0; min-height:0; padding:4px 0; overflow:hidden; }
+.c5-l > span, .c5-l > button { min-width:0; }
+.c5-etapas li .c5-fez { padding:0 0 4px 22px; }
+.c5-etapas .c5-p { width:14px; height:14px; display:grid; place-items:center; flex-shrink:0; color:var(--tx3); }
+.c5-etapas .c5-p i { width:5px; height:5px; border-radius:50%; background:currentColor; transition:background var(--dur-3) ease, box-shadow var(--dur-3) ease; }
+.c5-etapas li.c5-da-vez { color:var(--tx); }
+.c5-etapas li.c5-da-vez > .c5-l .c5-p i { background:var(--brand); box-shadow:0 0 0 3px color-mix(in srgb, var(--brand) 25%, transparent); }
+.c5-etapas .c5-fez li { color:var(--tx3); }
+.c5-etapas .c5-fez li.c5-da-vez { color:var(--tx2); }
+.c5-etapas li.c5-feito > .c5-l .c5-p { color:var(--tx2); }
+.c5-etapas li.c5-nova .c5-p svg { animation:c5-ok var(--dur-3) var(--saida) both; }
+.c5-etapa-bt { display:inline-flex; align-items:center; gap:4px; color:inherit; text-align:left; border-radius:var(--r-sm); }
+.c5-etapa-bt .c5-chev { opacity:0; color:var(--tx3); }
+.c5-etapa-bt:hover .c5-chev, .c5-etapa-bt:focus-visible .c5-chev { opacity:1; }
+.c5-etapa-bt[aria-expanded="true"] .c5-chev { transform:rotate(180deg); }
+.c5-l > .c5-mais-linhas { height:auto; min-height:0; padding:0 0 0 22px; font-size:12px; color:var(--tx3); }
+.c5-l > .c5-mais-linhas:hover { color:var(--tx); }
 .c5-brilho { background:linear-gradient(90deg, var(--tx3) 0%, var(--tx) 45%, var(--tx3) 90%); background-size:200% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; animation:c5-brilho 1.8s linear infinite; }
 .c5-resposta { font-size:15px; line-height:1.7; }
 .c5-resposta p { margin:0 0 12px; } .c5-resposta p:last-child { margin:0; }
@@ -380,6 +402,9 @@
 .c5-marca.c5-m-espera .c5-gira { transform:rotate(-45deg); }
 
 @keyframes c5-girar { to { transform:rotate(360deg); } }
+@keyframes c5-troca { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+@keyframes c5-cresce-linha { from { grid-template-rows:0fr auto; margin-bottom:-8px; opacity:0; } }
+@keyframes c5-ok { from { opacity:0; transform:scale(.5); } to { opacity:1; transform:none; } }
 @keyframes c5-brilho { from { background-position:100% 0; } to { background-position:-100% 0; } }
 @keyframes c5-menu { from { opacity:0; transform:scale(.97); } to { opacity:1; transform:none; } }
 @keyframes c5-modal { from { opacity:0; transform:translate(-50%, -6px) scale(.98); } to { opacity:1; transform:translate(-50%, 0); } }
@@ -397,7 +422,7 @@
 @keyframes c5-traco { to { stroke-dashoffset:0; } }
 @media (prefers-reduced-motion: reduce) {
   .c5 *, .c5 *::before, .c5 *::after { transition-property:opacity, color, background-color, border-color, visibility !important; scroll-behavior:auto !important; }
-  .c5 :is(.c5-entra, .c5-folha, .c5-menu, .c5-modal, .c5-doca, .c5-decisao, .c5-painel-aba, .c5-cfg-corpo, .c5-texto-novo, .c5-bl, .c5-aviso-flut, .c5-barra, .c5-dica) { animation-name:c5-aparece !important; }
+  .c5 :is(.c5-entra, .c5-folha, .c5-menu, .c5-modal, .c5-doca, .c5-decisao, .c5-painel-aba, .c5-cfg-corpo, .c5-texto-novo, .c5-bl, .c5-aviso-flut, .c5-barra, .c5-dica, .c5-troca, .c5-nova) { animation-name:c5-aparece !important; }
   .c5-grafico rect.c5-b, .c5-bl-meta-trilho span { animation:none !important; }
   .c5 :is(.c5-gira, .c5-brilho, .c5-cursor, .c5-esq-l, .c5-bl-espera, .c5-bl-planta i, .c5-bl-desenhando i, .c5-bl-desenhando p, .c5-bt-pri.c5-carregando)::after,
   .c5 :is(.c5-gira, .c5-brilho, .c5-cursor, .c5-esq-l, .c5-bl-espera, .c5-bl-planta i, .c5-bl-desenhando i) { animation:none !important; }
@@ -406,7 +431,7 @@
 }
 
 /* ─── Estados do turno (iguais aos do app) ─── */
-.c5-etapas li.c5-erro { color:var(--danger); } .c5-etapas li.c5-erro .c5-p { color:var(--danger); }
+.c5-etapas li.c5-erro, .c5-etapas li.c5-erro .c5-p { color:var(--danger); }
 .c5-etapas li.c5-nao-feito { color:var(--tx3); opacity:.7; }
 .c5-etapas li.c5-nao-feito .c5-p i { background:none; border:1.5px solid currentColor; width:7px; height:7px; }
 .c5-etapas li .c5-fonte { font-size:12px; color:var(--tx3); }
@@ -584,13 +609,9 @@
 }
 
 /* ─── Lista de tarefas (L4) ─── */
-.c5-atividade .c5-passo { font-weight:600; color:var(--tx); margin-right:6px; font-variant-numeric:tabular-nums; }
-.c5-etapas li.c5-narra { display:block; padding:2px 0; color:var(--tx2); font-size:13px; line-height:1.5; }
-.c5-etapas li.c5-consultas { align-items:flex-start; }
-.c5-consultas-bt { color:var(--tx2); font-weight:500; border-radius:var(--r-sm); text-decoration:underline; text-decoration-color:var(--borda2); text-underline-offset:3px; }
-.c5-consultas-bt:hover { color:var(--tx); text-decoration-color:var(--tx3); }
-.c5-etapas li.c5-consultas ul { display:grid; gap:4px; margin:6px 0 0; padding:0; }
-.c5-etapas li.c5-consultas ul li { display:list-item; list-style:none; color:var(--tx3); }
+.c5-atividade .c5-passo:not(.c5-brilho) { color:var(--tx); }
+.c5-atividade .c5-passo { font-weight:600; font-variant-numeric:tabular-nums; }
+.c5-etapas li.c5-narra .c5-l { display:block; color:var(--tx2); font-size:14px; line-height:1.6; padding:2px 0 8px; }
 
 /* ─── Resposta (L4): linhas de até ~72 letras e títulos de verdade; tabela e blocos usam a largura toda ─── */
 .c5-resposta p, .c5-resposta ul, .c5-resposta ol, .c5-resposta blockquote, .c5-resposta .c5-md-titulo, .c5-resposta .c5-md-subtitulo { max-width:72ch; }

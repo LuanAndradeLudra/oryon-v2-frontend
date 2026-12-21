@@ -39,7 +39,12 @@
 .c5-pilula:disabled, .c5-mais:disabled { opacity:.5; cursor:default; }
 
 /* Conversa no app */
+.c5-parte-ui { display:contents; }
 .c5-texto-novo { animation:c5-aparece var(--dur-2) var(--saida) both; }
+/* A palavra que acabou de chegar aparece aos poucos (`useTinta` em textoFluido.ts). */
+.c5-resposta::highlight(c5-tinta-1), .c5-resposta *::highlight(c5-tinta-1) { color:color-mix(in srgb, var(--tx) 38%, var(--bg)); }
+.c5-resposta::highlight(c5-tinta-2), .c5-resposta *::highlight(c5-tinta-2) { color:color-mix(in srgb, var(--tx) 60%, var(--bg)); }
+.c5-resposta::highlight(c5-tinta-3), .c5-resposta *::highlight(c5-tinta-3) { color:color-mix(in srgb, var(--tx) 80%, var(--bg)); }
 /* De onde vieram os números: na resposta (ao lado das ações, que descem quando falta largura) e na folha. */
 .c5-base { flex-wrap:wrap; }
 .c5-base .c5-origem { flex:1 1 240px; }
@@ -60,7 +65,8 @@
 .c5-motivo-mais { display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--tx2); }
 .c5-motivo textarea { width:100%; resize:vertical; padding:8px 12px; border-radius:var(--r-md); border:1px solid var(--borda2); background:var(--bg); outline:0; color:var(--tx); font:16px/1.5 var(--fonte); }
 .c5-motivo textarea:focus { border-color:var(--tx3); }
-.c5-turno-ativ { display:flex; flex-direction:column; gap:10px; }
+.c5-turno-ativ { display:flex; flex-direction:column; }
+.c5-turno-ativ > :is(.c5-trilha-aviso, .c5-revisao) { margin-top:10px; }
 /* A prévia da ação: nada é cortado; a decisão rola dentro da caixa e os botões ficam à vista.
    (O max-height em % de v5.css não vale: a caixa não tem altura definida.) */
 .c5-doca { max-height:min(60dvh, 540px); }

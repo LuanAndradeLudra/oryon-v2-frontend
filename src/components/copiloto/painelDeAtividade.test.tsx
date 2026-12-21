@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EventoDaTrilha } from './api'
 import { agoraNaInternet, aplicarAtividade, atividadeAbreSozinha, fontesDaInternet, guardarAtividadeSozinha, resumoDaInternet, sitesDaInternet, type AtividadeNaInternet } from './atividadeWeb'
 import { aplicarEvento, estadoVazio, internetViva, type EstadoDaConversa } from './estado'
-import { BotaoDasFontes, IconeDoSite, LinhaDaInternet, PainelDeAtividade } from './PainelDeAtividade'
+import { BotaoDasFontes, IconeDoSite, PainelDeAtividade } from './PainelDeAtividade'
 
 const api = vi.hoisted(() => ({ icone: vi.fn(), baixarCaptura: vi.fn() }))
 vi.mock('./api', async (real) => ({ ...(await real<typeof import('./api')>()), copilotoApi: api }))
@@ -61,12 +61,11 @@ describe('os eventos viram etapas', () => {
 })
 
 describe('na conversa', () => {
-  it('a linha diz o que ele faz agora e abre o painel; no fim, o botão das fontes', () => {
+  it('no fim, o botão das fontes abre o painel', () => {
     const abrir = vi.fn()
-    const { rerender } = render(<LinhaDaInternet a={PESQUISA()} viva aberta={false} aoAbrir={abrir} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Lendo cetic.br' }))
+    render(<BotaoDasFontes a={PESQUISA()} aberta aoAbrir={abrir} />)
+    fireEvent.click(screen.getByRole('button', { name: '1 fonte' }))
     expect(abrir).toHaveBeenCalled()
-    rerender(<BotaoDasFontes a={PESQUISA()} aberta aoAbrir={abrir} />)
     expect(screen.getByRole('button', { name: '1 fonte' }).getAttribute('aria-expanded')).toBe('true')
   })
   it('o ícone vem do gateway, um pedido por site; sem ícone, o globo', async () => {

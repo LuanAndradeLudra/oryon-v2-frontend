@@ -11,12 +11,12 @@ import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import type { DecisaoDaPessoa, DetalheDaAvaliacao, NotaDaResposta } from './api'
 import { Atividade } from './Atividade'
-import { BotaoDasFontes, LinhaDaInternet } from './PainelDeAtividade'
+import { BotaoDasFontes } from './PainelDeAtividade'
 import { BotoesDeAvaliacao, PerguntaDoMotivo } from './Avaliacao'
 import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
 import { CartaoPerguntas, type RespostaDoCartao } from './CartaoPerguntas'
 import { SEQ_SAINDO } from './saindo'
-import { separarResposta, textoAoVivo, textoDoRebaixamento, type TurnoNaTela, internetViva } from './estado'
+import { separarResposta, textoAoVivo, textoDoRebaixamento, type TurnoNaTela } from './estado'
 import { OrigemDosNumeros } from './Origem'
 import { ParteDaResposta } from './ParteDaResposta'
 import { partesDaResposta } from './partesDaResposta'
@@ -240,8 +240,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
       <div className="c5-turno c5-entra">
         {t.rotina && <SeloDaRotina />}
         {t.ponto && <PontoDaConversa p={t.ponto} />}
-        {!t.naoComecou && <Atividade plano={t.plano} trilha={trilha} emAndamento={emAndamento} suaVez={suaVez} inicioEm={t.inicioEm} fimEm={t.fimEm} motivoDoFim={t.fim?.motivo ?? null} aoVivo={ultimo} recusadas={t.aprovacoes.filter((a) => a.estado === 'recusada' && !a.naoFeita).length} />}
-        {t.web && emAndamento && <LinhaDaInternet a={t.web} viva={internetViva(t)} aberta={atividadeAberta} aoAbrir={() => acoes.abrirAtividade?.(t.seq)} />}
+        {!t.naoComecou && <Atividade plano={t.plano} trilha={trilha} emAndamento={emAndamento} suaVez={suaVez} inicioEm={t.inicioEm} fimEm={t.fimEm} motivoDoFim={t.fim?.motivo ?? null} aoVivo={ultimo} recusadas={t.aprovacoes.filter((a) => a.estado === 'recusada' && !a.naoFeita).length} web={t.web} letras={resposta.reduce((a, m) => a + m.texto.length, 0) + aoVivo.reduce((a, v) => a + v.texto.length, 0)} conferindo={conferindo} aoAbrirInternet={() => acoes.abrirAtividade?.(t.seq)} />}
         {t.naoComecou && <FaixaNaoComecou n={t.naoComecou} podeTentar={ultimo} aoTentar={() => acoes.repetir(t.pedido, t.anexos.map((x) => x.id).filter(Boolean))} />}
         {t.entrega && <EntregaRevisadaNaTela e={t.entrega} emAndamento={emAndamento} />}
         {t.formularios?.map((f) => <CartaoDoFormulario key={f.id} f={f} chamar={acoes.chamarDoFormulario} />)}
@@ -272,7 +271,6 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
         {documentos?.filter((d) => d.turnoSeq === t.seq).map((d) => <CartaoDoDocumento key={d.documentoId} d={d} aberto={documentoAberto === d.documentoId} aoAbrir={() => acoes.abrirDocumento?.(d)} />)}
 
         {emAndamento && t.tentando !== undefined && <div role="status" className="c5-fim-turno"><Marca estado="vivo" tamanho={14} />Tentando de novo…</div>}
-        {conferindo && <div role="status" className="c5-fim-turno"><Marca estado="vivo" tamanho={14} />Conferindo os valores…</div>}
 
         {t.arquivos.length > 0 && (
           <ul className="c5-arquivos" aria-label="Arquivos para baixar">

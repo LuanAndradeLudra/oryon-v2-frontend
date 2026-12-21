@@ -36,20 +36,9 @@ export function IconeDoSite({ dominio }: { dominio: string }) {
   }, [dominio])
   return <span className="c5-site" aria-hidden>{url ? <img src={url} alt="" onError={() => setUrl(null)} /> : <Globe strokeWidth={1.8} />}</span>
 }
-const Pilha = ({ sites }: { sites: string[] }) => <span className="c5-sites" aria-hidden>{sites.map((d) => <IconeDoSite key={d} dominio={d} />)}</span>
+export const Pilha = ({ sites }: { sites: string[] }) => <span className="c5-sites" aria-hidden>{sites.map((d) => <IconeDoSite key={d} dominio={d} />)}</span>
 
 // ── Na conversa ──────────────────────────────────────────────────────────────
-
-/** Enquanto trabalha: o que ele faz agora. `viva`: a internet é o passo de agora; se não, só o resumo do que já leu. */
-export function LinhaDaInternet({ a, viva, aberta, aoAbrir }: { a: AtividadeNaInternet; viva: boolean; aberta: boolean; aoAbrir: () => void }) {
-  const texto = viva ? agoraNaInternet(a.etapas[a.etapas.length - 1]) : resumoDaInternet(a)
-  return (
-    <button type="button" className="c5-linha-web c5-entra" aria-expanded={aberta} onClick={aoAbrir}>
-      <Pilha sites={sitesDaInternet(a, 5)} />
-      <bdi className={cn('c5-linha-web-t', viva && 'c5-brilho')}>{texto}</bdi>
-    </button>
-  )
-}
 
 /** Depois da resposta: de onde veio, com a lista inteira a um clique. */
 export function BotaoDasFontes({ a, aberta, aoAbrir }: { a: AtividadeNaInternet; aberta: boolean; aoAbrir: () => void }) {
@@ -184,7 +173,7 @@ export function PainelDeAtividade({ a, viva, trabalhando, conversaId, aoVerNaveg
   aoLarguraTotal?: () => void
 }) {
   return (
-    <MolduraDaFolha rotulo="O que o Copiloto fez na internet" glifo="externo" titulo="Atividade" subtitulo={trabalhando ? 'Em andamento' : resumoDaInternet(a)} rotuloFechar="Fechar" aoFechar={aoFechar}
+    <MolduraDaFolha rotulo="O que o Copiloto fez na internet" glifo="atividade" titulo="Atividade" subtitulo={trabalhando ? 'Em andamento' : resumoDaInternet(a)} rotuloFechar="Fechar" aoFechar={aoFechar}
       acoes={aoVerNavegador && <button type="button" className="c5-bt-sec" onClick={aoVerNavegador}>Ver navegador</button>}
       flutuante={flutuante} cheia={cheia} aoLarguraTotal={aoLarguraTotal}>
       <ol className="c5-atvs">

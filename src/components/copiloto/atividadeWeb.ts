@@ -107,6 +107,12 @@ export function resumoDaInternet(a: AtividadeNaInternet): string {
   return `${q} ${q === 1 ? 'fonte' : 'fontes'}`
 }
 
+/** O resumo de um passo só: "5 fontes", "12 páginas de serramed.com.br". */
+export const resumoDaEtapa = (e: EtapaDaInternet): string => resumoDaInternet({ ultimoSeq: 0, etapas: [e] })
+/** Os passos na internet que não têm linha própria na trilha (o gateway não deu rótulo à ferramenta). */
+export const etapasSemItem = (web: readonly EtapaDaInternet[], trilha: ReadonlyArray<{ tipo: string; id?: string }>): EtapaDaInternet[] =>
+  web.filter((e) => !trilha.some((x) => x.tipo === 'etapa' && x.id && e.id.endsWith(`:${x.id}`)))
+
 const CHAVE_DO_PAINEL = 'copiloto:atividade-sozinha'
 /** O painel abre sozinho até a pessoa o fechar; a escolha fica neste navegador. */
 export function atividadeAbreSozinha(): boolean {

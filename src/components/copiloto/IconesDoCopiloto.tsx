@@ -7,6 +7,16 @@
 import { cn } from '@/lib/utils'
 
 const SIMBOLOS = {
+  "atividade": {
+    "attrs": {
+      "fill": "none",
+      "stroke": "currentColor",
+      "stroke-width": "1.6",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round"
+    },
+    "corpo": "<path d=\"M10.5 5.5h9M10.5 12h9M10.5 18.5h5.5M5.5 8.4v.8M5.5 14.9v.4\"/><circle cx=\"5.5\" cy=\"5.5\" r=\"1.7\"/><circle cx=\"5.5\" cy=\"12\" r=\"1.7\"/><circle cx=\"5.5\" cy=\"18.5\" r=\"2.1\" style=\"fill:var(--sat,var(--brand));stroke:none\"/>"
+  },
   "marca": {
     "attrs": {
       "fill": "none",
@@ -336,7 +346,7 @@ const SIMBOLOS = {
   }
 } as const
 
-export type NomeDoIcone = 'marca' | 'nova' | 'buscar' | 'espera' | 'config' | 'artefatos' | 'relatorio' | 'campanha' | 'planilha' | 'plano' | 'conferido' | 'metricas' | 'conversas' | 'aprovacao' | 'fixar' | 'anexo' | 'recorrente' | 'n-auto' | 'n-rapido' | 'n-avancado' | 'mais' | 'enviar' | 'fechar' | 'chev' | 'check' | 'copiar' | 'baixar' | 'expandir' | 'externo' | 'menu' | 'util' | 'painel' | 'lua'
+export type NomeDoIcone = 'atividade' | 'marca' | 'nova' | 'buscar' | 'espera' | 'config' | 'artefatos' | 'relatorio' | 'campanha' | 'planilha' | 'plano' | 'conferido' | 'metricas' | 'conversas' | 'aprovacao' | 'fixar' | 'anexo' | 'recorrente' | 'n-auto' | 'n-rapido' | 'n-avancado' | 'mais' | 'enviar' | 'fechar' | 'chev' | 'check' | 'copiar' | 'baixar' | 'expandir' | 'externo' | 'menu' | 'util' | 'painel' | 'lua'
 
 export function IconeC5({ nome, tamanho = 18, className }: { nome: NomeDoIcone; tamanho?: 14 | 16 | 18 | 20 | 26; className?: string }) {
   const s = SIMBOLOS[nome]
