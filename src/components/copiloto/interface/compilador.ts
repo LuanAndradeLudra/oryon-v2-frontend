@@ -29,8 +29,8 @@ export const CATALOGO: Readonly<Record<string, readonly string[]>> = {
   stat: ['rotulo', 'valor', 'formato', 'detalhe', 'tom', 'grande', 'fonte'],
   goal: ['valor', 'meta', 'base', 'rotulo', 'formato', 'fonte'],
   // Os que cuidam do próprio arranjo e da interação: quem escreve só diz o conteúdo.
-  numbers: ['dados', 'comparado', 'fonte'], stages: ['dados', 'fonte'], flow: ['dados', 'testar'], timeline: ['dados', 'fonte'], schedule: ['dados'],
-  compare: ['opcoes', 'escolhida'], simulator: ['campos', 'conta', 'rotulo', 'formato', 'meta', 'atalhos', 'fonte'],
+  numbers: ['dados', 'comparado', 'fonte'], stages: ['dados', 'fonte'], flow: ['dados', 'testar', 'fonte'], timeline: ['dados', 'fonte'], schedule: ['dados', 'fonte'],
+  compare: ['opcoes', 'escolhida', 'fonte'], simulator: ['campos', 'conta', 'rotulo', 'formato', 'meta', 'atalhos', 'fonte'],
   bars: ['formato', 'dados', 'fonte'],
   // Com `dados`, o gráfico; dentro de um `<svg>`, o traço.
   line: ['formato', 'dados', 'fonte', 'x1', 'y1', 'x2', 'y2', 'arrow', ...DO_TRACO],

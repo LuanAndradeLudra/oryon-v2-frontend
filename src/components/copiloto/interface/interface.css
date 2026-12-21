@@ -110,6 +110,13 @@
 /* Números */
 .c5-ui-numeros { display:grid; grid-template-columns:repeat(var(--c), minmax(0, 1fr)); gap:10px; --c:2; }
 .c5-ui-numeros[data-n="1"] { --c:1; } .c5-ui-numeros[data-n="3"] { --c:3; }
+/* Cinco: três em cima e dois embaixo, sem buraco. */
+.c5-ui-numeros[data-n="5"] { --c:6; } .c5-ui-numeros[data-n="5"] > * { grid-column:span 2; } .c5-ui-numeros[data-n="5"] > :nth-child(n+4) { grid-column:span 3; }
+/* O cartão que abre avisa que abre. */
+.c5-ui-numero[aria-expanded] { position:relative; }
+.c5-ui-numero[aria-expanded]::after { content:""; position:absolute; right:16px; top:20px; width:7px; height:7px; border:solid var(--tx3); border-width:0 1.5px 1.5px 0; transform:rotate(45deg); transition:transform var(--dur-2) ease; }
+.c5-ui-numero[aria-expanded="true"]::after { transform:translateY(3px) rotate(225deg); }
+.c5-ui-numero[aria-expanded] > .c5-ui-rotulo { padding-right:20px; }
 .c5-ui-numero { container-type:inline-size; gap:4px; }
 .c5-ui-numero > strong { font-size:clamp(17px, 13cqi, 26px); font-weight:600; line-height:1.25; letter-spacing:-.02em; color:var(--tx); }
 .c5-ui-dif { display:flex; flex-wrap:wrap; align-items:center; gap:2px 5px; font-size:13px; }
@@ -216,8 +223,8 @@
 .c5-ui-desce[data-aceso]::before, .c5-ui-desvio[data-aceso]::before { background:var(--ui-d1); }
 
 /* Linha do tempo */
-.c5-ui-tempo { display:grid; padding:0; list-style:none; font-size:13px; }
-.c5-ui-tempo li { position:relative; display:grid; grid-template-columns:max-content 12px minmax(0, 1fr); gap:0 14px; padding-bottom:18px; }
+.c5-ui-tempo { display:grid; grid-template-columns:fit-content(112px) 12px minmax(0, 1fr); column-gap:14px; padding:0; list-style:none; font-size:13px; }
+.c5-ui-tempo li { position:relative; display:grid; grid-column:1 / -1; grid-template-columns:subgrid; padding-bottom:18px; }
 .c5-ui-tempo li:last-child { padding-bottom:0; }
 .c5-ui-quando { min-width:44px; padding-top:1px; font-weight:600; text-align:right; }
 .c5-ui-tempo li > i { position:relative; width:12px; height:12px; margin-top:4px; border-radius:50%; background:var(--ui-d1); box-shadow:0 0 0 3px var(--ui-superficie); }
@@ -360,7 +367,9 @@
   .c5-ui-nota i { width:9px; }
   .c5 .c5-ui-calor tr > :first-child { width:34px; }
   .c5 .c5-ui-calor { border-spacing:2px; }
-  .c5-ui-numeros[data-n="3"] { --c:2; }
+  .c5-ui-numeros[data-n="3"], .c5-ui-numeros[data-n="5"] { --c:2; }
+  .c5-ui-numeros[data-n="5"] > :nth-child(n) { grid-column:auto; }
+  .c5-ui-numeros[data-n="5"] > :last-child { grid-column:1 / -1; }
   .c5-ui-numeros[data-n="3"] > :last-child:nth-child(odd) { grid-column:1 / -1; }
   .c5-ui-comparar { --c:1; } .c5-ui-comparar[data-n="3"] { --c:1; }
   /* As etapas viram uma lista, com o número à direita. */

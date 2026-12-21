@@ -263,7 +263,7 @@ function Mensagem({ texto }: { texto: string }) {
 }
 const GRANDES = new Set(['2xl', '3xl', '4xl', '5xl'])
 const soNumeros = (f: readonly Peca[]): boolean => f.length > 1 && f.every((x) => 't' in x && x.t === 'stat')
-const DE_DADO = new Set(['box', 'svg', 'stat', 'goal', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'people', 'numbers', 'stages', 'timeline', 'simulator'])
+const DE_DADO = new Set(['box', 'svg', 'stat', 'goal', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'people', 'numbers', 'stages', 'flow', 'timeline', 'schedule', 'compare', 'simulator'])
 
 function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
   const p = n.p

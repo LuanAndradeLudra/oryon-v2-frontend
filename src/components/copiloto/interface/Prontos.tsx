@@ -22,11 +22,11 @@ export function Numeros({ p }: { p: Props }) {
   const d = objetos(p.dados)
   const [aberto, setAberto] = useState<number | null>(null)
   if (!d.length) return null
-  const quem = str(p.comparado) || 'antes'
+  const quem = str(p.comparado)
   const x = aberto === null ? null : d[aberto]
   return (
     <div className="c5-ui-grafico">
-      <div className="c5-ui-numeros" data-n={d.length === 1 ? 1 : d.length % 3 === 0 ? 3 : 2}>{d.map((q, i) => {
+      <div className="c5-ui-numeros" data-n={d.length === 1 ? 1 : d.length === 5 ? 5 : d.length % 3 === 0 ? 3 : 2}>{d.map((q, i) => {
         const v = num(q.valor)
         const antes = num(q.antes)
         const meta = num(q.meta)
@@ -38,7 +38,7 @@ export function Numeros({ p }: { p: Props }) {
           <>
             <bdi className="c5-ui-rotulo">{str(q.rotulo)}</bdi>
             <Numero v={q.valor} formato={q.formato} />
-            {dif && <span className={cn('c5-ui-dif', q.melhor !== undefined || bate !== null ? tom(dif.tom) : undefined)}>{dif.texto !== 'igual' && <Icone nome={dif.sobe ? 'arrow-up' : 'arrow-down'} tamanho={13} />}{dif.texto} <span>{dif.texto === 'igual' ? `a ${quem}` : `contra ${quem}`}</span></span>}
+            {dif && <span className={cn('c5-ui-dif', q.melhor !== undefined || bate !== null ? tom(dif.tom) : undefined)}>{dif.texto !== 'igual' && <Icone nome={dif.sobe ? 'arrow-up' : 'arrow-down'} tamanho={13} />}{dif.texto} <span>{!quem ? `antes: ${fmt(antes, q.formato)}` : dif.texto === 'igual' ? `a ${quem}` : `contra ${quem}`}</span></span>}
             {meta !== null && <span className={cn('c5-ui-dif', tom(bate ? 'bom' : 'ruim'))}><Icone nome={bate ? 'check' : 'flag'} tamanho={13} />{bate ? 'Na meta' : 'Fora da meta'} <span>de {fmt(meta, q.formato)}</span></span>}
             {!dif && meta === null && str(q.nota) && <span className="c5-ui-dif"><span>{str(q.nota)}</span></span>}
           </>
@@ -82,6 +82,7 @@ export function Etapas({ p }: { p: Props }) {
         <ol style={{ '--n': String(abertas.length) } as CSSProperties}>{abertas.map((i, k) => etapa(i, k + 1))}</ol>
         {fechadas.length > 0 && <ul aria-label="Como termina">{fechadas.map((i) => etapa(i))}</ul>}
       </div>
+      {!x && d.some((q) => str(q.significa)) && <p className="c5-ui-legenda">Toque numa etapa para ver o que ela significa.</p>}
       {x && <Detalhe titulo={str(x.nome)} texto={str(x.significa)} pedido={x.pedido} rotulo={str(x.acao) || undefined}>{str(x.fazer) && <p><strong>O que fazer:</strong> {emLinha(str(x.fazer), 'f')}</p>}</Detalhe>}
     </div>
   )
@@ -121,7 +122,7 @@ export function Fluxo({ p }: { p: Props }) {
         const aceso = comecou && i <= ate
         return (
           <li key={i} data-aceso={aceso || undefined}>
-            <div className="c5-ui-passo">{no(x, i === d.length - 1 ? 'c5-ui-fim' : '')}</div>
+            <div className="c5-ui-passo">{no(x, i === d.length - 1 && !/^(ruim|atencao)$/.test(str(x.tom)) ? 'c5-ui-fim' : '')}</div>
             {lado && <div className="c5-ui-desvio" data-aceso={(parou >= 0 && perguntas[parou] === i) || undefined}><em>{quando(i)}</em>{no(lado, 'c5-ui-saida')}</div>}
             {testar && naVez === i && (
               <span className="c5-ui-responder" role="group" aria-label={str(x.titulo)}>
@@ -145,8 +146,10 @@ export function LinhaDoTempo({ p }: { p: Props }) {
   const d = objetos(p.dados)
   const [aberto, setAberto] = useState<number | null>(null)
   const espaco = (i: number): string => {
+    // Um intervalo ("09:30–09:45") não tem um instante só: a conta sairia errada.
+    const intervalo = /\d\s*(?:–|-|às|até)\s*\d/
     const [a, b] = [minutosDe(d[i]?.quando), minutosDe(d[i + 1]?.quando)]
-    if (a === null || b === null || b - a < 10) return ''
+    if (intervalo.test(str(d[i]?.quando)) || a === null || b === null || b - a < 10) return ''
     const m = b - a
     return m < 60 ? `${m} min depois` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''} depois`
   }

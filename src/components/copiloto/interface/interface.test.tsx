@@ -363,6 +363,21 @@ describe('os componentes prontos', () => {
     expect(pedir).toHaveBeenCalledWith('Planeje o forno')
     expect(screen.getByText('Abrir Funis')).toBeInTheDocument()
   })
+  it('o fluxo que termina em perda não fica com a cor de concluído', () => {
+    const { container, unmount } = ver('<flow testar={false} dados={[{titulo:"Agendado"},{titulo:"Não veio", tom:"ruim"}]}/>')
+    expect(container.querySelector('.c5-ui-fim')).toBeNull()
+    unmount()
+    expect(ver('<flow testar={false} dados={[{titulo:"Agendado"},{titulo:"Veio", tom:"bom"}]}/>').container.querySelector('.c5-ui-fim')).toBeTruthy()
+  })
+  it('a linha do tempo conta o espaço entre dois instantes, e não a partir de um intervalo', () => {
+    const { container } = ver('<timeline dados={[{quando:"09:00", titulo:"A"},{quando:"09:30–09:45", titulo:"B"},{quando:"11:00", titulo:"C"}]}/>')
+    expect([...container.querySelectorAll('.c5-ui-tempo li > em')].map((e) => e.textContent)).toEqual(['30 min depois'])
+  })
+  it('sem dizer com o que compara, o número mostra o valor de antes; as etapas dizem que se tocam', () => {
+    const { container } = ver('<numbers dados={[{rotulo:"Atendimentos", valor:402, antes:515}]}/>\n\n<stages dados={[{nome:"Novo", valor:1, significa:"Chegou"}]}/>')
+    expect(container.textContent).toContain('antes: 515')
+    expect(screen.getByText(/Toque numa etapa/)).toBeInTheDocument()
+  })
   it('o valor que a resposta supôs aparece escrito como suposição', () => {
     ver('<simulator campos={[{id:"a", rotulo:"Preço", valor:18000, min:1, max:30000, suposto:true}]} conta={(v) => v.a}/>')
     expect(screen.getByText('suposição')).toBeInTheDocument()
