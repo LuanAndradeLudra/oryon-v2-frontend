@@ -4,7 +4,7 @@
 // valida (`PUT …/blocos/:blocoId { conteudo, versao }`). O tipo do bloco não muda. O gateway confere tudo de novo;
 // a tela só poupa a ida e volta nos erros que a pessoa mesma vê (campo vazio, número que não é número).
 
-import { lerNumeroEscrito, numeroParaEditar, type BlocoEditavel, type ConteudoDoBloco } from './documentos'
+import { HEX, MAX_CORES, lerNumeroEscrito, numeroParaEditar, type BlocoEditavel, type ConteudoDoBloco } from './documentos'
 
 /** Tudo em texto: é o que a pessoa digita. `itens` e `linhas` seguem a ordem do bloco. */
 export interface Rascunho {
@@ -40,6 +40,10 @@ export function rascunhoDoBloco(b: BlocoEditavel): Rascunho {
       return { ...vazio, campos: { titulo: b.titulo }, colunas: [...b.colunas], linhas: b.linhas.map((l) => l.map(celulaEmTexto)) }
     case 'mapa':
       return { ...vazio, campos: { titulo: b.titulo } }
+    case 'paleta':
+      return { ...vazio, campos: { titulo: b.titulo }, itens: b.cores.map((c) => ({ hex: c.hex, nome: c.nome, uso: c.uso })) }
+    case 'imagem':
+      return { ...vazio, campos: { titulo: b.titulo, legenda: b.legenda } }
   }
 }
 
@@ -114,6 +118,21 @@ export function conteudoDoRascunho(b: BlocoEditavel, r: Rascunho): ConteudoPront
       }))
       return { ok: true, conteudo: { tipo: 'tabela', titulo: c.titulo.trim(), colunas: r.colunas.map((x) => x.trim()), linhas } }
     }
+    case 'paleta': {
+      const erroDoTitulo = preenchido(c.titulo, 'o título')
+      if (erroDoTitulo) return erroDoTitulo
+      if (r.itens.length < 1 || r.itens.length > MAX_CORES) return falha(`A paleta leva de 1 a ${MAX_CORES} cores.`)
+      const cores: Array<{ hex: string; nome: string; uso: string }> = []
+      for (const [i, it] of r.itens.entries()) {
+        const hex = (it.hex ?? '').trim()
+        if (!HEX.test(hex)) return falha(`O código da cor ${i + 1} precisa ter o formato #rrggbb (por exemplo, #0F766E).`)
+        cores.push({ hex: hex.toUpperCase(), nome: (it.nome ?? '').trim(), uso: (it.uso ?? '').trim() })
+      }
+      return { ok: true, conteudo: { tipo: 'paleta', titulo: c.titulo.trim(), cores } }
+    }
+    case 'imagem':
+      // A captura não se troca: só o título e a legenda mudam.
+      return preenchido(c.titulo, 'o título') ?? preenchido(c.legenda, 'a legenda') ?? { ok: true, conteudo: { tipo: 'imagem', titulo: c.titulo.trim(), captura: b.captura, legenda: c.legenda.trim() } }
     case 'mapa':
       return preenchido(c.titulo, 'o título') ?? { ok: true, conteudo: { tipo: 'mapa', titulo: c.titulo.trim(), celulas: b.celulas } }
   }

@@ -187,3 +187,25 @@ describe('editar um bloco', () => {
     expect(conteudoDoRascunho(t, { ...rt, linhas: [['novo', '3,5'], ['y', '']] })).toMatchObject({ ok: true, conteudo: { linhas: [['novo', 3.5], ['y', null]] } })
   })
 })
+
+describe('os blocos paleta e imagem', () => {
+  it('paleta: hex #rrggbb em maiúsculas, cor torta sai, até 24, e sem nenhuma cor boa o bloco é ilegível', () => {
+    const b = lerBloco({ id: id(1), tipo: 'paleta', titulo: 'Cores', cores: [{ hex: '#0f766e', nome: 'Verde', uso: 'Botões' }, { hex: 'verde', nome: 'x', uso: '' }, { hex: '#12345', nome: 'y', uso: '' }] })
+    expect(b).toMatchObject({ tipo: 'paleta', cores: [{ hex: '#0F766E', nome: 'Verde', uso: 'Botões' }] })
+    const muitas = lerBloco({ id: id(2), tipo: 'paleta', titulo: 'Cores', cores: Array.from({ length: 30 }, () => ({ hex: '#000000', nome: 'p', uso: 'u' })) })
+    expect(muitas.tipo === 'paleta' && muitas.cores).toHaveLength(24)
+    expect(lerBloco({ id: id(3), tipo: 'paleta', titulo: 'Cores', cores: [{ hex: 'azul' }] }).tipo).toBe('ilegivel')
+  })
+
+  it('paleta: o editor recusa código fora de #rrggbb', () => {
+    const b = lerBloco({ id: id(1), tipo: 'paleta', titulo: 'Cores', cores: [{ hex: '#0f766e', nome: 'Verde', uso: '' }] }) as BlocoEditavel
+    const r = rascunhoDoBloco(b)
+    expect(conteudoDoRascunho(b, { ...r, itens: [{ hex: '#GGGGGG', nome: 'a', uso: '' }] }).ok).toBe(false)
+    expect(conteudoDoRascunho(b, { ...r, itens: [] }).ok).toBe(false)
+  })
+
+  it('imagem: a captura precisa ser um id; sem ele o bloco é ilegível', () => {
+    expect(lerBloco({ id: id(1), tipo: 'imagem', titulo: 'T', captura: id(7), legenda: 'L' })).toMatchObject({ tipo: 'imagem', captura: id(7), legenda: 'L' })
+    expect(lerBloco({ id: id(1), tipo: 'imagem', titulo: 'T', captura: '../x', legenda: 'L' }).tipo).toBe('ilegivel')
+  })
+})

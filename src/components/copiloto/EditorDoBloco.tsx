@@ -66,7 +66,19 @@ export function EditorDoBloco({ bloco, aviso, aoSalvar, aoCancelar }: {
       {bloco.tipo === 'recomendacao' && <>{campo('acao', 'O que fazer', { area: true })}{campo('responsavel', 'Responsável')}{campo('prazo', 'Prazo')}</>}
       {bloco.tipo === 'numero' && <>{campo('titulo', 'Título')}{campo('valor', 'Valor (vazio é “sem dado”)', { numero: true })}{campo('anterior', 'Valor de antes (vazio é “sem dado”)', { numero: true })}{campo('detalhe', 'Observação')}</>}
       {!['paragrafo', 'titulo', 'recomendacao', 'numero'].includes(bloco.tipo) && campo('titulo', 'Título')}
-      {r.itens.length > 0 && (
+      {bloco.tipo === 'imagem' && <>{campo('legenda', 'Legenda (também é o texto para quem não vê a imagem)')}<p className="c5-doc-detalhe">A captura em si não se troca. Para outra imagem, use “Pedir mudança neste trecho”.</p></>}
+      {bloco.tipo === 'paleta' && (
+        <div className="c5-doc-ed-itens" role="group" aria-label="Cores">
+          {r.itens.map((it, i) => (
+            <div key={i} className="c5-doc-ed-item">
+              <input className="c5-campo-livre" aria-label={`Código da cor ${i + 1}`} placeholder="#rrggbb" maxLength={7} spellCheck={false} value={it.hex ?? ''} onChange={(e) => mudarItem(i, 'hex', e.target.value)} />
+              <input className="c5-campo-livre" aria-label={`Nome da cor ${i + 1}`} placeholder="Nome" maxLength={80} value={it.nome ?? ''} onChange={(e) => mudarItem(i, 'nome', e.target.value)} />
+              <input className="c5-campo-livre" aria-label={`Uso da cor ${i + 1}`} placeholder="Onde é usada" maxLength={200} value={it.uso ?? ''} onChange={(e) => mudarItem(i, 'uso', e.target.value)} />
+            </div>
+          ))}
+        </div>
+      )}
+      {r.itens.length > 0 && bloco.tipo !== 'paleta' && (
         <div className="c5-doc-ed-itens" role="group" aria-label="Itens">
           {r.itens.map((it, i) => (
             <div key={i} className="c5-doc-ed-item">
