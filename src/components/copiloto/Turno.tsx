@@ -254,7 +254,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
         {mostrarAguarda && <LinhaAguarda />}
 
         {partesDaResposta(resposta, aoVivo).map((p) => (
-          <ParteDaResposta key={p.chave} parte={p} nova={(p.mensagem?.seq ?? 0) >= aoVivoDesde} guarda={guarda && `${guarda}${t.seq}|`} aoPedir={acoes.pedirDoBloco} desenhar={(sg, chave) => {
+          <ParteDaResposta key={p.chave} parte={p} desenhada={t.desenhada} nova={(p.mensagem?.seq ?? 0) >= aoVivoDesde} guarda={guarda && `${guarda}${t.seq}|`} aoPedir={acoes.pedirDoBloco} desenhar={(sg, chave) => {
             if (sg.tipo === 'bloco') return <BlocoNaResposta key={chave} b={sg.bloco} conferir={sg.conferir} aoPedir={acoes.pedirDoBloco} />
             // O cartão do artefato e o bloco só aparecem com a mensagem gravada; até lá, a planta deles.
             if (sg.tipo === 'montando_bloco') return <PlantaDoBloco key={chave} visual={sg.visual} />

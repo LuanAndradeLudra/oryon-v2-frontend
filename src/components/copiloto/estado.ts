@@ -196,10 +196,15 @@ export interface NaoComecou {
   texto: string
 }
 
+/** O trecho do roteiro que manda desenhar a resposta (`ROTULO_DO_GUIA`, no servidor). */
+const ROTEIRO_DESENHADO = 'oryon-blocos: Resposta desenhada'
+
 export interface TurnoNaTela {
   seq: number
   pedido: string
   agente: string
+  /** O pedido pode ser respondido com peças (falso: o visual simples, a entrega e a conversa antiga). */
+  desenhada?: boolean
   rebaixado: string | null
   plano: EtapaDoPlano[]
   /** O `seq` do último plano que ainda tinha etapa andando. */
@@ -405,7 +410,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
   const novo: EstadoDaConversa = { ...estado, ultimoSeq: ev.seq, turnos: estado.turnos.slice() }
   if (ev.tipo === 'turno') {
     novo.turnos.push({
-      seq: ev.seq, pedido: s(ev.pedido), agente: s(ev.agente), rebaixado: (ev.rebaixado as string | null) ?? null,
+      seq: ev.seq, pedido: s(ev.pedido), agente: s(ev.agente), ...(Array.isArray(ev.roteiro) && ev.roteiro.includes(ROTEIRO_DESENHADO) ? { desenhada: true } : {}), rebaixado: (ev.rebaixado as string | null) ?? null,
       arquivos: [],
       anexos: Array.isArray(ev.anexos) ? (ev.anexos as Array<{ id?: unknown; nome?: unknown; tamanho?: unknown }>).map((a) => ({ id: String(a.id ?? ''), nome: String(a.nome ?? 'arquivo'), tamanho: Number(a.tamanho ?? 0) })) : [],
       plano: [], itens: [], aprovacoes: [], perguntas: [], propostas: [], conferencia: null, fim: null,

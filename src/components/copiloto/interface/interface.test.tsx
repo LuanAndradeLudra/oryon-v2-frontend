@@ -403,12 +403,37 @@ describe('os componentes prontos', () => {
   })
   it('sem dizer com o que compara, o número mostra o valor de antes; as etapas dizem que se tocam', () => {
     const { container } = ver('<numbers dados={[{rotulo:"Atendimentos", valor:402, antes:515}]}/>\n\n<stages dados={[{nome:"Novo", valor:1, significa:"Chegou"}]}/>')
-    expect(container.textContent).toContain('antes: 515')
+    expect(container.textContent).toContain('21,9% abaixo de 515')
     expect(screen.getByText(/Toque numa etapa/)).toBeInTheDocument()
   })
   it('o valor que a resposta supôs aparece escrito como suposição', () => {
     ver('<simulator campos={[{id:"a", rotulo:"Preço", valor:18000, min:1, max:30000, suposto:true}]} conta={(v) => v.a}/>')
     expect(screen.getByText('suposição')).toBeInTheDocument()
+  })
+  it('só entre datas existe melhora e piora: entre grupos, a diferença fica sem cor e sem seta', () => {
+    const cartao = (comparado: string) => ver(`<numbers ${comparado} dados={[{rotulo:"Faltas sem lembrete", valor:23.1, formato:"porcento", antes:17.3, melhor:"menor"}]}/>`)
+    for (const [comparado, frase] of [['comparado="com lembrete"', '5,8 pontos acima; com lembrete: 17,3%'], ['', '5,8 pontos acima de 17,3%']]) {
+      const { container, unmount } = cartao(comparado)
+      expect(container.textContent).toContain(frase)
+      expect(container.querySelector('.c5-ui-ruim, .c5-ui-bom, .c5-ui-dif svg')).toBeNull()
+      unmount()
+    }
+    for (const data of ['março', 'outubro', 'o mês passado', '02/10 a 31/10', 'período anterior', '2025']) {
+      const { container, unmount } = cartao(`comparado="${data}"`)
+      expect(container.querySelector('.c5-ui-ruim'), data).toBeTruthy()
+      unmount()
+    }
+  })
+  it('ao vivo, o cartão não abre espaço para o texto que começa, e a linha de números nasce como cartões', () => {
+    const vivo = (texto: string) => <MemoryRouter><InterfaceDaResposta texto={texto} aoVivo /></MemoryRouter>
+    const t = '<row gap={3}>\n<box background="surface" padding={3}>\n<text weight="semibold">Novo</text>\n<text size="3xl">6</text>\n</box>\n</row>'
+    const { container, rerender } = render(vivo(''))
+    for (let i = 1; i <= t.length; i += 1) { rerender(vivo(t.slice(0, i))); expect(container.querySelector('.c5-ui-caixa .c5-ui-caixa .c5-ui-montando'), t.slice(0, i)).toBeNull() }
+    rerender(vivo('<row>\n<stat rotulo="A" valor={1}/>\n<stat rotulo="B"'))
+    const cartoes = container.querySelector('.c5-ui-numeros')
+    expect(cartoes).toBeTruthy()
+    rerender(vivo('<row>\n<stat rotulo="A" valor={1}/>\n<stat rotulo="B" valor={2}/>\n</row>'))
+    expect(container.querySelector('.c5-ui-numeros')).toBe(cartoes)
   })
   it('com a aba em segundo plano, o número não fica parado em zero', () => {
     vi.useFakeTimers()

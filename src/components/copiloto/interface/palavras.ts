@@ -26,7 +26,7 @@ function linhasDe(n: Peca, cercas: readonly string[]): string[] {
     case 'message': return ['Mensagem:', ...dentro().map((l) => `> ${l.replace(/\n/g, '\n> ')}`)]
     case 'stat': return [`- ${str(p.rotulo) || 'Valor'}: ${valor(p.valor, f)}${p.detalhe ? ` (${str(p.detalhe)})` : ''}${cita}`]
     case 'goal': return [`- ${valor(p.valor, f)}; ${str(p.rotulo) || 'meta'}: ${valor(p.meta, f)}${cita}`]
-    case 'numbers': return [...itens((x) => `${str(x.rotulo)}: ${valor(x.valor, x.formato)}${x.antes === undefined || x.antes === null ? '' : ` (${str(p.comparado) || 'antes'}: ${valor(x.antes, x.formato)})`}${x.meta === undefined || x.meta === null ? '' : ` (meta: ${valor(x.meta, x.formato)})`}${x.detalhe ? `. ${str(x.detalhe)}` : ''}`), ...(cita ? [cita.trim()] : [])]
+    case 'numbers': return [...itens((x) => `${str(x.rotulo)}: ${valor(x.valor, x.formato)}${x.antes === undefined || x.antes === null ? '' : ` (${str(p.comparado) || 'comparado com'}: ${valor(x.antes, x.formato)})`}${x.meta === undefined || x.meta === null ? '' : ` (meta: ${valor(x.meta, x.formato)})`}${x.detalhe ? `. ${str(x.detalhe)}` : ''}`), ...(cita ? [cita.trim()] : [])]
     case 'stages': return [...itens((x) => juntar(`${str(x.nome)}${x.valor === undefined ? '' : `: ${valor(x.valor)}`}`, str(x.estado), x.parado !== undefined && `parado ${str(x.parado)}`, str(x.significa), str(x.fazer))), ...(cita ? [cita.trim()] : [])]
     case 'flow': return objetos(p.dados).map((x, i) => {
       const d = x.desvio && typeof x.desvio === 'object' ? (x.desvio as Record<string, unknown>) : null

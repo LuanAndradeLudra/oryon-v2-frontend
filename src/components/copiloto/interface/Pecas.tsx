@@ -263,7 +263,11 @@ function Mensagem({ texto }: { texto: string }) {
   return <>{m && <h5 className="c5-ui-titulo c5-ui-da-mensagem">{m[1]}</h5>}<PreviaDoWhatsApp texto={texto.slice(m?.[0].length ?? 0).replace(/\*\*([^*]+)\*\*/g, '*$1*').trim()} /></>
 }
 const GRANDES = new Set(['2xl', '3xl', '4xl', '5xl'])
-const soNumeros = (f: readonly Peca[]): boolean => f.length > 1 && f.every((x) => 't' in x && x.t === 'stat')
+/** Ao vivo, a linha já nasce como cartões no primeiro número: esperar o segundo trocaria o arranjo no meio. */
+const soNumeros = (f: readonly Peca[], aoVivo = false): boolean => {
+  const n = f.filter((x) => 't' in x && x.t === 'stat').length
+  return n > (aoVivo ? 0 : 1) && f.every((x) => 't' in x && (x.t === 'stat' || x.t === MONTANDO))
+}
 const DE_DADO = new Set(['box', 'svg', 'stat', 'goal', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'people', 'numbers', 'stages', 'flow', 'timeline', 'schedule', 'compare', 'simulator', 'palette'])
 
 function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
@@ -278,7 +282,7 @@ function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
       </section>
     )
     // Números soltos numa linha viram cartões iguais: ninguém precisa acertar a largura de cada um.
-    case 'row': if (soNumeros(n.f)) return <ComUmSelo ns={[{ t: 'numbers', p: { dados: n.f.map((x) => ({ ...(x as { p: Props }).p, nota: (x as { p: Props }).p.detalhe, detalhe: undefined })) }, f: [] }]} />
+    case 'row': if (soNumeros(n.f, aoVivo)) return <ComUmSelo ns={[{ t: 'numbers', p: { dados: n.f.filter((x) => 't' in x && x.t === 'stat').map((x) => ({ ...(x as { p: Props }).p, nota: (x as { p: Props }).p.detalhe, detalhe: undefined })) }, f: [] }]} />
       return temAparencia(p) ? <Caixa n={n} id={id} naLinha /> : <ComUmSelo ns={n.f} className="c5-ui-lado" />
     case 'col': return temAparencia(p) ? <Caixa n={n} id={id} /> : <div className="c5-ui-pilha"><Varias ns={n.f} /></div>
     case 'icon': return <Icone nome={str(p.name)} tamanho={Math.min(96, Math.max(12, num(p.size) ?? 20))} cor={tinta(p.color)} />
@@ -315,7 +319,7 @@ function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
     case 'choice': return <Escolha p={p} />
     case 'checkbox': return <Marcar n={n} />
     case 'button': return <Botao p={p}>{n.f.length > 0 && naLinha(n.f)}</Botao>
-    case MONTANDO: return aoVivo ? <div className={cn('c5-ui-montando', ALTOS.has(str(p.de)) && 'c5-ui-alto')} aria-hidden="true" /> : null
+    case MONTANDO: return <div className="c5-ui-montando c5-ui-alto" aria-hidden="true" />
     case 'cerca': return <>{cercas[num(p.n) ?? -1] ?? null}</>
     default: return <Varias ns={n.f} />
   }
@@ -371,10 +375,13 @@ function Uma({ n }: { n: Peca }) {
   )
 }
 
-const chegando = (n: Peca) => 't' in n && n.t === MONTANDO
+/** Só a peça alta ganha um lugar antes de chegar. O texto que começa dentro de um cartão abriria e fecharia um espaço a cada frase. */
+const reserva = (n: Peca, aoVivo = false) => !('t' in n) || n.t !== MONTANDO || (aoVivo && ALTOS.has(str(n.p.de)))
 const miudo = (n: Peca) => 't' in n && (n.t === 'button' || n.t === 'badge')
 /** Botões e selos vizinhos ficam numa linha só. A chave é a posição: a peça continua a mesma a cada pedaço que chega. */
-export function Varias({ ns }: { ns: readonly Peca[] }) {
+export function Varias({ ns: todas }: { ns: readonly Peca[] }) {
+  const { aoVivo } = useContext(DaInterface)
+  const ns = todas.filter((n) => reserva(n, aoVivo))
   const out: ReactNode[] = []
   for (let i = 0; i < ns.length; i += 1) {
     const inicio = i
@@ -386,7 +393,7 @@ export function Varias({ ns }: { ns: readonly Peca[] }) {
     } else {
       const n = ns[i]
       const el = 't' in n ? n : null
-      out.push(<div key={chegando(n) ? 'montando' : i} className={cn('c5-ui-peca', !el && 'c5-ui-fala', el?.t === 'icon' && 'c5-ui-do-icone')} style={el ? { ...lugarDe(el.p), ...(el.t === 'box' && el.f.length > 0 && num(el.p.flex) !== null ? { minWidth: 'min(100%, 116px)' } : {}) } : undefined}><Uma n={n} /></div>)
+      out.push(<div key={i} className={cn('c5-ui-peca', !el && 'c5-ui-fala', el?.t === 'icon' && 'c5-ui-do-icone')} style={el ? { ...lugarDe(el.p), ...(el.t === 'box' && el.f.length > 0 && num(el.p.flex) !== null ? { minWidth: 'min(100%, 116px)' } : {}) } : undefined}><Uma n={n} /></div>)
     }
   }
   return <>{out}</>

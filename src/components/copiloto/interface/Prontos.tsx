@@ -17,12 +17,16 @@ function diferenca(v: number, de: number, formato: unknown, menorMelhor: boolean
   return { texto, tom: d > 0 === !menorMelhor ? 'bom' : 'ruim', sobe: d > 0 }
 }
 
+/** "outubro", "o mês passado", "02/10 a 31/10": outra data do mesmo dado. O resto ("com lembrete") é outro grupo. */
+const OUTRA_DATA = /\b(?:janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)(?![\p{L}])|\b(?:m[eê]s|meses|semanas?|dias?|anos?|per[ií]odo|trimestre|semestre|quinzena|ontem|antes|anterior(?:es)?|passad[oa]s?|[uú]ltim[oa]s?)(?![\p{L}])|\d{1,2}\/\d{1,2}|\b20\d{2}\b/iu
 /** Números lado a lado: cartões iguais, com a diferença e a meta calculadas aqui. */
 export function Numeros({ p }: { p: Props }) {
   const d = objetos(p.dados)
   const [aberto, setAberto] = useState<number | null>(null)
   if (!d.length) return null
   const quem = str(p.comparado)
+  // Só entre datas do mesmo dado existe subir, cair, melhorar e piorar. Entre grupos, ou sem dizer com o quê, a diferença é só diferença.
+  const noTempo = OUTRA_DATA.test(quem)
   const x = aberto === null ? null : d[aberto]
   return (
     <div className="c5-ui-grafico">
@@ -38,7 +42,9 @@ export function Numeros({ p }: { p: Props }) {
           <>
             <bdi className="c5-ui-rotulo">{str(q.rotulo)}</bdi>
             <Numero v={q.valor} formato={q.formato} />
-            {dif && <span className={cn('c5-ui-dif', q.melhor !== undefined || bate !== null ? tom(dif.tom) : undefined)}>{dif.texto !== 'igual' && <Icone nome={dif.sobe ? 'arrow-up' : 'arrow-down'} tamanho={13} />}{dif.texto} <span>{!quem ? `antes: ${fmt(antes, q.formato)}` : dif.texto === 'igual' ? `a ${quem}` : `contra ${quem}`}</span></span>}
+            {dif && (noTempo
+              ? <span className={cn('c5-ui-dif', q.melhor !== undefined || bate !== null ? tom(dif.tom) : undefined)}>{dif.texto !== 'igual' && <Icone nome={dif.sobe ? 'arrow-up' : 'arrow-down'} tamanho={13} />}{dif.texto} <span>{dif.texto === 'igual' ? `a ${quem}` : `contra ${quem}`}</span></span>
+              : <span className="c5-ui-dif"><span>{dif.texto === 'igual' ? 'igual' : `${dif.texto} ${dif.sobe ? 'acima' : 'abaixo'}`}{quem ? `; ${quem}: ` : ' de '}{fmt(antes, q.formato)}</span></span>)}
             {meta !== null && <span className={cn('c5-ui-dif', tom(bate ? 'bom' : 'ruim'))}><Icone nome={bate ? 'check' : 'flag'} tamanho={13} />{bate ? 'Na meta' : 'Fora da meta'} <span>de {fmt(meta, q.formato)}</span></span>}
             {!dif && meta === null && str(q.nota) && <span className="c5-ui-dif"><span>{str(q.nota)}</span></span>}
           </>
