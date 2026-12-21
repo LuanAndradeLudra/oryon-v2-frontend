@@ -512,6 +512,15 @@ export const copilotoApi = {
     if (!/^image\/(png|jpeg|webp)$/.test(blob.type)) throw new ErroDoCopiloto('O logo não veio como imagem.', 415)
     return blob
   },
+  /** O ícone de um site lido, buscado pelo gateway (`GET /copiloto/icones/:dominio`). Null: o site não tem. */
+  icone: async (dominio: string): Promise<Blob | null> => {
+    const token = await getAgentToken()
+    const res = await fetch(`${COPILOTO_BASE}/copiloto/icones/${encodeURIComponent(dominio)}`, { headers: { Authorization: `Bearer ${token}` } })
+    if (res.status === 204) return null
+    if (!res.ok) throw new ErroDoCopiloto('O ícone não veio.', res.status)
+    const blob = await res.blob()
+    return /^image\/(png|x-icon|jpeg|gif|webp)$/.test(blob.type) ? blob : null
+  },
   /** Tira um anexo antes de enviar (sai também da Anthropic). */
   tirarAnexo: (id: string) => chamar<unknown>(`/copiloto/anexos/${id}`, { method: 'DELETE' }),
   /** Onda 4, §4.2: prepara o acesso, a marca e o perfil da pessoa antes do primeiro pedido (204, sem corpo). */

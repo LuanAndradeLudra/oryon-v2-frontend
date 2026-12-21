@@ -15,6 +15,7 @@ import { lerInterface, type InterfaceGravada } from './interface/tipos'
 import { lerFiltros, lerPeriodo, limpo } from './fontes'
 import { lerRefDoPlano, type RefDoPlano } from './planos'
 import { lerDocumento, type DocumentoNaTela } from './documentos'
+import { aplicarAtividade, type AtividadeNaInternet } from './atividadeWeb'
 
 export type ItemDaTrilha =
   /** `blocos`: os blocos visuais que o gateway validou, pela posição da cerca no `texto`. `ui`: a resposta é em interface. `bloco`: o do texto ao vivo que ela fechou. */
@@ -231,6 +232,8 @@ export interface TurnoNaTela {
   entregaSeq?: number
   /** Onda 4, §4.2: o pedido não chegou a começar. */
   naoComecou?: NaoComecou
+  /** Painel de atividade (21/12): o que o Copiloto buscou, leu e conferiu na internet neste pedido. */
+  web?: AtividadeNaInternet
   /** Onda 4, §4.1: o texto que está sendo escrito, por bloco (não é gravado; o `mensagem` o substitui). */
   parcial?: Record<number, TextoParcial>
   /** Onda 5, §2.2: o que a pessoa ajustou no meio do trabalho (evento `ajuste`), na ordem em que entrou. */
@@ -275,6 +278,13 @@ function aplicarTextoParcial(estado: EstadoDaConversa, ev: EventoDaTrilha): Esta
 /** O texto ao vivo que dá para mostrar, na ordem dos blocos (bloco furado e vazio ficam de fora). */
 export const textoAoVivo = (t: TurnoNaTela): Array<{ bloco: number; texto: string }> =>
   Object.entries(t.parcial ?? {}).sort(([a], [b]) => Number(a) - Number(b)).flatMap(([bloco, p]) => (!p.furado && p.texto.trim() ? [{ bloco: Number(bloco), texto: p.texto }] : []))
+
+/** A internet é o que ele faz agora? Não, se a etapa acabou, se já começou outra coisa depois dela ou se está escrevendo. */
+export function internetViva(t: TurnoNaTela): boolean {
+  const e = t.web?.etapas[t.web.etapas.length - 1]
+  if (!e || t.fim || (e.tipo === 'pesquisa' ? e.numeros : e.fim) || textoAoVivo(t).length) return false
+  return !t.itens.some((x) => (x.tipo === 'mensagem' || x.tipo === 'etapa') && x.seq > t.web!.ultimoSeq)
+}
 
 export interface EstadoDaConversa {
   ultimoSeq: number
@@ -461,6 +471,9 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       break
     case 'resultado':
       if (ev.erro) t.itens = t.itens.map((x) => (x.tipo === 'etapa' && x.id === ev.usoId ? { ...x, erro: true } : x))
+      break
+    case 'atividade':
+      t.web = aplicarAtividade(t.web, ev)
       break
     case 'passo':
       t.itens = [...t.itens, { tipo: 'passo', seq: ev.seq, texto: s(ev.texto) }]

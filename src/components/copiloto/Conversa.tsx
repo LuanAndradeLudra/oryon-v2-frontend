@@ -25,7 +25,7 @@ import { DesenhosDaConversa, useDesenhos } from './blocos/desenhos'
 import { AnunciosDaConversa } from './AnunciosDaConversa'
 import { ComSaida } from './saida'
 import { ESPERA_DO_TURNO_MS, turnoSaindo, useCaixaQueDesce, type PedidoSaindo } from './saindo'
-import { acoesAbertas, arquivosDaConversa, conversaEmMarkdown, esperandoVoce, separarResposta, turnoDaMensagem } from './estado'
+import { acoesAbertas, arquivosDaConversa, conversaEmMarkdown, esperandoVoce, separarResposta, turnoDaMensagem, internetViva } from './estado'
 import { FolhaDoArquivo, FolhaDoArtefato } from './Artefatos'
 import type { TrechoDoPedido } from './FolhaDoDocumento'
 import type { DocumentoNaTela } from './documentos'
@@ -34,6 +34,8 @@ import { artefatosDaConversa, NOME_DO_TIPO, type Artefato } from './leitorDeArte
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { PEDIDO_DE_RETOMAR, Turno, type AcoesDoTurno } from './Turno'
 import { ConfirmarTarefa } from './Tarefa'
+import { PainelDeAtividade } from './PainelDeAtividade'
+import { atividadeAbreSozinha, guardarAtividadeSozinha } from './atividadeWeb'
 import { LinhaDoNavegador, PainelDoNavegador, usouONavegadorAgora, useNavegadorAoVivo } from './PainelDoNavegador'
 import { usePrevias } from './previas'
 import { avisoAntesDeEnviar, useFranquia } from './consumo'
@@ -49,6 +51,7 @@ import './v5.css'
 import './v5-app.css'
 import './blocos/blocos.css'
 import './interface/interface.css'
+import './atividade.css'
 
 // Onda 6, §4: a folha do documento traz os gráficos (recharts); só carrega quando a pessoa abre um documento.
 const FolhaDoDocumento = lazy(() => import('./FolhaDoDocumento'))
@@ -568,7 +571,29 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     navegador.ocultar()
     setNavegadorManual(false)
   }
-  const algoNaFolha = Boolean(navegadorNaFolha || grupoAberto || arquivoNaFolha || documentoNaFolha)
+  // O painel de atividade (21/12): abre sozinho no pedido ao vivo que usa a internet, com espaço ao lado. Quem o fecha não o vê
+  // abrir de novo sozinho; o botão na conversa sempre abre. A escolha (um pedido, ou nenhum) vale até começar outro que use a internet.
+  const [atividadeEscolhida, setAtividadeEscolhida] = useState<{ conversa: string | null; seq: number | null; ate: number } | null>(null)
+  const [atividadeSozinha, setAtividadeSozinha] = useState(atividadeAbreSozinha)
+  const outroNaFolha = Boolean(navegadorNaFolha || grupoAberto || arquivoNaFolha || documentoNaFolha)
+  const turnoVivo = c.estado.turnos[c.estado.turnos.length - 1]
+  const daEscolha = atividadeEscolhida?.conversa === conversaId && !(turnoVivo?.web && turnoVivo.seq > atividadeEscolhida.ate) ? atividadeEscolhida : null
+  const seqDaAtividade = daEscolha ? daEscolha.seq : atividadeSozinha && !flutuante && turnoVivo?.web && turnoVivo.seq >= c.aoVivoDesde ? turnoVivo.seq : null
+  const turnoDaAtividade = outroNaFolha || seqDaAtividade === null ? null : c.estado.turnos.find((t) => t.seq === seqDaAtividade && t.web) ?? null
+  const lembrarAtividade = (abre: boolean) => { setAtividadeSozinha(abre); guardarAtividadeSozinha(abre) }
+  const fecharAtividade = () => { setAtividadeEscolhida(null); lembrarAtividade(false) }
+  const mostrarAtividade = (seq: number) => {
+    mostrarRecurso()
+    escolher(null)
+    setAtividadeEscolhida({ conversa: conversaId, seq, ate: turnoVivo?.seq ?? seq })
+    lembrarAtividade(true)
+  }
+  // Abriu um documento, um arquivo ou uma lista: fechar volta à conversa, e não à atividade.
+  const recursoNaFolha = Boolean(grupoAberto || arquivoNaFolha || documentoNaFolha)
+  const seqVivo = turnoVivo?.seq ?? -1
+  useEffect(() => { if (recursoNaFolha) setAtividadeEscolhida({ conversa: conversaId, seq: null, ate: seqVivo }) }, [recursoNaFolha, conversaId, seqVivo])
+  const atividadeNaFolha = turnoDaAtividade !== null
+  const algoNaFolha = outroNaFolha || atividadeNaFolha
   const folhaAoLado = algoNaFolha && !flutuante
   useEffect(() => { aoMudarFolha?.(folhaAoLado) }, [folhaAoLado, aoMudarFolha])
   useEffect(() => { if (!algoNaFolha) setFolhaCheia(false) }, [algoNaFolha])
@@ -578,15 +603,20 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       if (e.key !== 'Escape' || document.querySelector('.c5-camada [role="menu"], .c5-camada [role="dialog"]')) return
       if (folhaCheia) { setFolhaCheia(false); return }
       if (navegadorNaFolha) { fecharNavegador(); return }
+      if (turnoDaAtividade) { fecharAtividade(); return }
       setEscolha({ alvo: null, ate: novoAoVivo?.seq ?? -1 })
       setArquivoAberto(null)
       setDocumentoAberto(null)
     }
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
-  }, [algoNaFolha, novoAoVivo, folhaCheia, navegador])
+  }, [algoNaFolha, novoAoVivo, folhaCheia, navegador, atividadeNaFolha])
 
   const acoes: AcoesDoTurno = {
+    abrirAtividade: (seq) => {
+      if (turnoDaAtividade?.seq === seq) fecharAtividade()
+      else mostrarAtividade(seq)
+    },
     decidir: async (acaoId, d) => {
       if (!conversaId) return
       try {
@@ -804,7 +834,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
               const ultimo = i === turnosNaTela.length - 1
               const v = conversaId ? versoes.find((x) => x.seq === t.seq) : undefined
               const navegacao = v ? { atual: v.atual, total: v.ids.length, aoIr: (i: number) => { if (v.ids[i]) aoMudarConversa(v.ids[i]) } } : undefined
-              return <DesenhosDaConversa.Provider key={i} value={desenhos}><Turno t={t} documentos={c.estado.documentos} documentoAberto={documentoNaFolha?.documentoId ?? null} ultimo={ultimo} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} artefatoAberto={mostrado} arquivoAberto={arquivoNaFolha?.id ?? null} encaixado={ultimo && Boolean(pendente)} versoes={navegacao} previas={previas} versoesDosArquivos={versoesDosArquivos} guarda={guardaDaConversa(pessoa, conversaId)} /></DesenhosDaConversa.Provider>
+              return <DesenhosDaConversa.Provider key={i} value={desenhos}><Turno t={t} documentos={c.estado.documentos} documentoAberto={documentoNaFolha?.documentoId ?? null} atividadeAberta={turnoDaAtividade?.seq === t.seq} ultimo={ultimo} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} artefatoAberto={mostrado} arquivoAberto={arquivoNaFolha?.id ?? null} encaixado={ultimo && Boolean(pendente)} versoes={navegacao} previas={previas} versoesDosArquivos={versoesDosArquivos} guarda={guardaDaConversa(pessoa, conversaId)} /></DesenhosDaConversa.Provider>
             })}
             {conversaId && !c.conectado && turnosNaTela.length === 0 && <EsqueletoDaConversa />}
             {conversaId && c.caiu && <div className="c5-faixa" role="status"><Marca estado="vivo" tamanho={16} /><span>Reconectando… o que eu já fiz continua salvo.</span></div>}
@@ -834,8 +864,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
         <AnunciosDaConversa estado={c.estado} aoVivoDesde={c.aoVivoDesde} />
       </div>
       {/* Fechar o painel anima: ele continua na tela por um instante enquanto a conversa volta a ocupar o espaço. */}
-      <ComSaida chave={navegadorNaFolha ? 'n:navegador' : grupoAberto ? `a:${grupoAberto.chave}` : documentoNaFolha && conversaId && !arquivoNaFolha ? `d:${documentoNaFolha.documentoId}` : arquivoNaFolha ? `f:${arquivoNaFolha.id}` : null}>{navegadorNaFolha ? (
-        <PainelDoNavegador key={conversaId} ocupado={ocupado} quadro={navegador.quadro} conversaId={conversaId} ponteiro={navegador.ponteiro} legenda={navegador.legenda} aoFechar={fecharNavegador} aoUsarNoPedido={c.estado.encerrada ? undefined : usarPaginaNoPedido} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
+      <ComSaida chave={navegadorNaFolha ? 'n:navegador' : grupoAberto ? `a:${grupoAberto.chave}` : documentoNaFolha && conversaId && !arquivoNaFolha ? `d:${documentoNaFolha.documentoId}` : arquivoNaFolha ? `f:${arquivoNaFolha.id}` : turnoDaAtividade ? 'w:atividade' : null}>{navegadorNaFolha ? (
+        <PainelDoNavegador key={conversaId} ocupado={ocupado} quadro={navegador.quadro} conversaId={conversaId} ponteiro={navegador.ponteiro} legenda={navegador.legenda} aoFechar={fecharNavegador} acoes={turnoVivo?.web ? <button type="button" className="c5-bt-sec" onClick={() => mostrarAtividade(turnoVivo.seq)}>Ver atividade</button> : null} aoUsarNoPedido={c.estado.encerrada ? undefined : usarPaginaNoPedido} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
       ) : grupoAberto ? (
         <FolhaDoArtefato
           key={grupoAberto.chave}
@@ -862,6 +892,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
             aoLarguraTotal={() => setFolhaCheia((x) => !x)}
           />
         </Suspense>
+      ) : turnoDaAtividade?.web && conversaId ? (
+        <PainelDeAtividade key={turnoDaAtividade.seq} a={turnoDaAtividade.web} viva={internetViva(turnoDaAtividade)} trabalhando={!turnoDaAtividade.fim} conversaId={conversaId} aoVerNavegador={navegador.quadro ? navegador.abrir : undefined} aoFechar={fecharAtividade} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
       ) : arquivoNaFolha && (
         <FolhaDoArquivo
           key={arquivoNaFolha.id}

@@ -1,0 +1,48 @@
+/* O painel de atividade e a linha viva (PainelDeAtividade.tsx). Os tempos são os do Copiloto: --dur-1 a --dur-3. */
+.c5-sites { display:inline-flex; flex-shrink:0; }
+.c5-sites:empty { display:none; }
+.c5-site { width:20px; height:20px; border-radius:50%; background:#fff; color:#4B5555; display:inline-grid; place-items:center; overflow:hidden; flex-shrink:0; }
+.c5-site img { width:14px; height:14px; object-fit:contain; display:block; }
+.c5-site svg { width:12px; height:12px; }
+.c5-sites .c5-site { box-shadow:0 0 0 2px var(--bg); animation:c5-atv var(--dur-2) var(--saida) both; }
+.c5-sites .c5-site + .c5-site { margin-left:-6px; }
+.c5-linha-web { display:flex; align-items:center; gap:10px; max-width:100%; min-height:28px; margin:2px 0 0 28px; font-size:13px; color:var(--tx3); text-align:left; border-radius:var(--r-sm); }
+.c5-linha-web:hover { color:var(--tx2); }
+.c5-linha-web-t { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.c5-fontes-web { display:inline-flex; align-items:center; gap:8px; align-self:flex-start; max-width:100%; min-height:32px; padding:4px 12px 4px 8px; border:1px solid var(--borda2); border-radius:999px; font-size:13px; color:var(--tx2); transition:background var(--dur-1) ease, color var(--dur-1) ease; }
+.c5-fontes-web:hover, .c5-fontes-web[aria-expanded="true"] { background:var(--hover); color:var(--tx); }
+
+.c5-atvs { list-style:none; margin:0; padding:18px 20px 28px; overflow-y:auto; flex:1; min-height:0; scrollbar-width:thin; scrollbar-color:var(--borda2) transparent; }
+.c5-atv { position:relative; padding:0 0 20px 22px; animation:c5-atv var(--dur-2) var(--saida) both; }
+.c5-atv::before { content:''; position:absolute; left:4px; top:20px; bottom:-6px; width:1px; background:var(--borda2); }
+.c5-atv:last-child::before { display:none; }
+.c5-atv::after { content:''; position:absolute; left:0; top:6px; width:9px; height:9px; border-radius:50%; background:var(--tx3); }
+.c5-atv-viva::after { background:var(--brand); }
+.c5-atv h3 { display:flex; justify-content:space-between; gap:12px; margin:0 0 6px; font-size:14px; font-weight:500; line-height:1.5; color:var(--tx); overflow-wrap:anywhere; }
+.c5-atv h3 small { font-size:12px; font-weight:400; color:var(--tx3); white-space:nowrap; padding-top:2px; }
+.c5-atv p { margin:0; padding:2px 0; font-size:13px; color:var(--tx2); }
+.c5-atv p.c5-atv-nao { color:var(--warn); }
+.c5-atv ul { list-style:none; margin:0; padding:0; }
+.c5-buscas li { display:flex; gap:8px; align-items:flex-start; padding:3px 0; font-size:13px; color:var(--tx2); overflow-wrap:anywhere; }
+.c5-buscas li, .c5-pags li { animation:c5-atv var(--dur-2) var(--saida) both; }
+.c5-buscas svg { flex-shrink:0; margin-top:3px; color:var(--tx3); }
+.c5-pag { display:flex; align-items:center; gap:10px; min-height:34px; margin:0 -8px; padding:4px 8px; border-radius:var(--r-md); font-size:13px; color:var(--tx2); text-decoration:none; }
+.c5-pag:hover { background:var(--hover); color:var(--tx); }
+.c5-pag-t { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.c5-pag-d { flex-shrink:0; max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; color:var(--tx3); }
+.c5-atv-mais { margin-top:4px; font-size:13px; }
+.c5-atv-barra { height:3px; margin:4px 0 10px; border-radius:3px; background:var(--hover); overflow:hidden; }
+.c5-atv-barra i { display:block; height:100%; background:var(--tx2); transform-origin:left; transition:transform 1s linear; }
+.c5-fotos { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-start; }
+.c5-foto { flex:1 1 200px; max-width:100%; aspect-ratio:16/10; display:grid; place-items:center; border:1px solid var(--borda2); border-radius:var(--r-md); background:var(--hover); overflow:hidden; color:var(--tx3); }
+.c5-foto-cel { flex:0 0 84px; aspect-ratio:390/700; }
+.c5-foto img { width:100%; height:100%; object-fit:cover; object-position:top; display:block; animation:c5-foto .35s ease both; }
+.c5-atv-cores { display:flex; flex-wrap:wrap; gap:6px; }
+.c5-atv-cores i { width:26px; height:26px; border-radius:var(--r-sm); border:1px solid var(--borda2); }
+@keyframes c5-atv { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+@keyframes c5-foto { from { opacity:0; } to { opacity:1; } }
+@media (prefers-reduced-motion: reduce) {
+  .c5-sites .c5-site, .c5-atv, .c5-buscas li, .c5-pags li, .c5-foto img { animation:none; }
+  .c5-atv-barra i { transition:none; }
+}
+@media (pointer: coarse) { .c5-pag, .c5-linha-web, .c5-fontes-web { min-height:44px; } }

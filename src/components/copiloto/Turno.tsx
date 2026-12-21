@@ -11,11 +11,12 @@ import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import type { DecisaoDaPessoa, DetalheDaAvaliacao, NotaDaResposta } from './api'
 import { Atividade } from './Atividade'
+import { BotaoDasFontes, LinhaDaInternet } from './PainelDeAtividade'
 import { BotoesDeAvaliacao, PerguntaDoMotivo } from './Avaliacao'
 import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
 import { CartaoPerguntas, type RespostaDoCartao } from './CartaoPerguntas'
 import { SEQ_SAINDO } from './saindo'
-import { separarResposta, textoAoVivo, textoDoRebaixamento, type TurnoNaTela } from './estado'
+import { separarResposta, textoAoVivo, textoDoRebaixamento, type TurnoNaTela, internetViva } from './estado'
 import { OrigemDosNumeros } from './Origem'
 import { ParteDaResposta } from './ParteDaResposta'
 import { partesDaResposta } from './partesDaResposta'
@@ -60,6 +61,8 @@ export interface AcoesDoTurno {
   baixarArquivo?: (id: string, nome: string) => Promise<void>
   /** Abre o arquivo gerado na folha ao lado (só os que têm visualizador: PDF, HTML, imagem). */
   abrirArquivo?: (a: ArquivoDoCopiloto) => void
+  /** Abre ou fecha o painel de atividade deste pedido (21/12). */
+  abrirAtividade?: (seq: number) => void
   /** Onda 6, §4: abre o documento em blocos na folha ao lado. */
   abrirDocumento?: (d: DocumentoNaTela) => void
   /** Visual v5: editar o pedido e começar uma nova versão da conversa daqui. */
@@ -182,7 +185,7 @@ function Pedido({ t, aoEditar, versoes }: { t: TurnoNaTela; aoEditar?: (texto: s
   )
 }
 
-export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, documentos, documentoAberto = null, encaixado = false, versoes, previas = {}, versoesDosArquivos = {}, guarda }: {
+export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, documentos, documentoAberto = null, atividadeAberta = false, encaixado = false, versoes, previas = {}, versoesDosArquivos = {}, guarda }: {
   t: TurnoNaTela
   /** Onde fica, neste navegador, o que a pessoa mexeu nas respostas (`guardaDaConversa`). */
   guarda?: string
@@ -195,6 +198,8 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   /** Onda 6, §4: os documentos em blocos da conversa (cada cartão fica no turno em que o documento nasceu) e o que está aberto na folha. */
   documentos?: DocumentoNaTela[]
   documentoAberto?: string | null
+  /** O painel de atividade deste pedido está aberto. */
+  atividadeAberta?: boolean
   compacto?: boolean
   ultimo: boolean
   aoVivoDesde: number
@@ -236,6 +241,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
         {t.rotina && <SeloDaRotina />}
         {t.ponto && <PontoDaConversa p={t.ponto} />}
         {!t.naoComecou && <Atividade plano={t.plano} trilha={trilha} emAndamento={emAndamento} suaVez={suaVez} inicioEm={t.inicioEm} fimEm={t.fimEm} motivoDoFim={t.fim?.motivo ?? null} aoVivo={ultimo} recusadas={t.aprovacoes.filter((a) => a.estado === 'recusada' && !a.naoFeita).length} />}
+        {t.web && emAndamento && <LinhaDaInternet a={t.web} viva={internetViva(t)} aberta={atividadeAberta} aoAbrir={() => acoes.abrirAtividade?.(t.seq)} />}
         {t.naoComecou && <FaixaNaoComecou n={t.naoComecou} podeTentar={ultimo} aoTentar={() => acoes.repetir(t.pedido, t.anexos.map((x) => x.id).filter(Boolean))} />}
         {t.entrega && <EntregaRevisadaNaTela e={t.entrega} emAndamento={emAndamento} />}
         {t.formularios?.map((f) => <CartaoDoFormulario key={f.id} f={f} chamar={acoes.chamarDoFormulario} />)}
@@ -258,6 +264,8 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
             return <CartaoDeArtefato key={chave} a={a} versao={acoes.versaoDoArtefato(a)} aberto={artefatoAberto?.chave === a.chave && artefatoAberto.seq === a.seq} aoAbrir={() => acoes.abrirArtefato(a)} />
           }} />
         ))}
+
+        {t.web && !emAndamento && <BotaoDasFontes a={t.web} aberta={atividadeAberta} aoAbrir={() => acoes.abrirAtividade?.(t.seq)} />}
 
         {(resposta.length > 0 || t.fim) && soltos.map((d) => <Desenho key={d.id} id={d.id} />)}
 

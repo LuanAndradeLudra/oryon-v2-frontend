@@ -37,10 +37,10 @@ function seletores(css: string): string[] {
 }
 
 describe('o CSS do Copiloto fica dentro do Copiloto', () => {
-  for (const arquivo of ['v5.css', 'v5-app.css', 'blocos/blocos.css', 'interface/interface.css']) {
+  for (const arquivo of ['v5.css', 'v5-app.css', 'blocos/blocos.css', 'interface/interface.css', 'atividade.css']) {
     it(`${arquivo}: nenhum seletor sem a classe do Copiloto na frente`, () => {
       const todos = seletores(readFileSync(join(AQUI, arquivo), 'utf8'))
-      expect(todos.length).toBeGreaterThan(50)
+      expect(todos.length).toBeGreaterThan(40)
       expect(todos.filter((s) => !ESCOPO.test(s))).toEqual([])
     })
   }
