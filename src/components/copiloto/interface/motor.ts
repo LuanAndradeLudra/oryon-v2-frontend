@@ -69,7 +69,7 @@ class Avaliador {
       case 'Literal': return n.value
       case 'ParenthesizedExpression': case 'ChainExpression': return this.avaliar(n.expression, e)
       case 'Identifier': return this.nome(n.name, e)
-      case 'TemplateLiteral': return n.quasis.map((q: NoJs, i: number) => `${q.value.cooked ?? ''}${i < n.expressions.length ? this.texto(this.avaliar(n.expressions[i], e)) : ''}`).join('').slice(0, MAX_DO_TEXTO)
+      case 'TemplateLiteral': return n.quasis.map((q: NoJs, i: number) => `${q.value.cooked ?? ''}${i < n.expressions.length ? this.noTexto(this.avaliar(n.expressions[i], e)) : ''}`).join('').slice(0, MAX_DO_TEXTO)
       case 'ArrayExpression': return n.elements.flatMap((x: NoJs | null) => {
         if (!x) return [undefined]
         if (x.type !== 'SpreadElement') return [this.avaliar(x, e)]
@@ -118,6 +118,8 @@ class Avaliador {
     if (typeof v === 'string') return v
     throw new NaoSei('texto')
   }
+  /** No meio de um texto, a fração sai em português. O inteiro fica sem ponto: pode ser um ano. */
+  private noTexto(v: unknown): string { return typeof v === 'number' && Number.isFinite(v) && !Number.isInteger(v) ? numeroEscrito(v) : this.texto(v) }
   private objeto(n: NoJs, e: Escopo): Record<string, unknown> {
     const o: Record<string, unknown> = {}
     for (const p of (n.properties as NoJs[]).slice(0, 60)) {

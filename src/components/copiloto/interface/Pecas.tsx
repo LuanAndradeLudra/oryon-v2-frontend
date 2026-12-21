@@ -180,8 +180,13 @@ function Funil({ p }: { p: Props }) {
 
 function Calor({ p }: { p: Props }) {
   const linhas = lista(p.linhas)
-  const colunas = lista(p.colunas)
-  const valores = lista(p.valores)
+  // As horas sem nada nas pontas (a madrugada) só apertam as outras.
+  const cheia = (j: number) => lista(p.valores).some((l) => (num(lista(l)[j]) ?? 0) !== 0)
+  const todas = lista(p.colunas)
+  const de = todas.length > 12 ? Math.max(0, todas.findIndex((_, j) => cheia(j))) : 0
+  const ate = todas.length > 12 ? todas.length - Math.max(0, [...todas.keys()].reverse().findIndex(cheia)) : todas.length
+  const colunas = todas.slice(de, ate)
+  const valores = lista(p.valores).map((l) => lista(l).slice(de, ate))
   const em = (i: number, j: number) => lista(valores[i])[j]
   const maior = Math.max(...linhas.flatMap((_, i) => colunas.map((__, j) => num(em(i, j)) ?? 0)), 0) || 1
   return (
@@ -348,7 +353,7 @@ const soTexto = (f: readonly Peca[]): string => f.map((x) => ('m' in x ? x.m : s
 const naLinha = (f: readonly Peca[]) => f.map((x, i) => ('m' in x ? <Fragment key={i}>{emLinha(x.m, String(i))}</Fragment> : <Uma key={i} n={x} />))
 /** Os que ocupam mais altura: o esqueleto já reserva o espaço deles. */
 const ALTOS = new Set(['box', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'matrix', 'steps', 'calendar', 'people'])
-const DE_DADO = new Set(['stat', 'goal', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'people'])
+const DE_DADO = new Set(['box', 'stat', 'goal', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'people'])
 
 function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
   const p = n.p

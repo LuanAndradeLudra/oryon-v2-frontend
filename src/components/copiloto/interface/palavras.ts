@@ -19,7 +19,7 @@ function linhasDe(n: Peca, cercas: readonly string[]): string[] {
   const f = p.formato
   switch (n.t) {
     // O título em negrito é o que leva a análise ao segundo conferente (`precisaDoConferente`), como a tabela levava.
-    case 'box': return [...(p.titulo ? [`**${str(p.titulo)}${p.sub ? ` (${str(p.sub)})` : ''}**`] : []), ...dentro()]
+    case 'box': return [...(p.titulo ? [`**${str(p.titulo)}${p.sub ? ` (${str(p.sub)})` : ''}**${cita}`] : []), ...dentro()]
     case 'more': return [`**${str(p.titulo) || 'Ver mais'}**`, ...dentro()]
     case 'title': return [`**${dentro().join(' ')}**`]
     case 'text': case 'badge': return [dentro().join(' ')].filter(Boolean)

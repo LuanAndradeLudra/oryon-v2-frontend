@@ -164,6 +164,20 @@ describe('o que a pessoa mexeu', () => {
   })
 })
 
+describe('o que a bateria de 21/12 mostrou', () => {
+  it('a conta dentro de um texto aparece feita, e não como código', () => {
+    const { container } = render(<InterfaceDaResposta texto={'<people dados={[{ nome: "Ana", detalhe: "19 de 20 ({Math.round(19 / 20 * 100)}%)" }]}/>'} />)
+    expect(container.textContent).toContain('19 de 20 (95%)')
+    expect(container.textContent).not.toContain('Math')
+  })
+  it('o mapa de calor do dia inteiro tira só as horas vazias das pontas', () => {
+    const horas = Array.from({ length: 24 }, (_, h) => `${h}h`)
+    const valores = [horas.map((_, h) => (h === 7 || h === 20 ? 5 : 0))]
+    render(<InterfaceDaResposta texto={`<heatmap linhas={["Seg"]} colunas={${JSON.stringify(horas)}} valores={${JSON.stringify(valores)}}/>`} />)
+    expect(screen.getAllByRole('columnheader').map((x) => x.textContent)).toEqual(horas.slice(7, 21))
+  })
+})
+
 describe('os componentes', () => {
   // Dado faltando, de outro tipo ou vazio: nenhum componente pode derrubar a resposta.
   const VALORES = ['', '={null}', '={0}', '={"x"}', '={[]}', '={[null, 1, "a", {}, []]}', '={[{}]}', '={{ a: 1 }}', '={() => 1}', '={0 / 0}']

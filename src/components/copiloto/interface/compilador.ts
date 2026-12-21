@@ -9,7 +9,7 @@ import { parse, type Node } from 'acorn'
 
 /** Os componentes e as propriedades que existem. Fora daqui, a tag some e os filhos ficam. */
 export const CATALOGO: Readonly<Record<string, readonly string[]>> = {
-  box: ['titulo', 'sub'], row: [], col: [], divider: [], more: ['titulo'],
+  box: ['titulo', 'sub', 'fonte'], row: [], col: [], divider: [], more: ['titulo'],
   title: [], text: ['tom'], badge: ['tom'],
   stat: ['rotulo', 'valor', 'formato', 'detalhe', 'tom', 'grande', 'fonte'],
   goal: ['valor', 'meta', 'base', 'rotulo', 'formato', 'fonte'],
@@ -87,11 +87,45 @@ const padroesDe = (p: NoJs | null): NoJs[] => {
   return []
 }
 
-/** O motivo da recusa, ou nulo. Só construções da lista e só nomes que existem. */
+/**
+ * A conta escrita dentro de um texto (`"19 de 20 ({Math.round(19 / 20 * 100)}%)"`), o engano do modelo na bateria de 21/12:
+ * vira um modelo de texto. Nulo: não há conta, e o texto fica como está (`{{1}}`, `{contato.nome}`).
+ */
+function comConta(t: string, nomes: ReadonlySet<string>): NoJs | null {
+  if (!t.includes('{')) return null
+  const quasis: NoJs[] = []
+  const expressions: NoJs[] = []
+  let solto = ''
+  const soltar = (): void => { quasis.push({ type: 'TemplateElement', start: 0, end: 0, value: { raw: solto, cooked: solto } } as NoJs); solto = '' }
+  for (let i = 0; i < t.length; i += 1) {
+    const f = t[i] === '{' && t[i + 1] !== '{' && t[i - 1] !== '{' ? fimDaChave(t, i) : -1
+    let conta: NoJs | null = null
+    if (f > i + 1) {
+      try { conta = (parse(`(${t.slice(i + 1, f)}\n)`, { ecmaVersion: 2022 }) as NoJs).body[0]?.expression ?? null } catch { conta = null }
+      if (conta && recusa(conta, nomes)) conta = null
+    }
+    if (!conta) { solto += t[i]; continue }
+    soltar()
+    expressions.push(conta)
+    i = f
+  }
+  if (!expressions.length) return null
+  soltar()
+  return { type: 'TemplateLiteral', start: 0, end: 0, quasis, expressions } as NoJs
+}
+
+/** O motivo da recusa, ou nulo. Só construções da lista e só nomes que existem. De passagem, resolve a conta dentro de um texto. */
 function recusa(n: NoJs, nomes: ReadonlySet<string>): string | null {
   if (!PERMITIDOS.has(n.type)) return `não vale ${n.type}`
   if (n.async || n.generator) return 'função assíncrona'
-  if (n.type === 'Literal') return n.regex || n.bigint ? 'não vale expressão regular' : typeof n.value === 'string' && PROIBIDOS.test(n.value) ? 'nome proibido' : null
+  if (n.type === 'Literal') {
+    if (n.regex || n.bigint) return 'não vale expressão regular'
+    if (typeof n.value !== 'string') return null
+    if (PROIBIDOS.test(n.value)) return 'nome proibido'
+    const conta = comConta(n.value, nomes)
+    if (conta) Object.assign(n, conta)
+    return null
+  }
   if (n.type === 'TemplateElement') return null
   if (n.type === 'Identifier') return nomes.has(n.name) && !PROIBIDOS.test(n.name) ? null : `nome desconhecido: ${String(n.name).slice(0, 40)}`
   if (n.type === 'MemberExpression') {
@@ -213,8 +247,9 @@ export function compilar(entrada: string): Compilada {
         if (t[k] === '"' || t[k] === "'") {
           const f = t.indexOf(t[k], k + 1)
           if (f < 0) return null
-          valor = t.slice(k + 1, f)
-          cod = literal(valor)
+          const escrito = t.slice(k + 1, f)
+          valor = comConta(escrito, nomes) ?? escrito
+          cod = literal(escrito)
           k = f + 1
         } else if (t[k] === '{') {
           const f = fimDaChave(t, k)
