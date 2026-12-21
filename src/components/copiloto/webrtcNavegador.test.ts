@@ -4,7 +4,7 @@ import type { criarCanal } from './canalNavegador'
 import { ouvirEntrada } from './entradaNavegador'
 import { gatewayFalso, VIDEO_ABERTO, webRtcFalso, type Resposta } from './gatewayFalso'
 import { pontoNaImagem } from './geometriaNavegador'
-import { conectarVideo, criarFonteDeVideo, criarMedidorDeGesto, PARADO_MS } from './webrtcNavegador'
+import { conectarVideo, criarFonteDeVideo, criarMedidorDeGesto, PARADO_MS, REINICIO_MS } from './webrtcNavegador'
 import { recorteDoVideo } from './geometriaNavegador'
 
 vi.mock('@/services/agentsApi', () => ({ getAgentToken: async () => 'token-de-teste' }))
@@ -106,26 +106,54 @@ describe('o vídeo do navegador por WebRTC', () => {
     expect(g.de('POST', '/navegador/video')).toHaveLength(1)
   })
 
-  it('sem quadro em 6 s: cai para o JPEG uma vez, fecha a conexão e apaga a sessão', async () => {
+  it('sem quadro em 6 s: uma nova oferta na hora; sem quadro de novo, cai para o JPEG uma vez e apaga as sessões', async () => {
     const { rtc, g, video, aoFalhar } = cenario()
     conectarVideo('c1', video, { aoFalhar })
     await andar()
     await vi.advanceTimersByTimeAsync(5_900)
     expect(aoFalhar).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(200)
-    rtc.conexoes[0].onconnectionstatechange?.()
-    expect(aoFalhar.mock.calls).toEqual([['sem_quadro']])
-    expect(rtc.conexoes[0].fechada).toBe(true)
     await andar()
-    expect(g.de('DELETE', '/navegador/video/' + VIDEO_ABERTO.corpo.sessao)).toHaveLength(1)
+    expect(aoFalhar).not.toHaveBeenCalled()
+    expect(rtc.conexoes).toHaveLength(2)
+    expect(rtc.conexoes[0].fechada).toBe(true)
+    await vi.advanceTimersByTimeAsync(6_000)
+    rtc.conexoes[1].onconnectionstatechange?.()
+    expect(aoFalhar.mock.calls).toEqual([['sem_quadro']])
+    expect(rtc.conexoes[1].fechada).toBe(true)
+    await andar()
+    expect(g.de('DELETE', '/navegador/video/' + VIDEO_ABERTO.corpo.sessao)).toHaveLength(2)
   })
 
-  it('antes do primeiro quadro: `failed` cai na hora; `disconnected` só depois de 5 s sem voltar', async () => {
+  it('queda antes do primeiro quadro (a gravação reiniciou): uma nova oferta na hora; se essa cair, vale a queda', async () => {
+    const { rtc, g, video, quadro, aoFalhar } = cenario()
+    const aoPrimeiro = vi.fn()
+    conectarVideo('c1', video, { aoFalhar, aoPrimeiro })
+    await andar()
+    rtc.conexoes[0].mudarEstado('failed')
+    await andar()
+    expect(aoFalhar).not.toHaveBeenCalled()
+    expect(g.de('POST', '/navegador/video')).toHaveLength(2)
+    // A nova traz quadro: tudo segue, sem espera de 6 s + 10 s.
+    rtc.conexoes[1].entregarTrilha()
+    quadro(0)
+    expect(aoPrimeiro).toHaveBeenCalledTimes(1)
+    // Outra queda antes do primeiro quadro, e a nova oferta também cai: aí, sim, a queda vale (uma vez).
+    rtc.conexoes[1].mudarEstado('failed')
+    await andar()
+    rtc.conexoes[2].mudarEstado('failed')
+    expect(aoFalhar.mock.calls).toEqual([['conexao']])
+    expect(rtc.conexoes).toHaveLength(3)
+  })
+
+  it('já na nova oferta: `failed` cai na hora; `disconnected` só depois de 5 s sem voltar', async () => {
     const { rtc, video, aoFalhar } = cenario()
     const conexao = conectarVideo('c1', video, { aoFalhar })
     await andar()
     conexao.mostrar(false) // só a regra da conexão: o prazo do primeiro quadro fica parado
-    const [pc] = rtc.conexoes
+    rtc.conexoes[0].mudarEstado('failed') // a primeira queda gasta a nova oferta rápida
+    await andar()
+    const pc = rtc.conexoes[1]
     pc.mudarEstado('disconnected')
     await vi.advanceTimersByTimeAsync(4_000)
     pc.mudarEstado('connected')
@@ -232,7 +260,48 @@ describe('o vídeo do navegador por WebRTC', () => {
     expect(rtc.conexoes[0].fechada).toBe(false)
     conexao.mostrar(true)
     await vi.advanceTimersByTimeAsync(6_000)
+    await andar()
+    expect(rtc.conexoes).toHaveLength(2) // sem quadro: a nova oferta rápida
+    await vi.advanceTimersByTimeAsync(6_000)
     expect(aoFalhar.mock.calls).toEqual([['sem_quadro']])
+  })
+
+  it('a página muda de tamanho: a nova oferta sai sozinha ~700 ms depois, uma vez por tamanho, sem esperar a queda', async () => {
+    const { rtc, g, video, quadro, aoFalhar } = cenario()
+    const aoPrimeiro = vi.fn()
+    const conexao = conectarVideo('c1', video, { aoFalhar, aoPrimeiro, tela: { largura: 1280, altura: 720 } })
+    await andar()
+    // Antes do primeiro quadro, vale o tamanho da oferta; o mesmo tamanho (ou 1 px de folga) não pede nada.
+    conexao.tamanho({ largura: 1281, altura: 720 })
+    await vi.advanceTimersByTimeAsync(REINICIO_MS * 2)
+    expect(g.de('POST', '/navegador/video')).toHaveLength(1)
+    // O painel mandou o tamanho dele: a gravação reinicia; a oferta sai depois de REINICIO_MS, uma só para um arrasto.
+    conexao.tamanho({ largura: 900, altura: 600 })
+    await vi.advanceTimersByTimeAsync(300)
+    conexao.tamanho({ largura: 960, altura: 600 })
+    conexao.tamanho({ largura: 960, altura: 600 })
+    await vi.advanceTimersByTimeAsync(REINICIO_MS - 1)
+    expect(g.de('POST', '/navegador/video')).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await andar()
+    expect(g.de('POST', '/navegador/video')).toHaveLength(2)
+    expect(rtc.conexoes[0].fechada).toBe(true)
+    expect(g.de('DELETE', '/navegador/video/' + VIDEO_ABERTO.corpo.sessao)).toHaveLength(1)
+    // O mesmo tamanho a cada `pagina` não pede outra; com o vídeo já no tamanho certo, também não.
+    conexao.tamanho({ largura: 960, altura: 600 })
+    rtc.conexoes[1].entregarTrilha()
+    Object.defineProperties(video, { videoWidth: { value: 960, configurable: true }, videoHeight: { value: 600, configurable: true } })
+    quadro(0)
+    conexao.tamanho({ largura: 960, altura: 600 })
+    await vi.advanceTimersByTimeAsync(REINICIO_MS * 2)
+    expect(g.de('POST', '/navegador/video')).toHaveLength(2)
+    // Depois de tocar, o tamanho do vídeo manda: a página mudou de novo, outra oferta.
+    conexao.tamanho({ largura: 800, altura: 600 })
+    await vi.advanceTimersByTimeAsync(REINICIO_MS)
+    await andar()
+    expect(g.de('POST', '/navegador/video')).toHaveLength(3)
+    expect(aoFalhar).not.toHaveBeenCalled()
+    conexao.fechar()
   })
 
   it('o primeiro quadro avisa uma vez (a foto sai da frente só aí)', async () => {

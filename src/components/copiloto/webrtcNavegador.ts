@@ -19,6 +19,8 @@ export const DESCONECTADO_MS = 5_000
 export const PRAZO_DA_OFERTA_MS = 12_000
 /** O vídeo que já tocava e parou de mandar quadros por este tempo caiu (ex.: o servidor reiniciou a gravação). */
 export const PARADO_MS = 3_000
+/** A página mudou de tamanho: o serviço reinicia a gravação ~400 ms depois; a nova oferta sai depois disto. */
+export const REINICIO_MS = 700
 /** 409 (a página ainda não abriu): tenta de novo a cada `pagina`, até este tanto de vezes. */
 const ESPERAS_PELA_PAGINA = 5
 
@@ -69,13 +71,15 @@ function coletar(pc: RTCPeerConnection) {
  * evento `pagina`: depois de um 409, tenta de novo. `mostrar(false)`: o vídeo saiu da vista (painel fechado ou aba
  * oculta); a conexão continua, mas nem a medida nem o prazo do primeiro quadro correm.
  */
-export function conectarVideo(conversaId: string, video: HTMLVideoElement, { aoFalhar, aoQuadros, aoPrimeiro, aoQuadro }: {
+export function conectarVideo(conversaId: string, video: HTMLVideoElement, { aoFalhar, aoQuadros, aoPrimeiro, aoQuadro, tela }: {
   aoFalhar: (motivo: MotivoDaFalha) => void
   aoQuadros?: (porSegundo: number) => void
   aoPrimeiro?: () => void
   /** Cada quadro mostrado, com a hora em que vai à tela (a medição do gesto até a imagem). */
   aoQuadro?: (exibidoEm: number) => void
-}): { fechar(): void; pagina(): void; mostrar(sim: boolean): void } {
+  /** O tamanho da página na hora da oferta (o da gravação, enquanto o vídeo não diz o dele). */
+  tela?: TamanhoDaPagina | null
+}): { fechar(): void; pagina(): void; mostrar(sim: boolean): void; tamanho(tela: TamanhoDaPagina): void } {
   const v = video as VideoComQuadros
   let pc: RTCPeerConnection | null = null
   let sessao: string | null = null
@@ -85,6 +89,9 @@ export function conectarVideo(conversaId: string, video: HTMLVideoElement, { aoF
   // `religou`: a nova oferta rápida (uma por queda) está no ar; volta a valer no primeiro quadro dela.
   let religou = false, parado: ReturnType<typeof setTimeout> | undefined
   let foto: HTMLCanvasElement | null = null
+  // A mudança de tamanho já atendida (uma oferta por tamanho) e o relógio da oferta que a acompanha.
+  let telaAtual: TamanhoDaPagina | null = tela ?? null, telaDaOferta: TamanhoDaPagina | null = null
+  let atendido = '', reinicio: ReturnType<typeof setTimeout> | undefined
 
   const largarSessao = (id: string | null) => { if (id) void copilotoApi.fecharVideoNavegador(conversaId, id).catch(() => undefined) }
   function pararDeMedir() {
@@ -120,10 +127,19 @@ export function conectarVideo(conversaId: string, video: HTMLVideoElement, { aoF
     foto?.remove()
     foto = null
   }
-  /** Uma nova oferta na hora, para o vídeo que já tocava e caiu. Se ela falhar, a queda vale (e entra a espera). */
+  /**
+   * Uma nova oferta na hora para a conexão que caiu, tenha ou não mostrado quadro (a gravação reinicia ao
+   * redimensionar). Uma por queda: se esta também cair, a queda vale (e entra a espera de quem chamou).
+   */
   function religar() {
-    if (religou || !primeiro || fechado || falhou) return false
+    if (religou || fechado || falhou) return false
     religou = true
+    novaOferta()
+    return true
+  }
+  /** Troca a conexão por uma nova, com o último quadro numa foto por cima até o primeiro quadro novo. */
+  function novaOferta() {
+    clearTimeout(reinicio)
     congelar()
     pararDeMedir()
     clearTimeout(desconectado)
@@ -136,11 +152,11 @@ export function conectarVideo(conversaId: string, video: HTMLVideoElement, { aoF
     primeiro = false
     respondida = false
     void tentar()
-    return true
   }
   function encerrar() {
     pararDeMedir()
     soltarFoto()
+    clearTimeout(reinicio)
     clearTimeout(desconectado)
     pc?.close()
     pc = null
@@ -165,7 +181,7 @@ export function conectarVideo(conversaId: string, video: HTMLVideoElement, { aoF
   /** O prazo do primeiro quadro só corre com a resposta aplicada e o vídeo à vista. */
   function vigiarPrimeiro() {
     clearTimeout(semQuadro)
-    if (!primeiro && respondida && !oculto && !fechado && !falhou) semQuadro = setTimeout(() => falhar('sem_quadro'), SEM_QUADRO_MS)
+    if (!primeiro && respondida && !oculto && !fechado && !falhou) semQuadro = setTimeout(() => { if (!religar()) falhar('sem_quadro') }, SEM_QUADRO_MS)
   }
   // Os quadros por segundo de verdade, contados no que o navegador mostrou.
   function contar(agora: number, dados?: { expectedDisplayTime?: number }) {
@@ -192,6 +208,7 @@ export function conectarVideo(conversaId: string, video: HTMLVideoElement, { aoF
 
   async function tentar() {
     esperando = false
+    telaDaOferta = telaAtual
     const conexao = pc = new RTCPeerConnection({ iceServers: [] })
     const transceptor = conexao.addTransceiver('video', { direction: 'recvonly' })
     preferirH264(transceptor)
@@ -252,6 +269,24 @@ export function conectarVideo(conversaId: string, video: HTMLVideoElement, { aoF
     },
     pagina() {
       if (esperando && !fechado && !falhou) void tentar()
+    },
+    // A página tem outro tamanho que o vídeo (1 px de folga): a gravação vai reiniciar. A nova oferta sai sozinha,
+    // `REINICIO_MS` depois (um arrasto só gera uma), sem esperar a queda; uma vez por tamanho.
+    tamanho(nova) {
+      telaAtual = nova
+      if (fechado || falhou) return
+      const gravada = v.videoWidth && v.videoHeight ? { largura: v.videoWidth, altura: v.videoHeight } : telaDaOferta
+      if (!gravada) return
+      if (Math.abs(gravada.largura - nova.largura) <= 1 && Math.abs(gravada.altura - nova.altura) <= 1) {
+        clearTimeout(reinicio)
+        atendido = ''
+        return
+      }
+      const chave = nova.largura + 'x' + nova.altura
+      if (chave === atendido) return
+      atendido = chave
+      clearTimeout(reinicio)
+      reinicio = setTimeout(() => { if (!fechado && !falhou) novaOferta() }, REINICIO_MS)
     },
     mostrar(sim) {
       if (fechado || falhou || oculto === !sim) return
@@ -398,6 +433,7 @@ export function criarFonteDeVideo(conversaId: string, { aoFalhar, aoPronto }: {
   const conectar = () => {
     if (encerrada || !aoQuadros || !tela || conexao) return
     conexao = conectarVideo(conversaId, video, {
+      tela,
       aoQuadros: n => aoQuadros?.(n),
       aoPrimeiro: () => { pronta = true; aoPronto?.() },
       aoQuadro: medicao ? t => medicao.quadro(t) : undefined,
@@ -435,7 +471,7 @@ export function criarFonteDeVideo(conversaId: string, { aoFalhar, aoPronto }: {
         tela = novo
         ouvinte?.(novo)
       }
-      if (conexao) conexao.pagina()
+      if (conexao) { conexao.tamanho(novo); conexao.pagina() }
       else conectar()
     },
     /** A aba ficou oculta ou voltou. */
