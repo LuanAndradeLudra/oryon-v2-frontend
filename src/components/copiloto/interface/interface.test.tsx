@@ -369,6 +369,16 @@ describe('os componentes prontos', () => {
     unmount()
     expect(ver('<flow testar={false} dados={[{titulo:"Agendado"},{titulo:"Veio", tom:"bom"}]}/>').container.querySelector('.c5-ui-fim')).toBeTruthy()
   })
+  it('o fluxo que termina numa pergunta ganha um fim, e a última resposta leva a ele', () => {
+    ver('<flow dados={[{titulo:"É urgente?", desvio:{quando:"sim", titulo:"Chamar"}}]}/>')
+    fireEvent.click(botao('não'))
+    expect(screen.getByText('Resultado: Nenhum destes casos')).toBeInTheDocument()
+  })
+  it('o nome comprido do desvio vai dentro do cartão, e o curto fica na linha', () => {
+    const { container } = ver('<flow testar={false} dados={[{titulo:"A", desvio:{quando:"Exame, retorno ou financeiro", titulo:"Equipe"}},{titulo:"B", desvio:{quando:"sim", titulo:"C"}},{titulo:"D"}]}/>')
+    expect([...container.querySelectorAll('.c5-ui-desvio > em')].map((e) => e.textContent)).toEqual(['sim'])
+    expect(screen.getByText('Se exame, retorno ou financeiro')).toBeInTheDocument()
+  })
   it('a linha do tempo conta o espaço entre dois instantes, e não a partir de um intervalo', () => {
     const { container } = ver('<timeline dados={[{quando:"09:00", titulo:"A"},{quando:"09:30–09:45", titulo:"B"},{quando:"11:00", titulo:"C"}]}/>')
     expect([...container.querySelectorAll('.c5-ui-tempo li > em')].map((e) => e.textContent)).toEqual(['30 min depois'])

@@ -211,10 +211,10 @@
 .c5-ui-desvio::before { content:""; position:absolute; left:0; width:56px; top:50%; height:1px; background:var(--tx3); }
 .c5-ui-desvio > em { position:absolute; left:0; width:52px; bottom:calc(50% + 1px); display:grid; place-items:center; font-size:12px; font-style:normal; color:var(--tx2); }
 .c5-ui-desvio > em, .c5-ui-desce > em { line-height:20px; }
-.c5-ui-desce { position:relative; grid-column:1; height:34px; }
+.c5-ui-desce { position:relative; grid-column:1; min-height:34px; padding:7px 0 7px 40px; }
 .c5-ui-desce::before { content:""; position:absolute; left:28px; top:0; bottom:0; width:1px; background:var(--tx3); }
 .c5-ui-desce::after { content:""; position:absolute; left:25px; bottom:1px; width:6px; height:6px; border:solid var(--tx3); border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
-.c5-ui-desce > em { position:absolute; left:40px; top:7px; font-size:12px; font-style:normal; color:var(--tx2); }
+.c5-ui-desce > em { display:block; font-size:12px; font-style:normal; color:var(--tx2); }
 .c5-ui-responder { display:flex; gap:6px; }
 .c5-ui-responder button { flex:1; min-height:34px; padding:0 14px; border-radius:99px; background:#0F766E; font-size:13px; font-weight:600; color:#fff; text-transform:capitalize; }
 .c5-ui-responder button + button { background:none; box-shadow:inset 0 0 0 1px var(--borda2); color:var(--tx); }

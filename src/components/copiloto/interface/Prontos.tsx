@@ -93,7 +93,9 @@ export function Etapas({ p }: { p: Props }) {
  * caminho se acende até o fim.
  */
 export function Fluxo({ p }: { p: Props }) {
-  const d = objetos(p.dados)
+  const escritos = objetos(p.dados)
+  // Quem escreve às vezes termina numa pergunta: sem um fim, a última resposta não levaria a lugar nenhum.
+  const d: Props[] = escritos.at(-1)?.desvio ? [...escritos, { titulo: 'Nenhum destes casos', detalhe: 'Segue o caminho normal' }] : escritos
   const desvio = (i: number) => { const x = d[i]?.desvio; return x && typeof x === 'object' && !Array.isArray(x) ? (x as Props) : null }
   const perguntas = d.map((_, i) => i).filter((i) => desvio(i))
   const [respostas, setRespostas] = useState<readonly boolean[]>([])
@@ -108,10 +110,12 @@ export function Fluxo({ p }: { p: Props }) {
   const quando = (i: number) => str(desvio(i)?.quando) || 'sim'
   const segue = (i: number) => str(d[i].segue) || (/^sim$/i.test(quando(i)) ? 'não' : /^n[ãa]o$/i.test(quando(i)) ? 'sim' : 'senão')
   const DO_TOM: Record<string, string> = { bom: 'check', atencao: 'users', ruim: 'alert-triangle' }
-  const no = (x: Props, classe: string) => (
+  /** O nome do desvio que não cabe na linha vai dentro do cartão dele. */
+  const cabeNaLinha = (i: number) => quando(i).length <= 9
+  const no = (x: Props, classe: string, caso = '') => (
     <div className={cn('c5-ui-no', classe)} data-tom={str(x.tom) || undefined}>
       {(str(x.icone) || DO_TOM[str(x.tom)]) && <Icone nome={str(x.icone) || DO_TOM[str(x.tom)]} tamanho={17} />}
-      <span><b><bdi>{str(x.titulo)}</bdi></b>{str(x.detalhe) && <small>{emLinha(str(x.detalhe), 'n')}</small>}</span>
+      <span>{caso && <small>{caso}</small>}<b><bdi>{str(x.titulo)}</bdi></b>{str(x.detalhe) && <small>{emLinha(str(x.detalhe), 'n')}</small>}</span>
     </div>
   )
   return (
@@ -123,7 +127,7 @@ export function Fluxo({ p }: { p: Props }) {
         return (
           <li key={i} data-aceso={aceso || undefined}>
             <div className="c5-ui-passo">{no(x, i === d.length - 1 && !/^(ruim|atencao)$/.test(str(x.tom)) ? 'c5-ui-fim' : '')}</div>
-            {lado && <div className="c5-ui-desvio" data-aceso={(parou >= 0 && perguntas[parou] === i) || undefined}><em>{quando(i)}</em>{no(lado, 'c5-ui-saida')}</div>}
+            {lado && <div className="c5-ui-desvio" data-aceso={(parou >= 0 && perguntas[parou] === i) || undefined}>{cabeNaLinha(i) && <em>{quando(i)}</em>}{no(lado, 'c5-ui-saida', cabeNaLinha(i) ? '' : `Se ${quando(i).replace(/^se\s+/i, '').replace(/^(\p{Lu})(?=\p{Ll}|\s)/u, (l) => l.toLowerCase())}`)}</div>}
             {testar && naVez === i && (
               <span className="c5-ui-responder" role="group" aria-label={str(x.titulo)}>
                 <button type="button" onClick={() => setRespostas([...respostas.slice(0, q), false])}>{quando(i)}</button>
