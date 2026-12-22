@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { emLinha } from '../markdown'
 import { Comando, Comandos, Detalhe, Numero } from './Comuns'
 import { DaInterface, F1, fmt, num, Vindo } from './contexto'
+import { paradoDaEtapa, quedasDasEtapas } from './palavras'
 import { CONTRATOS } from './contrato'
 import { Icone } from './Icones'
 import { useDeslizar } from './medir'
@@ -84,13 +85,17 @@ export function Etapas({ p }: { p: Props }) {
   if (!d.length) return null
   // Ganho e perda são o fim do caminho: só valem nas últimas etapas. Marcadas no meio ("montaram a cesta: ganho"), a etapa
   // fica no lugar dela, e o funil não perde a ordem.
+  // Enquanto chega, a última de agora pode não ser a última: separar o fim antes da lista acabar faria a etapa descer e subir
+  // de novo (a peça encolhia 132 px no portão de 22/12).
   let corte = d.length
-  while (corte > 0 && Object.hasOwn(FIM, str(d[corte - 1].estado))) corte -= 1
+  while (!vem && corte > 0 && Object.hasOwn(FIM, str(d[corte - 1].estado))) corte -= 1
   const fimDe = (i: number) => (i >= corte ? FIM[str(d[i].estado)] : undefined)
   const abertas = d.map((x, i) => i).filter((i) => i < corte)
   const fechadas = d.map((x, i) => i).filter((i) => i >= corte)
   const vagas = vem && !fechadas.length ? Math.max(0, CONTRATOS.stages.colunas! - abertas.length) : 0
   const x = aberta === null ? null : d[Math.min(aberta, d.length - 1)]
+  // A queda é conta da tela, e `parado` só aparece quando é tempo (`palavras.ts`, o mesmo texto do Copiar e do histórico).
+  const quedas = quedasDasEtapas(p.dados)
   const etapa = (i: number, ordem?: number) => {
     const q = d[i]
     const fim = fimDe(i)
@@ -100,7 +105,8 @@ export function Etapas({ p }: { p: Props }) {
           <span className="c5-ui-etq">{fim ? <Icone nome={fim.icone} tamanho={13} /> : ordem}{q.estado === 'rever' && <em>rever</em>}{fim && <em>{fim.nome}</em>}</span>
           <span className="c5-ui-etapa-nome"><bdi>{str(q.nome)}</bdi></span>
           {q.valor !== undefined ? <b className="c5-num">{fmt(q.valor)}</b> : vem && <NumeroQueVem />}
-          {q.parado !== undefined && <small>parado {str(q.parado)}</small>}
+          {quedas[i] && <small>{fmt(quedas[i]!.menos)} a menos ({quedas[i]!.porcento}%)</small>}
+          {paradoDaEtapa(q) && <small>parado {paradoDaEtapa(q)}</small>}
         </button>
       </li>
     )

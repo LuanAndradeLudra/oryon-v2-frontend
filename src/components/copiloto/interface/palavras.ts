@@ -12,6 +12,19 @@ const valor = (v: unknown, f?: unknown): string => (typeof v === 'number' && Num
 const juntar = (...x: Array<string | false | undefined>): string => x.filter(Boolean).join(' · ')
 
 /** Todo texto que o contrato da peça manda mostrar, na ordem em que foi escrito. */
+/**
+ * A queda entre etapas, quando é a mesma turma passando de uma para a outra (três ou mais etapas e os números só descem): conta
+ * da tela, e não algo que o modelo escreve (a auditoria de 22/12 achou "parado 880" na etapa em que eram 208). Funil de quem
+ * está em cada etapa agora sobe e desce, e não tem queda. Um item por etapa; nulo na primeira e onde não caiu.
+ */
+export function quedasDasEtapas(dados: unknown): Array<{ menos: number; porcento: number } | null> {
+  const v = objetos(dados).map((x) => (typeof x.valor === 'number' && Number.isFinite(x.valor) ? x.valor : null))
+  const turma = v.length >= 3 && v[0] !== null && v[0] > 0 && v.every((x, i) => x !== null && (i === 0 || x <= v[i - 1]!))
+  return v.map((x, i) => (turma && i > 0 && v[i - 1]! > x! ? { menos: v[i - 1]! - x!, porcento: Math.round(((v[i - 1]! - x!) / v[i - 1]!) * 100) } : null))
+}
+/** `parado` é tempo ("24 dias"). Número solto ali é ambíguo (quem? quantos dias?) e não aparece. */
+export const paradoDaEtapa = (x: Record<string, unknown>): string | null => (/\p{L}/u.test(String(x.parado ?? '')) ? String(x.parado).trim() : null)
+
 export function textosDaPeca(p: Record<string, unknown>, campos: Campos): string[] {
   return Object.entries(campos).flatMap(([k, c]): string[] => {
     const v = p[k]
@@ -49,7 +62,7 @@ function asLinhasDe(n: Peca, cercas: readonly string[]): string[] {
     case 'stat': return [`- ${str(p.rotulo) || 'Valor'}: ${valor(p.valor, f)}${p.detalhe ? ` (${str(p.detalhe)})` : ''}${cita}`]
     case 'goal': return [`- ${valor(p.valor, f)}; ${str(p.rotulo) || 'meta'}: ${valor(p.meta, f)}${cita}`]
     case 'numbers': return [...itens((x) => `${str(x.rotulo)}: ${valor(x.valor, x.formato)}${x.antes === undefined || x.antes === null ? '' : ` (${str(p.comparado) || 'comparado com'}: ${valor(x.antes, x.formato)})`}${x.meta === undefined || x.meta === null ? '' : ` (meta: ${valor(x.meta, x.formato)})`}${x.detalhe ? `. ${str(x.detalhe)}` : ''}`), ...(cita ? [cita.trim()] : [])]
-    case 'stages': return [...itens((x) => juntar(`${str(x.nome)}${x.valor === undefined ? '' : `: ${valor(x.valor)}`}`, str(x.estado), x.parado !== undefined && `parado ${str(x.parado)}`, str(x.significa), str(x.fazer))), ...(cita ? [cita.trim()] : [])]
+    case 'stages': { const qs = quedasDasEtapas(p.dados); return [...objetos(p.dados).map((x, i) => `- ${juntar(`${str(x.nome)}${x.valor === undefined ? '' : `: ${valor(x.valor)}`}`, str(x.estado), qs[i] ? `${valor(qs[i]!.menos)} a menos que a anterior (${qs[i]!.porcento}%)` : undefined, paradoDaEtapa(x) ? `parado ${paradoDaEtapa(x)}` : undefined, str(x.significa), str(x.fazer))}`), ...(cita ? [cita.trim()] : [])] }
     case 'flow': return objetos(p.dados).map((x, i) => {
       const d = x.desvio && typeof x.desvio === 'object' ? (x.desvio as Record<string, unknown>) : null
       return `${i + 1}. ${juntar(str(x.titulo), str(x.detalhe))}${d ? ` Se ${str(d.quando) || 'sim'}: ${juntar(str(d.titulo), str(d.detalhe))}.` : ''}`

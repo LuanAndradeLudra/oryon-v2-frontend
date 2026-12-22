@@ -475,6 +475,18 @@ describe('os componentes prontos', () => {
     rerender(vivo('<box columns={2}>\n<box background="surface" padding={3}>\n'))
     expect(container.querySelector('.c5-ui-caixa .c5-ui-espera')).toBeNull()
   })
+  it('as etapas da mesma turma mostram a queda calculada; o parado só aparece quando é tempo', () => {
+    const { container } = ver('<stages titulo="Onde desiste" dados={[{nome:"Cesta", valor:2140}, {nome:"Frete", valor:1490, parado:880}, {nome:"Pagamento", valor:610, parado:"6 dias"}]}/>')
+    const textos = [...container.querySelectorAll('.c5-ui-funil-de-etapas small')].map((e) => e.textContent)
+    expect(textos).toEqual(['650 a menos (30%)', '880 a menos (59%)', 'parado 6 dias'])
+  })
+  it('enquanto as etapas chegam, a de fim de agora não desce para "Como termina" (desceria e subiria de novo)', () => {
+    const vivo = (texto: string) => <MemoryRouter><InterfaceDaResposta texto={texto} aoVivo /></MemoryRouter>
+    const { container, rerender } = render(vivo('<stages titulo="Funil" dados={[{nome:"Cesta", valor:30}, {nome:"Pagamento", valor:20, estado:"perda"}, {nome:"Com'))
+    expect(container.querySelector('.c5-ui-funil-de-etapas ul')).toBeNull()
+    rerender(<MemoryRouter><InterfaceDaResposta texto={'<stages titulo="Funil" dados={[{nome:"Cesta", valor:30}, {nome:"Pagamento", valor:20}, {nome:"Compraram", valor:12, estado:"ganho"}]}/>'} /></MemoryRouter>)
+    expect([...container.querySelectorAll('.c5-ui-funil-de-etapas ul .c5-ui-etapa-nome')].map((e) => e.textContent)).toEqual(['Compraram'])
+  })
   it('com a aba em segundo plano, o número não fica parado em zero', () => {
     vi.useFakeTimers()
     const quadros = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
