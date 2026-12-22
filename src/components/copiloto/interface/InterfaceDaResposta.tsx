@@ -66,6 +66,8 @@ export function InterfaceDaResposta({ texto, cercas = SEM_CERCAS, ui, aoPedir, a
     <DaInterface.Provider value={contexto}>
       <div className="c5-ui">
         <Varias ns={pecas} />
+        {/* A palavra de tamanho que a conta não sustenta: o gestor decide com a conta, e não com "quase metade" (`tamanho.ts`). */}
+        {ui?.exageros?.length ? <p className="c5-ui-ressalva">Confira: {ui.exageros.map((x) => `“${x.palavra}” não bate com a conta (${x.conta})`).join('; ')}.</p> : null}
         {semProva.length > 0 && <p className="c5-ui-origem">{semProva.length === 1 ? 'Conta ou estimativa do Copiloto, que não está pronta nos dados' : 'Contas ou estimativas do Copiloto, que não estão prontas nos dados'}: {semProva.slice(0, MAX_SEM_PROVA).join(' · ')}{semProva.length > MAX_SEM_PROVA && ` e mais ${semProva.length - MAX_SEM_PROVA}`}.</p>}
       </div>
     </DaInterface.Provider>

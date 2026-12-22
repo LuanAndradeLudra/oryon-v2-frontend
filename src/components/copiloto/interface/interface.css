@@ -232,10 +232,10 @@
 .c5-ui-funil-de-etapas .c5-ui-trilho { height:6px; margin-top:var(--ui-e1); }
 /* Uma etapa embaixo da outra, o número à direita e a barra do tamanho embaixo: a forma do funil. */
 /* O ganho e a perda também em linhas: no fim, a etapa só muda de lugar, sem encolher a peça (recuava 49 px no portão). */
-.c5-ui-funil-de-etapas :is(ol, ul) button { grid-template-columns:minmax(0, 1fr) auto; gap:var(--ui-e1) var(--ui-e4); }
-.c5-ui-funil-de-etapas :is(ol, ul) button > * { grid-column:1; }
-.c5-ui-funil-de-etapas :is(ol, ul) button > b { grid-column:2; grid-row:1 / span 3; align-self:center; }
-.c5-ui-funil-de-etapas :is(ol, ul) button > .c5-ui-trilho { grid-column:1 / -1; }
+.c5-ui-funil-de-etapas li > button { grid-template-columns:minmax(0, 1fr) auto; gap:var(--ui-e1) var(--ui-e4); }
+.c5-ui-funil-de-etapas li > button > * { grid-column:1; }
+.c5-ui-funil-de-etapas li > button > b { grid-column:2; grid-row:1 / span 3; align-self:center; }
+.c5-ui-funil-de-etapas li > button > .c5-ui-trilho { grid-column:1 / -1; }
 
 /* Fluxo: de cima para baixo, com o desvio ao lado do passo dele. */
 .c5-ui-fluxo { display:grid; padding:0; list-style:none; }

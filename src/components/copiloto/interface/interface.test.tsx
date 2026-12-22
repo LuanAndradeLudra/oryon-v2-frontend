@@ -497,6 +497,12 @@ describe('os componentes prontos', () => {
     const { container } = render(vivo('<stages titulo="Funil" dados={[{nome:"Cesta", valor:30}, {nome:"Fre'))
     expect(container.querySelectorAll('.c5-ui-funil-de-etapas .c5-ui-vaga')).toHaveLength(0)
   })
+  it('a palavra de tamanho que a conta não sustenta aparece com a conta certa', () => {
+    const ui = lerInterface({ v: 1, exageros: [{ palavra: 'quase metade', conta: '859 de 1.541 é 56%' }, { palavra: 3 }] })!
+    expect(ui.exageros).toEqual([{ palavra: 'quase metade', conta: '859 de 1.541 é 56%' }])
+    const { container } = render(<MemoryRouter><InterfaceDaResposta texto={'Somam quase metade (859 de 1.541).\n\n<bars titulo="Pedidos" dados={[{rotulo:"Sexta", valor:420}]}/>'} ui={ui} /></MemoryRouter>)
+    expect(container.querySelector('.c5-ui-ressalva')?.textContent).toBe('Confira: “quase metade” não bate com a conta (859 de 1.541 é 56%).')
+  })
   it('a linha com duas séries diz o nome de cada uma, e o fim da pontilhada tem número', () => {
     const { container } = ver('<line titulo="Quem entrou e quem saiu" series={["Saídas","Entradas"]} dados={[{rotulo:"Out", valor:32, antes:29}, {rotulo:"Nov", valor:38, antes:19}]}/>')
     expect(container.querySelector('.c5-ui-linha figcaption')?.textContent).toBe('Linha cheia: Saídas. Pontilhada: Entradas.')
