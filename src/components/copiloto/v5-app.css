@@ -139,7 +139,9 @@
 .c5-conversa { position:relative; display:flex; height:100%; min-height:0; min-width:0; }
 .c5-conversa > .c5-principal { flex:1; min-width:0; display:flex; flex-direction:column; }
 .c5-conversa.c5-com-folha-cheia > .c5-principal { display:none; }
-.c5-vazio-caixa { width:min(740px, 100%); text-align:left; }
+.c5-vazio-caixa { width:min(740px, 100%); margin-top:24px; text-align:left; }
+/* Na tela inicial a caixa é a peça principal: nasce com duas linhas e letra um pouco maior. */
+.c5-vazio-caixa .c5-caixa textarea { font-size:17px; min-height:52px; }
 .c5-novas { position:absolute; left:50%; transform:translateX(-50%); bottom:150px; z-index:5; display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 12px; border-radius:999px; background:var(--menu); border:1px solid var(--menu-borda); box-shadow:var(--sombra-menu); font-size:13px; color:var(--tx); }
 .c5-erro-caixa { padding:0 16px 8px; } .c5-erro-caixa .c5-faixa { max-width:740px; margin:0 auto; }
 

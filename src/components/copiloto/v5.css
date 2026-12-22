@@ -94,6 +94,8 @@
 .c5-titulo:hover, .c5-titulo[aria-expanded="true"] { background:var(--hover); }
 .c5-titulo .c5-t { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .c5-titulo .c5-ic { color:var(--tx3); }
+/* Sem conversa aberta e com a barra à vista, "Nova conversa" já está selecionada nela: o título não repete. */
+@container c5 (min-width:768px) { .c5-app:not(.c5-barra-recolhida) .c5-titulo.c5-sem-conversa { display:none; } }
 .c5-titulo-input { height:34px; min-width:0; flex:0 1 360px; padding:0 10px; border-radius:var(--r-md); border:1px solid var(--tx3); background:var(--bg); outline:0; font-size:15px; font-weight:500; }
 .c5-cab .c5-dir { margin-left:auto; display:flex; align-items:center; gap:2px; }
 .c5-bt-art { display:inline-flex; align-items:center; gap:7px; height:32px; padding:0 10px; border-radius:var(--r-md); font-size:13px; color:var(--tx2); }
@@ -104,6 +106,8 @@
 .c5-rolagem { flex:1; min-height:0; overflow-y:auto; }
 .c5-coluna { max-width:740px; margin:0 auto; padding:24px 16px 40px; display:flex; flex-direction:column; gap:28px; }
 .c5-entra { animation:c5-entra var(--dur-3) var(--saida) both; }
+/* O que a pessoa escreveu aparece no ato do Enter, sem entrada (22/12). */
+.c5-pedido.c5-entra { animation:none; }
 .c5-pedido { align-self:flex-end; max-width:76%; display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
 .c5-pedido .c5-balao { padding:10px 16px; border-radius:20px; background:var(--raise); border:1px solid var(--borda); font-size:15px; line-height:1.55; }
 .c5-chips { display:flex; flex-wrap:wrap; gap:6px; }
@@ -217,17 +221,35 @@
 .c5 tr.c5-total td { font-weight:500; border-bottom:0; }
 .c5-tabela-wrap { overflow-x:auto; }
 
-.c5-vazio { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:20px; padding:24px 16px; text-align:center; }
-.c5-vazio h1 { margin:0; font-size:28px; font-weight:500; letter-spacing:-.02em; text-wrap:balance; }
-.c5-agora { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; width:min(620px,100%); }
-.c5-agora button { text-align:left; padding:12px 14px; border-radius:var(--r-lg); border:1px solid var(--borda); transition:background var(--dur-1) ease, border-color var(--dur-1) ease; }
-.c5-agora button:hover { background:var(--raise); border-color:var(--borda2); }
-.c5-agora .c5-k { display:block; font-size:12px; color:var(--tx3); }
-.c5-agora b { display:block; font-size:20px; font-weight:500; margin:2px 0; }
-.c5-agora small { font-size:13px; color:var(--tx2); }
-.c5-tarefas { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; width:min(620px,100%); }
-.c5-tarefa { height:34px; padding:0 14px; border-radius:999px; border:1px solid var(--borda); font-size:13px; color:var(--tx2); transition:background var(--dur-1) ease, color var(--dur-1) ease; }
-.c5-tarefa:hover { color:var(--tx); background:var(--raise); }
+/* A tela inicial (22/12): um conjunto compacto e centralizado, um pouco acima do meio. A caixa é o único retângulo; o que
+   vem em volta é texto e pílulas, num eixo só. O conjunto é baixo, então cabe em qualquer altura e a caixa não sai do lugar. */
+.c5-vazio { position:relative; flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; align-items:center; padding:16px 16px 12px; text-align:center; }
+.c5-vazio-folga { flex:1 1 0; min-height:16px; }
+.c5-vazio-folga.c5-acima { flex-grow:.8; }
+.c5-vazio-centro { display:flex; flex-direction:column; align-items:center; width:100%; flex-shrink:0; }
+/* Marca, saudação e o que espera a pessoa alinhados à esquerda, na linha do texto da caixa (22/12): a borda dela tem 1 px e o
+   recuo 16 px. A margem negativa devolve a altura da marca, e a caixa fica no mesmo lugar. */
+.c5-vazio-ola { display:flex; flex-direction:column; align-items:flex-start; gap:14px; width:min(740px, 100%); padding-left:17px; margin-top:-62px; translate:0 -12px; text-align:left; }
+.c5-vazio h1 { margin:0; font-size:38px; font-weight:500; line-height:1.2; letter-spacing:-.02em; text-wrap:balance; }
+.c5-vazio > .c5-aviso { flex-shrink:0; margin:0; max-width:100%; }
+/* O que espera a pessoa, logo abaixo da saudação. Guarda a altura antes de os números chegarem. */
+.c5-agora { display:flex; flex-wrap:wrap; justify-content:flex-start; align-items:center; gap:0 6px; width:min(740px, 100%); padding-left:13px; min-height:30px; margin:8px 0 0; font-size:15px; color:var(--tx2); }
+.c5-agora button { padding:2px 4px; border-radius:var(--r-sm); transition:color var(--dur-1) ease; }
+.c5-agora button:hover { color:var(--tx); text-decoration:underline; text-decoration-color:var(--borda2); text-underline-offset:3px; }
+.c5-agora button + button::before { content:"·"; display:inline-block; margin-right:10px; color:var(--tx3); text-decoration:none; }
+.c5-agora b { font-weight:600; color:var(--tx); }
+.c5-agora .c5-agora-voce b { color:var(--brand); }
+/* As tarefas prontas: pílulas numa linha, que quebra centralizada quando falta largura. */
+.c5-tarefas { display:flex; flex-wrap:wrap; justify-content:flex-start; gap:8px; width:min(740px,100%); margin-top:16px; }
+.c5-tarefa { display:inline-flex; align-items:center; gap:8px; height:36px; padding:0 14px 0 12px; border-radius:999px; border:1px solid var(--borda); font-size:14px; color:var(--tx2); white-space:nowrap; transition:background var(--dur-1) ease, color var(--dur-1) ease, border-color var(--dur-1) ease; }
+.c5-tarefa:hover { color:var(--tx); background:var(--raise); border-color:var(--borda2); }
+.c5-tarefa svg { flex-shrink:0; color:var(--tx3); }
+/* A novidade é um selo no canto, fora do conjunto. */
+.c5-novidade { position:absolute; top:12px; right:16px; display:inline-flex; align-items:center; gap:8px; height:28px; padding:0 12px; border-radius:999px; border:1px solid var(--borda); font-size:12px; color:var(--tx2); transition:background var(--dur-1) ease, color var(--dur-1) ease; }
+.c5-novidade::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--brand); }
+.c5-novidade:hover { color:var(--tx); background:var(--raise); }
+.c5-novidade-txt { display:flex; flex-direction:column; align-items:flex-start; gap:10px; padding:10px 12px 12px; font-size:13px; line-height:1.5; color:var(--tx2); }
+.c5-novidade-txt p { margin:0; } .c5-novidade-txt b { color:var(--tx); font-weight:600; }
 
 .c5-rodape { flex-shrink:0; padding:0 16px 10px; }
 .c5-caixa { max-width:740px; margin:0 auto; border-radius:var(--r-caixa); background:var(--raise); border:1px solid var(--borda2); padding:12px 10px 10px 16px; transition:border-color var(--dur-1) ease; }
@@ -564,11 +586,10 @@
   .c5-app.c5-barra-recolhida .c5-cab .c5-abre-barra { display:none; }
   .c5-folha { width:100%; max-width:none; border-left:0; }
   .c5-pedido { max-width:88%; }
-  .c5-agora { grid-template-columns:minmax(0,1fr); }
   .c5-anatomia { grid-template-columns:minmax(0,1fr); }
   .c5-doc { padding:22px 16px 28px; }
   .c5-aprov-pe .c5-nota { display:none; }
-  .c5-vazio h1 { font-size:24px; }
+  .c5-vazio h1 { font-size:27px; }
   .c5-linha-conv .c5-mais-conv { opacity:1; }
   .c5-modal.c5-config { width:100%; height:100%; border-radius:0; top:0; left:0; transform:none; animation:c5-aparece var(--dur-2) ease both; }
   .c5-modal { top:16px; }
@@ -627,6 +648,12 @@
 .c5-fontes-det[open] { color:var(--tx3); } .c5-fontes-det[open] summary { margin-bottom:2px; }
 /* Tabela da resposta no celular: cada linha vira um cartão (a de 3 colunas espremia o texto em 68 px). */
 @container c5 (max-width:560px) {
+  /* Tela inicial estreita (celular, gaveta): o que espera a pessoa fica um por linha, e as tarefas viram duas por linha. */
+  .c5-agora { flex-direction:column; align-items:flex-start; gap:0; }
+  .c5-agora button + button::before { content:none; }
+  .c5-tarefas { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  .c5-tarefa { justify-content:center; padding:0 8px; font-size:13px; }
+  .c5-tarefa svg { display:none; }
   .c5-resposta table.c5-tabela-cartoes thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   .c5-resposta table.c5-tabela-cartoes, .c5-resposta table.c5-tabela-cartoes tbody { display:block; }
   .c5-resposta table.c5-tabela-cartoes tr { display:grid; gap:2px; padding:10px 0; }
@@ -636,8 +663,10 @@
 }
 
 /* ─── Começo pessoal (L6) ─── */
-.c5-agora.c5-agora-poucos { grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); }
-.c5-agora-calmo { margin:0; font-size:13px; color:var(--tx3); }
+.c5-agora.c5-agora-calmo { color:var(--tx3); }
+.c5-modos-det { display:flex; flex-direction:column; gap:12px; margin:0; }
+.c5-modos-det dt { font-size:14px; font-weight:500; }
+.c5-modos-det dd { margin:2px 0 0; font-size:13px; line-height:1.5; color:var(--tx2); max-width:72ch; }
 .c5-dica { display:flex; align-items:center; gap:12px; width:min(740px, 100%); padding:10px 14px; border-radius:var(--r-lg); background:var(--hover); font-size:13px; color:var(--tx2); animation:c5-entra var(--dur-3) var(--saida) both; }
 .c5-dica b { color:var(--tx); font-weight:600; } .c5-dica .c5-lnk { margin-left:auto; flex-shrink:0; }
 

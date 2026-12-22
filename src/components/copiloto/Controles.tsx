@@ -23,11 +23,13 @@ export function Seg<T extends string>({ rotulo, valor, opcoes, aoEscolher }: { r
   )
 }
 
-export function PilulaDoModo({ modo, aoAjustar, desligado }: {
+export function PilulaDoModo({ modo, aoAjustar, desligado, aoDetalhes }: {
   modo: ModoDaConversa
   aoAjustar: (c: { modo: ModoDaConversa }) => void
   desligado?: boolean
   compacto?: boolean
+  /** "O que cada modo faz sozinho": abre as Configurações (Geral), onde está a lista por extenso. */
+  aoDetalhes?: () => void
 }) {
   const [aberto, setAberto] = useState(false)
   const ref = useRef<HTMLButtonElement>(null)
@@ -38,7 +40,7 @@ export function PilulaDoModo({ modo, aoAjustar, desligado }: {
       <button ref={ref} type="button" className="c5-pilula" disabled={desligado} aria-haspopup="menu" aria-expanded={aberto} aria-label={`Autonomia: ${atual.nome}`} title="Autonomia nas mudanças" onClick={() => setAberto((a) => !a)}>
         <Autonomia n={atual.quartos} /><span className="c5-nm">{atual.nome}</span><Chevron />
       </button>
-      <MenuC5 aberto={aberto} aoFechar={() => setAberto(false)} ancora={ref} rotulo="Autonomia">
+      <MenuC5 aberto={aberto} aoFechar={() => setAberto(false)} ancora={ref} largura={340} rotulo="Autonomia">
         <div className="c5-menu-rot">Autonomia nas mudanças</div>
         {modos.map((o) => (
           <button key={o.valor} type="button" className="c5-opcao" role="menuitemradio" aria-checked={o.valor === modo} onClick={() => { aoAjustar({ modo: o.valor }); setAberto(false); ref.current?.focus() }} title={o.dica}>
@@ -49,6 +51,7 @@ export function PilulaDoModo({ modo, aoAjustar, desligado }: {
         ))}
         <div className="c5-sep" />
         <p className="c5-menu-nota">{NOTA_DA_ACAO_CRITICA}</p>
+        {aoDetalhes && <button type="button" className="c5-menu-pe" onClick={() => { setAberto(false); aoDetalhes() }}>O que cada modo faz sozinho</button>}
       </MenuC5>
     </>
   )

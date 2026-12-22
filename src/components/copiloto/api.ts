@@ -395,9 +395,11 @@ export const copilotoApi = {
   ajustar: (id: string, campos: { modo?: ModoDaConversa; nivel?: NivelDaConversa }) =>
     chamar<{ modo: ModoDaConversa; nivel: NivelDaConversa }>(`/copiloto/conversas/${id}`, { method: 'PATCH', body: JSON.stringify(campos) }),
   /** `chave`: uma por envio. Repetida na nova tentativa, o gateway devolve o mesmo aceite, sem segundo trabalho. */
-  pedir: (id: string, texto: string, chave: string, extra: ExtrasDoPedido = {}) => chamar<PedidoAceito>(`/copiloto/conversas/${id}/pedidos`, json({
+  pedir: (id: string, texto: string, chave: string, extra: ExtrasDoPedido = {}, nova?: { nivel: NivelDaConversa; modo: ModoDaConversa }) => chamar<PedidoAceito>(`/copiloto/conversas/${id}/pedidos`, json({
     texto,
     chave,
+    // O primeiro pedido de uma conversa nova: o gateway cria a conversa com este id, o nível e o modo (22/12).
+    ...(nova ? { nova } : {}),
     ...(extra.tela ? { tela: extra.tela } : {}),
     ...(extra.mencoes?.length ? { mencoes: extra.mencoes.map(({ tipo, id: mid, nome }) => ({ tipo, id: mid, nome })) } : {}),
     ...(extra.entrevista ? { entrevista: true } : {}),
@@ -525,6 +527,8 @@ export const copilotoApi = {
   tirarAnexo: (id: string) => chamar<unknown>(`/copiloto/anexos/${id}`, { method: 'DELETE' }),
   /** Onda 4, §4.2: prepara o acesso, a marca e o perfil da pessoa antes do primeiro pedido (204, sem corpo). */
   aquecer: () => chamar<unknown>('/copiloto/aquecer', { method: 'POST' }),
+  /** Deixa o token do gateway pronto enquanto a pessoa escreve: o envio não espera a renovação dele. Falha fica para o envio. */
+  manterAcesso: (): void => { void getAgentToken().catch(() => undefined) },
   parar: (id: string) => chamar<{ ok: true }>(`/copiloto/conversas/${id}/parar`, json({})),
   /** O corpo cru: quem decide se a prévia serve para aprovar é `lerPreviaParaAprovar` (previas.ts). */
   previa: (id: string, acaoId: string) => chamar<unknown>(`/copiloto/conversas/${id}/acoes/${acaoId}/previa`),

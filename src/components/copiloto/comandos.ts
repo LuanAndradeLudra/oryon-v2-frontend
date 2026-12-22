@@ -10,19 +10,21 @@ import { campaignsApi, contactsApi, pipelinesApi, tagsApi } from '@/services/api
 
 export interface TarefaPronta {
   comando: string
+  /** O nome curto, na grade da tela inicial. */
+  titulo: string
   descricao: string
   texto: string
   Icone: LucideIcon
 }
 
 export const TAREFAS_PRONTAS: TarefaPronta[] = [
-  { comando: 'resumo-do-dia', Icone: Sunrise, descricao: 'O que aconteceu desde ontem e o que espera você', texto: 'Me dê o resumo do dia: o que aconteceu desde ontem nas conversas, campanhas e funis, e o que está esperando por mim agora.' },
-  { comando: 'relatorio', Icone: FileBarChart, descricao: 'Relatório do mês com números-chave e tabelas, para baixar', texto: 'Monte o relatório de atendimento de [mês], comparado com o mês anterior, com os números-chave e as tabelas por unidade e por semana.' },
-  { comando: 'campanha', Icone: Megaphone, descricao: 'Rascunho de campanha com público e mensagem', texto: 'Monte um rascunho de campanha para [público] com o objetivo de [objetivo]. Me pergunte o que faltar antes de montar.' },
-  { comando: 'funil', Icone: Filter, descricao: 'Onde as conversas e os negócios travam', texto: 'Analise o funil [nome do funil]: em que etapa os negócios mais travam, há quanto tempo e o que fazer.' },
-  { comando: 'fila', Icone: MessagesSquare, descricao: 'Quem está esperando agora e há quanto tempo', texto: 'Quem está esperando resposta agora, há quanto tempo, e quem está sem responsável?' },
-  { comando: 'revisar-agente', Icone: Bot, descricao: 'Lê conversas da IA e sugere ajustes nas regras', texto: 'Revise as conversas da IA desta semana: onde ela errou ou travou, e que ajustes nas regras você sugere.' },
-  { comando: 'semana', Icone: CalendarClock, descricao: 'Comparar esta semana com a anterior', texto: 'Compare esta semana com a anterior: atendimentos, tempo de resposta, campanhas e negócios ganhos.' },
+  { comando: 'resumo-do-dia', titulo: 'Resumo do dia', Icone: Sunrise, descricao: 'O que aconteceu desde ontem e o que espera você', texto: 'Me dê o resumo do dia: o que aconteceu desde ontem nas conversas, campanhas e funis, e o que está esperando por mim agora.' },
+  { comando: 'relatorio', titulo: 'Relatório do mês', Icone: FileBarChart, descricao: 'Números-chave e tabelas do mês, para baixar', texto: 'Monte o relatório de atendimento de [mês], comparado com o mês anterior, com os números-chave e as tabelas por unidade e por semana.' },
+  { comando: 'campanha', titulo: 'Rascunho de campanha', Icone: Megaphone, descricao: 'Rascunho com público e mensagem', texto: 'Monte um rascunho de campanha para [público] com o objetivo de [objetivo]. Me pergunte o que faltar antes de montar.' },
+  { comando: 'funil', titulo: 'Análise do funil', Icone: Filter, descricao: 'Onde as conversas e os negócios travam', texto: 'Analise o funil [nome do funil]: em que etapa os negócios mais travam, há quanto tempo e o que fazer.' },
+  { comando: 'fila', titulo: 'Fila de atendimento', Icone: MessagesSquare, descricao: 'Quem está esperando agora e há quanto tempo', texto: 'Quem está esperando resposta agora, há quanto tempo, e quem está sem responsável?' },
+  { comando: 'revisar-agente', titulo: 'Revisão da IA', Icone: Bot, descricao: 'Lê conversas da IA e sugere ajustes nas regras', texto: 'Revise as conversas da IA desta semana: onde ela errou ou travou, e que ajustes nas regras você sugere.' },
+  { comando: 'semana', titulo: 'Semana em números', Icone: CalendarClock, descricao: 'Esta semana comparada com a anterior', texto: 'Compare esta semana com a anterior: atendimentos, tempo de resposta, campanhas e negócios ganhos.' },
 ]
 
 /** O que a caixa está pedindo agora: "/" no começo, "@" no fim do texto antes do cursor, ou nada. */
@@ -38,7 +40,7 @@ export function gatilhoDoTexto(texto: string, cursor: number): Gatilho {
 
 export function filtrarTarefas(busca: string): TarefaPronta[] {
   const q = busca.toLowerCase()
-  return TAREFAS_PRONTAS.filter((t) => !q || t.comando.includes(q) || t.descricao.toLowerCase().includes(q))
+  return TAREFAS_PRONTAS.filter((t) => !q || t.comando.includes(q) || t.titulo.toLowerCase().includes(q) || t.descricao.toLowerCase().includes(q))
 }
 
 /** Onde fica o primeiro [espaço a preencher] do texto (para selecionar ao escolher a tarefa). */

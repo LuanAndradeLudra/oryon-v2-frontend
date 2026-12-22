@@ -46,6 +46,10 @@ function Geral() {
       <p className="c5-apoio">Como toda conversa nova começa. Dá para mudar em cada conversa, na caixa de pedido.</p>
       <div className="c5-campo"><span className="c5-rot"><b>Raciocínio</b><small>{NIVEIS.find((n) => n.valor === p.nivel)?.resultado}</small></span><Seg rotulo="Raciocínio padrão" valor={p.nivel} opcoes={NIVEIS} aoEscolher={(nivel) => mudar({ ...p, nivel })} /></div>
       <div className="c5-campo"><span className="c5-rot"><b>Autonomia</b><small>{modos.find((m) => m.valor === p.modo)?.resultado}</small></span><Seg rotulo="Autonomia padrão" valor={p.modo} opcoes={modos.map((m) => ({ ...m, nome: m.nome === 'Baixo risco sozinho' ? 'Baixo risco' : m.nome }))} aoEscolher={(modo) => mudar({ ...p, modo })} /></div>
+      <div className="c5-campo c5-coluna-c">
+        <span className="c5-rot"><b>O que cada modo de autonomia faz sozinho</b></span>
+        <dl className="c5-modos-det">{modos.map((m) => <div key={m.valor}><dt>{m.nome}</dt><dd>{m.detalhe ?? m.dica}</dd></div>)}</dl>
+      </div>
       <div className="c5-campo c5-coluna-c"><span className="c5-rot"><b>Atalhos</b></span><dl className="c5-atalhos">{atalhos.map(([k, v]) => <div key={k} style={{ display: 'contents' }}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></div>
     </>
   )
