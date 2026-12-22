@@ -257,6 +257,15 @@ export interface NovoItemDeMemoria {
 }
 
 /** Erro do gateway, com o status e o código (a tela decide o que oferecer). */
+/** O detalhe de uma etapa (`GET /copiloto/conversas/:id/etapas/:usoId`). */
+export interface DetalheDaEtapa {
+  estado: 'andamento' | 'pronta' | 'erro'
+  pedido: Array<{ rotulo: string; valor: string }>
+  resultado: { linhas: string[]; mais: number } | null
+  fontes: Array<{ tela: string; filtros: Record<string, string>; periodo: { de: string | null; ate: string | null } | null; rotulo: string }>
+  duracaoMs: number | null
+}
+
 export class ErroDoCopiloto extends Error {
   readonly status: number
   readonly codigo?: string
@@ -472,6 +481,8 @@ export const copilotoApi = {
   /** Visual v5: ramificar abre uma conversa nova com tudo até o turno (inclusive). */
   ramificar: (id: string, seq: number) => chamar<{ id: string }>(`/copiloto/conversas/${id}/ramos`, json({ ate: seq })),
   /** Visual v5: as versões de cada pedido editado (para a navegação ‹ 1/2 ›). */
+  /** O detalhe de uma etapa para o painel de atividade (o que ele pediu e o que voltou), lido no histórico da sessão. */
+  detalheDaEtapa: (id: string, usoId: string) => chamar<DetalheDaEtapa>(`/copiloto/conversas/${id}/etapas/${encodeURIComponent(usoId)}`),
   versoes: (id: string) => chamar<{ versoes: Array<{ seq: number; ids: string[]; atual: number }> }>(`/copiloto/conversas/${id}/versoes`).then((r) => r.versoes).catch(() => []),
   /** Fase 11: manda o arquivo (o corpo é o próprio arquivo; o nome vai no cabeçalho). */
   anexar: (arquivo: File) =>

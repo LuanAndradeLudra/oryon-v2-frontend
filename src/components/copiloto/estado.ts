@@ -12,7 +12,8 @@ import { mensagemEmTexto } from './blocos/texto'
 import { lerBlocos, type BlocoGravado } from './blocos/tipos'
 import { textoDaInterface } from './interface/palavras'
 import { lerInterface, type InterfaceGravada } from './interface/tipos'
-import { lerFiltros, lerPeriodo, limpo } from './fontes'
+import { lerDias, lerFiltros, lerPeriodo, limpo } from './fontes'
+import { lerDestino, type Destino } from './destinos'
 import { lerRefDoPlano, type RefDoPlano } from './planos'
 import { lerDocumento, type DocumentoNaTela } from './documentos'
 import { aplicarAtividade, type AtividadeNaInternet } from './atividadeWeb'
@@ -20,7 +21,7 @@ import { aplicarAtividade, type AtividadeNaInternet } from './atividadeWeb'
 export type ItemDaTrilha =
   /** `blocos`: os blocos visuais que o gateway validou, pela posição da cerca no `texto`. `ui`: a resposta é em interface. `bloco`: o do texto ao vivo que ela fechou. */
   | { tipo: 'mensagem'; seq: number; texto: string; blocos?: BlocoGravado[]; ui?: InterfaceGravada; bloco?: number }
-  | { tipo: 'etapa'; seq: number; id: string; nome?: string; texto: string; icone: string; menor: boolean; fonte: string | null; erro: boolean; pronta?: boolean }
+  | { tipo: 'etapa'; seq: number; id: string; nome?: string; texto: string; icone: string; menor: boolean; fonte: string | null; erro: boolean; pronta?: boolean; em?: string; fimEm?: string }
   | { tipo: 'passo'; seq: number; texto: string }
   | { tipo: 'aviso'; seq: number; texto: string }
   | { tipo: 'revisao'; seq: number; porOrigem: boolean }
@@ -155,10 +156,20 @@ export interface PontoAConferir {
   trecho: string
 }
 
+/** Uma tela que o Copiloto abriu (`abrir`) ou sugeriu (`sugerir`), com o recorte pedido. */
+export interface NavegacaoNaTela {
+  seq: number
+  usoId: string
+  modo: 'abrir' | 'sugerir'
+  destino: Destino
+}
+
 export interface FonteDaConferencia {
   rotulo: string
   periodo: string | null
   lidoEm: string
+  /** Os dias do período, para a tela abrir no mesmo intervalo (22/12). */
+  dias?: { de: string | null; ate: string | null } | null
   /** Onda 5, §6.2 (ausentes no gateway de antes): o código no turno ("F3"), a tela do app e os filtros que levam ao número. */
   codigo?: string
   tela?: string | null
@@ -237,6 +248,8 @@ export interface TurnoNaTela {
   arquivos: Array<{ id: string; nome: string; tipo: string; tamanho: number; versao?: number; guardado?: boolean }>
   /** Onda 3, §2.4: a espera passou do prazo, e o turno fechou sem nada feito. */
   esperaVencida?: boolean
+  /** Navegação (22/12): as telas que o Copiloto abriu ou sugeriu neste pedido (`abrir_tela`). */
+  navegacoes?: NavegacaoNaTela[]
   /** Onda 3, §5: quanto o pedido usou da franquia (`fim_turno.consumo`). */
   consumo?: ConsumoDoPedido | null
   /** Onda 3, §3.3: o que a conversa fez na memória. */
@@ -386,7 +399,7 @@ function lerConferencia(ev: EventoDaTrilha): Conferencia {
     conferidos: Number(ev.conferidos) || 0,
     semFonte: Array.isArray(ev.semFonte) ? ev.semFonte.map(s).filter(Boolean) : [],
     fontes: fontes.map((f) => ({
-      rotulo: limpo(s(f?.rotulo), 120), periodo: lerPeriodo(f?.periodo), lidoEm: s(f?.lidoEm),
+      rotulo: limpo(s(f?.rotulo), 120), periodo: lerPeriodo(f?.periodo), lidoEm: s(f?.lidoEm), dias: lerDias(f?.periodo),
       ...(typeof f?.codigo === 'string' ? { codigo: limpo(f.codigo, 8) } : {}),
       ...(typeof f?.tela === 'string' ? { tela: f.tela } : {}),
       ...(f?.filtros ? { filtros: lerFiltros(f.filtros) } : {}),
@@ -503,15 +516,22 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       if (ev.tipo === 'ferramenta_propria' && !ehEtapaPropria(ev)) break
       t.itens = [...t.itens, {
         tipo: 'etapa', seq: ev.seq, id: s(ev.id), nome: s(ev.nome), texto: s(ev.rotulo) || s(ev.nome).replace(/_/g, ' '), icone: s(ev.icone) || 'dados',
-        menor: Boolean(ev.menor), fonte: (ev.fonte as string | null) ?? null, erro: false,
+        menor: Boolean(ev.menor), fonte: (ev.fonte as string | null) ?? null, erro: false, ...(ev.em ? { em: s(ev.em) } : {}),
       }]
       break
     case 'resultado':
-      t.itens = t.itens.map((x) => (x.tipo === 'etapa' && x.id === ev.usoId ? { ...x, pronta: true, ...(ev.erro ? { erro: true } : {}) } : x))
+      t.itens = t.itens.map((x) => (x.tipo === 'etapa' && x.id === ev.usoId ? { ...x, pronta: true, ...(ev.erro ? { erro: true } : {}), ...(ev.em ? { fimEm: s(ev.em) } : {}) } : x))
       break
     case 'atividade':
       t.web = aplicarAtividade(t.web, ev)
       break
+    case 'navegar': {
+      const destino = lerDestino(ev.destino)
+      if (destino && !(t.navegacoes ?? []).some((n) => n.usoId === s(ev.usoId))) {
+        t.navegacoes = [...(t.navegacoes ?? []), { seq: ev.seq, usoId: s(ev.usoId), modo: ev.modo === 'abrir' ? 'abrir' : 'sugerir', destino }]
+      }
+      break
+    }
     case 'passo':
       t.itens = [...t.itens, { tipo: 'passo', seq: ev.seq, texto: s(ev.texto) }]
       break

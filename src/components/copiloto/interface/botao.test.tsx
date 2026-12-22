@@ -38,7 +38,7 @@ describe('o botão com tipo', () => {
   it('fonte: o rótulo vem da tela, a dica diz o período e o filtro que falta, e abre com os filtros que a tela lê', () => {
     mostrar('Trinta e oito param no pagamento.\n\n<button fonte="F1">Ver tudo</button>')
     const b = screen.getByRole('button', { name: /Abrir Negócios em Pagamento/ })
-    expect(b.getAttribute('title')).toBe('Negócios em Pagamento · 01/11 a 30/11 · abre sem filtro; filtre por etapa')
+    expect(b.getAttribute('title')).toBe('Negócios em Pagamento · 01/11 a 30/11 · abre sem filtro; filtre por etapa, período')
     fireEvent.click(b)
     expect(screen.getByLabelText('endereço').textContent).toBe('/pipelines?periodo=30d')
   })

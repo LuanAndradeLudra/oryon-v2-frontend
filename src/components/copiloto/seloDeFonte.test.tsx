@@ -34,11 +34,12 @@ describe('o selo de fonte', () => {
 
   it('tela que ainda não lê a URL abre sem filtro, e o selo diz por qual NOME de filtro procurar, nunca o valor nem o id', () => {
     const id = '3fa85f64-5717-4562-b3fc-2c963f66afa6'
-    const conversas = { ...relatorio, tela: '/conversations', filtros: { status: 'open', responsavelId: id, etiquetaId: id } }
-    mostrar(turno('Foram 90 [F2] atendimentos.', [conversas]))
+    // Contatos não lê responsável nem período na URL (22/12): abre só com a etiqueta, e o selo diz o resto.
+    const contatos = { ...relatorio, tela: '/contacts', periodo: { de: '2026-12-01', ate: '2026-12-07' }, filtros: { etiquetaId: id, responsavelId: id, status: 'open' } }
+    mostrar(turno('Foram 90 [F2] atendimentos.', [contatos]))
     const selo = screen.getByRole('link', { name: /Abrir a fonte F2/ })
-    expect(selo.getAttribute('href')).toBe('/conversations')
-    expect(selo.getAttribute('title')).toContain('abre sem filtro; filtre por situação, responsável, etiqueta')
+    expect(selo.getAttribute('href')).toBe(`/contacts?etiqueta=${id}`)
+    expect(selo.getAttribute('title')).toContain('abre sem filtro; filtre por responsável, situação, período')
     const lido = `${selo.getAttribute('title')} ${selo.getAttribute('aria-label')}`
     expect(lido).not.toContain('open')
     expect(lido).not.toContain(id)
@@ -84,6 +85,29 @@ describe('o selo de fonte', () => {
     const fontes = fontesPorCodigo(aplicarEventos(estadoVazio(), [ev('turno', { pedido: 'x' }), ev('conferencia', { fontes: [{ ...negocios, filtros: { q: 'a&b=c\u202e#x' } }] })]).turnos[0].conferencia!.fontes)
     expect(fontes.F1.filtros.q).toBe('a&b=c#x')
     expect(destinoDaFonte(fontes.F1).href).toBe('/pipelines?q=a%26b%3Dc%23x')
+  })
+
+  it('Conversas abre no mesmo recorte: situação, responsável, etiqueta, linha e o período em instantes de Brasília (22/12)', () => {
+    const id = '3fa85f64-5717-4562-b3fc-2c963f66afa6'
+    const f = { codigo: 'F1', rotulo: 'Conversas', periodo: '15/12 a 21/12', tela: '/conversations', dias: { de: '2026-12-15', ate: '2026-12-21' }, filtros: { status: 'resolved', responsavelId: 'sem_responsavel', etiquetaId: id, linhaId: id } }
+    const d = destinoDaFonte(f)
+    expect(d.semFiltro).toEqual([])
+    const q = new URL(d.href, 'http://x').searchParams
+    expect([q.get('status'), q.get('equipe'), q.get('etiqueta'), q.get('linha')]).toEqual(['resolved', 'sem-dono', id, id])
+    expect([q.get('de'), q.get('ate')]).toEqual(['2026-12-15T03:00:00.000Z', '2026-12-22T03:00:00.000Z'])
+    // Situação que a caixa de entrada não tem, e período de um lado só: ficam de fora, ditos.
+    expect(destinoDaFonte({ ...f, filtros: { status: 'abandoned' }, dias: { de: '2026-12-15', ate: null } }).semFiltro).toEqual(['situação', 'período'])
+    // A conversa aberta pelo id (mensagens, análise).
+    expect(destinoDaFonte({ ...f, dias: null, filtros: { id } }).href).toBe(`/conversations?id=${id}`)
+  })
+
+  it('o Painel abre em Relatórios no período da consulta; métricas e conjunto não são aviso (22/12)', () => {
+    const f = { codigo: 'F1', rotulo: 'Painel', periodo: null, tela: '/dashboard', dias: { de: '2026-11-01', ate: '2026-11-30' }, filtros: { metricas: 'conversas,resolvidas', comparar: 'previous_year' } }
+    const d = destinoDaFonte(f)
+    expect(d.href).toBe('/dashboard?comparar=ano&aba=relatorios&periodo=personalizado&de=2026-11-01&ate=2026-11-30')
+    expect(d.semFiltro).toEqual([])
+    expect(destinoDaFonte({ ...f, filtros: { comparar: 'previous_period', porUnidade: 'true' } }).semFiltro).toEqual(['unidade'])
+    expect(destinoDaFonte({ codigo: 'F1', rotulo: 'Campanhas', periodo: null, tela: '/campaigns', filtros: { status: 'sent' } }).href).toBe('/campaigns?status=sent')
   })
 
   it('o período vem como `{ de, ate }` do backend ou como texto do gateway antigo', () => {

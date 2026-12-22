@@ -26,7 +26,7 @@ import { DesenhosDaConversa, useDesenhos } from './blocos/desenhos'
 import { AnunciosDaConversa } from './AnunciosDaConversa'
 import { ComSaida } from './saida'
 import { ESPERA_DO_TURNO_MS, turnoSaindo, useCaixaQueDesce, type PedidoSaindo } from './saindo'
-import { acoesAbertas, arquivosDaConversa, conversaEmMarkdown, esperandoVoce, separarResposta, turnoDaMensagem, internetViva } from './estado'
+import { acoesAbertas, arquivosDaConversa, conversaEmMarkdown, esperandoVoce, separarResposta, turnoDaMensagem } from './estado'
 import { FolhaDoArquivo, FolhaDoArtefato } from './Artefatos'
 import type { TrechoDoPedido } from './FolhaDoDocumento'
 import type { DocumentoNaTela } from './documentos'
@@ -36,6 +36,8 @@ import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { PEDIDO_DE_RETOMAR, Turno, type AcoesDoTurno } from './Turno'
 import { ConfirmarTarefa } from './Tarefa'
 import { PainelDeAtividade } from './PainelDeAtividade'
+import { adiantarDetalhe } from './detalhesDasEtapas'
+import { NavegacaoDaConversa } from './Navegacao'
 import { useSeguirResposta } from './seguirResposta'
 import { atividadeAbreSozinha, guardarAtividadeSozinha } from './atividadeWeb'
 import { LinhaDoNavegador, PainelDoNavegador, usouONavegadorAgora, useNavegadorAoVivo } from './PainelDoNavegador'
@@ -605,19 +607,20 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   }
   // O painel de atividade (21/12): abre sozinho no pedido ao vivo que usa a internet, com espaço ao lado. Quem o fecha não o vê
   // abrir de novo sozinho; o botão na conversa sempre abre. A escolha (um pedido, ou nenhum) vale até começar outro que use a internet.
-  const [atividadeEscolhida, setAtividadeEscolhida] = useState<{ conversa: string | null; seq: number | null; ate: number } | null>(null)
+  const [atividadeEscolhida, setAtividadeEscolhida] = useState<{ conversa: string | null; seq: number | null; ate: number; etapa?: string | null } | null>(null)
   const [atividadeSozinha, setAtividadeSozinha] = useState(atividadeAbreSozinha)
   const outroNaFolha = Boolean(navegadorNaFolha || grupoAberto || arquivoNaFolha || documentoNaFolha)
   const turnoVivo = c.estado.turnos[c.estado.turnos.length - 1]
   const daEscolha = atividadeEscolhida?.conversa === conversaId && !(turnoVivo?.web && turnoVivo.seq > atividadeEscolhida.ate) ? atividadeEscolhida : null
   const seqDaAtividade = daEscolha ? daEscolha.seq : atividadeSozinha && !flutuante && turnoVivo?.web && turnoVivo.seq >= c.aoVivoDesde ? turnoVivo.seq : null
-  const turnoDaAtividade = outroNaFolha || seqDaAtividade === null ? null : c.estado.turnos.find((t) => t.seq === seqDaAtividade && t.web) ?? null
+  // Aberto pela pessoa, vale para qualquer pedido (22/12: o painel mostra todas as etapas); sozinho, só no que usa a internet.
+  const turnoDaAtividade = outroNaFolha || seqDaAtividade === null ? null : c.estado.turnos.find((t) => t.seq === seqDaAtividade) ?? null
   const lembrarAtividade = (abre: boolean) => { setAtividadeSozinha(abre); guardarAtividadeSozinha(abre) }
   const fecharAtividade = () => { setAtividadeEscolhida(null); lembrarAtividade(false) }
-  const mostrarAtividade = (seq: number) => {
+  const mostrarAtividade = (seq: number, etapa: string | null = null) => {
     mostrarRecurso()
     escolher(null)
-    setAtividadeEscolhida({ conversa: conversaId, seq, ate: turnoVivo?.seq ?? seq })
+    setAtividadeEscolhida({ conversa: conversaId, seq, ate: turnoVivo?.seq ?? seq, etapa })
     lembrarAtividade(true)
   }
   // Abriu um documento, um arquivo ou uma lista: fechar volta à conversa, e não à atividade.
@@ -645,9 +648,11 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   }, [algoNaFolha, novoAoVivo, folhaCheia, navegador, atividadeNaFolha])
 
   const acoes: AcoesDoTurno = {
-    abrirAtividade: (seq) => {
-      if (turnoDaAtividade?.seq === seq) fecharAtividade()
-      else mostrarAtividade(seq)
+    adiantarEtapa: (id, pronta) => { if (conversaId) adiantarDetalhe(conversaId, id, pronta) },
+    abrirAtividade: (seq, etapa) => {
+      // A etapa clicada abre o painel nela (ou muda de etapa com ele aberto); o botão do pedido abre e fecha.
+      if (turnoDaAtividade?.seq === seq && !etapa) fecharAtividade()
+      else mostrarAtividade(seq, etapa ?? null)
     },
     decidir: async (acaoId, d) => {
       if (!conversaId) return
@@ -869,6 +874,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
 
   return (
     <div className={cn('c5-conversa', folhaCheia && 'c5-com-folha-cheia')}>
+      <NavegacaoDaConversa turnos={c.estado.turnos} aoVivoDesde={c.aoVivoDesde} />
       <div className="c5-principal">
         {topo}
         <div ref={rolagem} onScroll={aoRolar} className="c5-rolagem">
@@ -937,8 +943,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
             aoLarguraTotal={() => setFolhaCheia((x) => !x)}
           />
         </Suspense>
-      ) : turnoDaAtividade?.web && conversaId ? (
-        <PainelDeAtividade key={turnoDaAtividade.seq} a={turnoDaAtividade.web} viva={internetViva(turnoDaAtividade)} trabalhando={!turnoDaAtividade.fim} conversaId={conversaId} aoVerNavegador={navegador.quadro ? navegador.abrir : undefined} aoFechar={fecharAtividade} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
+      ) : turnoDaAtividade && conversaId ? (
+        <PainelDeAtividade key={turnoDaAtividade.seq} t={turnoDaAtividade} etapa={daEscolha?.seq === turnoDaAtividade.seq ? daEscolha.etapa ?? null : null} trabalhando={!turnoDaAtividade.fim} conversaId={conversaId} aoVerNavegador={navegador.quadro ? navegador.abrir : undefined} aoFechar={fecharAtividade} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
       ) : arquivoNaFolha && (
         <FolhaDoArquivo
           key={arquivoNaFolha.id}

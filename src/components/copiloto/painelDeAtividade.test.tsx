@@ -1,15 +1,18 @@
 // O painel de atividade (docs/copiloto-v2/painel-de-atividade): os eventos do gateway, a linha viva, o painel e as fontes.
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EventoDaTrilha } from './api'
 import { agoraNaInternet, aplicarAtividade, atividadeAbreSozinha, fontesDaInternet, guardarAtividadeSozinha, resumoDaInternet, sitesDaInternet, type AtividadeNaInternet } from './atividadeWeb'
-import { aplicarEvento, estadoVazio, internetViva, type EstadoDaConversa } from './estado'
+import { aplicarEvento, estadoVazio, internetViva, type EstadoDaConversa, type ItemDaTrilha, type TurnoNaTela } from './estado'
 import { BotaoDasFontes, IconeDoSite, PainelDeAtividade } from './PainelDeAtividade'
+import { esquecerDetalhes } from './detalhesDasEtapas'
 
-const api = vi.hoisted(() => ({ icone: vi.fn(), baixarCaptura: vi.fn() }))
+const api = vi.hoisted(() => ({ icone: vi.fn(), baixarCaptura: vi.fn(), detalheDaEtapa: vi.fn() }))
 vi.mock('./api', async (real) => ({ ...(await real<typeof import('./api')>()), copilotoApi: api }))
 beforeEach(() => {
   vi.clearAllMocks()
+  esquecerDetalhes()
   api.icone.mockResolvedValue(null)
   api.baixarCaptura.mockResolvedValue(new Blob(['x'], { type: 'image/jpeg' }))
   URL.createObjectURL = vi.fn(() => 'blob:foto')
@@ -82,9 +85,17 @@ describe('na conversa', () => {
   })
 })
 
+/** Um pedido com o que ele fez na internet e na conta. `fim`: o pedido terminou (a internet não é mais o passo de agora). */
+const turno = (a: AtividadeNaInternet | undefined, fim = true, itens: ItemDaTrilha[] = []): TurnoNaTela => ({
+  seq: 1, pedido: 'x', agente: 'avancado', rebaixado: null, plano: [], itens, aprovacoes: [], perguntas: [], propostas: [], conferencia: null,
+  fim: fim ? { motivo: 'end_turn', aviso: null } : null, inicioEm: '2026-12-22T12:00:00Z', fimEm: null, anexos: [], arquivos: [], ...(a ? { web: a } : {}),
+}) as TurnoNaTela
+
 describe('o painel', () => {
-  const abrir = (a: AtividadeNaInternet, props: Partial<Parameters<typeof PainelDeAtividade>[0]> = {}) =>
-    render(<div className="c5"><PainelDeAtividade a={a} viva={false} trabalhando={false} conversaId="c1" aoFechar={() => undefined} {...props} /></div>)
+  type Props = Omit<Parameters<typeof PainelDeAtividade>[0], 't'> & { viva?: boolean }
+  const tela = (a: AtividadeNaInternet, { viva = false, ...props }: Partial<Props> = {}) =>
+    <div className="c5"><MemoryRouter><PainelDeAtividade t={turno(a, !viva)} trabalhando={false} conversaId="c1" aoFechar={() => undefined} {...props} /></MemoryRouter></div>
+  const abrir = (a: AtividadeNaInternet, props: Partial<Props> = {}) => render(tela(a, props))
 
   it('a pesquisa: buscas, páginas com link seguro e a conferência dos números', () => {
     abrir(aplicarAtividade(PESQUISA(), web('numeros', { achados: 22, faltam: ['21%', '45%'], semAbrir: 1 }))!)
@@ -102,7 +113,7 @@ describe('o painel', () => {
     const { rerender } = abrir(a, { viva: true, trabalhando: true })
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('30')
     expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(Array.from({ length: 8 }, (_, i) => `Página ${22 + i}`))
-    rerender(<div className="c5"><PainelDeAtividade a={a} viva={false} trabalhando={false} conversaId="c1" aoFechar={() => undefined} /></div>)
+    rerender(tela(a))
     expect(screen.getAllByRole('link')).toHaveLength(12)
     fireEvent.click(screen.getByRole('button', { name: 'Ver mais 18' }))
     expect(screen.getAllByRole('link')).toHaveLength(30)
@@ -115,11 +126,68 @@ describe('o painel', () => {
     abrir(juntar(web('visual', { dominio: 's.com', fim: false })))
     expect(screen.getByText('Não consegui fotografar s.com')).toBeTruthy()
   })
-  it('com o navegador aberto, dá para ir a ele', () => {
+  it('com o navegador aberto, dá para ir a ele; a internet terminou e ele segue trabalhando: "Analisando"', () => {
     const ver = vi.fn()
-    abrir(PESQUISA(), { aoVerNavegador: ver, trabalhando: true })
+    abrir(aplicarAtividade(PESQUISA(), web('numeros', { achados: 1, faltam: [], semAbrir: 0 }))!, { aoVerNavegador: ver, trabalhando: true })
     fireEvent.click(screen.getByRole('button', { name: 'Ver navegador' }))
     expect(ver).toHaveBeenCalled()
-    expect(screen.getByRole('heading', { name: 'Escrevendo a resposta' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Analisando' })).toBeTruthy()
+  })
+})
+
+describe('o painel: as etapas da conta (detalhe das etapas, 22/12)', () => {
+  const etapa = (id: string, texto: string, icone: string, extra: Partial<Extract<ItemDaTrilha, { tipo: 'etapa' }>> = {}): ItemDaTrilha =>
+    ({ tipo: 'etapa', seq: ++seq, id, texto, icone, menor: false, fonte: null, erro: false, pronta: true, ...extra })
+  const painel = (itens: ItemDaTrilha[], props: { etapa?: string; trabalhando?: boolean } = {}) =>
+    render(<div className="c5"><MemoryRouter><PainelDeAtividade t={turno(undefined, !props.trabalhando, itens)} trabalhando={Boolean(props.trabalhando)} conversaId="c1" aoFechar={() => undefined} etapa={props.etapa ?? null} /></MemoryRouter></div>)
+
+  it('a consulta clicada na conversa abre já aberta: o que pediu, o que voltou e a tela de origem', async () => {
+    api.detalheDaEtapa.mockResolvedValue({
+      estado: 'pronta', duracaoMs: 1400,
+      pedido: [{ rotulo: 'Período', valor: '15/12/2026 a 21/12/2026' }, { rotulo: 'Status', valor: 'resolvida' }],
+      resultado: { linhas: ['214 conversas', 'Ana F.'], mais: 3 },
+      fontes: [{ tela: '/conversations', filtros: { status: 'resolved' }, periodo: { de: '2026-12-15', ate: '2026-12-21' }, rotulo: 'Conversas resolvidas' }],
+    })
+    painel([
+      etapa('sevt_g', 'Leu o guia de análise', 'guia'),
+      etapa('sevt_c', 'Consultou as conversas', 'dados', { em: '2026-12-22T12:00:00.000Z', fimEm: '2026-12-22T12:00:01.400Z' }),
+    ], { etapa: 'sevt_c' })
+    expect(await screen.findByText('15/12/2026 a 21/12/2026')).toBeTruthy()
+    expect(api.detalheDaEtapa).toHaveBeenCalledTimes(1)
+    expect(api.detalheDaEtapa).toHaveBeenCalledWith('c1', 'sevt_c')
+    expect(screen.getByText('Ana F.')).toBeTruthy()
+    expect(screen.getByText('e mais 3 linhas')).toBeTruthy()
+    expect(screen.getByText('1,4 s')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Ver em Conversas resolvidas' }).getAttribute('href')).toContain('/conversations')
+    // O guia fica fechado e não pede nada ao gateway; aberto, só a frase.
+    // O mouse em cima já pede o detalhe; o clique usa o que veio, sem pedir de novo.
+    fireEvent.pointerOver(screen.getByRole('button', { name: 'Consultou as conversas' }))
+    expect(api.detalheDaEtapa).toHaveBeenCalledTimes(1)
+    const guia = screen.getByRole('button', { name: 'Leu o guia de análise' })
+    expect(guia.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(guia)
+    expect(guia.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText(/O texto dos guias não aparece aqui/)).toBeTruthy()
+    expect(api.detalheDaEtapa).toHaveBeenCalledTimes(1)
+  })
+
+  it('ao vivo: a consulta de agora brilha e espera a resposta; o detalhe que não veio avisa', async () => {
+    api.detalheDaEtapa.mockResolvedValueOnce({ estado: 'andamento', pedido: [{ rotulo: 'Métricas', valor: 'resolvidas' }], resultado: null, fontes: [], duracaoMs: null })
+    painel([etapa('sevt_m', 'Consultou as métricas', 'dados', { pronta: false })], { etapa: 'sevt_m', trabalhando: true })
+    // Enquanto o detalhe chega, o esqueleto guarda o lugar (sem a linha "Carregando…" que pulava).
+    expect(screen.getByRole('status').textContent).toBe('Carregando o detalhe')
+    expect(await screen.findByText('Esperando a resposta…')).toBeTruthy()
+    expect(screen.getByText('agora')).toBeTruthy()
+    cleanup()
+    api.detalheDaEtapa.mockRejectedValueOnce(new Error('404'))
+    painel([etapa('sevt_x', 'Consultou os contatos', 'dados')], { etapa: 'sevt_x' })
+    expect(await screen.findByText('O detalhe desta etapa não veio.')).toBeTruthy()
+  })
+
+  it('as frases entre as consultas entram na ordem; sem nada vivo e trabalhando, "Analisando"', () => {
+    // A frase depois da última consulta é resposta; entre duas, é andamento.
+    painel([etapa('sevt_1', 'Consultou as conversas', 'dados'), { tipo: 'mensagem', seq: ++seq, texto: 'Vou comparar com a semana anterior.' }, etapa('sevt_2', 'Consultou as métricas', 'dados')], { trabalhando: true })
+    expect(screen.getByText('Vou comparar com a semana anterior.')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Analisando' })).toBeTruthy()
   })
 })

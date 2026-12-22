@@ -47,3 +47,43 @@
   .c5-atv-barra i { transition:none; }
 }
 @media (pointer: coarse) { .c5-pag, .c5-fontes-web { min-height:44px; } }
+
+/* O detalhe das etapas (docs/copiloto-v2/detalhe-das-etapas, 22/12): cada etapa da conta abre com o que pediu e o que voltou. */
+.c5-atv-bt { color:inherit; text-align:left; font:inherit; border-radius:var(--r-sm); }
+.c5-atv-bt:hover { color:var(--tx); }
+.c5-atv h3 .c5-atv-bt { flex:1; min-width:0; }
+.c5-atv-falhou::after { background:var(--danger); }
+.c5-atv-frase::after { width:5px; height:5px; left:2px; top:9px; background:var(--borda2); }
+.c5-atv-frase p { color:var(--tx2); font-style:italic; overflow-wrap:anywhere; }
+.c5-atv-det { padding:2px 0 4px; }
+.c5-atv-det h4 { margin:10px 0 6px; font-size:12px; font-weight:500; color:var(--tx3); }
+.c5-atv-det h4:first-child { margin-top:4px; }
+.c5-atv ul.c5-atv-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.c5-atv-chips li { max-width:100%; padding:2px 10px; border:1px solid var(--borda2); border-radius:999px; font-size:12px; color:var(--tx2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.c5-atv-linhas li { padding:5px 0; border-bottom:1px solid var(--borda); font-size:13px; color:var(--tx2); overflow-wrap:anywhere; }
+.c5-atv-linhas li:last-child { border-bottom:0; }
+.c5-atv p.c5-atv-nota { font-size:12px; color:var(--tx3); }
+.c5-atv-acoes { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.c5-atv-acoes a { text-decoration:none; }
+.c5-atv-fonte { display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.c5-atv-fonte small { font-size:12px; color:var(--tx3); }
+
+/* A abertura de uma etapa sem salto (22/12): a altura segue o conteúdo devagar, o esqueleto guarda o lugar e cada parte
+   do detalhe entra um pouco depois da anterior. Mesma curva e mesmos tempos do resto do Copiloto. */
+.c5-altura-suave { overflow:hidden; transition:height var(--altura); }
+.c5-altura-suave > div { padding-bottom:2px; }
+.c5-atv-esq { display:flex; flex-direction:column; gap:10px; padding:6px 0 8px; animation:c5-atv-aparece var(--dur-3) ease both; }
+.c5-atv-esq .c5-esq-l { height:10px; }
+.c5-atv-esq-chips { display:flex; gap:6px; margin-bottom:4px; }
+.c5-atv-esq-chips i { width:84px; height:22px; border-radius:999px; background:linear-gradient(90deg, var(--hover) 0%, var(--borda2) 50%, var(--hover) 100%); background-size:200% 100%; animation:c5-brilho 1.4s linear infinite; }
+.c5-atv-esq-chips i:nth-child(2) { width:64px; } .c5-atv-esq-chips i:nth-child(3) { width:104px; }
+.c5-atv-surge > :not(.c5-atv-linhas), .c5-atv-surge .c5-atv-linhas > li, .c5-atv-nota.c5-atv-surge { animation:c5-atv var(--dur-3) var(--saida) both; animation-delay:calc(var(--i, 0) * 35ms); }
+.c5-atv-bt { display:inline-flex; align-items:center; gap:6px; }
+.c5-atv-bt .c5-chev { flex-shrink:0; opacity:0; color:var(--tx3); }
+.c5-atv-bt:hover .c5-chev, .c5-atv-bt:focus-visible .c5-chev { opacity:1; }
+.c5-atv-bt[aria-expanded="true"] .c5-chev { transform:rotate(180deg); }
+@keyframes c5-atv-aparece { from { opacity:0; } to { opacity:1; } }
+@media (prefers-reduced-motion: reduce) {
+  .c5-altura-suave { transition:none; }
+  .c5-atv-esq, .c5-atv-esq-chips i, .c5-atv-surge > :not(.c5-atv-linhas), .c5-atv-surge .c5-atv-linhas > li, .c5-atv-nota.c5-atv-surge { animation:none; }
+}
