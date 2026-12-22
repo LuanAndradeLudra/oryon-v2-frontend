@@ -386,7 +386,7 @@ function lerConferencia(ev: EventoDaTrilha): Conferencia {
     conferidos: Number(ev.conferidos) || 0,
     semFonte: Array.isArray(ev.semFonte) ? ev.semFonte.map(s).filter(Boolean) : [],
     fontes: fontes.map((f) => ({
-      rotulo: s(f?.rotulo), periodo: lerPeriodo(f?.periodo), lidoEm: s(f?.lidoEm),
+      rotulo: limpo(s(f?.rotulo), 120), periodo: lerPeriodo(f?.periodo), lidoEm: s(f?.lidoEm),
       ...(typeof f?.codigo === 'string' ? { codigo: limpo(f.codigo, 8) } : {}),
       ...(typeof f?.tela === 'string' ? { tela: f.tela } : {}),
       ...(f?.filtros ? { filtros: lerFiltros(f.filtros) } : {}),
@@ -398,13 +398,18 @@ function lerConferencia(ev: EventoDaTrilha): Conferencia {
 
 /** O código da garantia ("G1", "G14"): o resto é texto do gateway, curto e sem invisível. */
 const GARANTIA = /^G\d{1,2}L?$/
+/** As garantias cuja correção é o valor certo; nas outras, ela é ordem ao modelo ("troque o botão…") e o gestor não a vê. */
+const CORRECAO_PARA_O_GESTOR = new Set(['G1', 'G5', 'G14'])
 function lerAchados(v: unknown): AchadoDaConferencia[] {
   if (!Array.isArray(v)) return []
+  const vistos = new Set<string>()
   return v.flatMap((x: unknown) => {
     const { g, problema, correcao } = (x ?? {}) as Record<string, unknown>
     if (typeof g !== 'string' || !GARANTIA.test(g) || typeof problema !== 'string' || !problema.trim()) return []
-    const certo = typeof correcao === 'string' && correcao.trim() ? { correcao: limpo(correcao.trim(), MAIOR_TRECHO) } : {}
-    return [{ g, problema: limpo(problema.trim(), MAIOR_TRECHO), ...certo }]
+    const certo = CORRECAO_PARA_O_GESTOR.has(g) && typeof correcao === 'string' && correcao.trim() ? { correcao: limpo(correcao.trim(), MAIOR_TRECHO) } : {}
+    const achado = { g, problema: limpo(problema.trim(), MAIOR_TRECHO), ...certo }
+    const chave = `${achado.g}|${achado.problema}|${achado.correcao ?? ''}`
+    return vistos.has(chave) ? [] : (vistos.add(chave), [achado])
   }).slice(0, MAIS_PONTOS)
 }
 

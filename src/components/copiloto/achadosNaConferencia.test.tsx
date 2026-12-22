@@ -7,7 +7,7 @@ import { Turno } from './Turno'
 
 /**
  * Auditoria de 22/12 (2.1): o verificador do fim do turno manda em `conferencia.achados` o que ficou depois da reescrita
- * (e o número da web fora do fato do link). A tela mostra cada um com a correção, na linha de origem, sem banner.
+ * A tela mostra cada um, com a correção só quando é um fato (G1, G5, G14), na linha de origem, sem banner.
  */
 
 const EM = '2026-12-22T12:00:00Z'
@@ -28,7 +28,8 @@ describe('os achados do verificador na tela', () => {
     mostrar(turno({ estado: 'com_ressalva', achados: [
       { g: 'G1', problema: '1.500 não é o total da peça', correcao: 'o total da peça é 1.541' },
       { g: 'G14', problema: '"R$ 68" está ao lado do link de abrasel.com.br, mas não no que a pesquisa leu nessa página', correcao: 'confira na página antes de usar' },
-      { g: 'G8', problema: 'o botão pede "Liste os pedidos de almoço", e a resposta diz que não há "pedidos de almoço"' },
+      { g: 'G8', problema: 'o botão pede "Liste os pedidos de almoço", e a resposta diz que não há "pedidos de almoço"', correcao: 'troque o botão por um próximo passo que existe nos dados, ou tire-o' },
+      { g: 'G1', problema: '1.500 não é o total da peça', correcao: 'o total da peça é 1.541' },
     ] }))
     const itens = screen.getAllByRole('listitem').map((li) => li.textContent)
     expect(itens).toEqual([
