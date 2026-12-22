@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { InterfaceDaResposta } from './InterfaceDaResposta'
 import { compilar } from './compilador'
 import { CONTRATOS } from './contrato'
-import { emCsv, emTsv, nomeDoArquivo, tabelaDaPeca } from './levar'
+import { codigoDaFoto, emCsv, emTsv, nomeDoArquivo, tabelaDaPeca } from './levar'
 import { montar, type Peca } from './motor'
 
 const peca = (texto: string) => montar(compilar(texto)).pecas.find((p) => 't' in p) as Exclude<Peca, { m: string }>
@@ -67,5 +67,25 @@ describe('o menu da peça', () => {
     expect(within(janela).getByText('Vestido')).toBeInTheDocument()
     fireEvent.click(within(janela).getByRole('button', { name: /Ações: Custo/ }))
     expect(screen.getAllByRole('menuitem').map((b) => b.textContent)).not.toContain('Ampliar')
+  })
+})
+
+describe('a foto para o Dashboard', () => {
+  const agora = new Date('2026-12-22T15:00:00-03:00')
+  const codigo = (t: string) => codigoDaFoto(peca(t), agora)!
+  it('barras, números e linha usam os desenhos do kit, com os dados congelados e o rodapé com a data', () => {
+    expect(codigo('<bars titulo="Custo" sub="em reais" formato="reais" dados={[{rotulo:"Vestido", valor:8064}]}/>')).toContain('oryon.ui.barras(document.getElementById("c0"), {"itens":[{"rotulo":"Vestido","valor":8064}],"unidade":"currency"}, {"titulo":"Custo","fonte":"em reais · foto de 22/12/2026, não atualiza"})')
+    const n = codigo('<numbers comparado="outubro" dados={[{rotulo:"Vendas", valor:12, antes:10},{rotulo:"Espera", valor:420, formato:"segundos", melhor:"menor"}]}/>')
+    expect(n.match(/oryon\.ui\.numero/g)).toHaveLength(2)
+    expect(n).toContain('"sentido":"menor_melhor"')
+    expect(n).toContain('class="cartao col-6"')
+    expect(codigo('<line dados={[{rotulo:"Jan", valor:3, antes:2},{rotulo:"Fev", valor:5, antes:4}]}/>')).toContain('"anterior":[{"x":"Jan","y":2},{"x":"Fev","y":4}]')
+  })
+  it('o que o kit não desenha vai como tabela; o que não tem dado, não vira foto', () => {
+    expect(codigo('<schedule titulo="Semana" dados={[{dia:"Seg", turnos:[{hora:"8h", quem:["Ana"]}]}]}/>')).toContain('oryon.ui.tabela(')
+    expect(codigoDaFoto(peca('<box titulo="Só texto">\n<text>oi</text>\n</box>'), agora)).toBeNull()
+  })
+  it('nada do que veio da resposta fecha o script', () => {
+    expect(codigo('<bars titulo="</script><script>alert(1)</script>" dados={[{rotulo:"A", valor:1}]}/>')).not.toMatch(/<\/script><script>alert/)
   })
 })
