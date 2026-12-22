@@ -323,16 +323,18 @@ export function montar(c: Pick<Compilada, 'arvore'>, estado: EstadoDaInterface =
   const a = new Avaliador(estado)
   const tentar = <T>(f: () => T, senao: T): T => { try { return f() } catch { return senao } }
   const valorDe = (v: ValorDaProp | undefined, nome = ''): unknown => (v === undefined || v === true || typeof v === 'string' ? v : tentar(() => a.paraATela(a.daProp(nome, v), nome), undefined))
-  const daParte = (x: string | NoJs): string => {
+  /** A conta no texto logo depois de "R$" é dinheiro: "R$ {290 * 0.15 * 11}" sai "R$ 478,50", e não "R$ 478,5". */
+  const daParte = (x: string | NoJs, antes?: string | NoJs): string => {
     if (typeof x === 'string') return x
     return tentar(() => {
       const v = a.daProp('texto', x)
+      if (typeof v === 'number' && typeof antes === 'string' && /R\$\s?$/.test(antes)) return numeroEscrito(v, 'reais').replace(/^R\$\s/, '')
       return typeof v === 'number' ? numeroEscrito(v) : v === null || v === undefined || typeof v === 'boolean' ? '' : typeof v === 'string' ? v : SEM_CONTA
     }, SEM_CONTA)
   }
   const peca = (n: NoDaFonte): Peca[] => {
     if ('js' in n) { tentar(() => a.declarar(n.js), undefined); return [] }
-    if ('texto' in n) return [{ m: n.texto.map(daParte).join('') }]
+    if ('texto' in n) return [{ m: n.texto.map((x, i) => daParte(x, n.texto[i - 1])).join('') }]
     if ('lista' in n) return tentar(() => pecasDe(a.avaliar(n.lista)), [])
     if ('sobra' in n) { const x = pecaDaSobra(tentar(() => a.avaliar(n.sobra), null)); return x ? [{ ...x, f: [] }] : [] }
     const p = Object.fromEntries(Object.entries(n.props).map(([k, v]) => [k, valorDe(v, k)]))
