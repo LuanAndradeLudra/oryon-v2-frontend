@@ -286,6 +286,13 @@ const dePe = (n: Exclude<Peca, { m: string }>): boolean => {
 }
 /** A peça, chegando ou inteira: a mesma árvore nos dois casos, para nada ser montado de novo quando ela se completa. */
 function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
+  const { aoVivo } = useContext(DaInterface)
+  const naCaixa = useContext(NaCaixa)
+  const naMoldura = useContext(NaMoldura)
+  // Ao vivo, a caixa de fora sem nada que já ocupe lugar (o primeiro número ainda vem) guarda a espera que tinha enquanto o nome chegava:
+  // vazia, ela teria altura zero, e a resposta recuaria até o filho aparecer. A marca `vem` não serve: a tag da caixa já fechou,
+  // quem chega são os filhos.
+  if (aoVivo && !naCaixa && !naMoldura && n.t === 'box' && !n.f.some((x) => reserva(x, true))) return <section className="c5-ui-painel" aria-hidden="true"><Espera planta="texto" /></section>
   if (!temContrato(n)) return <Feita n={n} />
   const { planta, colunas } = CONTRATOS[n.t!]
   return <Vindo.Provider value={n.vem === true}>{n.vem && !dePe(n) ? <Espera planta={planta} colunas={colunas} /> : <Feita n={n} />}</Vindo.Provider>
@@ -361,7 +368,7 @@ function Caixa({ n, id, naLinha: deitada = false }: { n: Exclude<Peca, { m: stri
     >
       {str(p.titulo) && <header className="c5-ui-cab"><h4 id={id}><bdi>{str(p.titulo)}</bdi></h4>{str(p.sub) && <p><bdi>{str(p.sub)}</bdi></p>}</header>}
       {/* A caixa com fundo ou borda já é o contorno do que está nela. */}
-      <NaMoldura.Provider value={dentro || Boolean(p.border) || (p.background !== undefined && !/^(?:none|transparent)$/.test(str(p.background)))}><ComUmSelo ns={n.f} /></NaMoldura.Provider>
+      <NaMoldura.Provider value={dentro || Boolean(p.border) || (p.background !== undefined && !/^(?:none|transparent)$/.test(str(p.background)))}><NaCaixa.Provider value><ComUmSelo ns={n.f} /></NaCaixa.Provider></NaMoldura.Provider>
     </div>
   )
 }
@@ -385,6 +392,8 @@ function ComUmSelo({ ns, className }: { ns: readonly Peca[]; className?: string 
 
 /** Dentro de uma moldura: a peça não desenha outra. */
 const NaMoldura = createContext(false)
+/** Dentro de outra caixa: a de dentro não guarda lugar enquanto chega (abriria e fecharia espaço num cartão). */
+const NaCaixa = createContext(false)
 const temContrato = (n: Exclude<Peca, { m: string }>): boolean => n.t !== null && Object.hasOwn(CONTRATOS, n.t)
 /** A caixa com aparência escolhida, ou que é um botão, cuida do próprio contorno. */
 const semMoldura = (n: Exclude<Peca, { m: string }>): boolean => temAparencia(n.p) || Boolean(funcao(n.p.aoClicar))

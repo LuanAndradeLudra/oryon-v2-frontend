@@ -462,6 +462,19 @@ describe('os componentes prontos', () => {
     rerender(vivo('<row>\n<stat rotulo="A" valor={1}/>\n<stat rotulo="B" valor={2}/>\n</row>'))
     expect(container.querySelector('.c5-ui-numeros')).toBe(cartoes)
   })
+  it('ao vivo, a caixa de fora que abriu sem nada pronto guarda a espera, e a de dentro não', () => {
+    const vivo = (texto: string) => <MemoryRouter><InterfaceDaResposta texto={texto} aoVivo /></MemoryRouter>
+    const t = 'Antes.\n\n<box columns={2} gap={3}>\n<stat rotulo="Pico" valor="148 pedidos"/>\n</box>'
+    const { container, rerender } = render(vivo(''))
+    // Do nome da caixa até o primeiro número inteiro, o lugar nunca fica vazio (a resposta recuaria).
+    for (let i = t.indexOf('<box') + 5; i < t.indexOf('/>'); i += 1) {
+      rerender(vivo(t.slice(0, i)))
+      expect(container.querySelector('.c5-ui > .c5-ui-peca:last-child .c5-ui-espera'), t.slice(0, i)).toBeTruthy()
+    }
+    // O cartão que abre dentro da linha não ganha espera: abriria e fecharia espaço dentro dele.
+    rerender(vivo('<box columns={2}>\n<box background="surface" padding={3}>\n'))
+    expect(container.querySelector('.c5-ui-caixa .c5-ui-espera')).toBeNull()
+  })
   it('com a aba em segundo plano, o número não fica parado em zero', () => {
     vi.useFakeTimers()
     const quadros = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
