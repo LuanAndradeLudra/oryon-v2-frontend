@@ -780,6 +780,41 @@
   window.addEventListener('beforeunload', function () { avisar({ tipo: 'saindo' }) })
   window.addEventListener('pagehide', function () { avisar({ tipo: 'saindo' }) })
 
+  // ─── Ícones do desenho livre ────────────────────────────────────────────────
+  // `<i data-icone="calendar">` vira o desenho da Lucide (a família do app), do tamanho e da cor do texto em volta. O
+  // documento só traz os ícones que o código usa (`window.oryonIcones`); nome que não veio fica vazio.
+  var NS = 'http://www.w3.org/2000/svg'
+  function desenharIcone(el) {
+    var icones = window.oryonIcones || {}
+    var nome = el.getAttribute('data-icone') || ''
+    if (el.getAttribute('data-icone-pronto') === nome || !Object.prototype.hasOwnProperty.call(icones, nome)) return
+    var svg = document.createElementNS(NS, 'svg')
+    var attrs = { viewBox: '0 0 24 24', width: '1em', height: '1em', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' }
+    Object.keys(attrs).forEach(function (k) { svg.setAttribute(k, attrs[k]) })
+    // O desenho vem do arquivo gerado da Lucide, e não do código do modelo.
+    svg.innerHTML = icones[nome]
+    el.textContent = ''
+    el.appendChild(svg)
+    el.setAttribute('data-icone-pronto', nome)
+  }
+  function desenharIcones(raiz) {
+    if (!raiz || raiz.nodeType !== 1) return
+    if (raiz.hasAttribute('data-icone')) desenharIcone(raiz)
+    ;[].forEach.call(raiz.querySelectorAll('[data-icone]'), desenharIcone)
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    desenharIcones(document.body)
+    // O que o script do desenho cria depois também ganha o ícone.
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(function (mudancas) {
+        mudancas.forEach(function (m) {
+          if (m.type === 'attributes') desenharIcone(m.target)
+          else [].forEach.call(m.addedNodes, desenharIcones)
+        })
+      }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-icone'] })
+    }
+  })
+
   // ─── Em window.oryon (só leitura) ───────────────────────────────────────────
 
   var ui = Object.freeze({

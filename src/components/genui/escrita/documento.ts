@@ -5,6 +5,7 @@
 
 import KIT_JS from './kit/kit.js?raw'
 import { KIT_CSS } from './kit/kitCss'
+import { ICONES_DA_CAIXA } from './kit/icones'
 
 export const CSP_DA_CAIXA = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'"
 
@@ -27,8 +28,17 @@ export function novoCanal(): string {
 const scriptDosConferidos = (conferidos: readonly unknown[]): string =>
   `<script>Object.defineProperty(window, 'oryonConferidos', { value: Object.freeze(${JSON.stringify(conferidos).replace(/</g, '\\u003c')}), writable: false, configurable: false })</script>`
 
+/** Os ícones que o código pede (`data-icone="nome"`): só eles entram no documento, porque a caixa não tem rede. */
+export function iconesDoCodigo(codigo: string): Record<string, string> {
+  const nomes = new Set(Array.from(codigo.matchAll(/data-icone\s*=\s*["']([a-z0-9-]{1,40})["']/g), (m) => m[1]))
+  return Object.fromEntries([...nomes].filter((n) => Object.hasOwn(ICONES_DA_CAIXA, n)).map((n) => [n, ICONES_DA_CAIXA[n]]))
+}
+const scriptDosIcones = (icones: Record<string, string>): string =>
+  `<script>Object.defineProperty(window, 'oryonIcones', { value: Object.freeze(${JSON.stringify(icones).replace(/</g, '\\u003c')}), writable: false, configurable: false })</script>`
+
 export function montarDocumento({ codigo, canal, tema, conferidos }: { codigo: string; canal: string; tema: TemaDaCaixa; conferidos?: readonly unknown[] }): string {
   if (!/^[0-9a-f]{8,64}$/.test(canal)) throw new Error('canal inválido')
+  const icones = iconesDoCodigo(codigo)
   return [
     '<!doctype html>',
     `<html lang="pt-BR" data-canal="${canal}" data-tema="${tema === 'claro' ? 'claro' : 'escuro'}">`,
@@ -37,6 +47,7 @@ export function montarDocumento({ codigo, canal, tema, conferidos }: { codigo: s
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<style>${KIT_CSS}</style>`,
+    ...(Object.keys(icones).length ? [scriptDosIcones(icones)] : []),
     `<script>${KIT_JS}</script>`,
     ...(conferidos?.length ? [scriptDosConferidos(conferidos)] : []),
     '</head>',
