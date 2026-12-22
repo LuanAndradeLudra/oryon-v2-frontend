@@ -8,6 +8,7 @@ import { Comando, Comandos, Detalhe } from './Comuns'
 import { F1, fmt, num, SEM_DADO, Vindo } from './contexto'
 import { larguraDoTexto, useDeslizar, useLargura } from './medir'
 import { Dobra, NumeroQueVem } from './movimento'
+import { seriesDaLinha } from './palavras'
 import { cor, css, lista, objetos, str, tom, type Props } from './valores'
 
 const MUITOS = 8
@@ -116,6 +117,9 @@ export function Linha({ p }: { p: Props }) {
   const v = d.map((x) => num(x.valor))
   const antes = d.map((x) => num(x.antes))
   const temAntes = antes.some((x) => x !== null)
+  // A pontilhada é o mesmo dado em outra data, ou outra série com nome ("Entradas" ao lado de "Saídas"): o nome vem de `series`.
+  const series = seriesDaLinha(p)
+  const outra = series?.[1] ?? 'antes'
   const todos = [...v, ...antes].filter((x): x is number => x !== null)
   if (!todos.length) return <p className="c5-ui-legenda">{SEM_DADO}</p>
   const maior = Math.max(...todos, 0)
@@ -146,7 +150,11 @@ export function Linha({ p }: { p: Props }) {
   const temNome = (i: number) => (ultimo - i) % cada === 0
   const cabem = maisLargo(v.map((n) => fmt(n, p.formato))) + 6 < vao
   const ativo = ponto === null ? null : Math.min(ponto, ultimo)
-  const dito = (i: number) => `${longos[i]}: ${fmt(v[i], p.formato)}${antes[i] === null ? '' : ` (antes: ${fmt(antes[i], p.formato)})`}`
+  const dito = (i: number) => `${longos[i]}: ${series ? `${series[0]} ` : ''}${fmt(v[i], p.formato)}${antes[i] === null ? '' : series ? `, ${outra} ${fmt(antes[i], p.formato)}` : ` (antes: ${fmt(antes[i], p.formato)})`}`
+  // O último valor da pontilhada também tem número; embaixo da linha cheia quando as duas pontas se encostam.
+  const fimAntes = antes[ultimo]
+  const encosta = fimAntes !== null && v[ultimo] !== null && Math.abs(y(fimAntes) - y(v[ultimo]!)) < 22
+  const yFimAntes = fimAntes === null ? 0 : !encosta ? y(fimAntes) - 12 : y(fimAntes) >= y(v[ultimo]!) ? y(fimAntes) + 22 : y(v[ultimo]!) - 29
   const aoMover = (e: PointerEvent<SVGSVGElement>) => { const r = e.currentTarget.getBoundingClientRect(); setPonto(Math.max(0, Math.min(ultimo, Math.round((e.clientX - r.left - ME - 12) / (vao || 1))))) }
   const aoTeclar = (e: KeyboardEvent) => { const s = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (s) { e.preventDefault(); setPonto(Math.max(0, Math.min(ultimo, (ativo ?? ultimo) + s))) } }
   const ancora = (i: number, larg: number) => (x(i) - larg / 2 < 0 ? 'start' : x(i) + larg / 2 > w ? 'end' : 'middle')
@@ -160,15 +168,16 @@ export function Linha({ p }: { p: Props }) {
         {ativo !== null && <line className="c5-ui-guia" x1={x(ativo)} x2={x(ativo)} y1={18} y2={ALT - 26} />}
         {d.map((q, i) => v[i] !== null && <circle key={i} cx={x(i)} cy={y(v[i]!)} r={i === ativo ? 6 : d.length > 16 ? 0 : 4.5} className={q.destaque === true ? 'c5-ui-dest' : undefined} />)}
         {rotulos.map((r, i) => temNome(i) && <text key={i} x={pos(i, larguraDoTexto(r, 12))} y={ALT - 6} textAnchor={ancora(i, larguraDoTexto(r, 12))}>{r}</text>)}
+        {ativo === null && fimAntes !== null && <text className="c5-num" x={pos(ultimo, larguraDoTexto(fmt(fimAntes, p.formato), 13))} y={Math.max(12, Math.min(ALT - 30, yFimAntes))} textAnchor={ancora(ultimo, larguraDoTexto(fmt(fimAntes, p.formato), 13))}>{fmt(fimAntes, p.formato)}</text>}
         {ativo === null && v.map((n, i) => n !== null && (i === ultimo || cabem) && <text key={i} className={cn('c5-num', i === ultimo && 'c5-ui-ultimo')} x={pos(i, larguraDoTexto(fmt(n, p.formato), 14, 600))} y={y(n) - 12} textAnchor={ancora(i, larguraDoTexto(fmt(n, p.formato), 14, 600))}>{fmt(n, p.formato)}</text>)}
       </svg>
       {ativo !== null && (
         <div className="c5-ui-balao" style={css({ '--x': `${Math.max(64, Math.min(w - 64, x(ativo)))}px` })} aria-hidden="true">
-          <span>{longos[ativo]}</span><b className="c5-num">{fmt(v[ativo], p.formato)}</b>{antes[ativo] !== null && <span className="c5-num">antes {fmt(antes[ativo], p.formato)}</span>}
+          <span>{longos[ativo]}</span><b className="c5-num">{series ? `${series[0]} ` : ''}{fmt(v[ativo], p.formato)}</b>{antes[ativo] !== null && <span className="c5-num">{outra} {fmt(antes[ativo], p.formato)}</span>}
         </div>
       )}
       {d.some((q) => str(q.detalhe)) && <ul className="c5-ui-notas">{d.map((q, i) => str(q.detalhe) && <li key={i}><b>{str(q.rotulo)}:</b> {emLinha(str(q.detalhe), 'n')}</li>)}</ul>}
-      {(temAntes || perto) && <figcaption className="c5-ui-legenda">{[temAntes && 'Linha cheia: agora. Pontilhada: antes.', perto && `O gráfico começa perto de ${fmt(Math.round(base), p.formato)}, para a diferença aparecer.`].filter(Boolean).join(' ')}</figcaption>}
+      {(temAntes || perto) && <figcaption className="c5-ui-legenda">{[temAntes && (series ? `Linha cheia: ${series[0]}. Pontilhada: ${series[1]}.` : 'Linha cheia: agora. Pontilhada: antes.'), perto && `O gráfico começa perto de ${fmt(Math.round(base), p.formato)}, para a diferença aparecer.`].filter(Boolean).join(' ')}</figcaption>}
     </figure>
   )
 }

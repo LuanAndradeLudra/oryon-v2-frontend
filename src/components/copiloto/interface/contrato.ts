@@ -62,7 +62,7 @@ export const CONTRATOS: Readonly<Record<string, Contrato>> = {
     props: { ...MOLDURA, comparado: T, dados: lista({ rotulo: T, valor: D, formato: F, antes: D, meta: D, melhor: { tipo: 'escolha', opcoes: ['maior', 'menor'] }, detalhe: T, nota: T, pedido: PEDIDO, fonte: { tipo: 'fonte' } }) },
   },
   stages: {
-    planta: 'cartoes', lista: 'dados', aoVivo: 1, colunas: 5,
+    planta: 'barras', lista: 'dados', aoVivo: 1,
     props: { ...MOLDURA, dados: lista({ nome: T, valor: D, parado: T, estado: { tipo: 'escolha', opcoes: ['ganho', 'perda', 'rever'] }, significa: T, fazer: T, pedido: PEDIDO, acao: T }) },
   },
   flow: { planta: 'linhas', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, testar: S, dados: lista({ titulo: T, detalhe: T, icone: ICONE, tom: TOM, segue: T, pedido: PEDIDO, desvio: { tipo: 'objeto', de: RAMO } }) } },
@@ -81,7 +81,7 @@ export const CONTRATOS: Readonly<Record<string, Contrato>> = {
     },
   },
   bars: { planta: 'barras', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, formato: F, dados: lista({ rotulo: T, valor: D, formato: F, antes: D, detalhe: T, destaque: S, tom: TOM, explica: T, pedido: PEDIDO }) } },
-  line: { planta: 'grafico', lista: 'dados', aoVivo: 2, props: { ...MOLDURA, formato: F, dados: lista({ rotulo: T, valor: D, antes: D, detalhe: T, destaque: S }) } },
+  line: { planta: 'grafico', lista: 'dados', aoVivo: 2, props: { ...MOLDURA, formato: F, series: solta('texto'), dados: lista({ rotulo: T, valor: D, antes: D, detalhe: T, destaque: S }) } },
   donut: { planta: 'grafico', lista: 'dados', props: { ...MOLDURA, formato: F, dados: lista({ rotulo: T, valor: D, detalhe: T }) } },
   funnel: { planta: 'barras', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, formato: F, dados: lista({ rotulo: T, valor: D, detalhe: T, pedido: PEDIDO }) } },
   heatmap: { planta: 'grade', lista: 'valores', aoVivo: 1, props: { ...MOLDURA, formato: F, linhas: solta('texto'), colunas: solta('texto'), valores: solta('grade') } },

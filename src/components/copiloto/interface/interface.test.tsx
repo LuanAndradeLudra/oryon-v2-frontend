@@ -480,6 +480,31 @@ describe('os componentes prontos', () => {
     const textos = [...container.querySelectorAll('.c5-ui-funil-de-etapas small')].map((e) => e.textContent)
     expect(textos).toEqual(['650 a menos (30%)', '880 a menos (59%)', 'parado 6 dias'])
   })
+  it('as etapas têm a forma do funil: uma embaixo da outra, com a barra pelo tamanho', () => {
+    const turma = ver('<stages titulo="Onde desiste" dados={[{nome:"Cesta", valor:2000}, {nome:"Frete", valor:1500, parado:"500 saíram antes", estado:"rever"}, {nome:"Compra", valor:500}]}/>').container
+    const barras = [...turma.querySelectorAll<HTMLElement>('.c5-ui-funil-de-etapas .c5-ui-trilho i')]
+    expect(barras.map((b) => b.style.getPropertyValue('--p'))).toEqual(['100%', '75%', '25%'])
+    // A que pede revisão fica em teal; as outras, em cinza.
+    expect(barras.map((b) => b.classList.contains('c5-ui-resto'))).toEqual([true, false, true])
+    // "500 saíram antes" é contagem, e repetia a queda que a tela já mostra.
+    expect(turma.textContent).not.toContain('saíram antes')
+    // Quem está em cada etapa agora sobe e desce: a barra mostra o tamanho do mesmo jeito.
+    const agora = ver('<stages titulo="Abertos" dados={[{nome:"Interessado", valor:64}, {nome:"Visita", valor:32}, {nome:"Proposta", valor:16}, {nome:"Fechando", valor:48}]}/>').container
+    expect([...agora.querySelectorAll<HTMLElement>('.c5-ui-funil-de-etapas .c5-ui-trilho i')].map((b) => b.style.getPropertyValue('--p'))).toEqual(['100%', '50%', '25%', '75%'])
+  })
+  it('enquanto as etapas chegam, o funil não guarda lugar em colunas: cada etapa só acrescenta uma linha', () => {
+    const vivo = (texto: string) => <MemoryRouter><InterfaceDaResposta texto={texto} aoVivo /></MemoryRouter>
+    const { container } = render(vivo('<stages titulo="Funil" dados={[{nome:"Cesta", valor:30}, {nome:"Fre'))
+    expect(container.querySelectorAll('.c5-ui-funil-de-etapas .c5-ui-vaga')).toHaveLength(0)
+  })
+  it('a linha com duas séries diz o nome de cada uma, e o fim da pontilhada tem número', () => {
+    const { container } = ver('<line titulo="Quem entrou e quem saiu" series={["Saídas","Entradas"]} dados={[{rotulo:"Out", valor:32, antes:29}, {rotulo:"Nov", valor:38, antes:19}]}/>')
+    expect(container.querySelector('.c5-ui-linha figcaption')?.textContent).toBe('Linha cheia: Saídas. Pontilhada: Entradas.')
+    expect(container.querySelector('.c5-ui-linha svg')?.getAttribute('aria-label')).toBe('Out: Saídas 32, Entradas 29; Nov: Saídas 38, Entradas 19')
+    expect([...container.querySelectorAll('.c5-ui-linha svg text')].map((t) => t.textContent)).toContain('19')
+    // Sem `series`, a pontilhada continua sendo o mesmo dado antes.
+    expect(ver('<line titulo="Vendas" dados={[{rotulo:"Out", valor:32, antes:29}, {rotulo:"Nov", valor:38, antes:19}]}/>').container.querySelector('.c5-ui-linha figcaption')?.textContent).toBe('Linha cheia: agora. Pontilhada: antes.')
+  })
   it('enquanto as etapas chegam, a de fim de agora não desce para "Como termina" (desceria e subiria de novo)', () => {
     const vivo = (texto: string) => <MemoryRouter><InterfaceDaResposta texto={texto} aoVivo /></MemoryRouter>
     const { container, rerender } = render(vivo('<stages titulo="Funil" dados={[{nome:"Cesta", valor:30}, {nome:"Pagamento", valor:20, estado:"perda"}, {nome:"Com'))

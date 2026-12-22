@@ -219,8 +219,7 @@
 
 /* Funil de etapas: a mesma leitura da tela de Funis. */
 .c5-ui-funil-de-etapas { display:grid; gap:var(--ui-e3); }
-.c5-ui-funil-de-etapas ol, .c5-ui-funil-de-etapas ul { display:grid; grid-template-columns:repeat(var(--n, 2), minmax(0, 1fr)); gap:var(--ui-e3); padding:0; list-style:none; }
-.c5-ui-funil-de-etapas ul { grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); }
+.c5-ui-funil-de-etapas ol, .c5-ui-funil-de-etapas ul { display:grid; grid-template-columns:minmax(0, 1fr); gap:var(--ui-e2); padding:0; list-style:none; }
 .c5-ui-funil-de-etapas li { display:grid; min-width:0; }
 .c5-ui-funil-de-etapas button { display:grid; align-content:start; gap:var(--ui-e2); padding:var(--ui-e4) var(--ui-e3); hyphens:auto; }
 .c5-ui-etq { display:flex; align-items:center; gap:var(--ui-e3); min-height:18px; font-size:var(--ui-l1); color:var(--tx3); }
@@ -230,7 +229,13 @@
 .c5-ui-etapa-nome { font-size:var(--ui-l2); font-weight:600; line-height:1.35; }
 .c5-ui-funil-de-etapas b { font-size:var(--ui-l3); font-weight:600; line-height:1.2; letter-spacing:-.02em; }
 .c5-ui-funil-de-etapas small { font-size:var(--ui-l1); color:var(--tx3); }
-.c5-ui-funil-de-etapas[data-muitas] ol { grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); }
+.c5-ui-funil-de-etapas .c5-ui-trilho { height:6px; margin-top:var(--ui-e1); }
+/* Uma etapa embaixo da outra, o número à direita e a barra do tamanho embaixo: a forma do funil. */
+/* O ganho e a perda também em linhas: no fim, a etapa só muda de lugar, sem encolher a peça (recuava 49 px no portão). */
+.c5-ui-funil-de-etapas :is(ol, ul) button { grid-template-columns:minmax(0, 1fr) auto; gap:var(--ui-e1) var(--ui-e4); }
+.c5-ui-funil-de-etapas :is(ol, ul) button > * { grid-column:1; }
+.c5-ui-funil-de-etapas :is(ol, ul) button > b { grid-column:2; grid-row:1 / span 3; align-self:center; }
+.c5-ui-funil-de-etapas :is(ol, ul) button > .c5-ui-trilho { grid-column:1 / -1; }
 
 /* Fluxo: de cima para baixo, com o desvio ao lado do passo dele. */
 .c5-ui-fluxo { display:grid; padding:0; list-style:none; }
@@ -410,11 +415,6 @@
   .c5-ui-faixa { grid-template-columns:repeat(2, minmax(0, 1fr)); padding:var(--ui-e5) 0 0; border-left:0; border-top:1px solid var(--borda2); }
   .c5-ui-vaga { display:none; }
   .c5-ui-comparar { --c:1; } .c5-ui-comparar[data-n="3"] { --c:1; }
-  /* As etapas viram uma lista, com o número à direita. */
-  .c5-ui-funil-de-etapas ol, .c5-ui-funil-de-etapas[data-muitas] ol { grid-template-columns:minmax(0, 1fr); }
-  .c5-ui-funil-de-etapas ol button { grid-template-columns:minmax(0, 1fr) auto; }
-  .c5-ui-funil-de-etapas ol b { grid-area:1 / 2 / span 3; align-self:center; } .c5-ui-funil-de-etapas ol button > * { grid-column:1; } .c5-ui-funil-de-etapas ol button > b { grid-column:2; }
-  /* O desvio vai para baixo do passo, recuado. */
   .c5-ui-fluxo[data-desvios] > li { grid-template-columns:minmax(0, 1fr); }
   .c5-ui-desvio { margin:var(--ui-e3) 0 0 var(--ui-e6); }
   /* Um dia por linha. */

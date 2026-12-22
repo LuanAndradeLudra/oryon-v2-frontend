@@ -22,8 +22,18 @@ export function quedasDasEtapas(dados: unknown): Array<{ menos: number; porcento
   const turma = v.length >= 3 && v[0] !== null && v[0] > 0 && v.every((x, i) => x !== null && (i === 0 || x <= v[i - 1]!))
   return v.map((x, i) => (turma && i > 0 && v[i - 1]! > x! ? { menos: v[i - 1]! - x!, porcento: Math.round(((v[i - 1]! - x!) / v[i - 1]!) * 100) } : null))
 }
-/** `parado` é tempo ("24 dias"). Número solto ali é ambíguo (quem? quantos dias?) e não aparece. */
-export const paradoDaEtapa = (x: Record<string, unknown>): string | null => (/\p{L}/u.test(String(x.parado ?? '')) ? String(x.parado).trim() : null)
+/** `parado` é tempo: "24 dias", "1h30", "uma semana". Número sem tempo ("880", "650 saíram antes") é contagem e repetia a queda
+ *  que a tela já calcula. */
+const TEMPO = /\d\s*(?:min(?:utos?)?|h(?:oras?)?|dias?|semanas?|m[eê]s|meses|anos?)(?![\p{L}])/iu
+export const paradoDaEtapa = (x: Record<string, unknown>): string | null => {
+  const t = String(x.parado ?? '').trim()
+  return /\p{L}/u.test(t) && (!/\d/.test(t) || TEMPO.test(t)) ? t : null
+}
+/** Os nomes das duas linhas, quando a pontilhada não é o mesmo dado em outra data ("Saídas" e "Entradas"). */
+export const seriesDaLinha = (p: Record<string, unknown>): [string, string] | null => {
+  const s = Array.isArray(p.series) ? p.series.map((x) => (typeof x === 'string' ? x.trim() : '')) : []
+  return s.length >= 2 && s[0] && s[1] ? [s[0], s[1]] : null
+}
 
 export function textosDaPeca(p: Record<string, unknown>, campos: Campos): string[] {
   return Object.entries(campos).flatMap(([k, c]): string[] => {
@@ -76,7 +86,7 @@ function asLinhasDe(n: Peca, cercas: readonly string[]): string[] {
       return [...campos.map((x) => `- ${str(x.rotulo)}: ${comUnidade((q) => valor(x.valor, q), x.formato, x.sufixo)} (${x.suposto === true ? 'suposição; ' : ''}a pessoa pode mudar)`), `- ${str(p.rotulo) || 'Resultado'}: ${valor(v, f)}${p.meta === undefined ? '' : `; meta: ${valor(p.meta, f)}`}${cita}`]
     }
     case 'bars': case 'donut': case 'funnel': return [...itens((x) => `${str(x.rotulo)}: ${valor(x.valor, f)}${x.detalhe ? ` (${str(x.detalhe)})` : ''}`), ...(cita ? [cita.trim()] : [])]
-    case 'line': return [...itens((x) => `${str(x.rotulo)}: ${valor(x.valor, f)}${x.antes === undefined || x.antes === null ? '' : ` (antes: ${valor(x.antes, f)})`}`), ...(cita ? [cita.trim()] : [])]
+    case 'line': { const ss = seriesDaLinha(p); return [...itens((x) => `${str(x.rotulo)}: ${ss ? `${ss[0]} ` : ''}${valor(x.valor, f)}${x.antes === undefined || x.antes === null ? '' : ss ? `, ${ss[1]} ${valor(x.antes, f)}` : ` (antes: ${valor(x.antes, f)})`}`), ...(cita ? [cita.trim()] : [])] }
     case 'heatmap': {
       const colunas = Array.isArray(p.colunas) ? p.colunas : []
       const valores = Array.isArray(p.valores) ? p.valores : []

@@ -78,7 +78,6 @@ export function Etapas({ p }: { p: Props }) {
   const d = objetos(p.dados)
   const rever = d.findIndex((x) => x.estado === 'rever')
   const vem = useContext(Vindo)
-  const ref = useDeslizar<HTMLOListElement>()
   // Até a pessoa tocar, a que pede revisão fica aberta; e só quando todas chegaram, para não abrir no meio.
   const [tocada, setAberta] = useState<number | null>()
   const aberta = tocada !== undefined ? tocada : !vem && rever >= 0 ? rever : null
@@ -92,10 +91,20 @@ export function Etapas({ p }: { p: Props }) {
   const fimDe = (i: number) => (i >= corte ? FIM[str(d[i].estado)] : undefined)
   const abertas = d.map((x, i) => i).filter((i) => i < corte)
   const fechadas = d.map((x, i) => i).filter((i) => i >= corte)
-  const vagas = vem && !fechadas.length ? Math.max(0, CONTRATOS.stages.colunas! - abertas.length) : 0
   const x = aberta === null ? null : d[Math.min(aberta, d.length - 1)]
   // A queda é conta da tela, e `parado` só aparece quando é tempo (`palavras.ts`, o mesmo texto do Copiar e do histórico).
   const quedas = quedasDasEtapas(p.dados)
+  // As etapas ficam uma embaixo da outra, e a barra dá a forma do funil: o tamanho de cada uma perto da maior. Lado a lado, só
+  // em cartões, o portão de 22/12 leu "cartões de número, sem forma de funil". Uma forma só, desde a primeira etapa: decidir
+  // pela queda enquanto a lista chega trocava a forma no meio (a peça recuava 349 px).
+  const valores = d.map((q) => num(q.valor))
+  const maior = Math.max(0, ...valores.filter((n): n is number => n !== null))
+  // O teal é do que importa: com uma etapa a rever, ela fica em teal e as outras em cinza.
+  const barra = (i: number, k: number) => {
+    const n = valores[i]
+    if (n === null || maior <= 0 || n < 0) return null
+    return <span className="c5-ui-trilho" aria-hidden="true"><i className={rever >= 0 && d[i].estado !== 'rever' ? 'c5-ui-resto' : undefined} style={css({ '--de': '0%', '--p': `${Math.max(0.5, (n / maior) * 100)}%`, '--a': `${k * 60}ms` })} /></span>
+  }
   const etapa = (i: number, ordem?: number) => {
     const q = d[i]
     const fim = fimDe(i)
@@ -107,14 +116,15 @@ export function Etapas({ p }: { p: Props }) {
           {q.valor !== undefined ? <b className="c5-num">{fmt(q.valor)}</b> : vem && <NumeroQueVem />}
           {quedas[i] && <small>{fmt(quedas[i]!.menos)} a menos ({quedas[i]!.porcento}%)</small>}
           {paradoDaEtapa(q) && <small>parado {paradoDaEtapa(q)}</small>}
+          {barra(i, ordem ?? i)}
         </button>
       </li>
     )
   }
   return (
     <div className="c5-ui-grafico">
-      <div className="c5-ui-funil-de-etapas" data-muitas={abertas.length > 5 || undefined}>
-        <ol ref={ref} style={{ '--n': String(abertas.length + vagas) } as CSSProperties}>{abertas.map((i, k) => etapa(i, k + 1))}{lugares(vagas, abertas.length)}</ol>
+      <div className="c5-ui-funil-de-etapas">
+        <ol>{abertas.map((i, k) => etapa(i, k + 1))}</ol>
         {fechadas.length > 0 && <ul aria-label="Como termina">{fechadas.map((i) => etapa(i))}</ul>}
       </div>
       {!vem && !x && d.some((q) => str(q.significa)) && <p className="c5-ui-legenda">Toque numa etapa para ver o que ela significa.</p>}
