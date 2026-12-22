@@ -36,12 +36,16 @@ export function iconesDoCodigo(codigo: string): Record<string, string> {
 const scriptDosIcones = (icones: Record<string, string>): string =>
   `<script>Object.defineProperty(window, 'oryonIcones', { value: Object.freeze(${JSON.stringify(icones).replace(/</g, '\\u003c')}), writable: false, configurable: false })</script>`
 
-export function montarDocumento({ codigo, canal, tema, conferidos }: { codigo: string; canal: string; tema: TemaDaCaixa; conferidos?: readonly unknown[] }): string {
+/**
+ * `aoVivo`: o documento nasce com o corpo vazio e o kit recebe o código aos poucos pela mensagem (o desenho da resposta
+ * enquanto chega); o código e os ícones vão nela, e não aqui.
+ */
+export function montarDocumento({ codigo, canal, tema, conferidos, aoVivo = false }: { codigo: string; canal: string; tema: TemaDaCaixa; conferidos?: readonly unknown[]; aoVivo?: boolean }): string {
   if (!/^[0-9a-f]{8,64}$/.test(canal)) throw new Error('canal inválido')
   const icones = iconesDoCodigo(codigo)
   return [
     '<!doctype html>',
-    `<html lang="pt-BR" data-canal="${canal}" data-tema="${tema === 'claro' ? 'claro' : 'escuro'}">`,
+    `<html lang="pt-BR" data-canal="${canal}" data-tema="${tema === 'claro' ? 'claro' : 'escuro'}"${aoVivo ? ' data-ao-vivo="1"' : ''}>`,
     '<head>',
     `<meta http-equiv="Content-Security-Policy" content="${CSP_DA_CAIXA}">`,
     '<meta charset="utf-8">',
@@ -51,7 +55,7 @@ export function montarDocumento({ codigo, canal, tema, conferidos }: { codigo: s
     `<script>${KIT_JS}</script>`,
     ...(conferidos?.length ? [scriptDosConferidos(conferidos)] : []),
     '</head>',
-    `<body><div id="oryon-raiz">${codigo}</div></body>`,
+    `<body><div id="oryon-raiz">${aoVivo ? '' : codigo}</div></body>`,
     '</html>',
   ].join('\n')
 }

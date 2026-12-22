@@ -1,5 +1,5 @@
 // O desenho livre da resposta (`<desenho>`): o título fora, o código na caixa isolada, a espera enquanto ele chega e o
-// pedido do desenho pelo caminho dos botões.
+// pedido do desenho pelo caminho dos botões. Ao vivo (F3), a caixa abre com o primeiro pedaço que aparece.
 
 import { render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
@@ -23,10 +23,18 @@ describe('o desenho livre na resposta', () => {
     expect(screen.getByText('Depois, o que fazer.')).toBeTruthy()
   })
 
-  it('enquanto o código chega, espera no lugar, sem rodar o pedaço', async () => {
-    const { container } = render(<InterfaceDaResposta texto={DESENHO.slice(0, DESENHO.indexOf('<script>'))} aoVivo ui={{ v: 1 }} />)
+  it('enquanto só o estilo chegou, espera no lugar', async () => {
+    const { container } = render(<InterfaceDaResposta texto={'A conclusão.\n\n<desenho titulo="Como o pedido anda">\n<style>.a{color:var(--marca)}</style>\n<div cla'} aoVivo ui={{ v: 1 }} />)
     expect(await screen.findByText('Como o pedido anda')).toBeTruthy()
     expect(container.querySelector('iframe')).toBeNull()
+  })
+
+  it('quando chega o que aparece, a caixa abre ao vivo, sem o código no documento', async () => {
+    const { container } = render(<InterfaceDaResposta texto={DESENHO.slice(0, DESENHO.indexOf('<script>'))} aoVivo ui={{ v: 1 }} />)
+    const caixa = await waitFor(() => { const f = container.querySelector('iframe'); if (!f) throw new Error('sem caixa'); return f })
+    const doc = caixa.getAttribute('srcdoc') ?? ''
+    expect(doc).toContain('data-ao-vivo="1"')
+    expect(doc).not.toContain('entregues')
   })
 
   it('a ponte passa o pedido do desenho, limpo e curto', () => {
