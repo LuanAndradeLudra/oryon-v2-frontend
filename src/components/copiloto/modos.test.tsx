@@ -26,7 +26,7 @@ describe('o texto de cada modo', () => {
     expect(opcao(/^Baixo risco sozinho/).textContent).not.toMatch(/etiqueta|etapa/i)
   })
 
-  it('o menu mostra o que o gateway diz de cada modo', async () => {
+  it('o menu mostra uma linha curta por modo, e o que o gateway diz de cada um fica na dica (22/12)', async () => {
     const g = gatewayFalso((c) => (c.caminho === '/modos' ? { corpo: { modos: [
       { modo: 'planejar', texto: 'Não mudo nada: consulto o que precisar e mostro o plano.', sozinho: [], esperam: ['etiquetas'] },
       { modo: 'perguntar', texto: 'Toda mudança espera você.', sozinho: [], esperam: ['etiquetas'] },
@@ -34,9 +34,11 @@ describe('o texto de cada modo', () => {
       { modo: 'auto', texto: 'Faço as mudanças e conto depois. Sempre esperam você: etiquetas.', sozinho: ['respostas prontas'], esperam: ['etiquetas'] },
     ] } } : undefined))
     abrirMenu()
-    await vi.waitFor(() => expect(opcao(/^Baixo risco sozinho/).textContent).toContain('Faço sem perguntar: respostas prontas. O resto espera você.'))
-    expect(opcao(/^Automático/).textContent).toContain('Sempre esperam você: etiquetas.')
-    expect(opcao(/^Baixo risco sozinho/).getAttribute('title')).toBe('Faço sem perguntar: respostas prontas. O resto espera você.')
+    await vi.waitFor(() => expect(opcao(/^Baixo risco sozinho/).getAttribute('title')).toBe('Faço sem perguntar: respostas prontas. O resto espera você.'))
+    expect(opcao(/^Automático/).getAttribute('title')).toContain('Sempre esperam você: etiquetas.')
+    // O texto do gateway chega a 500 letras no Automático: no menu fica a linha curta, que não promete nenhum assunto.
+    expect(opcao(/^Baixo risco sozinho/).textContent).toContain('Faço só o que é de baixo risco; o resto espera você')
+    expect(opcao(/^Automático/).textContent).not.toContain('etiquetas')
     expect(g.de('GET', '/modos')).toHaveLength(1)
   })
 })

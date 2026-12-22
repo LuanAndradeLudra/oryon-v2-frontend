@@ -23,6 +23,8 @@ import { MenuC5 } from './Camada'
 import { IconeC5, type NomeDoIcone } from './IconesDoCopiloto'
 import { IconeParar } from './Marca'
 
+export const AVISO_DE_ERRO = 'O Copiloto pode errar. Confira números importantes antes de decidir.'
+
 export interface PedidoNaFila {
   id: number | string
   texto: string
@@ -39,7 +41,7 @@ type Opcao = { tipo: 'tarefa'; t: TarefaPronta } | { tipo: 'mencao'; m: Mencao }
 
 export function CaixaDePedido({
   texto, aoMudar, aoEnviar, aoAjustarAgora, motivoSemAjuste, aoFazerComoTarefa, aoFocar, aoParar, aoCancelarEspera, aviso, ocupado, podeParar, desligado, placeholder, fila, aoTirarDaFila, esquerda, direita,
-  mencoes = [], aoMudarMencoes, modos, aoMudarModos, paletaAbaixo, anexos = [], aoAnexar, aoTirarAnexo, doca, contexto,
+  mencoes = [], aoMudarMencoes, modos, aoMudarModos, paletaAbaixo, anexos = [], aoAnexar, aoTirarAnexo, doca, contexto, semAviso,
 }: {
   texto: string
   aoMudar: (t: string) => void
@@ -83,6 +85,8 @@ export function CaixaDePedido({
   doca?: ReactNode
   /** "Vendo: tela" — a tela do app que vai como contexto do pedido. */
   contexto?: { texto: string; aoTirar?: () => void } | null
+  /** Tela inicial: o aviso de que o Copiloto pode errar fica no rodapé da página, e não entre a caixa e as sugestões. */
+  semAviso?: boolean
 }) {
   const campo = useRef<HTMLTextAreaElement>(null)
   const idLista = useId()
@@ -404,7 +408,7 @@ export function CaixaDePedido({
           </div>
         </div>
       </div>
-      <p className="c5-aviso">O Copiloto pode errar. Confira números importantes antes de decidir.</p>
+      {!semAviso && <p className="c5-aviso">{AVISO_DE_ERRO}</p>}
     </div>
   )
 }

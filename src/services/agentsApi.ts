@@ -178,14 +178,30 @@ export const AGENT_SERVER_BASE = BASE
 let _builderTokenCache: { token: string; expiresAt: number } | null = null
 /** Muda a cada saída: o token pedido antes dela e que chega depois não entra no cache. */
 let _geracaoDoToken = 0
+/** A busca em curso: quem pede junto espera a mesma, em vez de cada um ir ao backend. */
+let _buscaDoToken: { geracao: number; promessa: Promise<string> } | null = null
+/** Com menos que isto de validade, o token ainda serve, mas o próximo já é buscado em segundo plano. */
+const RENOVAR_COM_MS = 12_000
+
+function buscarToken(): Promise<string> {
+  const geracao = _geracaoDoToken
+  if (_buscaDoToken?.geracao === geracao) return _buscaDoToken.promessa
+  const promessa = axios.get<{ token: string }>(`${API_URL}/auth/ws-token`).then((res) => {
+    if (geracao === _geracaoDoToken) _builderTokenCache = { token: res.data.token, expiresAt: Date.now() + 25_000 }
+    return res.data.token
+  }).finally(() => { if (_buscaDoToken?.promessa === promessa) _buscaDoToken = null })
+  _buscaDoToken = { geracao, promessa }
+  return promessa
+}
+
 export async function getAgentToken(): Promise<string> {
   if (_builderTokenCache && Date.now() < _builderTokenCache.expiresAt - 3000) {
+    // Perto de vencer: quem chama agora não espera, e o próximo já encontra um novo (o envio do Copiloto perdia uma ida
+    // ao backend a cada pedido, porque escrever leva mais que a validade do token).
+    if (Date.now() > _builderTokenCache.expiresAt - RENOVAR_COM_MS) void buscarToken().catch(() => undefined)
     return _builderTokenCache.token
   }
-  const geracao = _geracaoDoToken
-  const res = await axios.get<{ token: string }>(`${API_URL}/auth/ws-token`)
-  if (geracao === _geracaoDoToken) _builderTokenCache = { token: res.data.token, expiresAt: Date.now() + 25_000 }
-  return res.data.token
+  return buscarToken()
 }
 
 /**
@@ -194,6 +210,7 @@ export async function getAgentToken(): Promise<string> {
  */
 export function esquecerTokenDoAgente(): void {
   _builderTokenCache = null
+  _buscaDoToken = null
   _geracaoDoToken += 1
 }
 aoSairDaSessao(esquecerTokenDoAgente)

@@ -24,7 +24,10 @@ function Pagina({ inicial }: { inicial: string | null }) {
 }
 const turno = (texto: string) => screen.queryAllByRole('article', { name: `Pedido: ${texto}` })
 
-/** O gateway segura a criação da conversa e o pedido até o teste soltar cada um. */
+/**
+ * O gateway segura o pedido até o teste soltar. A conversa nova nasce com o primeiro pedido (22/12): não há mais a ida
+ * de criação antes dele (a de `/conversas` só acontece com o gateway de antes, que responde 404 ao pedido).
+ */
 function gatewayLento() {
   const soltar: Record<string, (r: Resposta) => void> = {}
   const g = gatewayFalso((c) => {
@@ -54,8 +57,8 @@ describe('o pedido aparece no ato do envio', () => {
     expect(caixa().value).toBe('')
     const elemento = turno('Como foi novembro?')[0]
 
-    await quando('conversa', { status: 201, corpo: { id: 'nova-1', nivel: 'auto' } })
     await quando('pedido', { status: 202 })
+    expect(g.de('POST', '/conversas')).toHaveLength(0)
     expect(turno('Como foi novembro?')).toEqual([elemento])
 
     await g.emitir(['turno', { pedido: 'Como foi novembro?' }], ['mensagem', { texto: 'Foi bem.' }], ['fim_turno', { motivo: 'end_turn' }])
@@ -67,7 +70,6 @@ describe('o pedido aparece no ato do envio', () => {
     const { g, quando } = gatewayLento()
     render(<Pagina inicial={null} />)
     pedir('Como foi novembro?')
-    await quando('conversa', { status: 201, corpo: { id: 'nova-1', nivel: 'auto' } })
     await act(async () => { await new Promise((r) => setTimeout(r, 1_100)) })
     await quando('pedido', { status: 202 })
     await g.emitir(['turno', { pedido: 'Como foi novembro?' }])
@@ -79,7 +81,7 @@ describe('o pedido aparece no ato do envio', () => {
     render(<Pagina inicial={null} />)
     pedir('Como foi novembro?')
     expect(turno('Como foi novembro?')).toHaveLength(1)
-    await quando('conversa', 'rede')
+    await quando('pedido', 'rede')
     expect(turno('Como foi novembro?')).toHaveLength(0)
     expect(caixa().value).toBe('Como foi novembro?')
     expect(screen.getByRole('heading', { level: 1 })).toBeTruthy()

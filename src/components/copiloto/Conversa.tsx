@@ -13,12 +13,13 @@ import { useCobrancaOculta } from '@/hooks/useCobrancaOculta'
 import { homeApi } from '@/services/api'
 import { cn } from '@/lib/utils'
 import { copilotoApi, ErroDoCopiloto, type ExtrasDoPedido, type ItemDaFila, type ModoDaConversa, type NivelDaConversa, type PedidoAceito } from './api'
-import { CaixaDePedido, type ModosDoPedido, type PedidoNaFila } from './CaixaDePedido'
-import { type Mencao } from './comandos'
+import { AVISO_DE_ERRO, CaixaDePedido, type ModosDoPedido, type PedidoNaFila } from './CaixaDePedido'
+import { primeiroEspaco, type Mencao } from './comandos'
 import { contarUso, dicaJaVista, marcarDicaVista, tarefasDoMomento } from './comecoPessoal'
 import { lerPadroes } from './padroes'
 import { ANEXOS_POR_PEDIDO, problemaDoArquivo, type AnexoNaCaixa } from './anexosNaCaixa'
 import { Cabecalho, type CabecalhoDaConversa } from './Cabecalho'
+import { MenuC5 } from './Camada'
 import { IndicadorDaFranquia, PilulaDoModo, PilulaDoNivel } from './Controles'
 import { aquecerCopiloto } from './aquecer'
 import { DesenhosDaConversa, useDesenhos } from './blocos/desenhos'
@@ -74,41 +75,57 @@ const ESPERA_MAXIMA_MS = 30_000
 const MAX_NOVAS_TENTATIVAS = 6
 const recusaPassageira = (e: ErroDoCopiloto) => e.status === 429 || e.codigo === 'tarefa_em_andamento' || e.codigo === 'muitos_pedidos' || e.codigo === 'tente_de_novo'
 
-/** A novidade das formas de resposta, uma vez por navegador (L6). */
+/**
+ * A novidade das formas de resposta, uma vez por navegador (L6). É um selo no canto da tela inicial, e o texto abre no
+ * clique: a faixa inteira ficava no meio da composição, como mais um cartão (22/12).
+ */
 function DicaDasFormas() {
   const [vista, setVista] = useState(dicaJaVista)
+  const [aberta, setAberta] = useState(false)
+  const ref = useRef<HTMLButtonElement>(null)
   if (vista) return null
   return (
-    <div className="c5-dica" role="note">
-      <span><b>Novo:</b> as respostas agora trazem gráficos, metas e listas. Nos gráficos de barras e de rosca, o menu ⋯ mostra os números em tabela.</span>
-      <button type="button" className="c5-lnk" onClick={() => { marcarDicaVista(); setVista(true) }}>Entendi</button>
-    </div>
+    <>
+      <button ref={ref} type="button" className="c5-novidade" aria-haspopup="dialog" aria-expanded={aberta} onClick={() => setAberta((a) => !a)}>Novidade</button>
+      <MenuC5 aberto={aberta} aoFechar={() => setAberta(false)} ancora={ref} lado="baixo" alinhar="direita" largura={300} papel="dialog" rotulo="Novidade">
+        <div className="c5-novidade-txt">
+          <p><b>Respostas com gráficos, metas e listas.</b> Nos gráficos de barras e de rosca, o menu ⋯ mostra os números em tabela.</p>
+          <button type="button" className="c5-bt-sec" onClick={() => { marcarDicaVista(); setVista(true); setAberta(false) }}>Entendi</button>
+        </div>
+      </MenuC5>
+    </>
   )
 }
 
 const saudacao = (h: number) => (h >= 5 && h < 12 ? 'Bom dia' : h >= 12 && h < 18 ? 'Boa tarde' : 'Boa noite')
 
-/** "Agora na conta": três números vivos no estado vazio (o clique vira um pedido pronto). */
+/**
+ * "Agora na conta": até três números vivos, numa linha entre a saudação e a caixa (o clique vira um pedido pronto). Eram
+ * cartões grandes, que ocupavam o centro da tela no lugar da caixa (22/12). A linha guarda a altura dela antes de os
+ * números chegarem, para nada pular.
+ */
 function AgoraNaConta({ aoPedir, paraVoce }: { aoPedir: (t: string) => void; paraVoce: number }) {
   const [n, setN] = useState<{ esperando: number; semDono: number | null; resolvidas: number } | null>(null)
+  const [semNumeros, setSemNumeros] = useState(false)
   useEffect(() => {
     let vivo = true
     homeApi.getStats().then((r) => {
       if (!vivo) return
       const s = r.data
       setN({ esperando: s.waitingCount ?? s.queueCount ?? 0, semDono: s.unassignedCount ?? null, resolvidas: s.conversationsResolvedToday ?? 0 })
-    }).catch(() => undefined)
+    }).catch(() => { if (vivo) setSemNumeros(true) })
     return () => { vivo = false }
   }, [])
-  if (!n) return null
-  // Auditoria de UX (17/12, L6): cartão com zero não diz nada e empurra as tarefas para baixo. Tudo zerado, uma linha só.
-  const cartoes = [
-    n.esperando > 0 && <button key="agora" type="button" role="listitem" onClick={() => aoPedir('Quem está esperando atendimento agora?')}><span className="c5-k">Agora</span><b className="c5-num">{n.esperando}</b><small>conversas esperando{n.semDono ? `, ${n.semDono} sem responsável` : ''}</small></button>,
-    n.resolvidas > 0 && <button key="hoje" type="button" role="listitem" onClick={() => aoPedir('Como está o atendimento de hoje?')}><span className="c5-k">Hoje</span><b className="c5-num">{n.resolvidas}</b><small>conversas resolvidas</small></button>,
-    paraVoce > 0 && <button key="voce" type="button" role="listitem" onClick={() => aoPedir('O que está esperando uma decisão minha?')}><span className="c5-k">Para você</span><b className="c5-num">{paraVoce}</b><small>esperando sua decisão</small></button>,
+  // O que espera a pessoa vem primeiro e não depende dos números do atendimento. Número zerado não aparece (L6, 17/12).
+  const itens = [
+    paraVoce > 0 && <button key="voce" type="button" role="listitem" className="c5-agora-voce" onClick={() => aoPedir('O que está esperando uma decisão minha?')}><b className="c5-num">{paraVoce}</b> {paraVoce === 1 ? 'decisão espera você' : 'decisões esperam você'}</button>,
+    n && n.esperando > 0 && <button key="agora" type="button" role="listitem" onClick={() => aoPedir('Quem está esperando atendimento agora?')}><b className="c5-num">{n.esperando}</b> {n.esperando === 1 ? 'conversa esperando resposta' : 'conversas esperando resposta'}{n.semDono ? `, ${n.semDono} sem responsável` : ''}</button>,
+    n && n.resolvidas > 0 && <button key="hoje" type="button" role="listitem" onClick={() => aoPedir('Como está o atendimento de hoje?')}><b className="c5-num">{n.resolvidas}</b> {n.resolvidas === 1 ? 'resolvida hoje' : 'resolvidas hoje'}</button>,
   ].filter(Boolean)
-  if (!cartoes.length) return <p className="c5-agora-calmo">Nada esperando por você agora.</p>
-  return <div className={cn('c5-agora', cartoes.length < 3 && 'c5-agora-poucos')} role="list" aria-label="Agora na conta">{cartoes}</div>
+  if (n && !itens.length) return <p className="c5-agora c5-agora-calmo">Nada esperando por você agora.</p>
+  // Os números não vieram e não há decisão esperando: a linha não guarda lugar à toa.
+  if (semNumeros && !itens.length) return null
+  return <div className="c5-agora" role="list" aria-label="Agora na conta">{itens}</div>
 }
 
 const SEM_DESENHOS: never[] = []
@@ -202,6 +219,16 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   }
   const proximoDaFila = useRef(1)
 
+  // Enquanto a pessoa escreve (e por dois minutos depois da última tecla), o acesso ao gateway fica pronto: o token dura
+  // 25 s, menos que o tempo de escrever um pedido, e o Enter esperava a renovação dele antes de enviar (22/12).
+  useEffect(() => {
+    if (!texto.trim()) return
+    copilotoApi.manterAcesso?.()
+    const a = window.setInterval(() => copilotoApi.manterAcesso?.(), 8_000)
+    const fim = window.setTimeout(() => window.clearInterval(a), 120_000)
+    return () => { window.clearInterval(a); window.clearTimeout(fim) }
+  }, [texto])
+
   const { rolagem, coluna, irParaOFim, aoRolar, recomecar, aoComecarPedido, estado: seguindo } = useSeguirResposta({ ativo: c.trabalhando, aoFicarParaTras: setTemNovas })
 
   useEffect(() => {
@@ -278,11 +305,11 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   // MESMO pedido repete a chave; qualquer diferença é outro envio.
   // `filaId`: o item da fila que saiu neste envio (só ele volta à fila e só ele sai dela).
   const semAceite = useRef(new Map<string, { chave: string; destino: string; texto: string; turnosAntes: number; filaId?: number | string }>())
-  const pedirComChave = async (destino: string, t: string, extra: ExtrasDoPedido, filaId?: number | string): Promise<PedidoAceito> => {
+  const pedirComChave = async (destino: string, t: string, extra: ExtrasDoPedido, filaId?: number | string, nova?: { nivel: NivelDaConversa; modo: ModoDaConversa }): Promise<PedidoAceito> => {
     const envio = JSON.stringify([destino, t, extra])
     const tentativa = { ...(semAceite.current.get(envio) ?? { chave: crypto.randomUUID(), destino, texto: t, turnosAntes: nTurnos }), filaId }
     semAceite.current.set(envio, tentativa)
-    const aceito = await copilotoApi.pedir(destino, t, tentativa.chave, extra)
+    const aceito = await copilotoApi.pedir(destino, t, tentativa.chave, extra, nova)
     semAceite.current.delete(envio)
     return aceito
   }
@@ -364,15 +391,23 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       if (conversaId) {
         aceito = await pedirComChave(conversaId, t, extrasDoEnvio(t), daFila?.id)
       } else {
-        // Se uma tentativa anterior parou no meio, a conversa já existe: segue dela. A pessoa pode ter mudado
-        // o modo ou o nível depois da falha, e a conversa guardou o da tentativa: ajusta de novo os dois.
+        // A conversa nasce com o primeiro pedido (22/12): a tela escolhe o id, e o gateway a cria com o nível e o modo, numa
+        // ida só. Eram três em fila (criar, ajustar o modo, pedir), e a pessoa esperava as três antes de o trabalho começar.
+        // Se uma tentativa anterior parou no meio, a conversa pode já existir com o modo e o nível daquela hora: ajusta de
+        // novo os dois (404: ela não chegou a nascer, e o pedido a cria agora).
         const anterior = idRecemCriado.current
-        idRecemCriado.current ??= (await copilotoApi.novaConversa({ nivel: nivelInicial })).id
-        const nova = idRecemCriado.current
-        if (anterior) await copilotoApi.ajustar(nova, { modo: modoInicial, nivel: nivelInicial })
-        else if (modoInicial !== 'perguntar') await copilotoApi.ajustar(nova, { modo: modoInicial })
-        aceito = await pedirComChave(nova, t, extrasDoEnvio(t), daFila?.id)
-        irParaANova(nova)
+        idRecemCriado.current ??= crypto.randomUUID()
+        if (anterior) await copilotoApi.ajustar(anterior, { modo: modoInicial, nivel: nivelInicial }).catch((e: unknown) => { if (!(e instanceof ErroDoCopiloto && e.status === 404)) throw e })
+        try {
+          aceito = await pedirComChave(idRecemCriado.current, t, extrasDoEnvio(t), daFila?.id, { nivel: nivelInicial, modo: modoInicial })
+        } catch (e) {
+          // O gateway de antes desta versão não cria a conversa pelo pedido: vai pelo caminho antigo, de três idas.
+          if (!(e instanceof ErroDoCopiloto && e.status === 404)) throw e
+          idRecemCriado.current = (await copilotoApi.novaConversa({ nivel: nivelInicial })).id
+          if (modoInicial !== 'perguntar') await copilotoApi.ajustar(idRecemCriado.current, { modo: modoInicial })
+          aceito = await pedirComChave(idRecemCriado.current, t, extrasDoEnvio(t), daFila?.id)
+        }
+        irParaANova(idRecemCriado.current)
       }
       // Entrou na fila, atrás de outro trabalho: nenhum turno vai aparecer agora.
       if (aceito.fila) { setSaindo(null); setNaFilaAgora((l) => [...l, { id: aceito.fila!.id, texto: t, criadoEm: '' }]) }
@@ -545,15 +580,24 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   // O navegador ao vivo passa na frente enquanto a página está aberta; fechado, volta o que estava no painel.
   const navegadorNaFolha = navegador.aberto || navegadorManual
   const fecharNavegador = () => { navegador.fechar(); setNavegadorManual(false) }
-  // "Usar esta página no pedido": o rascunho vai para a caixa (o mesmo texto da caixa, sem enviar) e ela ganha o foco.
-  const usarPaginaNoPedido = (pedido: string) => {
-    setTexto((atual) => (atual.trim() ? `${atual.trimEnd()}\n${pedido}` : pedido))
-    requestAnimationFrame(() => {
-      const campo = document.getElementById('copiloto-pedido') as HTMLTextAreaElement | null
-      campo?.focus()
-      campo?.setSelectionRange(campo.value.length, campo.value.length)
-    })
+  // O texto vai para a caixa sem enviar, e o teclado vai junto: o Enter seguinte envia. Sem o foco, ele ficava no botão clicado e
+  // o Enter clicava nele de novo: nada saía, e o texto era colado outra vez na linha de baixo (22/12).
+  const focarACaixa = (selecao?: [number, number] | null) => {
+    const campo = document.getElementById('copiloto-pedido') as HTMLTextAreaElement | null
+    campo?.focus()
+    // O texto novo só está no campo depois do desenho.
+    window.setTimeout(() => {
+      const el = document.getElementById('copiloto-pedido') as HTMLTextAreaElement | null
+      el?.setSelectionRange(selecao?.[0] ?? el.value.length, selecao?.[1] ?? el.value.length)
+    }, 0)
   }
+  const porNaCaixa = (pedido: string) => {
+    // O mesmo pedido já está lá (outro clique no mesmo botão): não entra duas vezes.
+    setTexto((atual) => (!atual.trim() ? pedido : atual.split('\n').some((l) => l.trim() === pedido.trim()) ? atual : `${atual.trimEnd()}\n${pedido}`))
+    focarACaixa()
+  }
+  // "Usar esta página no pedido": o rascunho vai para a caixa (o mesmo texto da caixa, sem enviar) e ela ganha o foco.
+  const usarPaginaNoPedido = porNaCaixa
   const mostrarRecurso = () => {
     if (!navegadorNaFolha) return
     navegador.ocultar()
@@ -634,8 +678,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     // de enviar. Com uma decisão aberta, o envio viraria a resposta dela (`enviar`): os botões esperam.
     pedirDoBloco: pendente || loteSaindo || c.estado.encerrada ? undefined : (pedido) => {
       if (!c.estado.contaminada) { void enviar(pedido); return }
-      setTexto((atual) => (atual.trim() ? `${atual.trimEnd()}\n${pedido}` : pedido))
-      avisar('O pedido está na caixa. Confira e envie.')
+      porNaCaixa(pedido)
+      avisar('O pedido está na caixa. Confira e aperte Enter.')
     },
     // Clicar no cartão só abre (fechar é pelo X ou Esc).
     abrirArtefato: (a) => { mostrarRecurso(); escolher({ chave: a.chave, seq: a.seq }) },
@@ -692,7 +736,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       aoAjustarAgora={conversaId && c.trabalhando && !pendente && !loteSaindo ? () => void ajustarAgora() : undefined}
       motivoSemAjuste={anexos.length ? 'Um ajuste leva só o texto. Tire os arquivos ou ponha na fila.' : null}
       aoFazerComoTarefa={!pendente && !loteSaindo && !c.estado.encerrada && (conversaId ? c.nivel : nivelInicial) !== 'rapido' ? () => { if (texto.trim()) setTarefaPedida({ pedido: texto, daCaixa: true }) } : undefined}
-      aoFocar={() => aquecerCopiloto(pessoa)}
+      aoFocar={() => { aquecerCopiloto(pessoa); copilotoApi.manterAcesso?.() }}
       aoParar={() => void c.parar()}
       aviso={!pendente ? avisoAntesDeEnviar(franquia, conversaId ? c.nivel : nivelInicial, modos.profunda) : null}
       aoCancelarEspera={suaVez && conversaId && !loteSaindo ? () => { setErro(null); void c.parar() } : undefined}
@@ -712,12 +756,13 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       modos={modos}
       aoMudarModos={setModos}
       paletaAbaixo={noInicio}
+      semAviso={noInicio}
       anexos={anexos}
       aoAnexar={anexar}
       aoTirarAnexo={tirarAnexo}
       doca={doca}
       contexto={tela ? { texto: tela, aoTirar: aoTirarTela } : null}
-      esquerda={<PilulaDoModo modo={conversaId ? c.modo : modoInicial} aoAjustar={({ modo }) => (conversaId ? void c.ajustar({ modo }) : setModoInicial(modo))} />}
+      esquerda={<PilulaDoModo modo={conversaId ? c.modo : modoInicial} aoAjustar={({ modo }) => (conversaId ? void c.ajustar({ modo }) : setModoInicial(modo))} aoDetalhes={aoAbrirConfiguracoes ? () => aoAbrirConfiguracoes('geral') : undefined} />}
       direita={(
         <>
           <PilulaDoNivel nivel={conversaId ? c.nivel : nivelInicial} aoAjustar={({ nivel }) => (conversaId ? void c.ajustar({ nivel }) : setNivelInicial(nivel))} aoPadroes={aoAbrirConfiguracoes ? () => aoAbrirConfiguracoes('geral') : undefined} />
@@ -785,7 +830,9 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
 
   const confirmarTarefa = <ConfirmarTarefa aberta={tarefaPedida !== null} pedido={tarefaPedida?.pedido ?? ''} franquia={franquia} tetoNovoPct={tarefaPedida?.tetoNovoPct ?? null} aoConfirmar={comecarTarefa} aoFechar={() => setTarefaPedida(null)} />
 
-  // Ainda sem conversa: a marca lenta, a saudação, a caixa no centro, "Agora na conta" e tarefas.
+  // Ainda sem conversa: um conjunto compacto no meio da tela (22/12). A saudação com a marca ao lado, o que espera a pessoa
+  // numa linha, a caixa (o único retângulo) e as tarefas prontas em pílulas. O aviso de erro vai para o rodapé e a novidade
+  // para um selo no canto: os dois ficavam no meio, entre a caixa e as sugestões.
   if (noInicio) {
     const nome = user?.firstName?.trim().split(/\s+/)[0]
     return (
@@ -793,15 +840,26 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
         <div className="c5-principal">
           {topo}
           <div className="c5-vazio">
-            <Marca estado="lento" tamanho={36} />
-            <h1>{saudacao(new Date().getHours())}{nome ? `, ${nome}` : ''}</h1>
-            <div ref={refDaCaixa} className="c5-vazio-caixa">{caixa}</div>
-            {erroVisivel && <div className="c5-faixa c5-erro-f" style={{ width: 'min(620px, 100%)' }}><IconeC5 nome="fechar" tamanho={16} /><span>{erroVisivel.message}</span></div>}
-            {!compacto && <AgoraNaConta aoPedir={(t) => void enviar(t)} paraVoce={paraVoce} />}
             {!compacto && <DicaDasFormas />}
-            <div className="c5-tarefas" role="group" aria-label="Tarefas prontas para você">
-              {tarefasDoComeco.map((t) => <button key={t.comando} type="button" className="c5-tarefa" onClick={() => { contarUso(t.comando); setTexto(t.texto) }} title={t.descricao}>{t.descricao.split(':')[0].replace(/^O que /, 'O que ')}</button>)}
+            <div className="c5-vazio-folga c5-acima" aria-hidden="true" />
+            <div className="c5-vazio-centro">
+              <div className="c5-vazio-ola">
+                <Marca estado="lento" tamanho={48} />
+                <h1>{saudacao(new Date().getHours())}{nome ? `, ${nome}` : ''}</h1>
+              </div>
+              {!compacto && <AgoraNaConta aoPedir={(t) => void enviar(t)} paraVoce={paraVoce} />}
+              <div ref={refDaCaixa} className="c5-vazio-caixa">{caixa}</div>
+              {erroVisivel && <div className="c5-faixa c5-erro-f" style={{ width: 'min(740px, 100%)', marginTop: 12 }}><IconeC5 nome="fechar" tamanho={16} /><span>{erroVisivel.message}</span></div>}
+              <div className="c5-tarefas" role="group" aria-label="Tarefas prontas para você">
+                {tarefasDoComeco.map((t) => (
+                  <button key={t.comando} type="button" className="c5-tarefa" title={t.descricao} onClick={() => { contarUso(t.comando); setTexto(t.texto); focarACaixa(primeiroEspaco(t.texto)) }}>
+                    <t.Icone size={16} aria-hidden="true" />{t.titulo}
+                  </button>
+                ))}
+              </div>
             </div>
+            <div className="c5-vazio-folga" aria-hidden="true" />
+            <p className="c5-aviso">{AVISO_DE_ERRO}</p>
           </div>
           {confirmarTarefa}
         </div>

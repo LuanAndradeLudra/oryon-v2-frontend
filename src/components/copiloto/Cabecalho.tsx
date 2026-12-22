@@ -87,7 +87,7 @@ export function Cabecalho({ cab, conversaId, titulo, versoesDaFamilia = 1, aoExp
           }}
         />
       ) : (
-        <button ref={refTitulo} type="button" className="c5-titulo" title={titulo ?? undefined} aria-haspopup="menu" aria-expanded={aberto} onClick={() => { if (!aberto) cab.aoAbrirRecentes?.(); setAberto((a) => !a) }}>
+        <button ref={refTitulo} type="button" className={conversaId ? 'c5-titulo' : 'c5-titulo c5-sem-conversa'} title={titulo ?? undefined} aria-haspopup="menu" aria-expanded={aberto} onClick={() => { if (!aberto) cab.aoAbrirRecentes?.(); setAberto((a) => !a) }}>
           {fixada && <IconeC5 nome="fixar" tamanho={14} />}
           <span className="c5-t">{titulo ?? 'Nova conversa'}</span>
           <IconeC5 nome="chev" tamanho={14} />
