@@ -100,6 +100,19 @@ function asLinhasDe(n: Peca, cercas: readonly string[]): string[] {
 export function emPalavras(c: Compilada, cercas: readonly string[] = []): string {
   return montar(c).pecas.map((p) => linhasDe(p, cercas).join('\n')).filter(Boolean).join('\n\n').replace(/\n{3,}/g, '\n\n').trim()
 }
+/** Uma peça só, em palavras, com o nome dela em cima: o "Copiar" do menu da peça. */
+export function pecaEmPalavras(n: Peca): string {
+  const todas = linhasDe(n, [])
+  if ('m' in n || typeof n.p.titulo !== 'string' || !n.p.titulo.trim()) return todas.join('\n')
+  const periodo = typeof n.p.sub === 'string' ? n.p.sub.trim() : ''
+  // O período que sobrou no fim, como item solto, vai para o lado do título.
+  const linhas = todas.filter((l) => !periodo || l !== `- ${periodo}`)
+  const sub = periodo && !linhas.some((l) => l.includes(periodo)) ? ` (${periodo})` : ''
+  const cabeca = `**${n.p.titulo}**`
+  // O título que a versão em palavras já escreve ganha o período ao lado; o que ela não escreve vem em cima.
+  const i = linhas.findIndex((l) => l.startsWith(cabeca))
+  return (i >= 0 ? linhas.map((l, k) => (k === i ? `${cabeca}${sub}${l.slice(cabeca.length)}` : l)) : [`${cabeca}${sub}`, ...linhas]).join('\n')
+}
 export const textoDaInterface = (texto: string, cercas?: readonly string[]): string => emPalavras(compilar(texto), cercas)
 /** O lugar de um bloco no meio do texto. */
 export const lugarDaCerca = (n: number): string => `\n<cerca n={${n}}/>\n`

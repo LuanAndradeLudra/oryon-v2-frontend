@@ -483,10 +483,11 @@ describe('a linguagem visual', () => {
     expect(painel.querySelector(':scope > header')!.textContent).toMatch(/Vendas.*novembro.*F1/)
     expect([...c.querySelectorAll('.c5-ui-painel')].map((e) => e.classList.contains('c5-ui-raso'))).toEqual([false, false, true])
   })
-  it('sem título, a fonte vai no pé da moldura, uma vez só', () => {
+  it('sem título, a fonte e o menu ficam no cabeçalho, uma vez só', () => {
     const c = ver('<bars fonte="F2" dados={[{rotulo:"A", valor:3}]}/>')
-    expect(c.querySelector('.c5-ui-painel > header')).toBeNull()
+    expect(c.querySelector('.c5-ui-painel > header h4')).toBeNull()
     expect(c.querySelectorAll('.c5-ui-fonte')).toHaveLength(1)
+    expect(c.querySelectorAll('.c5-ui-painel > header .c5-ui-menu-da-peca')).toHaveLength(1)
   })
   it('o primeiro número é o principal, e o "contra outubro" é dito uma vez', () => {
     const c = ver('<numbers comparado="outubro" dados={[{rotulo:"Vendas", valor:12, antes:10},{rotulo:"Ticket", valor:9, antes:10},{rotulo:"Nota", valor:4}]}/>')

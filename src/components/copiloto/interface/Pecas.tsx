@@ -3,11 +3,12 @@
 //
 // A cor segue a regra da casa: teal na série principal, a segunda cor só no destaque, e verde, âmbar e vermelho só para estado.
 
-import { createContext, Fragment, useContext, useId, type ReactNode } from 'react'
+import { createContext, Fragment, useContext, useId, useRef, useState, type ReactNode } from 'react'
 import { useInRouterContext, useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { PreviaDoWhatsApp } from '../Artefatos'
 import { avisar } from '../avisos'
+import { ModalC5 } from '../Camada'
 import { Contem } from '../desenhoSeguro'
 import { emLinha } from '../markdown'
 import { SeloDeFonte } from '../SeloDeFonte'
@@ -16,6 +17,7 @@ import { emFundoCheio, estiloDaCaixa, estiloDoTexto, lugarDe, temAparencia, tint
 import { MONTANDO } from './compilador'
 import { Cabe } from './Cabe'
 import { CONTRATOS } from './contrato'
+import { MenuDaPeca } from './MenuDaPeca'
 import { Espera } from './movimento'
 import { Numero } from './Comuns'
 import { DaInterface, fmt, num, Vindo } from './contexto'
@@ -388,18 +390,36 @@ const temContrato = (n: Exclude<Peca, { m: string }>): boolean => n.t !== null &
 const semMoldura = (n: Exclude<Peca, { m: string }>): boolean => temAparencia(n.p) || Boolean(funcao(n.p.aoClicar))
 
 /** A moldura de toda peça de dado: uma superfície, com o nome, o período ou a unidade e a fonte sempre no mesmo lugar. */
+/** A peça já está ampliada: o menu dela não oferece ampliar de novo. */
+const Ampliada = createContext(false)
+
 function Moldura({ n, fonte, aviso, children }: { n: Exclude<Peca, { m: string }>; fonte: string | null; aviso: ReactNode; children: ReactNode }) {
   const id = useId()
   const dentro = useContext(NaMoldura)
+  const ampliada = useContext(Ampliada)
+  const painel = useRef<HTMLElement>(null)
+  const [ampliar, setAmpliar] = useState(false)
   const selo = fonte && <span className="c5-ui-fonte"><SeloDeFonte codigo={fonte} /></span>
   if (!temContrato(n) && (n.t !== 'box' || semMoldura(n))) return <>{children}{selo}{aviso}</>
   const [titulo, sub] = [str(n.p.titulo), str(n.p.sub)]
+  // O menu é da moldura de fora, e só quando a peça terminou de chegar.
+  const menu = !dentro && !n.vem
   return (
-    <section className={cn('c5-ui-painel', dentro && 'c5-ui-raso')} aria-labelledby={titulo ? id : undefined}>
-      {(titulo || sub) && <header><div>{titulo && <h4 id={id}><bdi>{titulo}</bdi></h4>}{sub && <p><bdi>{sub}</bdi></p>}</div>{selo}</header>}
+    <section ref={painel} className={cn('c5-ui-painel', dentro && 'c5-ui-raso')} aria-labelledby={titulo ? id : undefined}>
+      {(titulo || sub || selo || menu) && (
+        <header>
+          <div>{titulo && <h4 id={id}><bdi>{titulo}</bdi></h4>}{sub && <p><bdi>{sub}</bdi></p>}</div>
+          {selo}
+          {menu && <MenuDaPeca n={n} titulo={titulo} fonte={fonte} painel={painel} aoAmpliar={ampliada ? undefined : () => setAmpliar(true)} />}
+        </header>
+      )}
       <NaMoldura.Provider value>{children}</NaMoldura.Provider>
-      {!titulo && !sub && selo && <p className="c5-ui-legenda">Fonte {selo}</p>}
       {aviso}
+      {ampliar && (
+        <ModalC5 aberto aoFechar={() => setAmpliar(false)} rotulo={titulo || 'Peça ampliada'} className="c5-ui-janela-da-peca">
+          <Ampliada.Provider value><NaMoldura.Provider value={false}><div className="c5-ui"><Uma n={n} /></div></NaMoldura.Provider></Ampliada.Provider>
+        </ModalC5>
+      )}
     </section>
   )
 }

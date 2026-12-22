@@ -37,7 +37,14 @@
 .c5-ui-painel { display:grid; gap:var(--ui-e5); min-width:0; padding:var(--ui-e5); border:1px solid var(--borda); border-radius:var(--ui-r2); background:var(--ui-superficie); overflow-wrap:anywhere; }
 .c5-ui-painel.c5-ui-raso { padding:0; border:0; border-radius:0; background:none; }
 .c5-ui-painel > header { display:flex; align-items:flex-start; justify-content:space-between; gap:var(--ui-e4); }
-.c5-ui-painel > header > div { min-width:0; }
+.c5-ui-painel > header > div { min-width:0; flex:1; }
+.c5-ui-painel > header > .c5-ui-fonte { padding-top:var(--ui-e1); }
+/* O menu da peça: discreto até a pessoa passar por cima ou chegar pelo teclado. */
+.c5-ui-menu-da-peca { flex:none; display:grid; place-items:center; width:28px; height:28px; margin:calc(-1 * var(--ui-e2)) calc(-1 * var(--ui-e2)) 0 0; border-radius:var(--ui-r1); color:var(--tx3); opacity:.7; transition:opacity var(--dur-1) ease, background var(--dur-1) ease, color var(--dur-1) ease; }
+.c5-ui-painel:hover > header > .c5-ui-menu-da-peca, .c5-ui-menu-da-peca:focus-visible, .c5-ui-menu-da-peca[aria-expanded="true"] { opacity:1; color:var(--tx); }
+.c5-ui-menu-da-peca:hover, .c5-ui-menu-da-peca[aria-expanded="true"] { background:var(--hover); }
+/* A peça ampliada: a janela larga, com a peça em tamanho de tela. */
+.c5 .c5-ui-janela-da-peca { width:min(1100px, calc(100vw - 48px)); max-width:none; max-height:calc(100vh - 48px); overflow:auto; padding:var(--ui-e6); }
 .c5-ui-painel > header h4 { font-size:var(--ui-l2); font-weight:600; line-height:1.4; color:var(--tx); text-wrap:balance; }
 .c5-ui-painel > header p { font-size:var(--ui-l1); line-height:1.4; color:var(--tx3); }
 .c5-ui-painel .c5-ui-fala .c5-resposta { font-size:var(--ui-l2); line-height:1.5; color:var(--tx2); }
