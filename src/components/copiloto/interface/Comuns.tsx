@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { emLinha } from '../markdown'
 import { semMovimento } from '../saida'
 import { DaInterface, fmt, num } from './contexto'
+import { rotuloDoPedido } from './valores'
 
 /** O número conta até o valor na chegada; depois disso muda na hora (o simulador). */
 export function Numero({ v, formato, className }: { v: unknown; formato?: unknown; className?: string }) {
@@ -36,7 +37,7 @@ export function Detalhe({ titulo, texto, pedido, rotulo, children }: { titulo: s
       <b>{titulo}</b>
       {texto && <p>{emLinha(texto, 'd')}</p>}
       {children}
-      {p && <button type="button" className="c5-ui-acao" title={p} disabled={!pedir} onClick={() => pedir?.(p)}>{rotulo || 'Perguntar sobre isto'}</button>}
+      {p && <button type="button" className="c5-ui-acao" title={p} disabled={!pedir} onClick={() => pedir?.(p)}>{rotulo || rotuloDoPedido(p)}</button>}
     </div>
   )
 }

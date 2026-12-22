@@ -130,13 +130,23 @@ function itemDe(o: Objeto, campos: Campos): Objeto {
   return out
 }
 
-/** "11%" com "11 de 14 clientes" ao lado: o número está certo, e a unidade não. O próprio item se contradiz. */
+/**
+ * "11%" com "11 de 14 clientes" ao lado, ou "61%" com "de 742 entregas, cerca de 8%": o número está certo, e a unidade não.
+ * O próprio item se contradiz, e diz qual é a conta.
+ */
 function semUnidadeErrada(x: Objeto, formato: unknown): Objeto {
   if ((x.formato ?? formato) !== 'porcento' || typeof x.valor !== 'number') return x
-  const m = /(\d[\d.]*)\s+(?:de|em cada)\s+(\d[\d.]*)/.exec(`${emTexto(x.detalhe)} ${emTexto(x.nota)} ${emTexto(x.rotulo)}`)
-  if (!m) return x
-  const [a, b] = [Number(m[1].replace(/\./g, '')), Number(m[2].replace(/\./g, ''))]
-  return a === x.valor && b > a && Math.abs((a / b) * 100 - a) > 1 ? { ...x, formato: 'numero' } : x
+  const v = x.valor
+  const t = `${emTexto(x.detalhe)} ${emTexto(x.nota)} ${emTexto(x.rotulo)}`
+  const m = /(\d[\d.]*)\s+(?:de|em cada)\s+(\d[\d.]*)/.exec(t)
+  if (m) {
+    const [a, b] = [Number(m[1].replace(/\./g, '')), Number(m[2].replace(/\./g, ''))]
+    if (a === v && b > a && Math.abs((a / b) * 100 - a) > 1) return { ...x, formato: 'numero' }
+  }
+  // O total ("de 742") e a porcentagem certa ("8%") estão no texto: o valor é a contagem.
+  const totais = [...t.matchAll(/\bde\s+(\d[\d.]*)/g)].map((y) => Number(y[1].replace(/\./g, ''))).filter((n) => n > v)
+  const pcts = [...t.matchAll(/(\d+(?:,\d+)?)\s?%/g)].map((y) => Number(y[1].replace(',', '.'))).filter((p) => Math.abs(p - v) > 1)
+  return totais.some((n) => pcts.some((p) => Math.abs((v / n) * 100 - p) <= 1)) ? { ...x, formato: 'numero' } : x
 }
 
 function normalizada(t: string, p: Objeto): Objeto {

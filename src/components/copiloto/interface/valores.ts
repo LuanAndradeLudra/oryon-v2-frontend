@@ -24,6 +24,26 @@ const TELAS: Readonly<Record<string, string>> = {
   inicio: '/home', dashboard: '/dashboard', conversas: '/conversations', contatos: '/contacts', funis: '/pipelines', campanhas: '/campaigns',
   planos: '/planos', agentes: '/agents', equipe: '/team', automacoes: '/automations', configuracoes: '/settings', suporte: '/support',
 }
+const NOMES_DAS_TELAS: Readonly<Record<string, string>> = {
+  inicio: 'Início', dashboard: 'Dashboard', conversas: 'Conversas', contatos: 'Contatos', funis: 'Funis', campanhas: 'Campanhas',
+  planos: 'Planos', agentes: 'Agentes', equipe: 'Equipe', automacoes: 'Automações', configuracoes: 'Configurações', suporte: 'Suporte',
+}
+/** "funis" → "Abrir Funis": o botão diz para onde vai. */
+export const abrirTela = (v: unknown): string => { const t = str(v).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return Object.hasOwn(NOMES_DAS_TELAS, t) ? `Abrir ${NOMES_DAS_TELAS[t]}` : 'Abrir' }
+const MAX_DO_ROTULO = 44
+const SOLTAS = /\s+(?:de|do|da|dos|das|para|pra|com|e|ou|o|a|os|as|em|no|na|nos|nas|um|uma|por|que)$/i
+/**
+ * O botão diz o que vai acontecer: a primeira parte do pedido que ele manda ("Liste os negócios parados em Visita feita"), e
+ * não "Pedir". O pedido inteiro fica na dica do botão.
+ */
+export function rotuloDoPedido(pedido: string): string {
+  const t = pedido.replace(/\s+/g, ' ').trim()
+  const oracao = t.split(/[,.;:(—–]|\s+(?:para que|porque|pois)\s+/)[0].trim()
+  if (oracao.length <= MAX_DO_ROTULO) return oracao.replace(SOLTAS, '')
+  let curto = oracao.slice(0, MAX_DO_ROTULO + 1).replace(/\s+\S*$/, '')
+  for (let antes = ''; antes !== curto;) { antes = curto; curto = curto.replace(SOLTAS, '') }
+  return curto
+}
 export const telaDe = (v: unknown): string | null => {
   const t = str(v).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   return Object.hasOwn(TELAS, t) ? TELAS[t] : null

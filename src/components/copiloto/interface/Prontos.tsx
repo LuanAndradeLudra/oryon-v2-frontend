@@ -11,7 +11,7 @@ import { Icone } from './Icones'
 import { useDeslizar } from './medir'
 import { Dobra, Espera, NumeroQueVem } from './movimento'
 import { comUnidade } from './normalizar'
-import { css, funcao, horasDe, jaDito, lista, minutosDe, objetos, str, tom, type Props } from './valores'
+import { css, funcao, horasDe, jaDito, lista, minutosDe, objetos, rotuloDoPedido, str, tom, type Props } from './valores'
 
 /** A frase da diferença, e se ela é boa. Porcentagem muda em pontos; o resto, em porcentagem, menos com valor negativo: de -3 para -19 são 16 a menos, e não "533%". */
 function diferenca(v: number, de: number, formato: unknown, menorMelhor: boolean): { texto: string; tom: string; sobe: boolean } | null {
@@ -82,15 +82,20 @@ export function Etapas({ p }: { p: Props }) {
   const [tocada, setAberta] = useState<number | null>()
   const aberta = tocada !== undefined ? tocada : !vem && rever >= 0 ? rever : null
   if (!d.length) return null
-  const abertas = d.map((x, i) => i).filter((i) => !Object.hasOwn(FIM, str(d[i].estado)))
-  const fechadas = d.map((x, i) => i).filter((i) => Object.hasOwn(FIM, str(d[i].estado)))
+  // Ganho e perda são o fim do caminho: só valem nas últimas etapas. Marcadas no meio ("montaram a cesta: ganho"), a etapa
+  // fica no lugar dela, e o funil não perde a ordem.
+  let corte = d.length
+  while (corte > 0 && Object.hasOwn(FIM, str(d[corte - 1].estado))) corte -= 1
+  const fimDe = (i: number) => (i >= corte ? FIM[str(d[i].estado)] : undefined)
+  const abertas = d.map((x, i) => i).filter((i) => i < corte)
+  const fechadas = d.map((x, i) => i).filter((i) => i >= corte)
   const vagas = vem && !fechadas.length ? Math.max(0, CONTRATOS.stages.colunas! - abertas.length) : 0
   const x = aberta === null ? null : d[Math.min(aberta, d.length - 1)]
   const etapa = (i: number, ordem?: number) => {
     const q = d[i]
-    const fim = FIM[str(q.estado)]
+    const fim = fimDe(i)
     return (
-      <li key={i} data-estado={str(q.estado) || undefined}>
+      <li key={i} data-estado={fim || q.estado === 'rever' ? str(q.estado) : undefined}>
         <button type="button" className="c5-ui-celula" aria-pressed={aberta === i} onClick={() => setAberta(aberta === i ? null : i)}>
           <span className="c5-ui-etq">{fim ? <Icone nome={fim.icone} tamanho={13} /> : ordem}{q.estado === 'rever' && <em>rever</em>}{fim && <em>{fim.nome}</em>}</span>
           <span className="c5-ui-etapa-nome"><bdi>{str(q.nome)}</bdi></span>
@@ -263,7 +268,7 @@ export function Comparar({ p }: { p: Props }) {
           {n && <p className="c5-ui-comparar-n"><b className="c5-num">{fmt(n.valor, n.formato)}</b> {str(n.rotulo)}</p>}
           {str(x.resumo) && <p>{emLinha(str(x.resumo), 'r')}</p>}
           <ul>{itens(x.pros, 'check', 'bom')}{itens(x.contras, 'x', 'ruim')}</ul>
-          {typeof x.pedido === 'string' && x.pedido && <button type="button" className="c5-ui-acao" disabled={!pedir} title={x.pedido} onClick={() => pedir?.(x.pedido as string)}>{str(x.acao) || 'Escolher este'}</button>}
+          {typeof x.pedido === 'string' && x.pedido && <button type="button" className="c5-ui-acao" disabled={!pedir} title={x.pedido} onClick={() => pedir?.(x.pedido as string)}>{str(x.acao) || rotuloDoPedido(x.pedido as string)}</button>}
         </section>
       )
     })}{lugares(vagas, d.length, 'section')}</div>

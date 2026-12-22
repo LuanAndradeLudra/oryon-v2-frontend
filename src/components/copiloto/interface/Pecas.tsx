@@ -27,7 +27,7 @@ import { useDeslizar, useLargura } from './medir'
 import { SEM_CONTA, type Peca } from './motor'
 import { PaletaDeCores } from './PaletaDeCores'
 import { Comparar, Escala, Etapas, Fluxo, LinhaDoTempo, Numeros, Simulador } from './Prontos'
-import { cor, css, funcao, lista, objetos, resumo, str, telaDe, tom, type Props } from './valores'
+import { abrirTela, cor, css, funcao, lista, objetos, resumo, rotuloDoPedido, str, telaDe, tom, type Props } from './valores'
 
 /** Sozinho, o número tem a própria moldura: o título e o período já estão nela. */
 const Dado = ({ p }: { p: Props }) => <Numeros p={{ dados: [doNumeroSolto({ ...p, titulo: undefined, sub: undefined })] }} />
@@ -125,9 +125,10 @@ function Passos({ p }: { p: Props }) {
               <b>{str(x.titulo)}</b>
               {str(x.detalhe) && <p className="c5-ui-sub">{emLinha(str(x.detalhe), 'd')}</p>}
               {str(x.ganho) && <p className="c5-ui-sub c5-ui-bom">{str(x.ganho)}</p>}
+              {/* Embaixo do passo, dizendo a ação: na coluna da direita, o rótulo inteiro espremeria o texto. */}
+              {telaDe(x.abrir) ? <Abrir rota={telaDe(x.abrir)!} className="c5-ui-acao">{abrirTela(x.abrir)}</Abrir>
+                : typeof x.pedido === 'string' && x.pedido && pedir && <button type="button" className="c5-ui-acao" title={x.pedido} onClick={() => pedir(x.pedido as string)}>{rotuloDoPedido(x.pedido)}</button>}
             </div>
-            {telaDe(x.abrir) ? <Abrir rota={telaDe(x.abrir)!} className="c5-ui-acao">Abrir</Abrir>
-              : typeof x.pedido === 'string' && x.pedido && pedir && <button type="button" className="c5-ui-acao" title={x.pedido} aria-label={`Pedir: ${x.pedido}`} onClick={() => pedir(x.pedido as string)}>Pedir</button>}
           </li>
         )
       })}</ol>
@@ -236,7 +237,7 @@ function Botao({ p, children }: { p: Props; children: ReactNode }) {
   const pedido = typeof p.pedido === 'string' ? p.pedido.trim() : ''
   const clicar = funcao(p.aoClicar)
   const rota = telaDe(p.abrir)
-  if (rota) return <Abrir rota={rota} className="c5-bt-sec">{children || 'Abrir'}</Abrir>
+  if (rota) return <Abrir rota={rota} className="c5-bt-sec">{children || abrirTela(p.abrir)}</Abrir>
   if (!pedido && !clicar) return null
   return <button type="button" className={pedido ? 'c5-bt-pri' : 'c5-bt-sec'} title={pedido || undefined} disabled={Boolean(pedido) && !pedir} onClick={() => (pedido ? pedir?.(pedido) : clicar!())}>{children || pedido}</button>
 }

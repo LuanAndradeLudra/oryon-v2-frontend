@@ -8,6 +8,7 @@ import { mensagemEmTexto } from '../blocos/texto'
 import { aplicarEventos, estadoVazio, separarResposta, type EstadoDaConversa } from '../estado'
 import { Turno, type AcoesDoTurno } from '../Turno'
 import { InterfaceDaResposta } from './InterfaceDaResposta'
+import { abrirTela, rotuloDoPedido } from './valores'
 import { CATALOGO } from './compilador'
 import { apagarGuardados, guardaDaConversa, guardar, lerGuardado, MAX_GUARDADAS } from './guardado'
 import { lerInterface } from './tipos'
@@ -339,7 +340,7 @@ describe('os componentes prontos', () => {
     expect(screen.queryByText('Pico de manhã')).toBeNull()
     fireEvent.click(botao(/Espera/))
     expect(screen.getByText('Pico de manhã')).toBeInTheDocument()
-    fireEvent.click(botao('Perguntar sobre isto'))
+    fireEvent.click(botao('Veja a espera por hora'))
     expect(pedir).toHaveBeenCalledWith('Veja a espera por hora')
   })
   it('etapas: a que pede revisão já vem aberta, e tocar em outra troca o detalhe', () => {
@@ -385,7 +386,7 @@ describe('os componentes prontos', () => {
   it('comparação marca a recomendada, e o botão abre a tela ou manda o pedido', () => {
     ver('<compare escolhida={0} opcoes={[{titulo:"Forno", pros:["Quente"], contras:[], pedido:"Planeje o forno"},{titulo:"Fora", pros:[], contras:["Frio"]}]}/>\n\n<button abrir="funis">Abrir Funis</button>')
     expect(screen.getByRole('region', { name: 'Forno' }).textContent).toContain('Recomendo')
-    fireEvent.click(botao('Escolher este'))
+    fireEvent.click(botao('Planeje o forno'))
     expect(pedir).toHaveBeenCalledWith('Planeje o forno')
     expect(screen.getByText('Abrir Funis')).toBeInTheDocument()
   })
@@ -512,4 +513,25 @@ it('com valor negativo, a variação é em unidades, e não em porcentagem', () 
   const { container } = render(<MemoryRouter><InterfaceDaResposta texto={'<numbers comparado="outubro" dados={[{rotulo:"Saldo", valor:-19, antes:-3}]}/>'} /></MemoryRouter>)
   expect(container.textContent).toMatch(/16\s*contra outubro/)
   expect(container.textContent).not.toContain('%')
+})
+describe('os botões dizem a ação', () => {
+  it('a primeira parte do pedido, sem palavra solta no fim; a tela, pelo nome', () => {
+    expect(rotuloDoPedido('Liste os negócios parados em Visita feita, do mais antigo ao mais recente')).toBe('Liste os negócios parados em Visita feita')
+    expect(rotuloDoPedido('Monte uma campanha de reativação para os 214 clientes que não vêm há mais de 60 dias')).toBe('Monte uma campanha de reativação para os 214')
+    expect(rotuloDoPedido('Mostre')).toBe('Mostre')
+    expect(abrirTela('funis')).toBe('Abrir Funis')
+    expect(abrirTela('automações')).toBe('Abrir Automações')
+  })
+  it('nenhuma peça mostra mais "Pedir", "Abrir" sozinho ou "Perguntar sobre isto"', () => {
+    const { container } = render(<MemoryRouter><InterfaceDaResposta texto={'<steps dados={[{titulo:"A", pedido:"Escreva o aviso do feriado"},{titulo:"B", abrir:"equipe"}]}/>\n\n<numbers dados={[{rotulo:"X", valor:1, detalhe:"d", pedido:"Compare com outubro"}]}/>'} aoPedir={() => undefined} /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: /^X/ }))
+    const rotulos = [...container.querySelectorAll('button')].map((b) => b.textContent!.trim())
+    expect(rotulos).toEqual(expect.arrayContaining(['Escreva o aviso do feriado', 'Abrir Equipe', 'Compare com outubro']))
+    expect(rotulos.filter((r) => /^(?:Pedir|Abrir|Perguntar sobre isto)$/.test(r))).toEqual([])
+  })
+})
+it('no funil, ganho e perda só valem no fim: marcada no meio, a etapa fica no lugar dela', () => {
+  const { container } = render(<MemoryRouter><InterfaceDaResposta texto={'<stages dados={[{nome:"Cesta", valor:9, estado:"ganho"},{nome:"Frete", valor:5},{nome:"Compraram", valor:2, estado:"ganho"}]}/>'} /></MemoryRouter>)
+  expect([...container.querySelectorAll('.c5-ui-funil-de-etapas ol .c5-ui-etapa-nome')].map((e) => e.textContent)).toEqual(['Cesta', 'Frete'])
+  expect([...container.querySelectorAll('.c5-ui-funil-de-etapas ul .c5-ui-etapa-nome')].map((e) => e.textContent)).toEqual(['Compraram'])
 })

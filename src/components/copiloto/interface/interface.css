@@ -339,9 +339,10 @@
 
 /* Passos */
 .c5-ui-passos { display:grid; padding:0; list-style:none; }
-.c5-ui-passos li { display:grid; grid-template-columns:30px minmax(0, 1fr) auto; gap:var(--ui-e3); align-items:start; padding:var(--ui-e4) 0; border-top:1px solid var(--borda2); font-size:var(--ui-l2); }
+.c5-ui-passos li { display:grid; grid-template-columns:30px minmax(0, 1fr); gap:var(--ui-e3); align-items:start; padding:var(--ui-e4) 0; border-top:1px solid var(--borda2); font-size:var(--ui-l2); }
 .c5-ui-passos li:first-child { padding-top:0; border-top:0; }
 .c5-ui-passos b { display:block; font-weight:600; }
+.c5-ui-passos li .c5-ui-acao { margin-top:var(--ui-e3); }
 .c5-ui-marca { display:grid; place-items:center; width:26px; height:26px; border:1.5px solid var(--borda2); border-radius:var(--ui-r3); font-size:var(--ui-l1); font-weight:600; color:var(--tx2); transition:background var(--dur-1) ease; }
 .c5-ui-marca:hover { border-color:var(--ui-d1); } .c5-ui-marca[aria-checked="true"] { border-color:transparent; background:var(--ui-f1); color:var(--ui-sobre); }
 .c5-ui-passos [data-feito] b { color:var(--tx3); text-decoration:line-through; }
