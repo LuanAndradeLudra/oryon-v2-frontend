@@ -72,8 +72,6 @@ const LINHAS_DA_VEZ = 3
 const LEITURA = /^(Consultou|Viu|Leu|Abriu|Buscou|Procurou|Tentou abrir|Pesquisou|Conferiu|Calculou|Identificou)\b/i
 const ehLeitura = (x: ItemDaTrilha) => x.tipo === 'etapa' && !x.erro && LEITURA.test(x.texto)
 
-/** O chip da fonte só quando diz algo que o rótulo não diz ("Consultou as conversas · conversas" repetia). */
-const fonteUtil = (texto: string, fonte: string | null) => (fonte && !texto.toLowerCase().includes(fonte.toLowerCase()) ? fonte : null)
 
 /** Uma linha que cresce ao entrar e encolhe ao sair da janela. `nova`: chegou com a tela aberta. */
 function Linha({ nova, recolhida, className, children }: { nova?: boolean; recolhida?: boolean; className?: string; children: ReactNode }) {
@@ -85,7 +83,7 @@ function Dobra({ aberta, id, children }: { aberta: boolean; id?: string; childre
 }
 
 /** O que foi feito numa etapa (ou no pedido todo, sem plano), na ordem. */
-function OQueFez({ trilha, web, semItem, agora, noTopo, viva, recusadas, aoAbrirInternet }: {
+function OQueFez({ trilha, web, semItem, agora, noTopo, viva, recusadas, aoAbrirInternet, aoAbrirEtapa, aoAdiantarEtapa }: {
   trilha: ItemDaTrilha[]
   web: EtapaDaInternet[]
   /** Os passos na internet sem linha própria na trilha, quando são daqui. */
@@ -98,11 +96,17 @@ function OQueFez({ trilha, web, semItem, agora, noTopo, viva, recusadas, aoAbrir
   /** Os `seq` das etapas que a pessoa recusou: voltam com erro, mas não são falha. */
   recusadas: ReadonlySet<number>
   aoAbrirInternet?: () => void
+  /** Abre o painel de atividade já nesta etapa (detalhe das etapas, 22/12). */
+  aoAbrirEtapa?: (id: string) => void
+  /** O mouse ou o foco na etapa: o detalhe começa a vir antes do clique. */
+  aoAdiantarEtapa?: (id: string, pronta: boolean) => void
 }) {
   const [todas, setTodas] = useState(false)
   const linhas = agruparTrilha(trilha.filter((x) => x.tipo === 'etapa' || x.tipo === 'passo' || x.tipo === 'mensagem'))
   const daContagem = todas ? [] : linhas.filter((l) => ehLeitura(l.item)).slice(0, -LINHAS_DA_VEZ)
   const escondidas = new Set(viva || daContagem.length > 1 ? daContagem : [])
+  // As que "Mais N" revela entram crescendo, como as que chegam ao vivo (antes surgiam de uma vez).
+  const reveladas = new Set(todas ? linhas.filter((l) => ehLeitura(l.item)).slice(0, -LINHAS_DA_VEZ) : [])
   const quantas = [...escondidas].reduce((a, l) => a + l.vezes, 0)
   if (!linhas.length && !semItem.length) return null
   return (
@@ -113,24 +117,28 @@ function OQueFez({ trilha, web, semItem, agora, noTopo, viva, recusadas, aoAbrir
         const recolhida = escondidas.has(l)
         if (recolhida && !viva) return null
         if (x.tipo === 'mensagem') return <Linha key={x.seq} className="c5-narra">{x.texto}</Linha>
-        if (x.tipo === 'passo') return <Linha key={x.seq} nova={viva} className="c5-feito"><Ponto estado="feito" />{x.texto}</Linha>
+        if (x.tipo === 'passo') return <Linha key={x.seq} nova={viva} className="c5-feito">{x.texto}</Linha>
         if (x.tipo !== 'etapa') return null
         const naInternet = web.find((e) => e.id.endsWith(`:${x.id}`))
         const acontecendo = x.seq === agora
         if (acontecendo && noTopo && !naInternet) return null
         const recusada = recusadas.has(x.seq)
         const falhou = x.erro && !recusada
-        const fonte = fonteUtil(x.texto, x.fonte)
+        // Detalhe das etapas (22/12): na conversa, só o nome da etapa, sem ponto, contagem nem fonte; o resto fica no painel.
+        // Só as consultas e as mudanças têm detalhe a buscar.
+        const adiantar = x.icone === 'dados' || x.icone === 'acao' ? () => aoAdiantarEtapa?.(x.id, Boolean(x.pronta)) : undefined
+        const nome = <>{acontecendo ? emCurso(x.texto) : x.texto}{recusada ? <span className="c5-fonte"> · recusado por você</span> : x.erro ? <span className="c5-fonte"> · não deu certo</span> : null}</>
         return (
-          <Linha key={x.seq} nova={viva} recolhida={recolhida} className={falhou ? 'c5-erro' : acontecendo ? 'c5-da-vez' : 'c5-feito'}>
-            <Ponto estado={falhou ? 'erro' : acontecendo ? 'agora' : 'feito'} />
-            {naInternet ? <NaInternet e={naInternet} rotulo={x.texto} viva={acontecendo} aoAbrir={aoAbrirInternet} /> : <span>{acontecendo ? emCurso(x.texto) : x.texto}{vezes > 1 && <span className="c5-fonte"> ×{vezes}</span>}{recusada ? <span className="c5-fonte"> · recusado por você</span> : x.erro ? <span className="c5-fonte"> · não deu certo</span> : fonte ? <span className="c5-fonte"> · {fonte}</span> : null}</span>}
+          <Linha key={x.seq} nova={viva || reveladas.has(l)} recolhida={recolhida} className={cn('c5-so-texto', falhou ? 'c5-erro' : acontecendo ? 'c5-da-vez' : 'c5-feito')}>
+            {naInternet ? <NaInternet e={naInternet} rotulo={x.texto} viva={acontecendo} aoAbrir={aoAbrirInternet} />
+              : aoAbrirEtapa ? <button type="button" className="c5-etapa-ln" title={vezes > 1 ? `${vezes} vezes` : undefined} onClick={() => aoAbrirEtapa(x.id)} onPointerEnter={adiantar} onFocus={adiantar}>{nome}</button>
+                : <span>{nome}</span>}
           </Linha>
         )
       })}
       {semItem.map((e, i) => {
         const acontecendo = viva && agora === null && i === semItem.length - 1
-        return <Linha key={e.id} nova={viva} className={acontecendo ? 'c5-da-vez' : 'c5-feito'}><Ponto estado={acontecendo ? 'agora' : 'feito'} /><NaInternet e={e} rotulo="" viva={acontecendo} aoAbrir={aoAbrirInternet} /></Linha>
+        return <Linha key={e.id} nova={viva} className={cn('c5-so-texto', acontecendo ? 'c5-da-vez' : 'c5-feito')}><NaInternet e={e} rotulo="" viva={acontecendo} aoAbrir={aoAbrirInternet} /></Linha>
       })}
     </ul>
   )
@@ -168,7 +176,7 @@ function EtapaNaLista({ texto, estado, viva, atraso, children, tem }: { texto: s
   )
 }
 
-export function Atividade({ plano, trilha, web, emAndamento, suaVez, inicioEm, fimEm, motivoDoFim, recusadas = 0, letras = 0, conferindo = false, aoAbrirInternet }: {
+export function Atividade({ plano, trilha, web, emAndamento, suaVez, inicioEm, fimEm, motivoDoFim, recusadas = 0, letras = 0, conferindo = false, aoAbrirInternet, aoAbrirEtapa, aoAdiantarEtapa }: {
   plano: EtapaDoPlano[]
   trilha: ItemDaTrilha[]
   /** O que ele fez na internet: aparece dentro da etapa em que aconteceu. */
@@ -188,6 +196,8 @@ export function Atividade({ plano, trilha, web, emAndamento, suaVez, inicioEm, f
   /** O texto está pronto e falta a conferência dos valores. */
   conferindo?: boolean
   aoAbrirInternet?: () => void
+  aoAbrirEtapa?: (id: string) => void
+  aoAdiantarEtapa?: (id: string, pronta: boolean) => void
 }) {
   const [aberto, setAberto] = useState<boolean | null>(null)
   const idCorpo = useId()
@@ -217,7 +227,8 @@ export function Atividade({ plano, trilha, web, emAndamento, suaVez, inicioEm, f
   // Com a resposta engrenada, a lista dá lugar ao texto. A frase curta entre duas consultas não a fecha.
   // O que já está escrito na lista aberta não se repete na linha de cima.
   const naLista = plano.length > 1 && (fazendoAgora !== null || webDeAgora !== undefined)
-  const mostrar = aberto ?? (motivoDoFim === 'erro' || (emAndamento && letras < LETRAS_DA_RESPOSTA))
+  // Detalhe das etapas (22/12): trabalhando, fica só a linha de cima com a etapa de agora; a lista abre quando a pessoa pede.
+  const mostrar = aberto ?? motivoDoFim === 'erro'
   const avisos = trilha.filter((x): x is Extract<ItemDaTrilha, { tipo: 'aviso' }> => x.tipo === 'aviso')
   const revisao = trilha.find((x) => x.tipo === 'revisao')
   // Auditoria de UX (17/12, L4): com plano, o título diz quanto falta ("Etapa 2 de 4").
@@ -245,7 +256,7 @@ export function Atividade({ plano, trilha, web, emAndamento, suaVez, inicioEm, f
     const semItem = i === (iAgora >= 0 ? iAgora : plano.length - 1) ? semLugar : []
     return {
       tem: semItem.length > 0 || daqui.some((x) => (x.tipo === 'etapa' && (plano.length > 0 || x.seq !== fazendoAgora || webDeAgora !== undefined)) || x.tipo === 'passo' || x.tipo === 'mensagem'),
-      lista: <OQueFez trilha={daqui} web={naInternet} semItem={semItem} agora={fazendoAgora} noTopo={plano.length === 0} viva={emAndamento} recusadas={seqRecusados} aoAbrirInternet={aoAbrirInternet} />,
+      lista: <OQueFez trilha={daqui} web={naInternet} semItem={semItem} agora={fazendoAgora} noTopo={plano.length === 0} viva={emAndamento} recusadas={seqRecusados} aoAbrirInternet={aoAbrirInternet} aoAbrirEtapa={aoAbrirEtapa} aoAdiantarEtapa={aoAdiantarEtapa} />,
     }
   }
   const antes = dentro(-1)

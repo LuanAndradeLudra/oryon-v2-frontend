@@ -20,6 +20,7 @@ import { areaDaRota } from '@/components/support/supportModel'
 import { acompanharLista, copilotoApi, type ResumoDaConversa } from './api'
 import { Conversa } from './Conversa'
 import { agruparPorData, conversaParaRetomar, usePodeVerCopiloto } from './acesso'
+import { tomarConversaAoLado } from './Navegacao'
 import { IconeTresPontos, Marca } from './Marca'
 import { NOME_DO_COPILOTO } from './nome'
 import { EsperandoVoce } from './Pendencias'
@@ -419,6 +420,9 @@ function ConteudoDoPainel({ aoFechar }: { aoFechar: () => void }) {
     if (!isOpen || procurou.current) return
     procurou.current = true
     if (preloadedMessage) return
+    // Navegação (22/12): a pessoa saiu da tela do Copiloto para a tela que ele abriu; a conversa segue aqui ao lado.
+    const aoLado = tomarConversaAoLado()
+    if (aoLado) { setConversaId(aoLado); return }
     copilotoApi.conversas().then((p) => setConversaId(conversaParaRetomar(p.conversas))).catch(() => undefined)
   }, [isOpen, preloadedMessage])
 

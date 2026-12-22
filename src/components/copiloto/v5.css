@@ -697,3 +697,18 @@
   .c5 * { scrollbar-width:thin; }
   .c5 .genui-exemplos { scrollbar-width:none; }
 }
+
+/* Detalhe das etapas (22/12): na conversa, a etapa é só o nome, em cinza; o clique abre o painel de atividade nela. */
+.c5-etapas li.c5-so-texto > .c5-l { gap:0; }
+.c5-etapa-ln { max-width:100%; color:inherit; text-align:left; border-radius:var(--r-sm); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; transition:color var(--dur-1) ease; }
+.c5-etapa-ln:hover, .c5-etapa-ln:focus-visible { color:var(--tx2); }
+
+/* Navegação (22/12): o cartão da tela que o Copiloto abriu ("Abri Conversas · fila · …") ou o botão da que ele sugere. */
+.c5-nav { display:flex; align-items:center; gap:8px; flex-wrap:wrap; align-self:flex-start; max-width:100%; font-size:13px; }
+.c5-nav-feito { color:var(--tx3); }
+.c5-nav-bt { display:inline-flex; align-items:center; gap:6px; max-width:100%; min-width:0; }
+.c5-nav-bt bdi { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.c5-nav-de-novo { color:var(--tx2); border-radius:var(--r-sm); transition:color var(--dur-1) ease; }
+.c5-nav-de-novo:hover, .c5-nav-de-novo:focus-visible { color:var(--tx); }
+.c5-nav-de-novo svg { color:var(--tx3); }
+.c5-nav-sem { flex-basis:100%; font-size:12px; color:var(--tx3); }

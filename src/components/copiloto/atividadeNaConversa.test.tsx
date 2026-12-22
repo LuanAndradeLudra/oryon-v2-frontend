@@ -18,7 +18,7 @@ describe('dentro da conversa', () => {
     render(<MemoryRouter><Conversa conversaId="c1" aoMudarConversa={() => {}} /></MemoryRouter>)
     return g
   }
-  const painel = () => screen.queryByRole('region', { name: 'O que o Copiloto fez na internet' })
+  const painel = () => screen.queryByRole('region', { name: 'O que o Copiloto fez' })
   it('abre sozinho no pedido ao vivo com espaço ao lado; fechado, não volta sozinho, e o botão reabre', async () => {
     const g = await abrirConversa(true)
     await g.emitir(['turno', { pedido: 'Pesquise', agente: 'avancado' }])

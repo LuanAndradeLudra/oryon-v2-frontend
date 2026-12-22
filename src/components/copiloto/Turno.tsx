@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
 import type { DecisaoDaPessoa, DetalheDaAvaliacao, NotaDaResposta } from './api'
 import { Atividade } from './Atividade'
 import { BotaoDasFontes } from './PainelDeAtividade'
+import { CartaoDeNavegacao } from './Navegacao'
 import { BotoesDeAvaliacao, PerguntaDoMotivo } from './Avaliacao'
 import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
 import { CartaoPerguntas, type RespostaDoCartao } from './CartaoPerguntas'
@@ -62,7 +63,9 @@ export interface AcoesDoTurno {
   /** Abre o arquivo gerado na folha ao lado (só os que têm visualizador: PDF, HTML, imagem). */
   abrirArquivo?: (a: ArquivoDoCopiloto) => void
   /** Abre ou fecha o painel de atividade deste pedido (21/12). */
-  abrirAtividade?: (seq: number) => void
+  abrirAtividade?: (seq: number, etapa?: string) => void
+  /** O detalhe da etapa começa a vir antes do clique (o mouse em cima). */
+  adiantarEtapa?: (id: string, pronta: boolean) => void
   /** Onda 6, §4: abre o documento em blocos na folha ao lado. */
   abrirDocumento?: (d: DocumentoNaTela) => void
   /** Visual v5: editar o pedido e começar uma nova versão da conversa daqui. */
@@ -240,7 +243,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
       <div className="c5-turno c5-entra">
         {t.rotina && <SeloDaRotina />}
         {t.ponto && <PontoDaConversa p={t.ponto} />}
-        {!t.naoComecou && <Atividade plano={t.plano} trilha={trilha} emAndamento={emAndamento} suaVez={suaVez} inicioEm={t.inicioEm} fimEm={t.fimEm} motivoDoFim={t.fim?.motivo ?? null} aoVivo={ultimo} recusadas={t.aprovacoes.filter((a) => a.estado === 'recusada' && !a.naoFeita).length} web={t.web} letras={resposta.reduce((a, m) => a + m.texto.length, 0) + aoVivo.reduce((a, v) => a + v.texto.length, 0)} conferindo={conferindo} aoAbrirInternet={() => acoes.abrirAtividade?.(t.seq)} />}
+        {!t.naoComecou && <Atividade plano={t.plano} trilha={trilha} emAndamento={emAndamento} suaVez={suaVez} inicioEm={t.inicioEm} fimEm={t.fimEm} motivoDoFim={t.fim?.motivo ?? null} aoVivo={ultimo} recusadas={t.aprovacoes.filter((a) => a.estado === 'recusada' && !a.naoFeita).length} web={t.web} letras={resposta.reduce((a, m) => a + m.texto.length, 0) + aoVivo.reduce((a, v) => a + v.texto.length, 0)} conferindo={conferindo} aoAbrirInternet={() => acoes.abrirAtividade?.(t.seq)} aoAbrirEtapa={acoes.abrirAtividade ? (id) => acoes.abrirAtividade?.(t.seq, id) : undefined} aoAdiantarEtapa={acoes.adiantarEtapa} />}
         {t.naoComecou && <FaixaNaoComecou n={t.naoComecou} podeTentar={ultimo} aoTentar={() => acoes.repetir(t.pedido, t.anexos.map((x) => x.id).filter(Boolean))} />}
         {t.entrega && <EntregaRevisadaNaTela e={t.entrega} emAndamento={emAndamento} />}
         {t.formularios?.map((f) => <CartaoDoFormulario key={f.id} f={f} chamar={acoes.chamarDoFormulario} />)}
@@ -264,6 +267,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
           }} />
         ))}
 
+        {(t.navegacoes ?? []).map((n) => <CartaoDeNavegacao key={n.usoId} n={n} />)}
         {t.web && !emAndamento && <BotaoDasFontes a={t.web} aberta={atividadeAberta} aoAbrir={() => acoes.abrirAtividade?.(t.seq)} />}
 
         {(resposta.length > 0 || t.fim) && soltos.map((d) => <Desenho key={d.id} id={d.id} />)}

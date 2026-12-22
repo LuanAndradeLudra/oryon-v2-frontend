@@ -19,6 +19,8 @@ const etapa = (nome: string) => screen.getByRole('button', { name: nome }).close
 describe('a lista de execuções', () => {
   it('cada consulta fica dentro da etapa em que aconteceu, e a da vez está no gerúndio', () => {
     render(tela(montar(['turno', { pedido: 'x' }], ['mensagem', { texto: 'Vou olhar.' }], plano('fazendo', 'pendente', 'pendente'), usou('a', 'Consultou a equipe'), ['resultado', { usoId: 'a' }], plano('feito', 'fazendo', 'pendente'), usou('b', 'Leu as metas'))))
+    // Trabalhando, a lista começa fechada (22/12); a pessoa abre.
+    fireEvent.click(screen.getByRole('button', { name: /Etapa 2 de 3/ }))
     expect(within(etapa('Etapa A')).getByText('Consultou a equipe')).toBeTruthy()
     expect(within(etapa('Etapa B')).getByText('Lendo as metas')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Etapa A' }).getAttribute('aria-expanded')).toBe('false')
@@ -45,13 +47,20 @@ describe('a lista de execuções', () => {
     expect(abrirAtividade).toHaveBeenCalledWith(1)
     expect(screen.queryByText('Pesquisou na internet')).toBeNull()
   })
-  it('a lista recolhe quando a resposta engrena, e a frase curta entre consultas não a fecha', () => {
+  it('trabalhando, fica só a linha de cima; a lista abre quando a pessoa pede (detalhe das etapas, 22/12)', () => {
     const cab = () => screen.getByRole('button', { name: /Etapa 1 de 2/ })
-    const base: Array<[string, Record<string, unknown>]> = [['turno', { pedido: 'x' }], plano('fazendo', 'pendente'), usou('a', 'Consultou a equipe')]
-    const { rerender } = render(tela(montar(...base, ['mensagem', { texto: 'Agora comparo.' }])))
-    expect(cab().getAttribute('aria-expanded')).toBe('true')
-    rerender(tela(montar(...base, ['mensagem', { texto: 'palavra '.repeat(40) }])))
+    render(tela(montar(['turno', { pedido: 'x' }], plano('fazendo', 'pendente'), usou('a', 'Consultou a equipe'), ['mensagem', { texto: 'Agora comparo.' }])))
     expect(cab().getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(cab())
+    expect(cab().getAttribute('aria-expanded')).toBe('true')
+  })
+  it('na conversa a etapa é só o nome, sem contagem; o clique abre o painel nela', () => {
+    const { container } = render(tela(montar(['turno', { pedido: 'x' }], usou('a', 'Consultou a equipe'), ['resultado', { usoId: 'a' }], usou('b', 'Consultou a equipe'), ['resultado', { usoId: 'b' }], usou('c', 'Leu as metas'), ['resultado', { usoId: 'c' }], ['mensagem', { texto: 'Pronto.' }], ['fim_turno', { motivo: 'end_turn' }])))
+    fireEvent.click(screen.getByRole('button', { name: /Concluído/ }))
+    expect(container.textContent).not.toContain('×')
+    expect(container.querySelectorAll('.c5-fez .c5-p')).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Consultou a equipe' }))
+    expect(abrirAtividade).toHaveBeenLastCalledWith(1, 'a')
   })
   it('a frase antes de o plano andar é andamento; no fim do pedido, a última mensagem é sempre a resposta', () => {
     const evs: Array<[string, Record<string, unknown>]> = [['turno', { pedido: 'x' }], ['mensagem', { texto: 'Vou ver.' }], plano('fazendo')]

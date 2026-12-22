@@ -138,6 +138,11 @@ export function CopilotProvider({ children }: { children: ReactNode }) {
   )
 }
 
+/** O mesmo contexto, sem exigir o provedor (o Copiloto também roda fora do app, na prévia e nos testes). */
+export function useCopilotContextOpcional() {
+  return useContext(CopilotContext)
+}
+
 export function useCopilotContext() {
   const ctx = useContext(CopilotContext)
   if (!ctx) throw new Error('useCopilotContext must be used inside CopilotProvider')
