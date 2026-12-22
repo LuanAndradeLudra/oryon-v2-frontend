@@ -43,6 +43,17 @@ export const MONTANDO = 'montando'
 export const GLOBAIS: ReadonlySet<string> = new Set([
   'Math', 'Number', 'String', 'Array', 'Boolean', 'Object', 'undefined', 'NaN', 'Infinity', 'isNaN', 'parseInt', 'parseFloat', 'useState', 'h', 'md',
 ])
+/**
+ * As funções da calculadora (`calcular`) que valem também numa conta do texto (`{parte(9, 26)}%`): o modelo usa os mesmos nomes
+ * nos dois lugares (bancada de 22/12: a conta ficava crua na tela). Não são nomes reservados: a resposta pode declarar `media`.
+ */
+export const FUNCOES_DE_CONTA: ReadonlySet<string> = new Set(['soma', 'media', 'mediana', 'min', 'max', 'arred', 'variacao', 'parte', 'vezes'])
+/** A conta escrita à brasileira (× ÷, 3.200 de milhar, 0,85 de decimal), sem texto entre aspas, vira conta de código. */
+export function contaABrasileira(fonte: string): string | null {
+  if (/["'`]/.test(fonte) || !/[×÷]|\d,\d|\d\.\d{3}(?!\d)/.test(fonte)) return null
+  const t = fonte.replace(/×/g, '*').replace(/÷/g, '/').replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1').replace(/(\d),(\d)/g, '$1.$2')
+  return t !== fonte ? t : null
+}
 const PROIBIDOS = /^(?:constructor|__proto__|prototype|__defineGetter__|__defineSetter__|__lookupGetter__|__lookupSetter__|caller|callee|arguments)$/
 /** Só o que está aqui passa: construção nova da linguagem nasce proibida. */
 const PERMITIDOS: ReadonlySet<string> = new Set([
@@ -142,7 +153,7 @@ function recusa(n: NoJs, nomes: ReadonlySet<string>): string | null {
     return null
   }
   if (n.type === 'TemplateElement') return null
-  if (n.type === 'Identifier') return nomes.has(n.name) && !PROIBIDOS.test(n.name) ? null : `nome desconhecido: ${String(n.name).slice(0, 40)}`
+  if (n.type === 'Identifier') return (nomes.has(n.name) || FUNCOES_DE_CONTA.has(n.name)) && !PROIBIDOS.test(n.name) ? null : `nome desconhecido: ${String(n.name).slice(0, 40)}`
   if (n.type === 'MemberExpression') {
     if (!n.computed && (n.property.type !== 'Identifier' || PROIBIDOS.test(n.property.name))) return 'nome proibido'
     return recusa(n.object, nomes) ?? (n.computed ? recusa(n.property, nomes) : null)
@@ -471,10 +482,12 @@ export function compilar(entrada: string, { aoVivo = false }: { aoVivo?: boolean
       const raiz = (parse(`(${cod}\n)`, { ecmaVersion: 2022 }) as NoJs).body[0]?.expression as NoJs | undefined
       if (!raiz) return avisar('vazio')
       const m = recusa(raiz, nomes)
-      return m ? avisar(m) : { cod: `(${cod})`, no: raiz }
+      if (!m) return { cod: `(${cod})`, no: raiz }
+      const br = reparo ? null : contaABrasileira(fonte)
+      return br ? expressao(br, onde, { calado, reparo: true, nivel }) ?? avisar(m) : avisar(m)
     } catch (e) {
-      // Chave de JSX dentro de um dado (`valor:{60 - 28}`), o engano mais comum: tenta uma vez como conta.
-      const outro = reparo ? fonte : fonte.replace(/:\s*\{([^{}:,"'`]+)\}/g, ':($1)')
+      // Chave de JSX dentro de um dado (`valor:{60 - 28}`), o engano mais comum: tenta uma vez como conta. Depois, a conta à brasileira.
+      const outro = reparo ? fonte : (contaABrasileira(fonte) ?? fonte.replace(/:\s*\{([^{}:,"'`]+)\}/g, ':($1)'))
       return outro !== fonte ? expressao(outro, onde, { calado, reparo: true, nivel }) : avisar(e instanceof Error ? e.message.slice(0, 80) : 'erro')
     }
   }

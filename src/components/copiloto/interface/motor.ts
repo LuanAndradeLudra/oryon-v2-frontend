@@ -6,7 +6,7 @@
 
 import { CAMPOS_LIDOS, CONTRATOS, mesmoPapel } from './contrato'
 import { normalizar, pecaDaSobra } from './normalizar'
-import { filhosDe, GLOBAIS, type Compilada, type NoDaFonte, type NoJs, type ValorDaProp } from './compilador'
+import { filhosDe, FUNCOES_DE_CONTA, GLOBAIS, type Compilada, type NoDaFonte, type NoJs, type ValorDaProp } from './compilador'
 
 /** A peça montada: o que `h(…)` e `md(…)` devolvem. `i`: o elemento, na ordem em que abre no texto (só os que não vêm de uma lista). */
 export type Peca = { t: string | null; p: Record<string, unknown>; f: Peca[]; i?: number; vem?: true } | { m: string }
@@ -250,6 +250,26 @@ class Avaliador {
     }
     return null
   }
+  /** As funções da calculadora, com o mesmo sentido de `calcular`: porcentagem e "vezes" com uma casa. */
+  private contaDaCalculadora(nome: string, a: unknown[]): number {
+    const lista = (): number[] => (a.length === 1 && Array.isArray(a[0]) ? a[0] : a).map((x) => this.numero(x))
+    const dividir = (x: number, y: number): number => { if (!y) throw new NaoSei('divisão por zero'); return x / y }
+    const umaCasa = (x: number): number => Math.round(x * 10) / 10
+    const xs = nome === 'arred' || nome === 'variacao' || nome === 'parte' || nome === 'vezes' ? [] : lista()
+    if (nome !== 'arred' && nome !== 'variacao' && nome !== 'parte' && nome !== 'vezes' && !xs.length) throw new NaoSei(nome)
+    switch (nome) {
+      case 'soma': return xs.reduce((s, x) => s + x, 0)
+      case 'media': return xs.reduce((s, x) => s + x, 0) / xs.length
+      case 'mediana': { const o = [...xs].sort((x, y) => x - y); const m = Math.floor(o.length / 2); return o.length % 2 ? o[m] : (o[m - 1] + o[m]) / 2 }
+      case 'min': return Math.min(...xs)
+      case 'max': return Math.max(...xs)
+      case 'arred': { const casas = a.length > 1 ? this.numero(a[1]) : 0; if (!Number.isInteger(casas) || casas < 0 || casas > 6) throw new NaoSei('arred'); return Math.round(this.numero(a[0]) * 10 ** casas) / 10 ** casas }
+      case 'variacao': return umaCasa(dividir(this.numero(a[1]) - this.numero(a[0]), Math.abs(this.numero(a[0]))) * 100)
+      case 'parte': return umaCasa(dividir(this.numero(a[0]), this.numero(a[1])) * 100)
+      case 'vezes': return umaCasa(dividir(this.numero(a[0]), this.numero(a[1])))
+      default: throw new NaoSei(nome)
+    }
+  }
   private chamada(n: NoJs, e: Escopo): unknown {
     const args = (): unknown[] => (n.arguments as NoJs[]).flatMap((a) => {
       if (a.type !== 'SpreadElement') return [this.avaliar(a, e)]
@@ -258,6 +278,7 @@ class Avaliador {
       return v
     })
     const c = n.callee as NoJs
+    if (c.type === 'Identifier' && FUNCOES_DE_CONTA.has(c.name) && !e.has(c.name) && !this.raiz.has(c.name)) return this.contaDaCalculadora(c.name, args())
     if (c.type === 'Identifier' && GLOBAIS.has(c.name) && !e.has(c.name)) {
       const antes = this.lendo
       if (c.name === 'md') this.lendo = true
