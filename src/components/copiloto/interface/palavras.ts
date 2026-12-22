@@ -2,7 +2,7 @@
 // mesmo arquivo vive no agent-server e no app (ver `compilador.ts`).
 
 import { compilar, GEOMETRIA, MONTANDO, type Compilada } from './compilador'
-import { CONTRATOS, type Campos } from './contrato'
+import { CONTRATOS, tipoDoBotao, type Campos } from './contrato'
 import { comUnidade } from './normalizar'
 import { montar, numeroEscrito, SEM_CONTA, type Peca } from './motor'
 
@@ -111,7 +111,12 @@ function asLinhasDe(n: Peca, cercas: readonly string[]): string[] {
     case 'slider': return [`- ${str(p.rotulo)}: ${comUnidade((q) => valor(p.valor, q), undefined, p.sufixo)} (a pessoa pode mudar)`]
     case 'choice': return [`- ${str(p.rotulo) || 'Opções'}: ${(Array.isArray(p.opcoes) ? p.opcoes : []).map((o) => str(o && typeof o === 'object' ? (o as Record<string, unknown>).rotulo : o)).join(', ')}`]
     case 'checkbox': return [`- [ ] ${str(p.rotulo)}${p.detalhe ? ` (${str(p.detalhe)})` : ''}`]
-    case 'button': return typeof p.pedido === 'string' ? [`- Posso fazer: ${dentro().join(' ') || p.pedido}`] : []
+    case 'button': {
+      const b = tipoDoBotao(p)
+      if (b?.tipo === 'fonte') return [`- Abrir a tela da fonte ${b.fonte}`]
+      if (b?.tipo === 'acao') return [`- Posso preparar, para a sua aprovação: ${dentro().join(' ') || b.pedido}`]
+      return b?.tipo === 'leitura' || b?.tipo === 'producao' ? [`- Posso fazer: ${dentro().join(' ') || b.pedido}`] : []
+    }
     case 'cerca': return typeof p.n === 'number' && cercas[p.n] ? [cercas[p.n]] : []
     case 'divider': case 'icon': case MONTANDO: return []
     case 'svg': return [`(Desenho${p.alt ? `: ${str(p.alt)}` : ''})`, ...(n.f.length ? [dentro().join(' · ')] : []), ...(cita ? [cita.trim()] : [])].filter(Boolean)

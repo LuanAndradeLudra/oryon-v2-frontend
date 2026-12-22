@@ -32,7 +32,7 @@ export const CATALOGO: Readonly<Record<string, readonly string[]>> = {
   ...PROPS_DO_CONTRATO,
   line: [...PROPS_DO_CONTRATO.line, 'x1', 'y1', 'x2', 'y2', 'arrow', ...DO_TRACO], message: [],
   slider: ['rotulo', 'valor', 'aoMudar', 'min', 'max', 'passo', 'sufixo'], choice: ['rotulo', 'valor', 'aoMudar', 'opcoes'],
-  checkbox: ['rotulo', 'detalhe', 'valor', 'aoMudar'], button: ['aoClicar', 'pedido', 'abrir'],
+  checkbox: ['rotulo', 'detalhe', 'valor', 'aoMudar'], button: ['aoClicar', 'pedido', 'abrir', 'fonte', 'acao'],
   // Só a tela escreve esta: o lugar de um bloco ou de um artefato no meio da resposta.
   cerca: ['n'],
 }

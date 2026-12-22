@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from 'react'
 import { fmt } from './contexto'
+import { telaDoBotao, type TelaDoBotao } from './contrato'
 
 export type Props = Record<string, unknown>
 export const css = (o: Record<string, string>) => o as CSSProperties
@@ -19,17 +20,16 @@ export const cor = (i: number) => `var(--ui-d${(i % 5) + 1})`
 /** Um número para o texto: a chave guardada no navegador não leva o que está escrito. */
 export const resumo = (t: string): string => { let h = 5381; for (let i = 0; i < t.length; i += 1) h = (h * 33 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36) }
 
-/** As telas do app que a resposta pode abrir. Nome fora da lista não vira botão. */
-const TELAS: Readonly<Record<string, string>> = {
-  inicio: '/home', dashboard: '/dashboard', conversas: '/conversations', contatos: '/contacts', funis: '/pipelines', campanhas: '/campaigns',
-  planos: '/planos', agentes: '/agents', equipe: '/team', automacoes: '/automations', configuracoes: '/settings', suporte: '/support',
-}
-const NOMES_DAS_TELAS: Readonly<Record<string, string>> = {
-  inicio: 'Início', dashboard: 'Dashboard', conversas: 'Conversas', contatos: 'Contatos', funis: 'Funis', campanhas: 'Campanhas',
-  planos: 'Planos', agentes: 'Agentes', equipe: 'Equipe', automacoes: 'Automações', configuracoes: 'Configurações', suporte: 'Suporte',
+/** A rota e o nome de cada tela que `abrir` alcança (a lista é a do contrato: tela nova lá pede a rota aqui). Fora dela, não vira botão. */
+const TELAS: Readonly<Record<TelaDoBotao, { rota: string; nome: string }>> = {
+  inicio: { rota: '/home', nome: 'Início' }, dashboard: { rota: '/dashboard', nome: 'Dashboard' }, conversas: { rota: '/conversations', nome: 'Conversas' },
+  contatos: { rota: '/contacts', nome: 'Contatos' }, funis: { rota: '/pipelines', nome: 'Funis' }, campanhas: { rota: '/campaigns', nome: 'Campanhas' },
+  planos: { rota: '/planos', nome: 'Planos' }, agentes: { rota: '/agents', nome: 'Agentes' }, equipe: { rota: '/team', nome: 'Equipe' },
+  automacoes: { rota: '/automations', nome: 'Automações' }, configuracoes: { rota: '/settings', nome: 'Configurações' }, suporte: { rota: '/support', nome: 'Suporte' },
 }
 /** "funis" → "Abrir Funis": o botão diz para onde vai. */
-export const abrirTela = (v: unknown): string => { const t = str(v).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return Object.hasOwn(NOMES_DAS_TELAS, t) ? `Abrir ${NOMES_DAS_TELAS[t]}` : 'Abrir' }
+export const abrirTela = (v: unknown): string => { const t = telaDoBotao(str(v)); return t ? `Abrir ${TELAS[t].nome}` : 'Abrir' }
+export const telaDe = (v: unknown): string | null => { const t = telaDoBotao(str(v)); return t ? TELAS[t].rota : null }
 const MAX_DO_ROTULO = 44
 const SOLTAS = /\s+(?:de|do|da|dos|das|para|pra|com|e|ou|o|a|os|as|em|no|na|nos|nas|um|uma|por|que)$/i
 /**
@@ -44,9 +44,13 @@ export function rotuloDoPedido(pedido: string): string {
   for (let antes = ''; antes !== curto;) { antes = curto; curto = curto.replace(SOLTAS, '') }
   return curto
 }
-export const telaDe = (v: unknown): string | null => {
-  const t = str(v).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-  return Object.hasOwn(TELAS, t) ? TELAS[t] : null
+/**
+ * O rótulo do botão da fonte, feito aqui e nunca pelo modelo (L5): o nome da leitura, cortado como o do pedido. O período e
+ * o filtro que a tela não aplica vão na dica.
+ */
+export function rotuloDaFonte(rotulo: string): string {
+  const r = `Abrir ${rotulo.replace(/\s+/g, ' ').trim()}`
+  return r.length <= MAX_DO_ROTULO ? r : r.slice(0, MAX_DO_ROTULO + 1).replace(/\s+\S*$/, '').replace(SOLTAS, '')
 }
 /** "Horário das 7h às 13h" → 6. Nulo: não dá para saber. */
 export function horasDe(v: unknown): number | null {

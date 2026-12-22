@@ -172,6 +172,16 @@ export interface Conferencia {
   fontes: FonteDaConferencia[]
   /** Onda 4, §6 (ausente no gateway de antes: lista vazia). */
   sentido: PontoAConferir[]
+  /**
+   * Auditoria de 22/12 (2.1): o que o verificador do fim do turno ainda acha na resposta depois da reescrita, e o número da
+   * web fora do fato do link. A garantia, o problema e a correção, quando o código sabe. Ausente no gateway de antes: vazia.
+   */
+  achados: AchadoDaConferencia[]
+}
+export interface AchadoDaConferencia {
+  g: string
+  problema: string
+  correcao?: string
 }
 
 /** O evento `ponto` (onda 4, §2.4): o que a conversa levou ao continuar numa sessão nova do provedor. */
@@ -382,7 +392,20 @@ function lerConferencia(ev: EventoDaTrilha): Conferencia {
       ...(f?.filtros ? { filtros: lerFiltros(f.filtros) } : {}),
     })).filter((f) => f.rotulo),
     sentido: lerSentido(ev.sentido),
+    achados: lerAchados(ev.achados),
   }
+}
+
+/** O código da garantia ("G1", "G14"): o resto é texto do gateway, curto e sem invisível. */
+const GARANTIA = /^G\d{1,2}L?$/
+function lerAchados(v: unknown): AchadoDaConferencia[] {
+  if (!Array.isArray(v)) return []
+  return v.flatMap((x: unknown) => {
+    const { g, problema, correcao } = (x ?? {}) as Record<string, unknown>
+    if (typeof g !== 'string' || !GARANTIA.test(g) || typeof problema !== 'string' || !problema.trim()) return []
+    const certo = typeof correcao === 'string' && correcao.trim() ? { correcao: limpo(correcao.trim(), MAIOR_TRECHO) } : {}
+    return [{ g, problema: limpo(problema.trim(), MAIOR_TRECHO), ...certo }]
+  }).slice(0, MAIS_PONTOS)
 }
 
 function semOBloco(parcial: TurnoNaTela['parcial'], bloco: unknown): TurnoNaTela['parcial'] {

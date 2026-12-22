@@ -95,6 +95,51 @@ export const CONTRATOS: Readonly<Record<string, Contrato>> = {
   goal: { planta: 'cartao', props: { ...MOLDURA, valor: D, meta: D, base: D, rotulo: T, formato: F } },
 }
 
+// ─── O botão (auditoria de 22/12, L5): cada tipo leva a algo que existe, e cada um tem a sua garantia ────────
+// - `fonte="F2"` abre a tela da fonte com os filtros dela; o rótulo é da tela, nunca do modelo;
+// - `acao="preparar_…"` com `pedido` prepara uma mudança, que a pessoa aprova no cartão (o gateway confere a ferramenta);
+// - `pedido` de leitura ("Liste…") só sobre o que tem ferramenta e a resposta não disse faltar (G8); o de produção
+//   ("Escreva…") só coerente com a conclusão (G9);
+// - `abrir` abre uma tela inteira, sem filtro.
+// O botão sem tipo válido não quebra a resposta: cai no tipo seguinte que valer, ou some.
+
+/** As telas que `abrir` alcança. */
+export const TELAS_DO_BOTAO = ['inicio', 'dashboard', 'conversas', 'contatos', 'funis', 'campanhas', 'planos', 'agentes', 'equipe', 'automacoes', 'configuracoes', 'suporte'] as const
+export type TelaDoBotao = (typeof TELAS_DO_BOTAO)[number]
+/** O pedido que lê dados: a garantia dele é haver ferramenta e a resposta não ter dito que o dado falta. */
+export const PEDIDO_DE_LEITURA = /^\s*(?:liste|listar|mostre|mostrar|me mostra|ver|veja|leia|ler|abra|abrir|traga|trazer|busque|buscar|consulte|consultar|quais|quem|quantos|quantas)\b/i
+const CODIGO_DA_FONTE = /^F0*([1-9]\d{0,2})$/
+const NOME_DO_PREPARO = /^preparar_[a-z_]{3,60}$/
+const MAX_DO_PEDIDO = 600
+
+export type BotaoComTipo =
+  | { tipo: 'fonte'; fonte: string }
+  | { tipo: 'acao'; acao: string; pedido: string }
+  | { tipo: 'leitura' | 'producao'; pedido: string }
+  | { tipo: 'abrir'; tela: TelaDoBotao }
+
+const semAcento = (v: string): string => v.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+/** A tela de `abrir` ("Automações" vale "automacoes"), ou nula. */
+export const telaDoBotao = (v: unknown): TelaDoBotao | null => {
+  const t = typeof v === 'string' ? semAcento(v) : ''
+  return (TELAS_DO_BOTAO as readonly string[]).includes(t) ? (t as TelaDoBotao) : null
+}
+
+/**
+ * O tipo do botão pelo que o modelo escreveu, na ordem fonte, ação, pedido, tela. `valeFonte`: a fonte existe no turno
+ * (sem ela, vale só o formato "F2"). Nulo: nenhum tipo vale, e o botão some.
+ */
+export function tipoDoBotao(p: Readonly<Record<string, unknown>>, valeFonte: (codigo: string) => boolean = () => true): BotaoComTipo | null {
+  const pedido = typeof p.pedido === 'string' ? p.pedido.replace(/\s+/g, ' ').trim().slice(0, MAX_DO_PEDIDO) : ''
+  const m = typeof p.fonte === 'string' ? CODIGO_DA_FONTE.exec(p.fonte.trim().toUpperCase()) : null
+  if (m && valeFonte(`F${m[1]}`)) return { tipo: 'fonte', fonte: `F${m[1]}` }
+  const acao = typeof p.acao === 'string' ? p.acao.trim() : ''
+  if (pedido && NOME_DO_PREPARO.test(acao)) return { tipo: 'acao', acao, pedido }
+  if (pedido) return { tipo: PEDIDO_DE_LEITURA.test(pedido) ? 'leitura' : 'producao', pedido }
+  const tela = telaDoBotao(p.abrir)
+  return tela ? { tipo: 'abrir', tela } : null
+}
+
 /** O nome que o modelo traz de outras bibliotecas, ou de outra peça da casa, para o mesmo papel. Vale o primeiro que a peça tiver. */
 const PAPEIS: ReadonlyArray<{ campos: readonly string[]; apelidos: readonly string[] }> = [
   { campos: ['titulo', 'rotulo', 'nome', 'dia'], apelidos: ['title', 'label', 'name', 'texto', 'text', 'item', 'etapa', 'categoria'] },

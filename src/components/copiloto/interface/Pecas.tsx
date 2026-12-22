@@ -11,12 +11,13 @@ import { avisar } from '../avisos'
 import { ModalC5 } from '../Camada'
 import { Contem } from '../desenhoSeguro'
 import { emLinha } from '../markdown'
-import { SeloDeFonte } from '../SeloDeFonte'
+import { destinoDaFonte } from '../fontes'
+import { FontesDoTurno, SeloDeFonte } from '../SeloDeFonte'
 import { TextoRico } from '../TextoRico'
 import { emFundoCheio, estiloDaCaixa, estiloDoTexto, lugarDe, temAparencia, tinta } from './aparencia'
 import { MONTANDO } from './compilador'
 import { Cabe } from './Cabe'
-import { CONTRATOS } from './contrato'
+import { CONTRATOS, tipoDoBotao } from './contrato'
 import { MenuDaPeca } from './MenuDaPeca'
 import { Espera } from './movimento'
 import { Numero } from './Comuns'
@@ -29,7 +30,7 @@ import { useDeslizar, useLargura } from './medir'
 import { SEM_CONTA, type Peca } from './motor'
 import { PaletaDeCores } from './PaletaDeCores'
 import { Comparar, Escala, Etapas, Fluxo, LinhaDoTempo, Numeros, Simulador } from './Prontos'
-import { abrirTela, cor, css, funcao, lista, objetos, resumo, rotuloDoPedido, str, telaDe, tom, type Props } from './valores'
+import { abrirTela, cor, css, funcao, lista, objetos, resumo, rotuloDaFonte, rotuloDoPedido, str, telaDe, tom, type Props } from './valores'
 
 /** Sozinho, o número tem a própria moldura: o título e o período já estão nela. */
 const Dado = ({ p }: { p: Props }) => <Numeros p={{ dados: [doNumeroSolto({ ...p, titulo: undefined, sub: undefined })] }} />
@@ -138,13 +139,13 @@ function Passos({ p }: { p: Props }) {
   )
 }
 
-/** Abre uma tela do app. Fora do app (uma prévia sem rotas), o botão não aparece. */
-function Abrir({ rota, className, children }: { rota: string; className: string; children: ReactNode }) {
-  return useInRouterContext() ? <AbrirNoApp rota={rota} className={className}>{children}</AbrirNoApp> : null
+/** Abre uma tela do app. Fora do app (uma prévia sem rotas), o botão não aparece. `dica`: o que a tela vai mostrar. */
+function Abrir({ rota, className, dica, children }: { rota: string; className: string; dica?: string; children: ReactNode }) {
+  return useInRouterContext() ? <AbrirNoApp rota={rota} className={className} dica={dica}>{children}</AbrirNoApp> : null
 }
-function AbrirNoApp({ rota, className, children }: { rota: string; className: string; children: ReactNode }) {
+function AbrirNoApp({ rota, className, dica, children }: { rota: string; className: string; dica?: string; children: ReactNode }) {
   const ir = useNavigate()
-  return <button type="button" className={className} onClick={() => ir(rota)}>{children}<Icone nome="arrow-right" tamanho={14} /></button>
+  return <button type="button" className={className} title={dica} onClick={() => ir(rota)}>{children}<Icone nome="arrow-right" tamanho={14} /></button>
 }
 
 /** A cor de fundo que aguenta letra branca. */
@@ -234,14 +235,28 @@ function Marcar({ n }: { n: Exclude<Peca, { m: string }> }) {
   )
 }
 
+/**
+ * O botão do contrato (auditoria de 22/12, L5; `tipoDoBotao`): a fonte abre a tela dela com os filtros e o rótulo da tela; a
+ * ação manda o pedido que prepara a mudança, que a pessoa aprova no cartão; o pedido vai como fala da pessoa; `abrir`, a tela
+ * inteira. A fonte que o turno não tem (ou que ainda não chegou na conferência) cai no tipo seguinte; sem nenhum, o botão some.
+ */
 function Botao({ p, children }: { p: Props; children: ReactNode }) {
   const { pedir } = useContext(DaInterface)
-  const pedido = typeof p.pedido === 'string' ? p.pedido.trim() : ''
+  const { porCodigo } = useContext(FontesDoTurno)
+  const b = tipoDoBotao(p, (c) => Object.hasOwn(porCodigo, c))
   const clicar = funcao(p.aoClicar)
-  const rota = telaDe(p.abrir)
-  if (rota) return <Abrir rota={rota} className="c5-bt-sec">{children || abrirTela(p.abrir)}</Abrir>
-  if (!pedido && !clicar) return null
-  return <button type="button" className={pedido ? 'c5-bt-pri' : 'c5-bt-sec'} title={pedido || undefined} disabled={Boolean(pedido) && !pedir} onClick={() => (pedido ? pedir?.(pedido) : clicar!())}>{children || pedido}</button>
+  if (b?.tipo === 'fonte') {
+    const f = porCodigo[b.fonte]
+    const { href, semFiltro } = destinoDaFonte(f)
+    const dica = [f.rotulo, f.periodo, semFiltro.length && `abre sem filtro; filtre por ${semFiltro.join(', ')}`].filter(Boolean).join(' · ')
+    return <Abrir rota={href} className="c5-bt-sec" dica={dica}>{rotuloDaFonte(f.rotulo)}</Abrir>
+  }
+  if (b?.tipo === 'abrir') return <Abrir rota={telaDe(b.tela)!} className="c5-bt-sec">{children || abrirTela(b.tela)}</Abrir>
+  if (b) {
+    const dica = b.tipo === 'acao' ? `${b.pedido} (prepara a mudança; nada muda sem a sua aprovação)` : b.pedido
+    return <button type="button" className="c5-bt-pri" title={dica} disabled={!pedir} onClick={() => pedir?.(b.pedido)}>{children || rotuloDoPedido(b.pedido)}</button>
+  }
+  return clicar ? <button type="button" className="c5-bt-sec" onClick={() => clicar()}>{children}</button> : null
 }
 
 const soTexto = (f: readonly Peca[]): string => f.map((x) => ('m' in x ? x.m : soTexto(x.f))).join('')
