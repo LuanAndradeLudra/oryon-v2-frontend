@@ -120,6 +120,7 @@ function asLinhasDe(n: Peca, cercas: readonly string[]): string[] {
     }
     case 'cerca': return typeof p.n === 'number' && cercas[p.n] ? [cercas[p.n]] : []
     case 'divider': case 'icon': case MONTANDO: return []
+    case 'desenho': return [`(Desenho${p.titulo ? `: ${str(p.titulo)}` : ''})`]
     case 'svg': return [`(Desenho${p.alt ? `: ${str(p.alt)}` : ''})`, ...(n.f.length ? [dentro().join(' · ')] : []), ...(cita ? [cita.trim()] : [])].filter(Boolean)
     default: return dentro()
   }

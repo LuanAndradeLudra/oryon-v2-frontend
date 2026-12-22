@@ -815,6 +815,23 @@
     }
   })
 
+  // ─── oryon.pedir: um pedido novo ao Copiloto, só a partir de um clique ou tecla da pessoa ───────────────
+  // O desenho da conversa usa para o próximo passo ("Montar a escala com 4 pessoas"). Sem um gesto da pessoa logo antes, ou
+  // repetido em menos de 2 s, não manda nada: o código do desenho não gasta pedidos sozinho. O app confere de novo.
+  var ultimoGesto = 0
+  var ultimoPedido = 0
+  ;['pointerdown', 'keydown'].forEach(function (t) {
+    window.addEventListener(t, function (e) { if (e.isTrusted) ultimoGesto = Date.now() }, true)
+  })
+  function mandarPedido(texto) {
+    var agora = Date.now()
+    if (typeof texto !== 'string' || !texto.trim()) return false
+    if (agora - ultimoGesto > 1500 || agora - ultimoPedido < 2000) return false
+    ultimoPedido = agora
+    avisar({ tipo: 'mandar', texto: texto.replace(/\s+/g, ' ').trim().slice(0, 600) })
+    return true
+  }
+
   // ─── Em window.oryon (só leitura) ───────────────────────────────────────────
 
   var ui = Object.freeze({
@@ -828,6 +845,7 @@
     serie: function (a) { return pedir('serie', a) },
     distribuicao: function (a) { return pedir('distribuicao', a) },
     lista: function (a) { return pedir('lista', a) },
+    pedir: mandarPedido,
     ui: ui,
   })
   Object.defineProperty(window, 'oryon', { value: oryon, writable: false, configurable: false, enumerable: true })

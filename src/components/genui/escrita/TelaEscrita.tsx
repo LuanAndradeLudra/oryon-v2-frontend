@@ -35,10 +35,19 @@ interface Props {
   aoCorrigir?: (erro: string) => void
   /** No desenho do chat: os valores conferidos que o código usa (`window.oryonConferidos`). */
   conferidos?: readonly unknown[]
+  /** No desenho da resposta: `oryon.pedir` manda um pedido novo ao Copiloto. Sem ela, o pedido do desenho não vai. */
+  aoPedir?: (texto: string) => void
 }
 
-export function TelaEscrita({ codigo, leitor, titulo, aoCorrigir, conferidos }: Props) {
+/** Entre dois pedidos do mesmo desenho, no mínimo isto (o kit também segura). */
+const ENTRE_PEDIDOS_MS = 2000
+
+export function TelaEscrita({ codigo, leitor, titulo, aoCorrigir, conferidos, aoPedir }: Props) {
   const ref = useRef<HTMLIFrameElement>(null)
+  // O pedido vai pela função de agora, sem religar a ponte a cada troca dela.
+  const pedir = useRef(aoPedir)
+  useEffect(() => { pedir.current = aoPedir }, [aoPedir])
+  const ultimoPedido = useRef(0)
   const tema = useTemaDoApp()
   // O tema entra no documento só na criação; depois vai por mensagem (sem recarregar nem reler).
   const temaInicial = useRef(tema)
@@ -71,6 +80,7 @@ export function TelaEscrita({ codigo, leitor, titulo, aoCorrigir, conferidos }: 
         else if (a.tipo === 'erro') setErro((e) => e ?? a.mensagem)
         else if (a.tipo === 'bloqueio') setBloqueios((n) => n + 1)
         else if (a.tipo === 'saindo') fechar()
+        else if (a.tipo === 'mandar' && Date.now() - ultimoPedido.current >= ENTRE_PEDIDOS_MS) { ultimoPedido.current = Date.now(); pedir.current?.(a.texto) }
       },
     })
   }, [canal, leitor])
