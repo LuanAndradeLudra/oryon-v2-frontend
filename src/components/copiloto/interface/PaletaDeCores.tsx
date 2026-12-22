@@ -6,6 +6,7 @@ import { contraste } from '@/components/settings/sections/contrasteDoRelatorio'
 import { avisar } from '../avisos'
 import { Comando, Comandos, Detalhe } from './Comuns'
 import { fmt, num } from './contexto'
+import { Dobra } from './movimento'
 import { corDe, css, objetos, str, type Props } from './valores'
 
 // Duas casas: 4,46 arredondado viraria 4,5, que é o limite.
@@ -33,13 +34,13 @@ export function PaletaDeCores({ p }: { p: Props }) {
           </button>
         </li>
       ))}</ul>
-      {x && (
+      <Dobra>{x && (
         <Detalhe titulo={x.nome ? `${x.nome}: ${x.cor}` : x.cor} pedido={x.pedido}>
           <div className="c5-ui-contraste" aria-hidden="true">{['#ffffff', '#000000'].map((t) => <span key={t} style={{ ...css({ '--amostra': x.cor }), color: t }}>Texto</span>)}</div>
           <p>{(['#ffffff', '#000000'] as const).map((t, i) => { const k = contraste(x.cor, t); return `${i ? 'Preto' : 'Branco'} em cima: ${RAZAO.format(k)} para 1, ${serve(k)}` }).join('. ')}.</p>
           <Comandos><Comando aoClicar={() => copiar(x.cor)}>Copiar código</Comando></Comandos>
         </Detalhe>
-      )}
+      )}</Dobra>
     </div>
   )
 }

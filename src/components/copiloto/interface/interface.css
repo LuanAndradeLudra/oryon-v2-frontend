@@ -11,7 +11,7 @@
 .c5-ui-grafico { display:grid; gap:var(--ui-e4); min-width:0; }
 .c5-ui-rotulo { font-size:var(--ui-l2); color:var(--tx2); }
 .c5-ui-legenda { font-size:var(--ui-l1); color:var(--tx3); }
-.c5-ui-detalhe { display:grid; gap:var(--ui-e3); justify-items:start; padding:var(--ui-e4) var(--ui-e5); border-radius:var(--ui-r1); background:var(--hover); font-size:var(--ui-l2); line-height:1.55; color:var(--tx2); animation:c5-ui-entra .22s var(--ui-curva) both; }
+.c5-ui-detalhe { display:grid; gap:var(--ui-e3); justify-items:start; padding:var(--ui-e4) var(--ui-e5); border-radius:var(--ui-r1); background:var(--hover); font-size:var(--ui-l2); line-height:1.55; color:var(--tx2); }
 .c5-ui-detalhe b, .c5-ui-detalhe strong { color:var(--tx); font-weight:600; }
 .c5-ui-acao { display:inline-flex; align-items:center; gap:var(--ui-e3); min-height:32px; padding:0 var(--ui-e4); border:1px solid var(--borda2); border-radius:var(--ui-r3); font-size:var(--ui-l2); font-weight:600; color:var(--tx); transition:background var(--dur-1) ease; }
 .c5-ui-acao:hover:not(:disabled) { background:var(--hover); }
@@ -89,6 +89,23 @@
 /* O que ainda chega: o lugar dele, com o brilho que anda. */
 .c5-ui-montando { height:44px; border-radius:var(--ui-r1); background:linear-gradient(100deg, var(--hover) 35%, var(--ui-trilho) 50%, var(--hover) 65%) 0 0 / 300% 100%; animation:c5-ui-brilho 1.6s linear infinite; }
 .c5-ui-montando.c5-ui-alto { height:120px; }
+/* A forma da peça que vem. O brilho é um só, da moldura inteira: vários ao mesmo tempo piscam. */
+.c5-ui-espera { display:grid; gap:var(--ui-e5); min-width:0; animation:c5-ui-respira 1.6s ease-in-out infinite alternate; }
+.c5-ui-espera-linha { display:grid; gap:var(--ui-e3); }
+.c5-ui-espera-colunas { display:grid; grid-template-columns:repeat(var(--n), minmax(0, 1fr)); gap:var(--ui-e3); }
+.c5-ui-osso { display:block; border-radius:var(--ui-r1); background:var(--ui-trilho); }
+.c5-ui-numero-que-vem { display:block; width:min(96px, 60%); }
+.c5-ui-lugar { height:100%; min-height:96px; opacity:.5; }
+.c5-ui-vaga { min-width:0; } .c5-ui-escala .c5-ui-vaga { grid-row:auto; }
+/* Cada item aparece quando chega; os que já estavam não se mexem. */
+.c5-ui-barras > li, .c5-ui-passos > li, .c5-ui-tempo > li, .c5-ui-fluxo > li, .c5-ui-numero, .c5-ui-escala > li, .c5-ui-comparar > section, .c5-ui-funil-de-etapas li, .c5-ui-deslizar, .c5-ui-tabela tbody > tr { animation:c5-ui-surge .28s ease both; }
+/* O que abre e fecha embaixo: o resto desce e sobe aos poucos. */
+.c5-ui-dobra { display:grid; grid-template-rows:1fr; min-width:0; animation:c5-ui-abre .24s var(--ui-curva); }
+.c5-ui-dobra > div { min-width:0; min-height:0; overflow:hidden; }
+.c5-ui-dobra.c5-ui-fechando { animation:c5-ui-fecha .24s var(--ui-curva) forwards; }
+.c5-ui-mais { interpolate-size:allow-keywords; }
+.c5-ui-mais::details-content { height:0; overflow:hidden; opacity:0; transition:height .24s var(--ui-curva), opacity .24s ease, content-visibility .24s allow-discrete; }
+.c5-ui-mais[open]::details-content { height:auto; opacity:1; }
 
 .c5-ui-mensagem { display:grid; gap:var(--ui-e3); }
 .c5-ui-mensagem > div { position:relative; }
@@ -255,7 +272,7 @@
 
 /* Escala */
 .c5-ui-escala { display:grid; grid-template-columns:repeat(var(--n), minmax(0, 1fr)); gap:var(--ui-e3); padding:0; list-style:none; font-size:var(--ui-l2); }
-.c5-ui-escala li { display:grid; grid-template-rows:auto; grid-auto-rows:1fr; gap:var(--ui-e3); min-width:0; }
+.c5-ui-escala li { display:grid; align-content:start; grid-template-rows:auto; grid-auto-rows:1fr; gap:var(--ui-e3); min-width:0; }
 .c5-ui-escala li > b { display:flex; flex-wrap:wrap; align-items:center; gap:var(--ui-e3); min-height:22px; font-weight:600; }
 .c5-ui-escala em { padding:0 var(--ui-e3); border-radius:var(--ui-r3); background:var(--ui-f1); font-size:var(--ui-l1); font-style:normal; font-weight:600; color:var(--ui-sobre); }
 .c5-ui-turno { display:grid; align-content:start; gap:var(--ui-e1); min-height:72px; transition:opacity var(--dur-2) ease, border-color var(--dur-2) ease; }
@@ -296,7 +313,7 @@
 .c5 .c5-ui-calor tbody th { text-align:left; }
 .c5 .c5-ui-calor tr > :first-child { width:64px; }
 .c5 .c5-ui-calor td { padding:0; border:0; }
-.c5 .c5-ui-calor td i { display:block; height:32px; border-radius:var(--ui-r1); background:color-mix(in srgb, var(--ui-d1) var(--q), var(--ui-trilho)); animation:c5-ui-entra .3s var(--ui-curva) var(--a) both; }
+.c5 .c5-ui-calor td i { display:block; height:32px; border-radius:var(--ui-r1); background:color-mix(in srgb, var(--ui-d1) var(--q), var(--ui-trilho)); animation:c5-ui-surge .3s ease var(--a) both; transition:background .3s ease; }
 
 /* Tabela e critérios */
 /* O fim que se apaga diz que há mais para o lado. */
@@ -383,6 +400,7 @@
   .c5 .c5-ui-calor { border-spacing:2px; }
   .c5-ui-numeros { grid-template-columns:minmax(0, 1fr); gap:var(--ui-e5); }
   .c5-ui-faixa { grid-template-columns:repeat(2, minmax(0, 1fr)); padding:var(--ui-e5) 0 0; border-left:0; border-top:1px solid var(--borda2); }
+  .c5-ui-vaga { display:none; }
   .c5-ui-comparar { --c:1; } .c5-ui-comparar[data-n="3"] { --c:1; }
   /* As etapas viram uma lista, com o número à direita. */
   .c5-ui-funil-de-etapas ol, .c5-ui-funil-de-etapas[data-muitas] ol { grid-template-columns:minmax(0, 1fr); }
@@ -398,9 +416,13 @@
 }
 @keyframes c5-ui-entra { from { opacity:0; transform:translateY(8px); } }
 @keyframes c5-ui-surge { from { opacity:0; } }
+@keyframes c5-ui-respira { from { opacity:1; } to { opacity:.55; } }
+@keyframes c5-ui-abre { from { grid-template-rows:0fr; margin-top:calc(-1 * var(--ui-e4)); opacity:0; } }
+@keyframes c5-ui-fecha { to { grid-template-rows:0fr; margin-top:calc(-1 * var(--ui-e4)); opacity:0; } }
 @keyframes c5-ui-brilho { from { background-position:100% 0; } to { background-position:0 0; } }
 @keyframes c5-ui-cresce { from { width:0; } }
 @keyframes c5-ui-risca { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
 @media (prefers-reduced-motion:reduce) {
-  .c5-ui-desenho > *, .c5-ui-desenho .c5-ui-risca, .c5-ui-peca, .c5-ui-montando, .c5-ui-regua i, .c5-ui-trilho i, .c5-ui-detalhe, .c5 .c5-ui-calor td i, .c5-ui-linha .c5-ui-agora { animation:none; transition:none; }
+  .c5-ui-desenho > *, .c5-ui-desenho .c5-ui-risca, .c5-ui-peca, .c5-ui-montando, .c5-ui-regua i, .c5-ui-trilho i, .c5-ui-espera, .c5-ui-dobra, .c5-ui-barras > li, .c5-ui-passos > li, .c5-ui-tempo > li, .c5-ui-fluxo > li, .c5-ui-numero, .c5-ui-escala > li, .c5-ui-comparar > section, .c5-ui-funil-de-etapas li, .c5-ui-deslizar, .c5-ui-tabela tbody > tr, .c5 .c5-ui-calor td i, .c5-ui-linha .c5-ui-agora { animation:none; transition:none; }
+  .c5-ui-mais::details-content { transition:none; }
 }

@@ -11,7 +11,7 @@ import { numeroDoTexto } from './normalizar'
 
 /** Uma expressão curta em nó, ou nulo se não valer (não se lê, ou usa o que não pode). */
 export type LerExpressao = (fonte: string) => NoJs | null
-export interface Lido { no: NoJs; /** Itens da lista que já fecharam. */ itens: number; /** Falso: a fonte acabou antes. */ inteiro: boolean; reparos: number; /** Onde a leitura parou, em `fonte`. */ fim: number }
+export interface Lido { no: NoJs; /** Itens da lista; ao vivo, o último pode estar pela metade, com os campos que já fecharam. */ itens: number; /** Falso: a fonte acabou antes. */ inteiro: boolean; reparos: number; /** Onde a leitura parou, em `fonte`. */ fim: number }
 
 const no = (type: string, campos: Record<string, unknown>): NoJs => ({ type, start: 0, end: 0, ...campos }) as NoJs
 const literal = (value: string | number | boolean | null): NoJs => no('Literal', { value, raw: JSON.stringify(value) })
@@ -79,7 +79,9 @@ class Leitor {
       }
       const antes = this.i
       const v = this.valor()
-      if (this.aberto) break
+      // O item que ainda chega já vale pelo que fechou (o nome antes do número), mas só na lista de fora: dentro dele, um
+      // turno pela metade diria "sem turno".
+      if (this.aberto) { if (this.nivel === 1 && v?.type === 'ObjectExpression' && v.properties.length) elements.push(v); break }
       if (v) elements.push(v)
       // Sempre anda: o caractere que ninguém quis não prende o laço.
       if (this.i === antes) this.i += 1
@@ -124,7 +126,8 @@ class Leitor {
       if (m) {
         this.i += m[0].length
         const v = this.valor()
-        if (this.aberto) break
+        // A lista dentro do item ainda chega: valem os itens dela que já fecharam.
+        if (this.aberto) { if (v && (v.type !== 'ArrayExpression' || v.elements.length)) properties.push(this.campo(m[2], v)); break }
         if (v) properties.push(this.campo(m[2], v))
         const f = /^\s*\[\s*(F\d{1,3})\s*\]/.exec(this.s.slice(this.i, this.i + 20))
         if (f) { this.i += f[0].length; this.reparos += 1; this.comFonte(out, f[1]) }
@@ -183,7 +186,13 @@ class Leitor {
         break
       }
     }
-    if (k >= s.length && !this.acabou) { this.aberto = true; this.i = k; return null }
+    if (k >= s.length && !this.acabou) {
+      this.aberto = true
+      this.i = k
+      // O texto entre aspas que já fechou está inteiro; o número, não ("12" ainda pode virar "120").
+      const t = s.slice(inicio, k).trim()
+      return /^(["'])(?:(?!\1)[^\\]|\\.)*\1$/s.test(t) ? literal(t.slice(1, -1).replace(/\\(["'])/g, '$1')) : null
+    }
     this.i = k
     return this.entender(s.slice(inicio, k).trim())
   }

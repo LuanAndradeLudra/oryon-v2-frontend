@@ -5,8 +5,11 @@ import { useContext, useId, useState, type CSSProperties } from 'react'
 import { cn } from '@/lib/utils'
 import { emLinha } from '../markdown'
 import { Comando, Comandos, Detalhe, Numero } from './Comuns'
-import { DaInterface, F1, fmt, num } from './contexto'
+import { DaInterface, F1, fmt, num, Vindo } from './contexto'
+import { CONTRATOS } from './contrato'
 import { Icone } from './Icones'
+import { useDeslizar } from './medir'
+import { Dobra, Espera, NumeroQueVem } from './movimento'
 import { comUnidade } from './normalizar'
 import { css, funcao, horasDe, jaDito, lista, minutosDe, objetos, str, tom, type Props } from './valores'
 
@@ -23,13 +26,15 @@ const OUTRA_DATA = /\b(?:janeiro|fevereiro|março|abril|maio|junho|julho|agosto|
 /** Os números: o primeiro é o principal, e os outros ficam ao lado, menores. A diferença e a meta são calculadas aqui. */
 export function Numeros({ p }: { p: Props }) {
   const d = objetos(p.dados)
+  const vem = useContext(Vindo)
   const [aberto, setAberto] = useState<number | null>(null)
   if (!d.length) return null
   const quem = str(p.comparado)
   // Só entre datas do mesmo dado existe subir, cair, melhorar e piorar. Entre grupos, ou sem dizer com o quê, a diferença é só diferença.
   const noTempo = OUTRA_DATA.test(quem)
-  // Com vários números, o "contra outubro" é dito uma vez só, embaixo.
-  const umaVez = noTempo && d.filter((q) => num(q.valor) !== null && num(q.antes) !== null).length > 1
+  // Num grupo, o "contra outubro" é dito uma vez só, embaixo. Depende de quantos números há, e não de quantos comparam: o que
+  // chega depois não tira a legenda que já estava.
+  const umaVez = noTempo && d.length > 1 && d.some((q) => num(q.antes) !== null)
   const x = aberto === null ? null : d[aberto]
   const um = (q: Props, i: number) => {
     const v = num(q.valor)
@@ -42,7 +47,7 @@ export function Numeros({ p }: { p: Props }) {
     const dentro = (
       <>
         <bdi className="c5-ui-rotulo">{str(q.rotulo)}</bdi>
-        <Numero v={q.valor} formato={q.formato} className={tom(q.tom)} />
+        {vem && q.valor === undefined ? <NumeroQueVem h={i === 0 ? 32 : 20} /> : <Numero v={q.valor} formato={q.formato} className={tom(q.tom)} />}
         {dif && (noTempo
           ? <span className={cn('c5-ui-dif', q.melhor !== undefined || bate !== null ? tom(dif.tom) : undefined)}>{dif.texto !== 'igual' && <Icone nome={dif.sobe ? 'arrow-up' : 'arrow-down'} tamanho={12} />}{dif.texto}{!umaVez && <span>{dif.texto === 'igual' ? `a ${quem}` : `contra ${quem}`}</span>}</span>
           : <span className="c5-ui-dif"><span>{dif.texto === 'igual' ? 'igual' : `${dif.texto} ${dif.sobe ? 'acima' : 'abaixo'}`}{quem ? `; ${quem}: ` : ' de '}{fmt(antes, q.formato)}</span></span>)}
@@ -58,20 +63,28 @@ export function Numeros({ p }: { p: Props }) {
     <div className="c5-ui-grafico">
       <div className="c5-ui-numeros">{um(d[0], 0)}{d.length > 1 && <div className="c5-ui-faixa">{d.slice(1).map((q, i) => um(q, i + 1))}</div>}</div>
       {umaVez && <p className="c5-ui-legenda">Variação contra {quem}</p>}
-      {x && <Detalhe titulo={str(x.rotulo)} texto={str(x.detalhe)} pedido={x.pedido} />}
+      <Dobra>{x && <Detalhe titulo={str(x.rotulo)} texto={str(x.detalhe)} pedido={x.pedido} />}</Dobra>
     </div>
   )
 }
+
+/** Os lugares ainda vazios de uma peça em colunas: quem chega ocupa um deles, e ninguém muda de lugar. */
+const lugares = (n: number, depois: number, De: 'li' | 'section' = 'li') => Array.from({ length: n }, (_, i) => <De key={`v${depois + i}`} className="c5-ui-vaga" aria-hidden="true"><i className="c5-ui-osso c5-ui-lugar" /></De>)
 
 const FIM: Record<string, { nome: string; icone: string }> = { ganho: { nome: 'Ganho', icone: 'check' }, perda: { nome: 'Perda', icone: 'x' } }
 /** O funil de etapas, como na tela de Funis: as abertas em ordem, o ganho e a perda à parte. */
 export function Etapas({ p }: { p: Props }) {
   const d = objetos(p.dados)
   const rever = d.findIndex((x) => x.estado === 'rever')
-  const [aberta, setAberta] = useState<number | null>(rever >= 0 ? rever : null)
+  const vem = useContext(Vindo)
+  const ref = useDeslizar<HTMLOListElement>()
+  // Até a pessoa tocar, a que pede revisão fica aberta; e só quando todas chegaram, para não abrir no meio.
+  const [tocada, setAberta] = useState<number | null>()
+  const aberta = tocada !== undefined ? tocada : !vem && rever >= 0 ? rever : null
   if (!d.length) return null
   const abertas = d.map((x, i) => i).filter((i) => !Object.hasOwn(FIM, str(d[i].estado)))
   const fechadas = d.map((x, i) => i).filter((i) => Object.hasOwn(FIM, str(d[i].estado)))
+  const vagas = vem && !fechadas.length ? Math.max(0, CONTRATOS.stages.colunas! - abertas.length) : 0
   const x = aberta === null ? null : d[Math.min(aberta, d.length - 1)]
   const etapa = (i: number, ordem?: number) => {
     const q = d[i]
@@ -81,7 +94,7 @@ export function Etapas({ p }: { p: Props }) {
         <button type="button" className="c5-ui-celula" aria-pressed={aberta === i} onClick={() => setAberta(aberta === i ? null : i)}>
           <span className="c5-ui-etq">{fim ? <Icone nome={fim.icone} tamanho={13} /> : ordem}{q.estado === 'rever' && <em>rever</em>}{fim && <em>{fim.nome}</em>}</span>
           <span className="c5-ui-etapa-nome"><bdi>{str(q.nome)}</bdi></span>
-          {q.valor !== undefined && <b className="c5-num">{fmt(q.valor)}</b>}
+          {q.valor !== undefined ? <b className="c5-num">{fmt(q.valor)}</b> : vem && <NumeroQueVem />}
           {q.parado !== undefined && <small>parado {str(q.parado)}</small>}
         </button>
       </li>
@@ -90,11 +103,11 @@ export function Etapas({ p }: { p: Props }) {
   return (
     <div className="c5-ui-grafico">
       <div className="c5-ui-funil-de-etapas" data-muitas={abertas.length > 5 || undefined}>
-        <ol style={{ '--n': String(abertas.length) } as CSSProperties}>{abertas.map((i, k) => etapa(i, k + 1))}</ol>
+        <ol ref={ref} style={{ '--n': String(abertas.length + vagas) } as CSSProperties}>{abertas.map((i, k) => etapa(i, k + 1))}{lugares(vagas, abertas.length)}</ol>
         {fechadas.length > 0 && <ul aria-label="Como termina">{fechadas.map((i) => etapa(i))}</ul>}
       </div>
-      {!x && d.some((q) => str(q.significa)) && <p className="c5-ui-legenda">Toque numa etapa para ver o que ela significa.</p>}
-      {x && <Detalhe titulo={str(x.nome)} texto={str(x.significa)} pedido={x.pedido} rotulo={str(x.acao) || undefined}>{str(x.fazer) && <p><strong>O que fazer:</strong> {emLinha(str(x.fazer), 'f')}</p>}</Detalhe>}
+      {!vem && !x && d.some((q) => str(q.significa)) && <p className="c5-ui-legenda">Toque numa etapa para ver o que ela significa.</p>}
+      <Dobra>{x && <Detalhe titulo={str(x.nome)} texto={str(x.significa)} pedido={x.pedido} rotulo={str(x.acao) || undefined}>{str(x.fazer) && <p><strong>O que fazer:</strong> {emLinha(str(x.fazer), 'f')}</p>}</Detalhe>}</Dobra>
     </div>
   )
 }
@@ -105,8 +118,9 @@ export function Etapas({ p }: { p: Props }) {
  */
 export function Fluxo({ p }: { p: Props }) {
   const escritos = objetos(p.dados)
+  const vem = useContext(Vindo)
   // Quem escreve às vezes termina numa pergunta: sem um fim, a última resposta não levaria a lugar nenhum.
-  const d: Props[] = escritos.at(-1)?.desvio ? [...escritos, { titulo: 'Nenhum destes casos', detalhe: 'Segue o caminho normal' }] : escritos
+  const d: Props[] = !vem && escritos.at(-1)?.desvio ? [...escritos, { titulo: 'Nenhum destes casos', detalhe: 'Segue o caminho normal' }] : escritos
   const desvio = (i: number) => { const x = d[i]?.desvio; return x && typeof x === 'object' && !Array.isArray(x) ? (x as Props) : null }
   const perguntas = d.map((_, i) => i).filter((i) => desvio(i))
   const [respostas, setRespostas] = useState<readonly boolean[]>([])
@@ -131,7 +145,7 @@ export function Fluxo({ p }: { p: Props }) {
   )
   return (
     <div className="c5-ui-grafico">
-      <ol className="c5-ui-fluxo" data-testando={comecou || undefined} data-desvios={perguntas.length > 0 || undefined}>{d.map((x, i) => {
+      <ol className="c5-ui-fluxo" data-testando={comecou || undefined} data-desvios={perguntas.length > 0 || (vem && p.testar !== false) || undefined}>{d.map((x, i) => {
         const lado = desvio(i)
         const q = perguntas.indexOf(i)
         const aceso = comecou && i <= ate
@@ -149,7 +163,7 @@ export function Fluxo({ p }: { p: Props }) {
           </li>
         )
       })}</ol>
-      {testar && (fim
+      {testar && !vem && (fim
         ? <Detalhe titulo={`Resultado: ${str(fim.titulo)}`} texto={str(fim.detalhe)} pedido={fim.pedido}><Comandos><Comando aoClicar={() => setRespostas([])}>Testar outro caso</Comando></Comandos></Detalhe>
         : <p className="c5-ui-legenda">Pense em um caso e responda a pergunta: o caminho se acende.</p>)}
     </div>
@@ -160,6 +174,7 @@ export function Fluxo({ p }: { p: Props }) {
 export function LinhaDoTempo({ p }: { p: Props }) {
   const d = objetos(p.dados)
   const [aberto, setAberto] = useState<number | null>(null)
+  const ref = useDeslizar<HTMLOListElement>()
   const espaco = (i: number): string => {
     // Um intervalo ("09:30–09:45") não tem um instante só: a conta sairia errada.
     const intervalo = /\d\s*(?:–|-|às|até)\s*\d/
@@ -169,7 +184,7 @@ export function LinhaDoTempo({ p }: { p: Props }) {
     return m < 60 ? `${m} min depois` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''} depois`
   }
   return (
-    <ol className="c5-ui-tempo">{d.map((x, i) => {
+    <ol ref={ref} className="c5-ui-tempo">{d.map((x, i) => {
       const mais = str(x.explica)
       const dentro = (
         <>
@@ -194,7 +209,10 @@ export function LinhaDoTempo({ p }: { p: Props }) {
 export function Escala({ p }: { p: Props }) {
   const d = objetos(p.dados)
   const [quem, setQuem] = useState<string | null>(null)
+  const vem = useContext(Vindo)
+  const ref = useDeslizar<HTMLUListElement>()
   if (!d.length) return null
+  const vagas = vem ? Math.max(0, CONTRATOS.schedule.colunas! - d.length) : 0
   const pessoas = new Map<string, { turnos: number; horas: number | null }>()
   const nomesDe = (t: Props) => (Array.isArray(t.quem) ? t.quem : [t.quem]).map(str).filter(Boolean)
   d.forEach((x) => objetos(x.turnos).forEach((t) => nomesDe(t).forEach((n) => {
@@ -205,7 +223,7 @@ export function Escala({ p }: { p: Props }) {
   return (
     <div className="c5-ui-grafico">
       <Comandos>{[...pessoas].map(([n, s]) => <Comando key={n} ativo={quem === n} aoClicar={() => setQuem(quem === n ? null : n)}>{n} <span className="c5-num">{s.horas === null ? `${s.turnos} ${s.turnos === 1 ? 'turno' : 'turnos'}` : `${F1.format(s.horas)} h`}</span></Comando>)}</Comandos>
-      <ul className="c5-ui-escala" style={{ '--n': String(d.length) } as CSSProperties}>{d.map((x, i) => {
+      <ul ref={ref} className="c5-ui-escala" style={{ '--n': String(d.length + vagas) } as CSSProperties}>{d.map((x, i) => {
         return (
         <li key={i} data-pico={x.pico === true || undefined}>
           <b><bdi>{str(x.dia)}</bdi>{x.pico === true && <em>pico</em>}</b>
@@ -221,7 +239,7 @@ export function Escala({ p }: { p: Props }) {
           })}
         </li>
         )
-      })}</ul>
+      })}{lugares(vagas, d.length)}</ul>
     </div>
   )
 }
@@ -230,11 +248,14 @@ export function Escala({ p }: { p: Props }) {
 export function Comparar({ p }: { p: Props }) {
   const d = objetos(p.opcoes)
   const escolhida = num(p.escolhida)
+  const vem = useContext(Vindo)
+  const ref = useDeslizar<HTMLDivElement>()
+  const vagas = vem ? Math.max(0, CONTRATOS.compare.colunas! - d.length) : 0
   const { pedir } = useContext(DaInterface)
   const id = useId()
   const itens = (v: unknown, icone: string, t: string) => lista(v).map(str).filter(Boolean).map((x, i) => <li key={`${icone}${i}`}><span className={tom(t)}><Icone nome={icone} tamanho={15} /></span><span>{emLinha(x, String(i))}</span></li>)
   return (
-    <div className="c5-ui-comparar" data-n={Math.min(3, d.length)}>{d.map((x, i) => {
+    <div ref={ref} className="c5-ui-comparar" data-n={Math.min(3, d.length + vagas)}>{d.map((x, i) => {
       const n = x.numero && typeof x.numero === 'object' ? (x.numero as Props) : null
       return (
         <section key={i} className="c5-ui-celula" data-escolhida={i === escolhida || undefined} aria-labelledby={`${id}${i}`}>
@@ -245,20 +266,26 @@ export function Comparar({ p }: { p: Props }) {
           {typeof x.pedido === 'string' && x.pedido && <button type="button" className="c5-ui-acao" disabled={!pedir} title={x.pedido} onClick={() => pedir?.(x.pedido as string)}>{str(x.acao) || 'Escolher este'}</button>}
         </section>
       )
-    })}</div>
+    })}{lugares(vagas, d.length, 'section')}</div>
   )
 }
 
 /** O "e se": a pessoa mexe, a conta que a resposta escreveu refaz o resultado, e a meta diz o que falta. */
 export function Simulador({ p }: { p: Props }) {
-  const campos = objetos(p.campos).filter((x) => num(x.valor) !== null)
+  const vem = useContext(Vindo)
+  const todos = objetos(p.campos)
+  const campos = todos.filter((x) => num(x.valor) !== null)
+  // O controle que ainda chega mostra o nome, e o valor tem o lugar dele.
+  const vindo = vem ? todos.find((x) => num(x.valor) === null && str(x.rotulo)) : undefined
   const inicio = Object.fromEntries(campos.map((x) => [str(x.id), num(x.valor)!]))
   const [mexidos, setMexidos] = useState<Record<string, number>>({})
   const conta = funcao(p.conta) as ((v: unknown) => unknown) | undefined
-  if (!campos.length || !conta) return null
+  // A conta é a última a chegar: os controles já ficam no lugar deles.
+  if (!campos.length && !vindo) return vem ? <Espera planta="cartao" /> : null
+  if (!conta && !vem) return null
   const v = { ...inicio, ...mexidos }
-  const r = num(conta(v))
-  const antes = num(conta(inicio))
+  const r = conta ? num(conta(v)) : null
+  const antes = conta ? num(conta(inicio)) : null
   const meta = num(p.meta)
   const mudou = campos.some((x) => v[str(x.id)] !== inicio[str(x.id)])
   const arred = (n: number) => (p.formato === undefined ? Math.round(n) : n)
@@ -274,7 +301,7 @@ export function Simulador({ p }: { p: Props }) {
           {falta !== null ? (falta > 0 ? `Faltam ${fmt(falta, p.formato)} para a meta` : falta === 0 ? 'Bate a meta' : `Passa da meta em ${fmt(-falta, p.formato)}`) : mudou && antes !== null && r !== null ? `Hoje: ${fmt(arred(antes), p.formato)}` : ''}
         </span>
       </div>
-      {r !== null && <div className="c5-ui-regua" aria-hidden="true"><i style={parte(r)} />{antes !== null && mudou && <s style={parte(antes)} />}{meta !== null && <u style={parte(meta)}><span className="c5-num" data-fim={meta / teto > 0.7 || undefined}>meta {fmt(meta, p.formato)}</span></u>}</div>}
+      {(r !== null || vem) && <div className="c5-ui-regua" aria-hidden="true"><i style={parte(r ?? 0)} />{antes !== null && mudou && <s style={parte(antes)} />}{meta !== null && <u style={parte(meta)}><span className="c5-num" data-fim={meta / teto > 0.7 || undefined}>meta {fmt(meta, p.formato)}</span></u>}</div>}
       {campos.map((x) => {
         const id = str(x.id)
         const min = num(x.min) ?? 0
@@ -288,6 +315,7 @@ export function Simulador({ p }: { p: Props }) {
           </label>
         )
       })}
+      {vindo && <div className="c5-ui-deslizar"><span><span>{str(vindo.rotulo)}</span><NumeroQueVem h={14} /></span><i className="c5-ui-osso" style={{ height: 4, marginBlock: 12 }} /></div>}
       <Comandos>
         {objetos(p.atalhos).map((a, i) => {
           const novo = Object.fromEntries(Object.entries((a.valores ?? {}) as Props).flatMap(([k, y]) => (num(y) !== null && k in inicio ? [[k, num(y)!]] : [])))

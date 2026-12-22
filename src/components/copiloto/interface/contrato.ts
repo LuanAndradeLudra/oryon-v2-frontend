@@ -31,10 +31,12 @@ export interface Contrato {
   /** A propriedade com os itens. Ela é lida item por item: um erro não derruba os outros. */
   lista?: string
   /**
-   * Quantos itens a peça mostra ao vivo antes de estar completa. Sem ele, só inteira: nas peças em grade ou em colunas, o item que
-   * chega muda o lugar dos que já estavam.
+   * Quantos itens a peça mostra ao vivo antes de estar completa. Sem ele, só inteira: na rosca, cada fatia muda a
+   * proporção e a cor das outras. O item nunca muda o lugar dos que já estavam: é a tela que garante (`colunas`).
    */
   aoVivo?: number
+  /** Peça em colunas: quantas ela costuma ter. A grade já nasce com elas, e o item que chega ocupa um lugar vazio. */
+  colunas?: number
   /** A forma da espera, enquanto nenhum item chegou. */
   planta: 'cartoes' | 'barras' | 'linhas' | 'grade' | 'cartao' | 'grafico' | 'texto'
 }
@@ -60,18 +62,18 @@ export const CONTRATOS: Readonly<Record<string, Contrato>> = {
     props: { ...MOLDURA, comparado: T, dados: lista({ rotulo: T, valor: D, formato: F, antes: D, meta: D, melhor: { tipo: 'escolha', opcoes: ['maior', 'menor'] }, detalhe: T, nota: T, pedido: PEDIDO, fonte: { tipo: 'fonte' } }) },
   },
   stages: {
-    planta: 'cartoes', lista: 'dados',
+    planta: 'cartoes', lista: 'dados', aoVivo: 1, colunas: 5,
     props: { ...MOLDURA, dados: lista({ nome: T, valor: D, parado: T, estado: { tipo: 'escolha', opcoes: ['ganho', 'perda', 'rever'] }, significa: T, fazer: T, pedido: PEDIDO, acao: T }) },
   },
   flow: { planta: 'linhas', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, testar: S, dados: lista({ titulo: T, detalhe: T, icone: ICONE, tom: TOM, segue: T, pedido: PEDIDO, desvio: { tipo: 'objeto', de: RAMO } }) } },
   timeline: { planta: 'linhas', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, dados: lista({ quando: T, titulo: T, valor: D, formato: F, detalhe: T, tom: TOM, explica: T }) } },
-  schedule: { planta: 'grade', lista: 'dados', props: { ...MOLDURA, dados: lista({ dia: T, pico: S, turnos: lista({ hora: T, quem: solta('texto'), nota: T }) }) } },
+  schedule: { planta: 'grade', lista: 'dados', aoVivo: 1, colunas: 5, props: { ...MOLDURA, dados: lista({ dia: T, pico: S, turnos: lista({ hora: T, quem: solta('texto'), nota: T }) }) } },
   compare: {
-    planta: 'cartoes', lista: 'opcoes',
+    planta: 'cartoes', lista: 'opcoes', aoVivo: 1, colunas: 3,
     props: { ...MOLDURA, escolhida: M, opcoes: lista({ titulo: T, resumo: T, numero: { tipo: 'objeto', de: { valor: D, formato: F, rotulo: T } }, pros: solta('texto'), contras: solta('texto'), pedido: PEDIDO, acao: T }) },
   },
   simulator: {
-    planta: 'cartao',
+    planta: 'cartao', lista: 'campos', aoVivo: 1,
     props: {
       ...MOLDURA, rotulo: T, formato: F, meta: D, conta: { tipo: 'funcao' },
       campos: lista({ id: { tipo: 'id' }, rotulo: T, valor: D, min: M, max: M, passo: M, formato: F, sufixo: T, suposto: S }),
@@ -82,13 +84,13 @@ export const CONTRATOS: Readonly<Record<string, Contrato>> = {
   line: { planta: 'grafico', lista: 'dados', aoVivo: 2, props: { ...MOLDURA, formato: F, dados: lista({ rotulo: T, valor: D, antes: D, detalhe: T, destaque: S }) } },
   donut: { planta: 'grafico', lista: 'dados', props: { ...MOLDURA, formato: F, dados: lista({ rotulo: T, valor: D, detalhe: T }) } },
   funnel: { planta: 'barras', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, formato: F, dados: lista({ rotulo: T, valor: D, detalhe: T, pedido: PEDIDO }) } },
-  heatmap: { planta: 'grade', props: { ...MOLDURA, formato: F, linhas: solta('texto'), colunas: solta('texto'), valores: solta('grade') } },
+  heatmap: { planta: 'grade', lista: 'valores', aoVivo: 1, props: { ...MOLDURA, formato: F, linhas: solta('texto'), colunas: solta('texto'), valores: solta('grade') } },
   table: { planta: 'linhas', lista: 'linhas', aoVivo: 1, props: { ...MOLDURA, colunas: solta('texto'), linhas: solta('grade') } },
-  matrix: { planta: 'linhas', props: { ...MOLDURA, opcoes: solta('texto'), recomendada: M, linhas: lista({ rotulo: T, valores: solta('grade') }) } },
+  matrix: { planta: 'linhas', lista: 'linhas', aoVivo: 1, props: { ...MOLDURA, opcoes: solta('texto'), recomendada: M, linhas: lista({ rotulo: T, valores: solta('grade') }) } },
   steps: { planta: 'linhas', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, marcar: S, dados: lista({ quando: T, titulo: T, detalhe: T, ganho: T, abrir: { tipo: 'tela' }, pedido: PEDIDO, icone: ICONE, tom: TOM }) } },
-  calendar: { planta: 'grade', props: { ...MOLDURA, mes: { tipo: 'id' }, dados: lista({ dia: M, rotulo: T }) } },
+  calendar: { planta: 'grade', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, mes: { tipo: 'id' }, dados: lista({ dia: M, rotulo: T }) } },
   people: { planta: 'cartoes', lista: 'dados', props: { ...MOLDURA, dados: lista({ nome: T, valor: D, formato: F, detalhe: T, tom: TOM, serie: solta('dado') }) } },
-  palette: { planta: 'cartoes', lista: 'dados', props: { ...MOLDURA, dados: lista({ cor: { tipo: 'cor' }, nome: T, uso: T, parte: D, pedido: PEDIDO }) } },
+  palette: { planta: 'cartoes', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, dados: lista({ cor: { tipo: 'cor' }, nome: T, uso: T, parte: D, pedido: PEDIDO }) } },
   stat: { planta: 'cartao', props: { ...MOLDURA, rotulo: T, valor: D, formato: F, detalhe: T, tom: TOM, grande: S } },
   goal: { planta: 'cartao', props: { ...MOLDURA, valor: D, meta: D, base: D, rotulo: T, formato: F } },
 }

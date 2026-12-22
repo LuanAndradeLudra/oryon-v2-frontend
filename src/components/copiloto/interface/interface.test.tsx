@@ -62,12 +62,28 @@ describe('a interface no chat', () => {
     }
   })
 
-  it('o que ainda chega tem um esqueleto; na gravada, não', () => {
-    const texto = 'Oi.\n\n<stat rotulo="A" valor={2}/>\n<bars dados={[{ rotulo: "x"'
+  it('a peça que ainda chega já tem moldura e título, e o número que falta tem o lugar dele; na gravada, nada espera', () => {
+    const texto = 'Oi.\n\n<bars titulo="Vendas" dados={[{ rotulo: "Pix", valor: 3 }, { rotulo: "Cartão"'
     const { container, rerender } = render(<InterfaceDaResposta texto={texto} aoVivo />)
-    expect(container.querySelector('.c5-ui-montando.c5-ui-alto')).not.toBeNull()
+    expect(container.querySelector('.c5-ui-painel h4')!.textContent).toBe('Vendas')
+    expect(container.querySelector('.c5-ui-barras')!.textContent).toMatch(/Pix.*Cartão/)
+    expect(container.querySelectorAll('.c5-ui-numero-que-vem')).toHaveLength(1)
     rerender(<InterfaceDaResposta texto={texto} />)
-    expect(container.querySelector('.c5-ui-montando')).toBeNull()
+    expect(container.querySelector('.c5-ui-numero-que-vem, .c5-ui-espera, .c5-ui-montando')).toBeNull()
+  })
+  it('antes do primeiro item, a forma da peça; com colunas, os lugares vazios já estão lá, e quem chega ocupa um deles', () => {
+    const vivo = (t: string) => <InterfaceDaResposta texto={t} aoVivo />
+    const { container, rerender } = render(vivo('<schedule titulo="Semana" dados={['))
+    expect([container.querySelector('h4')!.textContent, container.querySelectorAll('.c5-ui-espera .c5-ui-lugar').length]).toEqual(['Semana', 5])
+    rerender(vivo('<schedule titulo="Semana" dados={[{dia:"Seg", turnos:[{hora:"8h", quem:["Ana"]}]},{dia:"Ter"'))
+    expect([container.querySelectorAll('.c5-ui-escala > li:not(.c5-ui-vaga)').length, container.querySelectorAll('.c5-ui-escala > .c5-ui-vaga').length]).toEqual([2, 3])
+  })
+  it('enquanto chega, nada abre sozinho: a etapa que pede revisão abre quando todas chegaram', () => {
+    const t = '<stages titulo="Funil" dados={[{nome:"Novo", valor:8},{nome:"Pós", valor:1, estado:"rever", significa:"Quase vazia"}'
+    const { container, rerender } = render(<InterfaceDaResposta texto={t} aoVivo />)
+    expect(container.textContent).not.toContain('Quase vazia')
+    rerender(<InterfaceDaResposta texto={`${t}]}/>`} />)
+    expect(container.textContent).toContain('Quase vazia')
   })
 
   it('o botão manda o pedido; sem quem receba, espera desligado', () => {

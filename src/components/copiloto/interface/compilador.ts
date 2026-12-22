@@ -62,7 +62,8 @@ const MAX_DE_NIVEIS = 24
 export type NoJs = Node & Record<string, any>
 
 export type ValorDaProp = string | true | NoJs
-export interface Elemento { i: number; nome: string | null; props: Record<string, ValorDaProp>; filhos: NoDaFonte[] }
+/** `vem`: a peça de dado ainda chega; as propriedades são as que já fecharam, e a lista, os itens que já fecharam. */
+export interface Elemento { i: number; nome: string | null; props: Record<string, ValorDaProp>; filhos: NoDaFonte[]; vem?: true }
 /** A resposta como ela foi escrita, para a conferência e para as palavras. `lista`: `{itens.map(…)}`, já sem JSX. `sobra`: um dado declarado que nada usou. */
 export type NoDaFonte = { texto: Array<string | NoJs> } | { lista: NoJs } | { js: NoJs } | { sobra: NoJs } | Elemento
 
@@ -308,24 +309,32 @@ export function compilar(entrada: string, { aoVivo = false }: { aoVivo?: boolean
     const semLugar: string[] = []
     let k = i + m[0].length
     let sozinho = false
+    /** A tag ainda não fechou. A peça de dado já existe, com o que se sabe dela; as outras esperam. A `line` pode ser um traço. */
+    const aberta = (): { cod: string; fim: number; no: Elemento } | null => {
+      if (!aoVivo || cru || !Object.hasOwn(CONTRATOS, nome) || (nome === 'line' && !['titulo', 'sub', 'formato', 'fonte', 'dados'].some((p) => Object.hasOwn(no.props, p)))) return null
+      completo = false
+      usados.add(nome)
+      no.vem = true
+      return { cod: 'null', fim: t.length, no }
+    }
     for (;;) {
       while (/\s/.test(t[k] ?? '')) k += 1
       // A resposta cortada no meio da tag ainda mostra o que a tag já disse.
-      if (k >= t.length) { if (aoVivo || !Object.keys(no.props).length) return null; sozinho = true; break }
+      if (k >= t.length) { if (aoVivo || !Object.keys(no.props).length) return aberta(); sozinho = true; break }
       if (t[k] === '/' && t[k + 1] === '>') { sozinho = true; k += 2; break }
       if (t[k] === '>') { k += 1; break }
       const a = /^[A-Za-z_][\w-]*/.exec(t.slice(k, k + 60))?.[0]
       if (!a) { k += 1; continue }
       k += a.length
-      if (k >= t.length) return null
+      if (k >= t.length) return aberta()
       let cod: string | null = 'true'
       let valor: ValorDaProp = true
       if (t[k] === '=') {
         k += 1
-        if (k >= t.length) return null
+        if (k >= t.length) return aberta()
         if (t[k] === '"' || t[k] === "'") {
           const f = t.indexOf(t[k], k + 1)
-          if (f < 0) return null
+          if (f < 0) return aberta()
           const escrito = t.slice(k + 1, f)
           valor = comConta(escrito, nomes) ?? escrito
           cod = literal(escrito)
@@ -338,11 +347,11 @@ export function compilar(entrada: string, { aoVivo = false }: { aoVivo?: boolean
             // A lista ainda chega, ou uma aspa que não fechou escondeu o fim dela: o que já deu para ler vale.
             const x = daLista ? dados(t.slice(k + 1), !aoVivo) : null
             const { lista, aoVivo: minimo = 0 } = CONTRATOS[nome] ?? {}
-            if (!x || (!x.inteiro && (p !== lista || !minimo || x.itens < minimo))) return null
+            if (!x || (!x.inteiro && (p !== lista || !minimo || x.itens < minimo))) return aberta()
             no.props[p!] = x.no
             cods.push(`${p}:[]`)
             const fecho = x.inteiro ? /^\s*\}/.exec(t.slice(k + 1 + x.fim)) : null
-            if (!x.inteiro) { completo = false; if (props) usados.add(nome); return { cod: `h(${literal(nome)},{},[])`, fim: t.length, no } }
+            if (!x.inteiro) return aberta()
             k += 1 + x.fim + (fecho?.[0].length ?? 0)
             continue
           }

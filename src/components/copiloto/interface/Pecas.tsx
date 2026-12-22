@@ -16,13 +16,14 @@ import { emFundoCheio, estiloDaCaixa, estiloDoTexto, lugarDe, temAparencia, tint
 import { MONTANDO } from './compilador'
 import { Cabe } from './Cabe'
 import { CONTRATOS } from './contrato'
+import { Espera } from './movimento'
 import { Numero } from './Comuns'
-import { DaInterface, fmt, num } from './contexto'
+import { DaInterface, fmt, num, Vindo } from './contexto'
 import { comUnidade } from './normalizar'
 import { Desenho } from './Desenho'
 import { Barras, Funil, Linha, Rosca, Tabela } from './Graficos'
 import { Icone } from './Icones'
-import { useLargura } from './medir'
+import { useDeslizar, useLargura } from './medir'
 import { SEM_CONTA, type Peca } from './motor'
 import { PaletaDeCores } from './PaletaDeCores'
 import { Comparar, Escala, Etapas, Fluxo, LinhaDoTempo, Numeros, Simulador } from './Prontos'
@@ -105,13 +106,14 @@ function Criterios({ p }: { p: Props }) {
 /** Os passos. Com `marcar`, viram lista de tarefas: o que a pessoa marca continua marcado quando ela volta. */
 function Passos({ p }: { p: Props }) {
   const { pedir, marcas, marcar } = useContext(DaInterface)
+  const ref = useDeslizar<HTMLOListElement>()
   const d = objetos(p.dados)
   const chave = (x: Props, i: number) => `p${i}-${resumo(str(x.titulo))}`
   const feitos = d.filter((x, i) => marcas[chave(x, i)]).length
   return (
     <div className="c5-ui-grafico">
       {p.marcar === true && <div className="c5-ui-andamento"><span className="c5-num">{feitos} de {d.length} feitos</span><div className="c5-ui-regua" aria-hidden="true"><i style={css({ '--p': `${(feitos / (d.length || 1)) * 100}%` })} /></div></div>}
-      <ol className="c5-ui-passos">{d.map((x, i) => {
+      <ol ref={ref} className="c5-ui-passos">{d.map((x, i) => {
         const feito = p.marcar === true && marcas[chave(x, i)] === true
         return (
           <li key={i} data-feito={feito || undefined}>
@@ -269,7 +271,23 @@ const doNumeroSolto = (p: Props): Props => {
 }
 const DE_DADO = new Set(['box', 'svg', 'stat', 'goal', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'people', 'numbers', 'stages', 'flow', 'timeline', 'schedule', 'compare', 'simulator', 'palette'])
 
+/** O que a peça precisa ter para ser desenhada enquanto chega. Sem isso, fica a forma dela. */
+const dePe = (n: Exclude<Peca, { m: string }>): boolean => {
+  const { lista: l, aoVivo } = CONTRATOS[n.t!]
+  if (!l) return n.p.valor !== undefined
+  // A grade fica de pé com os nomes das linhas e das colunas, e os valores a preenchem; com muitas horas, as vazias das pontas
+  // só saem no fim, então ela espera.
+  if (n.t === 'heatmap') return lista(n.p.linhas).length > 0 && lista(n.p.colunas).length > 0 && lista(n.p.colunas).length <= 12
+  if (!aoVivo || lista(n.p[l]).length < aoVivo) return false
+  return n.t === 'table' ? lista(n.p.colunas).length > 0 : n.t === 'matrix' ? lista(n.p.opcoes).length > 0 : n.t === 'calendar' ? str(n.p.mes) !== '' : true
+}
+/** A peça, chegando ou inteira: a mesma árvore nos dois casos, para nada ser montado de novo quando ela se completa. */
 function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
+  if (!temContrato(n)) return <Feita n={n} />
+  const { planta, colunas } = CONTRATOS[n.t!]
+  return <Vindo.Provider value={n.vem === true}>{n.vem && !dePe(n) ? <Espera planta={planta} colunas={colunas} /> : <Feita n={n} />}</Vindo.Provider>
+}
+function Feita({ n }: { n: Exclude<Peca, { m: string }> }) {
   const p = n.p
   const id = useId()
   const { cercas, aoVivo } = useContext(DaInterface)
@@ -277,7 +295,7 @@ function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
     // A caixa sem aparência é a moldura de fora (`Moldura`): aqui só o que vai dentro.
     case 'box': return semMoldura(n) ? <Caixa n={n} id={id} /> : <Varias ns={n.f} />
     // Números soltos numa linha viram um grupo só, com o principal e os outros ao lado.
-    case 'row': if (soNumeros(n.f, aoVivo)) return <ComUmSelo ns={[{ t: 'numbers', p: { dados: n.f.filter((x) => 't' in x && x.t === 'stat').map((x) => doNumeroSolto((x as { p: Props }).p)) }, f: [] }]} />
+    case 'row': if (soNumeros(n.f, aoVivo)) return <ComUmSelo ns={[{ t: 'numbers', ...(n.f.some((x) => 't' in x && x.vem) ? { vem: true as const } : {}), p: { dados: n.f.filter((x) => 't' in x && x.t === 'stat' && !(x.vem && x.p.valor === undefined)).map((x) => doNumeroSolto((x as { p: Props }).p)) }, f: [] }]} />
       return temAparencia(p) ? <Caixa n={n} id={id} naLinha /> : <ComUmSelo ns={n.f} className="c5-ui-lado" />
     case 'col': return temAparencia(p) ? <Caixa n={n} id={id} /> : <div className="c5-ui-pilha"><Varias ns={n.f} /></div>
     case 'icon': return <Icone nome={str(p.name)} tamanho={Math.min(96, Math.max(12, num(p.size) ?? 20))} cor={tinta(p.color)} />
@@ -314,7 +332,10 @@ function Desenhada({ n }: { n: Exclude<Peca, { m: string }> }) {
     case 'choice': return <Escolha p={p} />
     case 'checkbox': return <Marcar n={n} />
     case 'button': return <Botao p={p}>{n.f.length > 0 && naLinha(n.f)}</Botao>
-    case MONTANDO: return <div className="c5-ui-montando c5-ui-alto" aria-hidden="true" />
+    // O nome da peça chegou, e o resto não: a moldura dela já vale, do tamanho que terá no instante seguinte.
+    case MONTANDO: return Object.hasOwn(CONTRATOS, str(p.de)) || p.de === 'box'
+      ? <section className="c5-ui-painel" aria-hidden="true"><Espera planta={CONTRATOS[str(p.de)]?.planta ?? 'texto'} colunas={CONTRATOS[str(p.de)]?.colunas} /></section>
+      : <div className="c5-ui-montando c5-ui-alto" aria-hidden="true" />
     case 'cerca': return <>{cercas[num(p.n) ?? -1] ?? null}</>
     default: return <Varias ns={n.f} />
   }

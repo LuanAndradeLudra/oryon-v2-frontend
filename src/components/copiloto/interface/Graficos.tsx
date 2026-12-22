@@ -1,12 +1,13 @@
 // Barras, linha, rosca e tabela. Cada um cuida do próprio arranjo: nome comprido, valor negativo, muitos itens e celular. E
 // todos respondem ao toque, sem depender de quem escreveu a resposta.
 
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useContext, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { cn } from '@/lib/utils'
 import { emLinha } from '../markdown'
 import { Comando, Comandos, Detalhe } from './Comuns'
-import { F1, fmt, num, SEM_DADO } from './contexto'
-import { larguraDoTexto, useLargura } from './medir'
+import { F1, fmt, num, SEM_DADO, Vindo } from './contexto'
+import { larguraDoTexto, useDeslizar, useLargura } from './medir'
+import { Dobra, NumeroQueVem } from './movimento'
 import { cor, css, lista, objetos, str, tom, type Props } from './valores'
 
 const MUITOS = 8
@@ -16,6 +17,8 @@ export function Barras({ p }: { p: Props }) {
   const [aberta, setAberta] = useState<number | null>(null)
   const [maiores, setMaiores] = useState(false)
   const [todas, setTodas] = useState(false)
+  const ref = useDeslizar<HTMLUListElement>()
+  const vem = useContext(Vindo)
   if (!d.length) return null
   const v = d.map((x) => num(x.valor) ?? 0)
   const antes = d.map((x) => num(x.antes))
@@ -30,18 +33,18 @@ export function Barras({ p }: { p: Props }) {
   const vistas = todas ? ordem : ordem.slice(0, d.length > MUITOS + 2 ? MUITOS : d.length)
   const x = aberta === null ? null : d[aberta]
   const comAntes = antes.some((a) => a !== null)
+  const podeOrdenar = d.length > 4 && !jaOrdenada
   const comDestaque = d.some((q) => q.destaque === true)
   return (
     <div className="c5-ui-grafico">
-      {d.length > 4 && !jaOrdenada && <Comandos><Comando ativo={!maiores} aoClicar={() => setMaiores(false)}>Ordem original</Comando><Comando ativo={maiores} aoClicar={() => setMaiores(true)}>Maior primeiro</Comando></Comandos>}
-      <ul className="c5-ui-barras">{vistas.map((i, k) => {
+      <ul ref={ref} className="c5-ui-barras">{vistas.map((i, k) => {
         const q = d[i]
         const larg = (Math.abs(v[i]) / faixa) * 100
         return (
           <li key={i}>
             <button type="button" aria-expanded={aberta === i} onClick={() => setAberta(aberta === i ? null : i)}>
               <span className="c5-ui-nome"><bdi>{str(q.rotulo)}</bdi>{q.detalhe !== undefined && <small>{str(q.detalhe)}</small>}</span>
-              <b className={cn('c5-num', tom(q.tom))}>{fmt(q.valor, q.formato ?? p.formato)}</b>
+              {vem && q.valor === undefined ? <NumeroQueVem h={14} /> : <b className={cn('c5-num', tom(q.tom))}>{fmt(q.valor, q.formato ?? p.formato)}</b>}
               <span className="c5-ui-trilho" aria-hidden="true">
                 <i className={cn(comDestaque && q.destaque !== true && 'c5-ui-resto', v[i] < 0 && 'c5-ui-negativa')} style={css({ '--de': `${v[i] < 0 ? zero - larg : zero}%`, '--p': `${larg}%`, '--a': `${Math.min(k, 12) * 45}ms` })} />
                 {antes[i] !== null && <u style={css({ '--p': `${zero + (antes[i]! / faixa) * 100}%` })} />}
@@ -52,8 +55,14 @@ export function Barras({ p }: { p: Props }) {
         )
       })}</ul>
       {comAntes && <p className="c5-ui-legenda"><u aria-hidden="true" /> antes</p>}
-      {vistas.length < d.length || todas ? <Comandos><Comando aoClicar={() => setTodas(!todas)}>{todas ? 'Mostrar menos' : `Mostrar os outros ${d.length - vistas.length}`}</Comando></Comandos> : null}
-      {x && aberta !== null && (
+      {/* Embaixo: em cima, os comandos empurrariam as barras no meio da chegada. */}
+      {(podeOrdenar || vistas.length < d.length || todas) && (
+        <Comandos>
+          {podeOrdenar && <><Comando ativo={!maiores} aoClicar={() => setMaiores(false)}>Ordem original</Comando><Comando ativo={maiores} aoClicar={() => setMaiores(true)}>Maior primeiro</Comando></>}
+          {(vistas.length < d.length || todas) && <Comando aoClicar={() => setTodas(!todas)}>{todas ? 'Mostrar menos' : `Mostrar os outros ${d.length - vistas.length}`}</Comando>}
+        </Comandos>
+      )}
+      <Dobra>{x && aberta !== null && (
         <Detalhe titulo={`${str(x.rotulo)}: ${fmt(x.valor, x.formato ?? p.formato)}`} texto={str(x.explica)} pedido={x.pedido}>
           <p>{[
             soma > 0 && `${F1.format((v[aberta] / soma) * 100)}% do total de ${fmt(soma, p.formato)}`,
@@ -61,7 +70,7 @@ export function Barras({ p }: { p: Props }) {
             d.length > 1 && `${[...v].sort((a, b) => b - a).indexOf(v[aberta]) + 1}º de ${d.length}`,
           ].filter(Boolean).join(' · ')}</p>
         </Detalhe>
-      )}
+      )}</Dobra>
     </div>
   )
 }
@@ -90,7 +99,7 @@ export function Funil({ p }: { p: Props }) {
           </button>
         </li>
       ))}</ol>
-      {x && aberta !== null && <Detalhe titulo={`${str(x.rotulo)}: ${fmt(x.valor, p.formato)}`} texto={str(x.detalhe)} pedido={x.pedido}><p>{[`${F1.format((v[aberta] / maior) * 100)}% do começo`, aberta > 0 && `${fmt(perda(aberta), p.formato)} ficaram na etapa anterior`].filter(Boolean).join(' · ')}</p></Detalhe>}
+      <Dobra>{x && aberta !== null && <Detalhe titulo={`${str(x.rotulo)}: ${fmt(x.valor, p.formato)}`} texto={str(x.detalhe)} pedido={x.pedido}><p>{[`${F1.format((v[aberta] / maior) * 100)}% do começo`, aberta > 0 && `${fmt(perda(aberta), p.formato)} ficaram na etapa anterior`].filter(Boolean).join(' · ')}</p></Detalhe>}</Dobra>
     </div>
   )
 }
@@ -210,6 +219,7 @@ export function Tabela({ p }: { p: Props }) {
   const colunas = lista(p.colunas)
   const [ordem, setOrdem] = useState<{ k: number; sobe: boolean } | null>(null)
   const [todas, setTodas] = useState(false)
+  const corpo = useDeslizar<HTMLTableSectionElement>()
   const linhas = useMemo(() => lista(p.linhas).map((l) => (Array.isArray(l) ? l : Object.values(l && typeof l === 'object' ? l : {}))), [p.linhas])
   const direita = colunas.map((_, k) => linhas.length > 0 && linhas.every((l) => typeof l[k] === 'number' || !str(l[k]).trim() || /^[—–-]$/.test(str(l[k]).trim()) || NUMERICA.test(str(l[k]).trim())))
   const emOrdem = ordem === null ? linhas : [...linhas].sort((a, b) => {
@@ -237,7 +247,7 @@ export function Tabela({ p }: { p: Props }) {
             {podeOrdenar ? <button type="button" onClick={() => setOrdem(ordem?.k !== k ? { k, sobe: !direita[k] } : ordem.sobe === !direita[k] ? { k, sobe: Boolean(direita[k]) } : null)}>{str(c)}<i aria-hidden="true">{ordem?.k === k ? (ordem.sobe ? '↑' : '↓') : '↕'}</i></button> : str(c)}
           </th>
         ))}</tr></thead>
-        <tbody>{vistas.map((l, i) => <tr key={i}>{colunas.map((_, k) => <td key={k} className={direita[k] ? 'c5-ui-dir c5-num' : undefined}><bdi>{emLinha(l[k] === null || l[k] === undefined ? SEM_DADO : str(l[k]), `${i}-${k}`)}</bdi></td>)}</tr>)}</tbody>
+        <tbody ref={corpo}>{vistas.map((l) => <tr key={linhas.indexOf(l)}>{colunas.map((_, k) => <td key={k} className={direita[k] ? 'c5-ui-dir c5-num' : undefined}><bdi>{emLinha(l[k] === null || l[k] === undefined ? SEM_DADO : str(l[k]), `c${k}`)}</bdi></td>)}</tr>)}</tbody>
       </table></div>
       {linhas.length > LINHAS + 2 && <Comandos><Comando aoClicar={() => setTodas(!todas)}>{todas ? 'Mostrar menos' : `Mostrar as outras ${linhas.length - vistas.length} linhas`}</Comando></Comandos>}
     </div>

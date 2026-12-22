@@ -18,6 +18,8 @@ export interface ContextoDaInterface {
   marcar: (chave: string, v: boolean) => void
 }
 export const DaInterface = createContext<ContextoDaInterface>({ semFonte: new Map(), cercas: [], caixas: new Map(), marcas: {}, marcar: () => undefined })
+/** A peça em volta ainda chega: os itens entram um a um, e o que depende do conjunto (o detalhe aberto, a dica) espera. */
+export const Vindo = createContext(false)
 
 /** O número, ou nulo quando não há. Aceita o número escrito como texto. */
 export const num = (v: unknown): number | null => { const n = typeof v === 'string' && v.trim() ? Number(v) : v; return typeof n === 'number' && Number.isFinite(n) ? n : null }

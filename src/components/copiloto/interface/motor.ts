@@ -9,7 +9,7 @@ import { normalizar, pecaDaSobra } from './normalizar'
 import { filhosDe, GLOBAIS, type Compilada, type NoDaFonte, type NoJs, type ValorDaProp } from './compilador'
 
 /** A peça montada: o que `h(…)` e `md(…)` devolvem. `i`: o elemento, na ordem em que abre no texto (só os que não vêm de uma lista). */
-export type Peca = { t: string | null; p: Record<string, unknown>; f: Peca[]; i?: number } | { m: string }
+export type Peca = { t: string | null; p: Record<string, unknown>; f: Peca[]; i?: number; vem?: true } | { m: string }
 type Escopo = Map<string, unknown>
 class NaoSei extends Error {}
 /** O que não deu para calcular. No servidor vai para as palavras; na tela, a peça mostra um traço. */
@@ -342,7 +342,7 @@ export function montar(c: Pick<Compilada, 'arvore'>, estado: EstadoDaInterface =
       const cru = identificadores(n.props[l] as NoJs).map((x) => a.raiz.get(x)).find((x) => Array.isArray(x) && x.length > 0)
       if (cru) p[l] = cru
     }
-    return [{ t: n.nome, p, f: n.filhos.flatMap(peca), i: n.i }]
+    return [{ t: n.nome, p, f: n.filhos.flatMap(peca), i: n.i, ...(n.vem ? { vem: true as const } : {}) }]
   }
   return { pecas: normalizar(c.arvore.flatMap(peca)), valorDe }
 }
