@@ -434,3 +434,8 @@
   .c5-ui-desenho > *, .c5-ui-desenho .c5-ui-risca, .c5-ui-peca, .c5-ui-montando, .c5-ui-regua i, .c5-ui-trilho i, .c5-ui-espera, .c5-ui-dobra, .c5-ui-barras > li, .c5-ui-passos > li, .c5-ui-tempo > li, .c5-ui-fluxo > li, .c5-ui-numero, .c5-ui-escala > li, .c5-ui-comparar > section, .c5-ui-funil-de-etapas li, .c5-ui-deslizar, .c5-ui-tabela tbody > tr, .c5 .c5-ui-calor td i, .c5-ui-linha .c5-ui-agora { animation:none; transition:none; }
   .c5-ui-mais::details-content { transition:none; }
 }
+
+/* O desenho livre da resposta (`DesenhoLivre.tsx`): o título como o de uma peça, e a caixa sem moldura, da largura da conversa. */
+.c5-ui-desenho { margin:0; display:flex; flex-direction:column; gap:var(--ui-e3); min-width:0; }
+.c5-ui-desenho-titulo { font-size:var(--ui-l2); font-weight:600; line-height:1.4; color:var(--tx); text-wrap:balance; }
+.c5-ui-desenho-caixa { min-width:0; }

@@ -22,6 +22,8 @@ export type AvisoDaCaixa =
   | { tipo: 'carregou' }
   /** O documento da caixa está saindo (beforeunload/pagehide): navegou ou foi recarregado. */
   | { tipo: 'saindo' }
+  /** `oryon.pedir`: um pedido novo ao Copiloto, depois de um clique da pessoa no desenho. */
+  | { tipo: 'mandar'; texto: string }
 
 export const LIMITES_DO_APP = { porMinuto: 120, aoMesmoTempo: 8, reusoMs: 15_000, alturaMaxima: 20_000 } as const
 
@@ -181,6 +183,9 @@ export function criarPonte(o: OpcoesDaPonte): Ponte {
         return
       case 'saindo':
         o.aoAviso?.({ tipo: 'saindo' })
+        return
+      case 'mandar':
+        if (typeof m.texto === 'string' && m.texto.trim()) o.aoAviso?.({ tipo: 'mandar', texto: m.texto.replace(/\s+/g, ' ').trim().slice(0, 600) })
     }
   }
 

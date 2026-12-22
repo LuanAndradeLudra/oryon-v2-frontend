@@ -35,7 +35,13 @@ export const CATALOGO: Readonly<Record<string, readonly string[]>> = {
   checkbox: ['rotulo', 'detalhe', 'valor', 'aoMudar'], button: ['aoClicar', 'pedido', 'abrir', 'fonte', 'acao'],
   // Só a tela escreve esta: o lugar de um bloco ou de um artefato no meio da resposta.
   cerca: ['n'],
+  // O desenho livre (`desenhos/guia.ts` no agent-server): HTML, SVG e script escritos pelo modelo, que a tela roda numa caixa
+  // isolada. O conteúdo é lido cru, até `</desenho>`: não é JSX, e nada dentro dele é componente.
+  desenho: ['titulo', 'codigo'],
 }
+/** O desenho passa disto: o resto fica de fora, e o fecho, se veio, vale. */
+export const MAX_DO_DESENHO = 30_000
+const FECHO_DO_DESENHO = /<\/desenho\s*>/i
 /** O lugar do que ainda está chegando, no fim do texto cortado. `de`: o componente, quando o nome dele já chegou. */
 export const MONTANDO = 'montando'
 
@@ -394,6 +400,16 @@ export function compilar(entrada: string, { aoVivo = false }: { aoVivo?: boolean
       no.props[p] = valor
     }
     if (props) usados.add(nome)
+    // O desenho: o que vem até o fecho é código para a caixa, e não texto nem componente. Ao vivo, o que já chegou espera ali.
+    if (nome === 'desenho' && !sozinho && !cru) {
+      const resto = t.slice(k)
+      const f = FECHO_DO_DESENHO.exec(resto)
+      const codigo = (f ? resto.slice(0, f.index) : resto).replace(/^\s*\n/, '').trimEnd().slice(0, MAX_DO_DESENHO)
+      no.props.codigo = codigo
+      cods.push(`codigo:${literal(codigo)}`)
+      if (!f) { completo = false; if (aoVivo) no.vem = true }
+      return { cod: `h("desenho",{${cods.join(',')}},[])`, fim: f ? k + f.index + f[0].length : t.length, no }
+    }
     if (semLugar.length && props?.includes('sub') && (no.props.sub === undefined || typeof no.props.sub === 'string')) {
       const sub = [no.props.sub, ...semLugar].filter(Boolean).join(' · ')
       cods.push(`sub:${literal(sub)}`)

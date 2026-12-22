@@ -3,7 +3,7 @@
 //
 // A cor segue a regra da casa: teal na série principal, a segunda cor só no destaque, e verde, âmbar e vermelho só para estado.
 
-import { createContext, Fragment, useContext, useId, useRef, useState, type ReactNode } from 'react'
+import { createContext, Fragment, lazy, Suspense, useContext, useId, useRef, useState, type ReactNode } from 'react'
 import { useInRouterContext, useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { PreviaDoWhatsApp } from '../Artefatos'
@@ -31,6 +31,9 @@ import { SEM_CONTA, type Peca } from './motor'
 import { PaletaDeCores } from './PaletaDeCores'
 import { Comparar, Escala, Etapas, Fluxo, LinhaDoTempo, Numeros, Simulador } from './Prontos'
 import { abrirTela, cor, css, funcao, lista, objetos, resumo, rotuloDaFonte, rotuloDoPedido, str, telaDe, tom, type Props } from './valores'
+
+/** O desenho livre carrega a caixa da tela escrita (o kit inteiro): só quando a resposta tem um. */
+const DesenhoLivre = lazy(() => import('./DesenhoLivre'))
 
 /** Sozinho, o número tem a própria moldura: o título e o período já estão nela. */
 const Dado = ({ p }: { p: Props }) => <Numeros p={{ dados: [doNumeroSolto({ ...p, titulo: undefined, sub: undefined })] }} />
@@ -263,7 +266,7 @@ const soTexto = (f: readonly Peca[]): string => f.map((x) => ('m' in x ? x.m : s
 /** Texto e selo na mesma linha, dentro de um `<text>`, um `<title>` ou um botão. */
 const naLinha = (f: readonly Peca[]): ReactNode[] => f.map((x, i) => ('m' in x ? <Fragment key={i}>{emLinha(x.m, String(i))}</Fragment> : x.t === 'text' ? <span key={i} className={tom(x.p.tom)} style={estiloDoTexto(x.p)}>{naLinha(x.f)}</span> : <Uma key={i} n={x} />))
 /** Os que ocupam mais altura: o esqueleto já reserva o espaço deles. */
-const ALTOS = new Set(['box', 'svg', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'matrix', 'steps', 'calendar', 'people', 'numbers', 'stages', 'flow', 'timeline', 'schedule', 'compare', 'simulator', 'palette'])
+const ALTOS = new Set(['box', 'svg', 'desenho', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'matrix', 'steps', 'calendar', 'people', 'numbers', 'stages', 'flow', 'timeline', 'schedule', 'compare', 'simulator', 'palette'])
 /** O nome da versão, escrito em negrito na primeira linha, não é parte da mensagem: vai em cima do balão. O negrito do WhatsApp é com um asterisco só. */
 function Mensagem({ texto }: { texto: string }) {
   const m = /^\*\*([^*\n]+)\*\*\s*\n/.exec(texto)
@@ -357,6 +360,7 @@ function Feita({ n }: { n: Exclude<Peca, { m: string }> }) {
     case 'choice': return <Escolha p={p} />
     case 'checkbox': return <Marcar n={n} />
     case 'button': return <Botao p={p}>{n.f.length > 0 && naLinha(n.f)}</Botao>
+    case 'desenho': return <Suspense fallback={<div className="c5-ui-montando c5-ui-alto" aria-hidden="true" />}><DesenhoLivre titulo={str(p.titulo)} codigo={typeof p.codigo === 'string' ? p.codigo : ''} vem={n.vem} /></Suspense>
     // O nome da peça chegou, e o resto não: a moldura dela já vale, do tamanho que terá no instante seguinte.
     case MONTANDO: return Object.hasOwn(CONTRATOS, str(p.de)) || p.de === 'box'
       ? <section className="c5-ui-painel" aria-hidden="true"><Espera planta={CONTRATOS[str(p.de)]?.planta ?? 'texto'} colunas={CONTRATOS[str(p.de)]?.colunas} /></section>

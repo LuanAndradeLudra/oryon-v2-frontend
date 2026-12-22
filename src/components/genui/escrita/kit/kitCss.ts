@@ -15,6 +15,7 @@ const CLARO = `
   --marca: #0F766E; --marca-tx: #FFFFFF;
   --bom: #15803D; --ruim: #B91C1C; --atencao: #B45309;
   --bom-bg: #DCFCE7; --bom-tx: #14532D; --ruim-bg: #FEE2E2; --ruim-tx: #7F1D1D;
+  --marca-bg: #CCFBF1; --atencao-bg: #FEF3C7; --atencao-tx: #78350F;
   --sombra: 0 1px 2px rgba(16,24,40,.05), 0 6px 20px -8px rgba(16,24,40,.14);
 `
 
@@ -26,6 +27,7 @@ const ESCURO = `
   --marca: #2DD4BF; --marca-tx: #04201D;
   --bom: #4ADE80; --ruim: #F87171; --atencao: #F5B544;
   --bom-bg: #14532D; --bom-tx: #DCFCE7; --ruim-bg: #7F1D1D; --ruim-tx: #FEE2E2;
+  --marca-bg: #134E4A; --atencao-bg: #78350F; --atencao-tx: #FEF3C7;
   --sombra: 0 1px 2px rgba(0,0,0,.35), 0 10px 28px -12px rgba(0,0,0,.6);
 `
 
@@ -45,6 +47,12 @@ export const KIT_CSS = `
   --positivo: var(--bom);
   --negativo: var(--ruim);
   --espaco: 16px;
+}
+/* As medidas do desenho livre (o guia do desenho no gateway, desenhos/guia.ts): raio, espaços e letra. */
+:root {
+  --raio-p: 8px;
+  --e1: 4px; --e2: 8px; --e3: 12px; --e4: 16px; --e5: 24px;
+  --fs-1: 12px; --fs-2: 14px; --fs-3: 16px; --fs-4: 20px; --fs-5: 28px;
 }
 /* A escala de dado: sólida, do fundo ao texto (cor só para estado; teal só em seleção e link). */
 :root {
@@ -241,5 +249,15 @@ small { font-size: 12px; color: var(--texto-3); }
 .ory-meta-estado { font-size: 11.5px; font-weight: 600; color: var(--atencao); }
 .ory-meta[data-atingida] .ory-meta-estado { color: var(--bom); }
 
-.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.sr-only, .so-leitor { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+/* ═══ Controles com o estilo do app (desenho livre). Com :where, qualquer estilo do código passa por cima. ═══ */
+:where(button) { font: inherit; font-size: var(--fs-2); color: var(--texto); background: transparent; border: 1px solid var(--borda-2); border-radius: var(--raio-p); padding: 6px 12px; cursor: pointer; }
+:where(button):hover { background: var(--hover); }
+:where(button):active { transform: scale(.98); }
+:where(button, input, select, textarea):focus-visible { outline: 2px solid var(--marca); outline-offset: 1px; }
+:where(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]), select, textarea) { font: inherit; font-size: var(--fs-2); color: var(--texto); background: var(--superficie-2); border: 1px solid var(--borda); border-radius: var(--raio-p); padding: 0 10px; min-height: 36px; }
+:where(textarea) { padding: 8px 10px; }
+:where(input[type="range"], input[type="checkbox"], input[type="radio"]) { accent-color: var(--marca); }
+:where([data-icone]) { display: inline-flex; vertical-align: -0.125em; line-height: 0; }
 `

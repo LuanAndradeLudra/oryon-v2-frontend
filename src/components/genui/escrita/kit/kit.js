@@ -94,6 +94,8 @@
       f(m)
     } else if (m.tipo === 'tema' && (m.tema === 'claro' || m.tema === 'escuro')) {
       raiz.setAttribute('data-tema', m.tema)
+    } else if ((m.tipo === 'parcial' || m.tipo === 'final') && typeof m.html === 'string') {
+      receberAoVivo(m)
     }
   })
 
@@ -780,6 +782,140 @@
   window.addEventListener('beforeunload', function () { avisar({ tipo: 'saindo' }) })
   window.addEventListener('pagehide', function () { avisar({ tipo: 'saindo' }) })
 
+  // ─── Ícones do desenho livre ────────────────────────────────────────────────
+  // `<i data-icone="calendar">` vira o desenho da Lucide (a família do app), do tamanho e da cor do texto em volta. O
+  // documento só traz os ícones que o código usa (`window.oryonIcones`); nome que não veio fica vazio.
+  var NS = 'http://www.w3.org/2000/svg'
+  function desenharIcone(el) {
+    var icones = window.oryonIcones || iconesQueChegam
+    var nome = el.getAttribute('data-icone') || ''
+    if (el.getAttribute('data-icone-pronto') === nome || !Object.prototype.hasOwnProperty.call(icones, nome)) return
+    var svg = document.createElementNS(NS, 'svg')
+    var attrs = { viewBox: '0 0 24 24', width: '1em', height: '1em', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' }
+    Object.keys(attrs).forEach(function (k) { svg.setAttribute(k, attrs[k]) })
+    // O desenho vem do arquivo gerado da Lucide, e não do código do modelo.
+    svg.innerHTML = icones[nome]
+    el.textContent = ''
+    el.appendChild(svg)
+    el.setAttribute('data-icone-pronto', nome)
+  }
+  function desenharIcones(raiz) {
+    if (!raiz || raiz.nodeType !== 1) return
+    if (raiz.hasAttribute('data-icone')) desenharIcone(raiz)
+    ;[].forEach.call(raiz.querySelectorAll('[data-icone]'), desenharIcone)
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    desenharIcones(document.body)
+    // O que o script do desenho cria depois também ganha o ícone.
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(function (mudancas) {
+        mudancas.forEach(function (m) {
+          if (m.type === 'attributes') desenharIcone(m.target)
+          else [].forEach.call(m.addedNodes, desenharIcones)
+        })
+      }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-icone'] })
+    }
+  })
+
+  // ─── A chegada ao vivo do desenho da resposta ───────────────────────────────
+  // No documento `data-ao-vivo`, o app manda o código aos poucos. `parcial` traz só o que já é desenho, sem script: a raiz é
+  // ajustada no lugar, sem refazer o que já estava (nada pisca, e o que a pessoa mexeu fica). `final` vem uma vez, com o
+  // código inteiro: a raiz fica igual a ele e os scripts rodam na ordem, como no documento pronto.
+  var iconesQueChegam = {}
+  var vivoAcabou = false
+  function igualarAtributos(velho, novo) {
+    var i
+    for (i = velho.attributes.length - 1; i >= 0; i--) {
+      var nome = velho.attributes[i].name
+      if (nome !== 'data-icone-pronto' && !novo.hasAttribute(nome)) velho.removeAttribute(nome)
+    }
+    for (i = 0; i < novo.attributes.length; i++) {
+      var a = novo.attributes[i]
+      if (velho.getAttribute(a.name) !== a.value) velho.setAttribute(a.name, a.value)
+    }
+  }
+  function igualar(destino, origem) {
+    var de = destino.childNodes
+    var para = origem.childNodes
+    for (var i = 0; i < para.length; i++) {
+      var novo = para[i]
+      var velho = de[i]
+      if (!velho) { destino.appendChild(document.importNode(novo, true)); continue }
+      if (velho.nodeType !== novo.nodeType || velho.nodeName !== novo.nodeName) { destino.replaceChild(document.importNode(novo, true), velho); continue }
+      if (novo.nodeType !== 1) { if (velho.nodeValue !== novo.nodeValue) velho.nodeValue = novo.nodeValue; continue }
+      igualarAtributos(velho, novo)
+      // O ícone já desenhado guarda o SVG dele; o resto desce.
+      if (!(velho.hasAttribute('data-icone') && velho.getAttribute('data-icone-pronto') === velho.getAttribute('data-icone'))) igualar(velho, novo)
+    }
+    while (de.length > para.length) destino.removeChild(destino.lastChild)
+  }
+  // O documento já carregou quando o script chega: quem espera `DOMContentLoaded` ou `load` (ou põe `window.onload`) roda
+  // logo depois, como rodaria no documento pronto.
+  function rodarComoNoComeco(rodar) {
+    var onloadAntes = window.onload
+    var tarde = function (alvo, original) {
+      return function (tipo, f, o) {
+        if ((tipo === 'DOMContentLoaded' || tipo === 'load') && typeof f === 'function') {
+          setTimeout(function () { f.call(alvo, new Event(tipo)) }, 0)
+          return
+        }
+        return original.call(this, tipo, f, o)
+      }
+    }
+    document.addEventListener = tarde(document, EventTarget.prototype.addEventListener)
+    window.addEventListener = tarde(window, EventTarget.prototype.addEventListener)
+    try { rodar() } finally {
+      delete document.addEventListener
+      delete window.addEventListener
+    }
+    if (window.onload !== onloadAntes && typeof window.onload === 'function') {
+      var f = window.onload
+      setTimeout(function () { f.call(window, new Event('load')) }, 0)
+    }
+  }
+  function receberAoVivo(m) {
+    if (vivoAcabou || raiz.getAttribute('data-ao-vivo') !== '1') return
+    var alvo = document.getElementById('oryon-raiz')
+    if (!alvo) return
+    if (m.icones && typeof m.icones === 'object') {
+      Object.keys(m.icones).forEach(function (k) { if (typeof m.icones[k] === 'string') iconesQueChegam[k] = m.icones[k] })
+    }
+    var modelo = document.createElement('template')
+    modelo.innerHTML = m.html
+    var scripts = [].slice.call(modelo.content.querySelectorAll('script'))
+    scripts.forEach(function (s) { s.parentNode.removeChild(s) })
+    igualar(alvo, modelo.content)
+    if (m.tipo === 'final') {
+      vivoAcabou = true
+      rodarComoNoComeco(function () {
+        scripts.forEach(function (s) {
+          var novo = document.createElement('script')
+          for (var i = 0; i < s.attributes.length; i++) novo.setAttribute(s.attributes[i].name, s.attributes[i].value)
+          novo.text = s.textContent
+          alvo.appendChild(novo)
+        })
+      })
+    }
+    medirLogo()
+  }
+
+  // ─── oryon.pedir: um pedido novo ao Copiloto, só a partir de um clique ou tecla da pessoa ───────────────
+  // O desenho da conversa usa para o próximo passo ("Montar a escala com 4 pessoas"). Sem um gesto da pessoa logo antes, ou
+  // repetido em menos de 2 s, não manda nada: o código do desenho não gasta pedidos sozinho. O app confere de novo.
+  var ultimoGesto = 0
+  var ultimoPedido = 0
+  ;['pointerdown', 'keydown'].forEach(function (t) {
+    window.addEventListener(t, function (e) { if (e.isTrusted) ultimoGesto = Date.now() }, true)
+  })
+  function mandarPedido(texto) {
+    var agora = Date.now()
+    if (typeof texto !== 'string' || !texto.trim()) return false
+    if (agora - ultimoGesto > 1500 || agora - ultimoPedido < 2000) return false
+    ultimoPedido = agora
+    avisar({ tipo: 'mandar', texto: texto.replace(/\s+/g, ' ').trim().slice(0, 600) })
+    return true
+  }
+
   // ─── Em window.oryon (só leitura) ───────────────────────────────────────────
 
   var ui = Object.freeze({
@@ -793,6 +929,7 @@
     serie: function (a) { return pedir('serie', a) },
     distribuicao: function (a) { return pedir('distribuicao', a) },
     lista: function (a) { return pedir('lista', a) },
+    pedir: mandarPedido,
     ui: ui,
   })
   Object.defineProperty(window, 'oryon', { value: oryon, writable: false, configurable: false, enumerable: true })
