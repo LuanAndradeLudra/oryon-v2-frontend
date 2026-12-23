@@ -95,7 +95,7 @@ export function ResultadosDaJornada({ jornada, catalogo, resultados: deTrinta, o
   if (!resultados.entered && periodo === '30') {
     return <div className="w-full max-w-[1280px] mx-auto px-4 md:px-8 py-10"><EmptyState icon={ChartColumn} title="Sem resultados ainda" hint="Os números aparecem quando a jornada estiver publicada e alguém entrar." /></div>
   }
-  const taxa = Math.round((resultados.completedGoal / resultados.entered) * 100)
+  const taxa = resultados.entered > 0 ? Math.round((resultados.completedGoal / resultados.entered) * 100) : 0
   const porNo = new Map(resultados.byNode.map((b) => [b.nodeId, b]))
   const nome = (id: string) => {
     const no = jornada.draft.graph.nodes[id]
@@ -238,7 +238,7 @@ export function ResultadosDaJornada({ jornada, catalogo, resultados: deTrinta, o
         <ul className="space-y-0.5">
           {ordem.map((id) => {
             const b = porNo.get(id)
-            const pct = b ? Math.round((b.reached / resultados.entered) * 100) : 0
+            const pct = b && resultados.entered > 0 ? Math.round((b.reached / resultados.entered) * 100) : 0
             return (
               <li key={id}>
                 <button type="button" disabled={!b?.reached} onClick={() => setRecorte({ r: { tipo: 'passo', nodeId: id }, titulo: `Passaram por “${nome(id)}”` })}

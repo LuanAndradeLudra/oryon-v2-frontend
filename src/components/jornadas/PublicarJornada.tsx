@@ -81,6 +81,7 @@ export function PublicarJornada({ open, acao, modoInicial, notaInicial, onClose,
     setNota(notaInicial ?? '')
     setQuando('agora')
     setDesligar(!!jornada.endsAt)
+    setDataFim(jornada.endsAt ? jornada.endsAt.slice(0, 10) : daquiA(24 * 30).slice(0, 10))
     setDestino('finish_old')
     // Nunca publicada: começa em sombra. Já rodando: publicar mudanças mantém ativa (ou vira, se estava em sombra).
     setModo(modoInicial ?? (jornada.publishedVersion ? 'active' : 'shadow'))
