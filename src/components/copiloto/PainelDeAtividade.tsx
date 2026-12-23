@@ -71,6 +71,17 @@ function Passo({ titulo, conta, vivo, children }: { titulo: string; conta?: stri
     </li>
   )
 }
+/** Entre uma etapa e outra o Copiloto pensa, e o provedor não manda o texto: o painel diz há quanto tempo (23/12). */
+function PensandoAgora({ desde }: { desde: string | null }) {
+  const [agora, setAgora] = useState(() => Date.now())
+  useEffect(() => {
+    const t = window.setInterval(() => setAgora(Date.now()), 1000)
+    return () => window.clearInterval(t)
+  }, [])
+  const inicio = desde ? Date.parse(desde) : NaN
+  const s = Number.isFinite(inicio) ? Math.max(0, Math.floor((agora - inicio) / 1000)) : null
+  return <Passo titulo="Pensando" conta={s === null ? undefined : s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`} vivo />
+}
 const nomeDaPagina = (p: PaginaVista): string => {
   if (p.titulo) return p.titulo
   try {
@@ -331,6 +342,9 @@ export function PainelDeAtividade({ t, trabalhando, conversaId, etapa = null, ao
   const vivaDaConta = trabalhando && ultimaEtapa && !ultimaEtapa.pronta && !daInternet.some((e) => e.id.endsWith(`:${ultimaEtapa.id}`)) ? ultimaEtapa.seq : null
   const semLugar = etapasSemItem(daInternet, trilha)
   const n = trilha.filter((x) => x.tipo === 'etapa').length
+  // O pensamento começa no fim da última etapa (ou no começo do pedido).
+  const ultima = [...trilha].reverse().find((x): x is EtapaDaTrilha => x.tipo === 'etapa')
+  const desdeDoPensamento = (ultima ? ultima.fimEm ?? ultima.em : null) ?? t.inicioEm ?? null
   const subtitulo = trabalhando ? 'Em andamento' : [`${n} ${n === 1 ? 'etapa' : 'etapas'}`, a?.etapas.length ? resumoDaInternet(a) : null].filter(Boolean).join(' · ')
   const algoVivo = webViva || vivaDaConta !== null
   return (
@@ -347,7 +361,7 @@ export function PainelDeAtividade({ t, trabalhando, conversaId, etapa = null, ao
           return <EtapaDaConta key={x.seq} x={x} conversaId={conversaId} viva={x.seq === vivaDaConta} escolhida={x.id === etapa} />
         })}
         {semLugar.map((e) => <Etapa key={e.id} e={e} viva={webViva && e === daInternet[daInternet.length - 1]} conversaId={conversaId} />)}
-        {!algoVivo && trabalhando && <Passo titulo="Analisando" vivo />}
+        {!algoVivo && trabalhando && <PensandoAgora desde={desdeDoPensamento} />}
       </ol>
     </MolduraDaFolha>
   )

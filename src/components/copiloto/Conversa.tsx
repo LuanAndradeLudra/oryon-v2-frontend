@@ -132,6 +132,9 @@ function AgoraNaConta({ aoPedir, paraVoce }: { aoPedir: (t: string) => void; par
 
 const SEM_DESENHOS: never[] = []
 
+/** O pedido que passa disto abre o painel de atividade sozinho (como o que usa a internet). */
+const PEDIDO_LONGO_MS = 10_000
+
 export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoUsarPreparado, compacto, aoTerminarTurno, cabecalho, titulo, tela, aoTirarTela, aoMudarFolha, paraVoce = 0, aoAbrirConfiguracoes, aoRamificar, origem = null }: {
   conversaId: string | null
   aoMudarConversa: (id: string) => void
@@ -612,7 +615,16 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const outroNaFolha = Boolean(navegadorNaFolha || grupoAberto || arquivoNaFolha || documentoNaFolha)
   const turnoVivo = c.estado.turnos[c.estado.turnos.length - 1]
   const daEscolha = atividadeEscolhida?.conversa === conversaId && !(turnoVivo?.web && turnoVivo.seq > atividadeEscolhida.ate) ? atividadeEscolhida : null
-  const seqDaAtividade = daEscolha ? daEscolha.seq : atividadeSozinha && !flutuante && turnoVivo?.web && turnoVivo.seq >= c.aoVivoDesde ? turnoVivo.seq : null
+  // 23/12: abre sozinho também no pedido que passa de ~10 s, ao vivo e com espaço ao lado (quem o fechou não o vê abrir).
+  const [longo, setLongo] = useState<number | null>(null)
+  const seqTrabalhando = turnoVivo && !turnoVivo.fim && turnoVivo.seq >= c.aoVivoDesde ? turnoVivo.seq : null
+  useEffect(() => {
+    if (seqTrabalhando === null) return
+    const t = window.setTimeout(() => setLongo(seqTrabalhando), PEDIDO_LONGO_MS)
+    return () => window.clearTimeout(t)
+  }, [seqTrabalhando])
+  const sozinhoAgora = Boolean(turnoVivo && turnoVivo.seq >= c.aoVivoDesde && (turnoVivo.web || longo === turnoVivo.seq))
+  const seqDaAtividade = daEscolha ? daEscolha.seq : atividadeSozinha && !flutuante && sozinhoAgora ? turnoVivo!.seq : null
   // Aberto pela pessoa, vale para qualquer pedido (22/12: o painel mostra todas as etapas); sozinho, só no que usa a internet.
   const turnoDaAtividade = outroNaFolha || seqDaAtividade === null ? null : c.estado.turnos.find((t) => t.seq === seqDaAtividade) ?? null
   const lembrarAtividade = (abre: boolean) => { setAtividadeSozinha(abre); guardarAtividadeSozinha(abre) }

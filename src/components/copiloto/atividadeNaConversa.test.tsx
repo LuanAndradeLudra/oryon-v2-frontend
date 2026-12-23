@@ -1,5 +1,5 @@
 // O painel de atividade dentro da conversa: quando abre sozinho, quando não, e o que sobra na conversa depois.
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Conversa } from './Conversa'
@@ -32,6 +32,16 @@ describe('dentro da conversa', () => {
     await g.emitir(['mensagem', { texto: 'Pronto.' }])
     await g.emitir(['fim_turno', { motivo: 'end_turn' }])
     expect(screen.getByRole('button', { name: '1 fonte' })).toBeTruthy()
+  })
+  it('o pedido que passa de 10 s abre o painel sozinho, mesmo sem internet (23/12)', async () => {
+    const g = await abrirConversa(true)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    try {
+      await g.emitir(['turno', { pedido: 'Monte a análise do mês' }], ['ferramenta', { id: 'u1', nome: 'consultar_metricas', rotulo: 'Consultou as métricas', icone: 'dados' }])
+      expect(painel()).toBeNull()
+      await act(async () => { vi.advanceTimersByTime(10_500) })
+      expect(painel()).toBeTruthy()
+    } finally { vi.useRealTimers() }
   })
   it('o botão do topo abre e fecha a atividade do último pedido, mesmo sem internet (23/12)', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('min-width'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined }))

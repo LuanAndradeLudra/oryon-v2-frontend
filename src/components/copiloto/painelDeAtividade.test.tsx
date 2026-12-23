@@ -126,12 +126,12 @@ describe('o painel', () => {
     abrir(juntar(web('visual', { dominio: 's.com', fim: false })))
     expect(screen.getByText('Não consegui fotografar s.com')).toBeTruthy()
   })
-  it('com o navegador aberto, dá para ir a ele; a internet terminou e ele segue trabalhando: "Analisando"', () => {
+  it('com o navegador aberto, dá para ir a ele; a internet terminou e ele segue trabalhando: "Pensando" com o tempo', () => {
     const ver = vi.fn()
     abrir(aplicarAtividade(PESQUISA(), web('numeros', { achados: 1, faltam: [], semAbrir: 0 }))!, { aoVerNavegador: ver, trabalhando: true })
     fireEvent.click(screen.getByRole('button', { name: 'Ver navegador' }))
     expect(ver).toHaveBeenCalled()
-    expect(screen.getByRole('heading', { name: 'Analisando' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: /^Pensando/ }).textContent).toMatch(/^Pensando(\d+ s|\d+ min \d+ s)?$/)
   })
 })
 
@@ -200,10 +200,10 @@ describe('o painel: as etapas da conta (detalhe das etapas, 22/12)', () => {
     expect(await screen.findByText('O detalhe desta etapa não veio.')).toBeTruthy()
   })
 
-  it('as frases entre as consultas entram na ordem; sem nada vivo e trabalhando, "Analisando"', () => {
+  it('as frases entre as consultas entram na ordem; sem nada vivo e trabalhando, "Pensando" com o tempo (23/12)', () => {
     // A frase depois da última consulta é resposta; entre duas, é andamento.
     painel([etapa('sevt_1', 'Consultou as conversas', 'dados'), { tipo: 'mensagem', seq: ++seq, texto: 'Vou comparar com a semana anterior.' }, etapa('sevt_2', 'Consultou as métricas', 'dados')], { trabalhando: true })
     expect(screen.getByText('Vou comparar com a semana anterior.')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Analisando' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: /^Pensando/ }).textContent).toMatch(/^Pensando(\d+ s|\d+ min \d+ s)?$/)
   })
 })

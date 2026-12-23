@@ -520,7 +520,8 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       }]
       break
     case 'resultado':
-      t.itens = t.itens.map((x) => (x.tipo === 'etapa' && x.id === ev.usoId ? { ...x, pronta: true, ...(ev.erro ? { erro: true } : {}), ...(ev.em ? { fimEm: s(ev.em) } : {}) } : x))
+      // O fim pode trazer um nome melhor (23/12: a página lida do site guardado vira "Leu /caminho").
+      t.itens = t.itens.map((x) => (x.tipo === 'etapa' && x.id === ev.usoId ? { ...x, pronta: true, ...(ev.erro ? { erro: true } : {}), ...(ev.em ? { fimEm: s(ev.em) } : {}), ...(s(ev.rotulo).trim() ? { texto: s(ev.rotulo) } : {}) } : x))
       break
     case 'atividade':
       t.web = aplicarAtividade(t.web, ev)
