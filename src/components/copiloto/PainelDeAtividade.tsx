@@ -170,8 +170,8 @@ function Etapa({ e, viva, conversaId }: { e: EtapaDaInternet; viva: boolean; con
 // ── As etapas que não são da internet (detalhe das etapas, aprovado em 22/12) ──
 
 type EtapaDaTrilha = Extract<ItemDaTrilha, { tipo: 'etapa' }>
-/** As consultas e as mudanças vêm do MCP: o gateway diz o que ele pediu e o que voltou. As outras têm só a frase. */
-const COM_DETALHE = new Set(['dados', 'acao'])
+/** Toda etapa tem detalhe (23/12: "toda atividade, leitura ou uso de ferramenta"); estas o mouse em cima já adianta. */
+const ADIANTA = new Set(['dados', 'acao', 'web'])
 const FRASE_DA_ETAPA: Record<string, string> = {
   guia: 'Um dos guias que orientam o Copiloto. O texto dos guias não aparece aqui.',
   memoria: 'A memória da conta, com o que a equipe já combinou com o Copiloto.',
@@ -213,7 +213,7 @@ const EsqueletoDoDetalhe = () => (
   </div>
 )
 
-function DetalheDaConsulta({ d }: { d: DetalheDaEtapa }) {
+function DetalheDaConsulta({ d, frase }: { d: DetalheDaEtapa; frase?: string }) {
   // Cada parte entra um pouco depois da anterior (`--i`), de cima para baixo.
   let i = 0
   const vez = () => ({ '--i': i++ }) as CSSProperties
@@ -227,6 +227,8 @@ function DetalheDaConsulta({ d }: { d: DetalheDaEtapa }) {
       )}
       {d.estado === 'andamento' && <p className="c5-atv-nota" style={vez()}>Esperando a resposta…</p>}
       {d.estado === 'erro' && <p className="c5-atv-nao" style={vez()}>Não deu certo.</p>}
+      {d.nota && <p className="c5-atv-nota" style={vez()}>{d.nota}</p>}
+      {d.estado === 'pronta' && !d.nota && !d.pedido.length && !d.resultado?.linhas.length && <p className="c5-atv-nota" style={vez()}>{frase ?? 'Sem detalhe para mostrar.'}</p>}
       {d.resultado && d.resultado.linhas.length > 0 && (
         <>
           <h4 style={vez()}>O que voltou</h4>
@@ -258,8 +260,9 @@ function EtapaDaConta({ x, conversaId, viva, escolhida }: { x: EtapaDaTrilha; co
   const [detalhe, setDetalhe] = useState<DetalheDaEtapa | 'erro' | null>(() => detalheGuardado(conversaId, x.id, pronta))
   const ref = useRef<HTMLLIElement>(null)
   const id = useId()
-  const comDetalhe = COM_DETALHE.has(x.icone)
-  const adiantar = comDetalhe ? () => adiantarDetalhe(conversaId, x.id, pronta) : undefined
+  // A etapa sem id (de antes do detalhe) fica só com a frase.
+  const comDetalhe = Boolean(x.id)
+  const adiantar = comDetalhe && ADIANTA.has(x.icone) ? () => adiantarDetalhe(conversaId, x.id, pronta) : undefined
   // O que já chegou (o mouse em cima) entra no mesmo quadro do clique: a etapa abre direto no tamanho certo.
   const abrirOuFechar = () => {
     const ja = !aberta && comDetalhe ? detalheGuardado(conversaId, x.id, pronta) : null
@@ -296,8 +299,8 @@ function EtapaDaConta({ x, conversaId, viva, escolhida }: { x: EtapaDaTrilha; co
         {!comDetalhe ? <p className="c5-atv-nota c5-atv-surge">{FRASE_DA_ETAPA[x.icone] ?? (falhou ? 'Não deu certo.' : 'Sem detalhe para mostrar.')}</p> : (
           <AlturaSuave>
             {detalhe === null ? <EsqueletoDoDetalhe />
-              : detalhe === 'erro' ? <p className="c5-atv-nota c5-atv-surge">O detalhe desta etapa não veio.</p>
-                : <DetalheDaConsulta d={detalhe} />}
+              : detalhe === 'erro' ? <p className="c5-atv-nota c5-atv-surge">{FRASE_DA_ETAPA[x.icone] ?? 'O detalhe desta etapa não veio.'}</p>
+                : <DetalheDaConsulta d={detalhe} frase={FRASE_DA_ETAPA[x.icone]} />}
           </AlturaSuave>
         )}
       </div></div>

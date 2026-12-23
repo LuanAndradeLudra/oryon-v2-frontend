@@ -799,6 +799,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       versoesDaFamilia={Math.max(1, ...versoes.map((v) => v.ids.length))}
       aoExportar={c.estado.turnos.length ? exportar : undefined}
       aoAbrirNavegador={conversaId ? () => { setNavegadorManual(true); navegador.abrir() } : undefined}
+      aoAbrirAtividade={conversaId && turnoVivo ? () => (atividadeNaFolha ? fecharAtividade() : mostrarAtividade(turnoVivo.seq)) : undefined}
+      atividadeAberta={atividadeNaFolha}
       compacto={compacto}
       artefatos={[
         ...artefatos.map((g) => {

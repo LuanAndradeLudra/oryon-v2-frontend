@@ -159,16 +159,32 @@ describe('o painel: as etapas da conta (detalhe das etapas, 22/12)', () => {
     expect(screen.getByText('e mais 3 linhas')).toBeTruthy()
     expect(screen.getByText('1,4 s')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Ver em Conversas resolvidas' }).getAttribute('href')).toContain('/conversations')
-    // O guia fica fechado e não pede nada ao gateway; aberto, só a frase.
     // O mouse em cima já pede o detalhe; o clique usa o que veio, sem pedir de novo.
     fireEvent.pointerOver(screen.getByRole('button', { name: 'Consultou as conversas' }))
     expect(api.detalheDaEtapa).toHaveBeenCalledTimes(1)
+    // O guia fica fechado e o mouse em cima não pede nada; aberto (23/12: toda etapa tem detalhe), o pedido e a nota.
     const guia = screen.getByRole('button', { name: 'Leu o guia de análise' })
     expect(guia.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.pointerOver(guia)
+    expect(api.detalheDaEtapa).toHaveBeenCalledTimes(1)
+    api.detalheDaEtapa.mockResolvedValueOnce({ estado: 'pronta', pedido: [{ rotulo: 'Objetivo', valor: 'ver a fila' }], resultado: null, fontes: [], duracaoMs: 5, nota: 'Um dos guias que orientam o Copiloto. O texto dos guias não aparece aqui.' })
     fireEvent.click(guia)
     expect(guia.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByText(/O texto dos guias não aparece aqui/)).toBeTruthy()
-    expect(api.detalheDaEtapa).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText(/O texto dos guias não aparece aqui/)).toBeTruthy()
+    expect(screen.getByText('ver a fila')).toBeTruthy()
+    expect(api.detalheDaEtapa).toHaveBeenCalledTimes(2)
+  })
+
+  it('a página lida do site guardado: o caminho, o título e o começo do texto (23/12)', async () => {
+    api.detalheDaEtapa.mockResolvedValueOnce({
+      estado: 'pronta', duracaoMs: 30, fontes: [],
+      pedido: [{ rotulo: 'Página', valor: '/plataforma/atendimento-ia' }, { rotulo: 'Título', valor: 'Atendimento com IA' }],
+      resultado: { linhas: ['O agente responde na hora.'], mais: 40 },
+    })
+    painel([etapa('sevt_s', 'Consultou o site mapeado', 'web')], { etapa: 'sevt_s' })
+    expect(await screen.findByText('/plataforma/atendimento-ia')).toBeTruthy()
+    expect(screen.getByText('O agente responde na hora.')).toBeTruthy()
+    expect(screen.queryByText('Sem detalhe para mostrar.')).toBeNull()
   })
 
   it('ao vivo: a consulta de agora brilha e espera a resposta; o detalhe que não veio avisa', async () => {

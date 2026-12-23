@@ -33,6 +33,17 @@ describe('dentro da conversa', () => {
     await g.emitir(['fim_turno', { motivo: 'end_turn' }])
     expect(screen.getByRole('button', { name: '1 fonte' })).toBeTruthy()
   })
+  it('o botão do topo abre e fecha a atividade do último pedido, mesmo sem internet (23/12)', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('min-width'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined }))
+    const g = gatewayFalso((c) => (c.metodo === 'GET' && c.caminho.endsWith('/versoes') ? { corpo: { versoes: [] } } : { corpo: { modo: 'perguntar', nivel: 'auto' } }))
+    render(<MemoryRouter><Conversa conversaId="c1" aoMudarConversa={() => {}} cabecalho={{ recentes: [], aoEscolher: vi.fn(), aoNova: vi.fn() }} /></MemoryRouter>)
+    await g.emitir(['turno', { pedido: 'Como está a fila?' }], ['mensagem', { texto: 'Tudo certo.' }], ['fim_turno', { motivo: 'end_turn' }])
+    expect(painel()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir a atividade' }))
+    expect(painel()).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar a atividade' }))
+    await vi.waitFor(() => expect(painel()).toBeNull())
+  })
   it('fechar o que a resposta abriu volta à conversa; e a pesquisa seguinte abre o painel dela', async () => {
     const g = await abrirConversa(true)
     await g.emitir(['turno', { pedido: 'Pesquise', agente: 'avancado' }], ['atividade', { usoId: 'u', o: 'lendo', url: 'https://a.com/x' }])

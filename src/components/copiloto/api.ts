@@ -264,6 +264,8 @@ export interface DetalheDaEtapa {
   resultado: { linhas: string[]; mais: number } | null
   fontes: Array<{ tela: string; filtros: Record<string, string>; periodo: { de: string | null; ate: string | null } | null; rotulo: string }>
   duracaoMs: number | null
+  /** No lugar do resultado, quando ele não é para a pessoa (o texto de um guia, um comando no ambiente). */
+  nota?: string
 }
 
 export class ErroDoCopiloto extends Error {

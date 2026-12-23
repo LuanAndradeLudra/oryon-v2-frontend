@@ -37,7 +37,7 @@ function Item({ icone, nome, onClick, perigo, extra }: { icone: NomeDoIcone; nom
   )
 }
 
-export function Cabecalho({ cab, conversaId, titulo, versoesDaFamilia = 1, aoExportar, aoAbrirNavegador, artefatos = [], artefatoAberto = null, aoAbrirArtefato }: {
+export function Cabecalho({ cab, conversaId, titulo, versoesDaFamilia = 1, aoExportar, aoAbrirNavegador, aoAbrirAtividade, atividadeAberta = false, artefatos = [], artefatoAberto = null, aoAbrirArtefato }: {
   cab: CabecalhoDaConversa
   conversaId: string | null
   titulo: string | null
@@ -47,6 +47,9 @@ export function Cabecalho({ cab, conversaId, titulo, versoesDaFamilia = 1, aoExp
   aoExportar?: () => void
   /** O botão do navegador no topo (18/12): abre o painel com a barra de endereço, sem a IA. */
   aoAbrirNavegador?: () => void
+  /** O botão da atividade no topo (23/12): abre e fecha o painel do último pedido. */
+  aoAbrirAtividade?: () => void
+  atividadeAberta?: boolean
   compacto?: boolean
   artefatos?: Array<{ chave: string; titulo: string; tipo: string; tipoBruto?: TipoDeArtefato; versoes: number }>
   artefatoAberto?: string | null
@@ -150,6 +153,11 @@ export function Cabecalho({ cab, conversaId, titulo, versoesDaFamilia = 1, aoExp
         {aoExportar && (
           <button type="button" className="c5-bt-art" title="Baixar a conversa (.md)" aria-label="Baixar a conversa" onClick={aoExportar}>
             <IconeC5 nome="baixar" tamanho={16} />
+          </button>
+        )}
+        {aoAbrirAtividade && (
+          <button type="button" className="c5-bt-art" title={atividadeAberta ? 'Fechar a atividade' : 'O que o Copiloto fez'} aria-label={atividadeAberta ? 'Fechar a atividade' : 'Abrir a atividade'} aria-pressed={atividadeAberta} onClick={aoAbrirAtividade}>
+            <IconeC5 nome="atividade" tamanho={16} />
           </button>
         )}
         {aoAbrirNavegador && (
