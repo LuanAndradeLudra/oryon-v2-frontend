@@ -35,6 +35,24 @@ describe('a conversa a partir da trilha', () => {
     expect(trabalhando(aplicarEventos(e, [ev('fim_turno', { motivo: 'end_turn' })]))).toBe(false)
   })
 
+  it('a nota de continuidade, depois da resposta, não esconde a resposta (avaliação de 23/12, pedido 7)', () => {
+    seq = 0
+    const e = aplicarEventos(estadoVazio(), [
+      ev('turno', { pedido: 'Como é o posicionamento digital das maiores?', agente: 'avancado' }),
+      ev('mensagem', { texto: 'Vou pesquisar os perfis públicos.' }),
+      ev('ferramenta_propria', { id: 'u1', nome: 'pesquisar_na_web', rotulo: 'Pesquisou na internet', icone: 'web' }),
+      ev('resultado', { usoId: 'u1', erro: false }),
+      ev('mensagem', { texto: 'Só consegui ler parte do que você pediu.' }),
+      ev('revisao', { etapa: 'continuidade', custoAntesCentavos: 65 }),
+      ev('ferramenta_propria', { id: 'u2', nome: 'nota_de_continuidade', rotulo: 'Organizou a conversa para continuar', icone: 'guia', menor: true }),
+      ev('resultado', { usoId: 'u2', erro: false }),
+      ev('fim_turno', { motivo: 'end_turn' }),
+    ])
+    const { trilha, resposta } = separarResposta(e.turnos[0])
+    expect(resposta.map((r) => r.texto)).toEqual(['Só consegui ler parte do que você pediu.'])
+    expect(trilha.filter((x) => x.tipo === 'mensagem').map((x) => x.tipo === 'mensagem' && x.texto)).toEqual(['Vou pesquisar os perfis públicos.'])
+  })
+
   it('depois da revisão (conferência de origem), a resposta antiga sai da tela', () => {
     seq = 0
     const e = aplicarEventos(estadoVazio(), [

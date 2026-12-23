@@ -262,6 +262,12 @@ export interface TurnoNaTela {
   entrega?: EntregaRevisada
   /** O `seq` da última avaliação do arquivo: a mensagem antes dela, se houver outra depois, é andamento (17/12). */
   entregaSeq?: number
+  /**
+   * O `seq` da revisão de continuidade (23/12): o gateway pede a nota de continuidade DEPOIS da resposta, e o que vem
+   * depois dela (a ferramenta `nota_de_continuidade`) é bastidor. Sem isso, a etapa da nota cortava a resposta, que
+   * virava andamento e sumia da tela (pedido 7 da avaliação de 23/12). É o mesmo corte de `respostaFinal` no gateway.
+   */
+  continuidadeSeq?: number
   /** Onda 4, §4.2: o pedido não chegou a começar. */
   naoComecou?: NaoComecou
   /** Painel de atividade (21/12): o que o Copiloto buscou, leu e conferiu na internet neste pedido. */
@@ -548,6 +554,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
     case 'revisao':
       // revisão cancelada ou do fechamento não refez a resposta: nada de "Refiz a resposta"
       // (a de continuidade, que o gateway grava depois da resposta ao pedir a nota, também não refez nada)
+      if (ev.etapa === 'continuidade' && ev.cancelada !== true && t.continuidadeSeq === undefined) t.continuidadeSeq = ev.seq
       if (ev.cancelada === true || ev.etapa === 'fechamento' || ev.etapa === 'continuidade') break
       t.itens = [...t.itens, { tipo: 'revisao', seq: ev.seq, porOrigem: ev.motivo === 'origem' }]
       t.conferencia = null
@@ -683,7 +690,9 @@ export function separarResposta(t: TurnoNaTela): { trilha: ItemDaTrilha[]; respo
   const antesDaRevisao = t.itens.slice(0, corte).filter((x) => x.tipo !== 'mensagem')
   const itens = t.itens.slice(corte)
   let ultimaEtapa = -1
-  itens.forEach((x, i) => { if (x.tipo === 'etapa') ultimaEtapa = i })
+  // As etapas depois da revisão de continuidade (a nota que o gateway pede ao fim) não cortam a resposta.
+  const ate = t.continuidadeSeq ?? Infinity
+  itens.forEach((x, i) => { if (x.tipo === 'etapa' && x.seq < ate) ultimaEtapa = i })
   const finais = itens.slice(ultimaEtapa + 1).filter((x): x is Extract<ItemDaTrilha, { tipo: 'mensagem' }> => x.tipo === 'mensagem')
   // Depois da avaliação do arquivo (rubrica), só o que veio depois dela é a entrega: no C1 de 17/12 a resposta saiu em
   // duas, uma contando "o que mudou" e outra a entrega. As de antes vão para a trilha, como andamento.
