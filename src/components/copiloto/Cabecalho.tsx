@@ -4,7 +4,7 @@
 // Fixar, Exportar, "Abrir na página do Copiloto" (no painel), Configurações e Apagar. À direita, o botão
 // "Artefatos (n)" com a lista da conversa e os botões de quem usa (☰, nova, fechar…).
 
-import { Check, ChevronRight, Globe, Layers } from 'lucide-react-original'
+import { Check, Globe, Layers } from 'lucide-react-original'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
@@ -54,6 +54,8 @@ function OpcaoDosBastidores({ icone, nome, detalhe, tecla, marcada, desligada, e
   )
 }
 
+type LadoDaCapsula = { tipo: 'vivo' | 'aviso'; texto: string; dominio?: string; aoClicar: () => void }
+
 /** A dica dos bastidores aparece uma vez por navegador, depois do primeiro pedido pronto. */
 const CHAVE_DA_DICA = 'copiloto:dica-dos-bastidores'
 
@@ -93,6 +95,15 @@ export function Cabecalho({ cab, conversaId, titulo, versoesDaFamilia = 1, aoExp
   const [listaAberta, setListaAberta] = useState(false)
   const [listaDeArtefatos, setListaDeArtefatos] = useState(false)
   const [dicaVista, setDicaVista] = useState(() => { try { return localStorage.getItem(CHAVE_DA_DICA) === '1' } catch { return true } })
+  // O lado aberto da cápsula: o que acontece agora vem antes do aviso do ambiente. O último fica guardado enquanto ela fecha.
+  const lado: LadoDaCapsula | null = aoVivo ? { tipo: 'vivo', texto: aoVivo.texto, dominio: aoVivo.dominio, aoClicar: aoVivo.aoAbrir }
+    : avisoDoAmbiente && aoAbrirAmbiente ? { tipo: 'aviso', texto: avisoDoAmbiente, aoClicar: aoAbrirAmbiente } : null
+  const [ladoVisto, setLadoVisto] = useState<LadoDaCapsula | null>(lado)
+  useEffect(() => {
+    if (lado) { setLadoVisto(lado); return }
+    const t = window.setTimeout(() => setLadoVisto(null), 420)
+    return () => window.clearTimeout(t)
+  }, [lado?.tipo, lado?.texto, lado?.dominio])
   const verDica = () => { setDicaVista(true); try { localStorage.setItem(CHAVE_DA_DICA, '1') } catch { /* só não guarda */ } }
   // Com o menu dos bastidores aberto, A, E e N abrem a atividade, o ambiente e o navegador.
   useEffect(() => {
@@ -182,24 +193,28 @@ export function Cabecalho({ cab, conversaId, titulo, versoesDaFamilia = 1, aoExp
             da conversa e baixar. Eram cinco ícones lado a lado ocupando o topo. O ponto diz que há um painel aberto. */}
         {(aoAbrirAtividade || aoAbrirAmbiente || aoAbrirNavegador || artefatos.length > 0 || aoExportar) && (
           <>
-            {aoVivo && (
-              <button type="button" className="c5-bast-pilula" onClick={aoVivo.aoAbrir} title={aoVivo.texto}>
-                <span className="c5-bast-pulso" aria-hidden />
-                {aoVivo.dominio && <IconeDoSite dominio={aoVivo.dominio} />}
-                <span className="c5-bast-pilula-txt">{aoVivo.texto}</span>
-                <ChevronRight size={14} strokeWidth={1.6} aria-hidden />
-              </button>
-            )}
-            {!aoVivo && avisoDoAmbiente && aoAbrirAmbiente && (
-              <button key={avisoDoAmbiente} type="button" className="c5-bast-aviso" role="status" onClick={aoAbrirAmbiente}>
-                <Check size={14} strokeWidth={1.8} aria-hidden /><span>{avisoDoAmbiente}</span>
-              </button>
-            )}
+            {/* 23/12: um elemento só. Parado, é o botão do ícone; com algo acontecendo, a mesma cápsula se abre para a
+                esquerda com o que é (o texto abre o painel daquilo; o ícone, o menu). O último conteúdo fica enquanto ela fecha. */}
             <span className="c5-bast-ancora">
-            <button ref={refArt} type="button" className="c5-bt-art c5-bastidores" aria-haspopup="menu" aria-expanded={listaAberta} aria-label="Bastidores da conversa" title="Bastidores da conversa" onClick={() => setListaAberta((a) => !a)}>
-              <Layers size={17} strokeWidth={1.6} aria-hidden />
-              {ambienteNovo ? <span className="c5-bastidores-ponto c5-novo" aria-hidden /> : (atividadeAberta || ambienteAberto || navegadorAberto || artefatoAberto) && <span className="c5-bastidores-ponto" aria-hidden />}
-            </button>
+            <span className={cn('c5-bast-capsula', lado && 'c5-bast-aberta')}>
+              <span className="c5-bast-lado" aria-hidden={!lado}>
+                <span className="c5-bast-lado-in">
+                  {ladoVisto && (
+                    <button type="button" className="c5-bast-status" onClick={ladoVisto.aoClicar} title={ladoVisto.texto} tabIndex={lado ? 0 : -1}
+                      aria-label={`${ladoVisto.texto}: abrir`} role={ladoVisto.tipo === 'aviso' ? 'status' : undefined}>
+                      {ladoVisto.tipo === 'vivo' ? <span className="c5-bast-pulso" aria-hidden /> : <Check size={14} strokeWidth={1.8} className="c5-bast-ok" aria-hidden />}
+                      {ladoVisto.dominio && <IconeDoSite dominio={ladoVisto.dominio} />}
+                      <span className="c5-bast-status-txt">{ladoVisto.texto}</span>
+                    </button>
+                  )}
+                  <span className="c5-bast-traco" aria-hidden />
+                </span>
+              </span>
+              <button ref={refArt} type="button" className="c5-bt-art c5-bastidores" aria-haspopup="menu" aria-expanded={listaAberta} aria-label="Bastidores da conversa" title="Bastidores da conversa" onClick={() => setListaAberta((a) => !a)}>
+                <Layers size={17} strokeWidth={1.6} aria-hidden />
+                {ambienteNovo ? <span className="c5-bastidores-ponto c5-novo" aria-hidden /> : (atividadeAberta || ambienteAberto || navegadorAberto || artefatoAberto) && <span className="c5-bastidores-ponto" aria-hidden />}
+              </button>
+            </span>
             {dicaDosBastidores && !dicaVista && !listaAberta && (
               <span className="c5-bast-dica" role="note">
                 Aqui ficam os bastidores: o que o Copiloto fez, o que está valendo e o que ele vê na internet.

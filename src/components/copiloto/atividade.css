@@ -186,21 +186,30 @@
 
 /* Os bastidores avisam (23/12): a pílula do que ele faz agora (clique abre o painel daquilo), o aviso curto do que mudou
    no ambiente, o ponto azul de novidade não vista e a dica da primeira vez. Um aviso por vez; o ao vivo vem primeiro. */
-.c5-bast-ancora { position:relative; display:inline-flex; }
+.c5-bast-ancora { position:relative; display:inline-flex; flex-shrink:0; }
 .c5-bastidores-ponto.c5-novo { background:#60A5FA; }
-.c5 .c5-bast-pilula { display:inline-flex; align-items:center; gap:8px; max-width:min(300px, 40vw); height:32px; padding:0 10px 0 11px; border:1px solid var(--borda2); border-radius:999px; background:var(--raise); color:var(--tx); font:inherit; font-size:12.5px; cursor:pointer; animation:c5-bast-entra var(--dur-2) var(--saida) both; transition:background var(--dur-1) var(--saida); }
-.c5 .c5-bast-pilula:hover { background:var(--hover); }
-.c5 .c5-bast-pilula svg { flex-shrink:0; color:var(--tx3); }
-.c5 .c5-bast-pilula .c5-site { width:14px; height:14px; flex-shrink:0; }
-.c5-bast-pilula-txt { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+/* Um elemento só (23/12): parado é o botão do ícone; aberto, a mesma cápsula ganha a borda e o lado esquerdo cresce
+   (a largura máxima anda de 0 até caber; o título não a encolhe) com o que está acontecendo. */
+.c5-bast-capsula { display:inline-flex; align-items:center; flex-shrink:0; height:34px; border:1px solid transparent; border-radius:999px; transition:border-color var(--altura), background var(--altura); }
+.c5-bast-capsula.c5-bast-aberta { border-color:var(--borda2); background:var(--raise); }
+.c5-bast-lado { display:flex; flex-shrink:0; height:100%; max-width:0; overflow:hidden; transition:max-width var(--altura); }
+.c5-bast-aberta .c5-bast-lado { max-width:min(320px, 40vw); }
+.c5-bast-lado-in { display:flex; align-items:center; min-width:0; overflow:hidden; opacity:0; transition:opacity var(--dur-1) var(--saida); }
+.c5-bast-aberta .c5-bast-lado-in { opacity:1; transition:opacity var(--dur-2) var(--saida) 120ms; }
+.c5 .c5-bast-status { display:inline-flex; align-items:center; gap:8px; max-width:min(280px, 36vw); height:34px; padding:0 10px 0 13px; border:0; border-radius:999px 0 0 999px; background:none; color:var(--tx); font:inherit; font-size:12.5px; white-space:nowrap; cursor:pointer; transition:background var(--dur-1) var(--saida); }
+.c5 .c5-bast-status:hover { background:var(--hover); }
+.c5 .c5-bast-status .c5-site { width:14px; height:14px; flex-shrink:0; }
+.c5-bast-status-txt { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.c5-bast-ok { flex-shrink:0; color:var(--brand, #2DD4BF); }
+.c5-bast-traco { flex-shrink:0; width:1px; height:16px; background:var(--borda2); }
+.c5-bast-aberta .c5-bt-art.c5-bastidores { border-radius:0 999px 999px 0; height:32px; padding:0 10px 0 9px; }
+.c5-bast-aberta .c5-bt-art.c5-bastidores:hover { background:var(--hover); }
 .c5-bast-pulso { position:relative; width:7px; height:7px; flex-shrink:0; border-radius:50%; background:var(--brand, #2DD4BF); }
 .c5-bast-pulso::after { content:""; position:absolute; inset:-4px; border-radius:50%; border:1.5px solid var(--brand, #2DD4BF); opacity:0; animation:c5-bast-pulso 1.8s var(--saida) infinite; }
-.c5 .c5-bast-aviso { display:inline-flex; align-items:center; gap:7px; max-width:min(320px, 42vw); height:32px; padding:0 12px; border:0; border-radius:10px; background:var(--raise); color:var(--tx2); font:inherit; font-size:12.5px; cursor:pointer; animation:c5-bast-entra var(--dur-2) var(--saida) both; }
-.c5 .c5-bast-aviso span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.c5 .c5-bast-aviso svg { flex-shrink:0; color:var(--brand, #2DD4BF); }
+@media (max-width: 640px) { .c5-bast-status-txt { display:none; } .c5 .c5-bast-status { padding-right:8px; } }
 .c5-bast-dica { position:absolute; top:calc(100% + 8px); right:0; z-index:30; width:250px; padding:11px 12px; border:1px solid var(--borda2); border-radius:12px; background:var(--raise); color:var(--tx); font-size:12.5px; line-height:1.45; box-shadow:0 8px 24px rgba(0,0,0,.22); animation:c5-bast-entra var(--dur-2) var(--saida) both; }
 .c5-bast-dica::before { content:""; position:absolute; top:-5px; right:12px; width:8px; height:8px; background:var(--raise); border-left:1px solid var(--borda2); border-top:1px solid var(--borda2); transform:rotate(45deg); }
 .c5-bast-dica button { display:block; margin-top:8px; padding:0; border:0; background:none; color:var(--tx2); font:inherit; font-size:12px; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
 @keyframes c5-bast-entra { from { opacity:0; transform:translateY(-2px) scale(.98); } to { opacity:1; transform:none; } }
 @keyframes c5-bast-pulso { 0% { opacity:.7; transform:scale(.6); } 100% { opacity:0; transform:scale(1.6); } }
-@media (prefers-reduced-motion: reduce) { .c5-bast-pulso::after { animation:none; } .c5 .c5-bast-pilula, .c5 .c5-bast-aviso, .c5-bast-dica { animation:none; } }
+@media (prefers-reduced-motion: reduce) { .c5-bast-pulso::after { animation:none; } .c5-bast-dica { animation:none; } .c5-bast-capsula, .c5-bast-lado, .c5-bast-lado-in { transition:none !important; } }

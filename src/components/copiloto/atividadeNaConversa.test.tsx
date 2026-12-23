@@ -59,17 +59,17 @@ describe('dentro da conversa', () => {
     const g = await abrirComTopo()
     localStorage.setItem('copiloto:atividade-abre-sozinha', '0')
     await g.emitir(['turno', { pedido: 'Como está a fila?' }], ['ferramenta', { id: 'u1', nome: 'consultar_metricas', rotulo: 'Consultou as métricas', icone: 'dados' }])
-    await vi.waitFor(() => expect(document.querySelector('.c5-bast-pilula')?.textContent).toContain('Consultando as métricas'))
-    fireEvent.click(document.querySelector('.c5-bast-pilula')!)
+    await vi.waitFor(() => expect(document.querySelector('.c5-bast-aberta .c5-bast-status')?.textContent).toContain('Consultando as métricas'))
+    fireEvent.click(document.querySelector('.c5-bast-aberta .c5-bast-status')!)
     expect(painel()).toBeTruthy()
     // Com a atividade aberta, a pílula some; no fim do pedido também.
-    expect(document.querySelector('.c5-bast-pilula')).toBeNull()
+    expect(document.querySelector('.c5-bast-aberta')).toBeNull()
   })
 
   it('os bastidores avisam: o que mudou no ambiente aparece ao lado do botão, com o ponto até ser visto; a dica aparece uma vez (23/12)', async () => {
     const g = await abrirComTopo()
     await g.emitir(['turno', { pedido: 'Guarde o horário' }], ['memoria', { acao: 'proposta', id: 'm1', titulo: 'Horário de atendimento', escopo: 'empresa', tipoDoItem: 'regra', conteudo: '8h às 18h' }], ['fim_turno', { motivo: 'end_turn' }])
-    await vi.waitFor(() => expect(document.querySelector('.c5-bast-aviso')?.textContent).toBe('Propôs para a memória: Horário de atendimento'))
+    await vi.waitFor(() => expect(document.querySelector('.c5-bast-aberta .c5-bast-status')?.textContent).toBe('Propôs para a memória: Horário de atendimento'))
     expect(document.querySelector('.c5-bastidores-ponto.c5-novo')).toBeTruthy()
     // A dica da primeira vez, depois do primeiro pedido pronto; o "Entendi" a guarda.
     const dica = screen.getByRole('note')
@@ -80,16 +80,16 @@ describe('dentro da conversa', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: /^Ambiente/ }).textContent).toContain('novo')
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /^Ambiente/ }))
     await vi.waitFor(() => expect(document.querySelector('.c5-bastidores-ponto.c5-novo')).toBeNull())
-    expect(document.querySelector('.c5-bast-aviso')).toBeNull()
+    expect(document.querySelector('.c5-bast-aberta')).toBeNull()
   })
 
   it('trocar o raciocínio pela caixa avisa nos bastidores; ao carregar a conversa, não (23/12)', async () => {
     const g = await abrirComTopo()
     await g.emitir(['turno', { pedido: 'Oi' }], ['mensagem', { texto: 'Olá.' }], ['fim_turno', { motivo: 'end_turn' }])
-    expect(document.querySelector('.c5-bast-aviso')).toBeNull()
+    expect(document.querySelector('.c5-bast-aberta')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /^Raciocínio:/ }))
     fireEvent.click(await screen.findByRole('menuitemradio', { name: /Avançado/ }))
-    await vi.waitFor(() => expect(document.querySelector('.c5-bast-aviso')?.textContent).toBe('Raciocínio: Avançado'))
+    await vi.waitFor(() => expect(document.querySelector('.c5-bast-aberta .c5-bast-status')?.textContent).toBe('Raciocínio: Avançado'))
     expect(document.querySelector('.c5-bastidores-ponto.c5-novo')).toBeTruthy()
   })
 
