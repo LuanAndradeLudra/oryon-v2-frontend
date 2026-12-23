@@ -333,7 +333,7 @@ export function PainelDeAtividade({ t, trabalhando, conversaId, etapa = null, ao
   return (
     <MolduraDaFolha rotulo="O que o Copiloto fez" glifo="atividade" titulo="Atividade" subtitulo={subtitulo} rotuloFechar="Fechar" aoFechar={aoFechar}
       acoes={aoVerNavegador && <button type="button" className="c5-bt-sec" onClick={aoVerNavegador}>Ver navegador</button>}
-      flutuante={flutuante} cheia={cheia} aoLarguraTotal={aoLarguraTotal}>
+      flutuante={flutuante} cheia={cheia} aoLarguraTotal={aoLarguraTotal} estreita>
       <ol className="c5-atvs">
         {linhas.map((x) => {
           if (x.tipo === 'passo') return <Passo key={x.seq} titulo={x.texto} />

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { FolhaDoArquivo } from './Artefatos'
+import { comRolagemDoVisor, FolhaDoArquivo } from './Artefatos'
 import { cacheDeArquivos, visualizadorDoArquivo, type ArquivoDoCopiloto } from './arquivosGerados'
 import { aplicarEventos, estadoVazio } from './estado'
 import type { EventoDaTrilha } from './api'
@@ -76,7 +76,7 @@ describe('a folha do arquivo', () => {
     const iframe = await visor('relatorio.html')
     expect(iframe.getAttribute('sandbox')).toBe('allow-scripts')
     expect(iframe.getAttribute('sandbox')).not.toContain('allow-same-origin')
-    expect(iframe.getAttribute('srcdoc')).toBe(html)
+    expect(iframe.getAttribute('srcdoc')).toBe(comRolagemDoVisor(html)) // a página, só com as barras de rolagem do Copiloto
     expect(iframe.hasAttribute('src')).toBe(false)
     expect(criar).not.toHaveBeenCalled()
   })

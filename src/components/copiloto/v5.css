@@ -7,6 +7,8 @@
 .c5 {
   --fonte: 'Plus Jakarta Sans', system-ui, sans-serif;
   --bg:#141818; --side:#0F1212; --raise:#1C2121; --hover:#242A2A;
+  /* Barras de rolagem: verde-escuro do tom da barra lateral, quase sumidas; aparecem ao passar o mouse (23/12). */
+  --rolagem:#1A2321; --rolagem-viva:#24312E; --rolagem-forte:#30423D;
   --menu:#262D2D; --menu-borda:#3B4545; --menu-hover:#313939;
   --borda:#272E2E; --borda2:#343C3C;
   --tx:#ECEFEF; --tx2:#AEB8B8; --tx3:#8E9999;
@@ -26,6 +28,7 @@
 }
 [data-theme="light"] .c5 {
   --bg:#FFFFFF; --side:#F7F8F8; --raise:#FFFFFF; --hover:#F1F3F3;
+  --rolagem:#EAEFEE; --rolagem-viva:#D7E0DE; --rolagem-forte:#BFCDCA;
   --menu:#FFFFFF; --menu-borda:#D3D9D9; --menu-hover:#F1F3F3;
   --borda:#E5E8E8; --borda2:#D5DADA;
   --tx:#121616; --tx2:#4B5555; --tx3:#667070;
@@ -354,7 +357,7 @@
 .c5-uso-grande b { font-size:28px; font-weight:500; }
 
 /* Folha do artefato */
-.c5-folha { position:relative; width:var(--c5-larg-folha, clamp(420px, 44cqw, 640px)); max-width:calc(100% - 360px); flex-shrink:0; background:var(--bg); border-left:1px solid var(--borda); display:flex; flex-direction:column; min-width:0; transition:width var(--painel), margin-right var(--painel), transform var(--painel); }
+.c5-folha { --c5-larg-padrao:clamp(420px, 44cqw, 640px); position:relative; width:var(--c5-larg-folha, var(--c5-larg-padrao)); max-width:calc(100% - 360px); flex-shrink:0; background:var(--bg); border-left:1px solid var(--borda); display:flex; flex-direction:column; min-width:0; transition:width var(--painel), margin-right var(--painel), transform var(--painel); }
 /* A borda que arrasta: 12 px de área, um traço discreto que acende ao passar, focar ou arrastar. */
 .c5-alca-folha { left:-6px; width:12px; display:grid; place-items:center; touch-action:none; outline:0; }
 .c5-alca-folha::after { content:""; width:2px; height:32px; border-radius:2px; background:var(--borda2, rgba(148,163,163,.35)); transition:background var(--dur-1, 120ms) ease, height var(--dur-2, 180ms) var(--saida, ease); }
@@ -617,15 +620,18 @@
 /* ─── Saídas (L3): quem fecha fica um instante na tela, sem receber clique ─── */
 .c5-menu.c5-saindo { animation:c5-menu-sai 120ms ease-in both; pointer-events:none; }
 .c5-modal.c5-saindo, .c5-fundo-modal.c5-saindo, .c5-menu-fundo.c5-saindo { animation:c5-some 160ms ease-in both; pointer-events:none; }
+/* A atividade é um painel estreito e discreto (pedido do João, 23/12): largura própria, que não herda a dos artefatos. */
+.c5-folha.c5-folha-estreita { --c5-larg-padrao:clamp(300px, 24cqw, 380px); }
+
 /* O painel ao lado tem um movimento só: entra inteiro pela direita e sai pelo mesmo caminho, na mesma curva. Ele fica com a
    largura final (nada dentro se rearruma) e a conversa acompanha; por cima dela, ou em largura total, desliza a tela toda.
    É transição, não animação: fechar no meio da abertura volta de onde está. */
 .c5-envolve { display:contents; }
 .c5-conversa:has(> :is(.c5-abrindo, .c5-saindo-envolve)) { overflow:clip; }
-.c5-saindo-envolve > .c5-folha { margin-right:calc(-1 * min(var(--c5-larg-folha, clamp(420px, 44cqw, 640px)), 100% - 360px)); pointer-events:none; }
+.c5-saindo-envolve > .c5-folha { margin-right:calc(-1 * min(var(--c5-larg-folha, var(--c5-larg-padrao)), 100% - 360px)); pointer-events:none; }
 .c5-saindo-envolve > .c5-folha:is(.c5-flutuante, .c5-cheia) { position:absolute; inset:0; z-index:40; margin-right:0; transform:translateX(100%); }
 @starting-style {
-  .c5-abrindo > .c5-folha { margin-right:calc(-1 * min(var(--c5-larg-folha, clamp(420px, 44cqw, 640px)), 100% - 360px)); }
+  .c5-abrindo > .c5-folha { margin-right:calc(-1 * min(var(--c5-larg-folha, var(--c5-larg-padrao)), 100% - 360px)); }
   .c5-abrindo > .c5-folha:is(.c5-flutuante, .c5-cheia) { margin-right:0; transform:translateX(100%); }
 }
 
@@ -678,22 +684,23 @@
 .c5-papel .c5-papel-texto p, .c5-papel .c5-papel-texto ul, .c5-papel .c5-papel-texto ol, .c5-papel .c5-papel-texto .c5-md-titulo, .c5-papel .c5-papel-texto .c5-md-subtitulo { max-width:none; }
 .c5-papel .c5-papel-texto p, .c5-papel .c5-papel-texto ul, .c5-papel .c5-papel-texto ol { margin:0; }
 
-/* ─── Barras de rolagem (pedido do João, 18/12): finas, sem setas, trilho invisível; o polegar aparece discreto e
-   escurece ao passar o mouse. No Chrome e no Edge, as marcas só valem com scrollbar-color em "auto": a cor é herdada, então
-   basta zerar no .c5 (sem mexer em quem esconde a própria barra). No Firefox, que não tem as marcas, valem as
-   propriedades padrão, finas. ─── */
+/* ─── Barras de rolagem (pedidos do João, 18/12 e 23/12): quase invisíveis, em todo o Copiloto (conversas, chat, painéis,
+   artefatos). Sem setas e sem trilho; o polegar tem 2 px, no verde-escuro do tom da barra lateral, quase da cor do fundo.
+   Com o mouse sobre a área que rola, ele aparece de leve; sobre a própria barra, engrossa um pouco. No Chrome e no Edge, as
+   marcas só valem com scrollbar-width e scrollbar-color em "auto": por isso ninguém aqui dentro usa "thin". No Firefox, que
+   não tem as marcas, vale a barra fina padrão na mesma cor. ─── */
 @supports selector(::-webkit-scrollbar) {
   .c5 { scrollbar-width:auto; scrollbar-color:auto; }
-  .c5 ::-webkit-scrollbar, .c5::-webkit-scrollbar { width:10px; height:10px; background:transparent; }
+  .c5 ::-webkit-scrollbar, .c5::-webkit-scrollbar { width:6px; height:6px; background:transparent; }
   .c5 ::-webkit-scrollbar-track, .c5::-webkit-scrollbar-track { background:transparent; }
   .c5 ::-webkit-scrollbar-button, .c5::-webkit-scrollbar-button { display:none; width:0; height:0; }
   .c5 ::-webkit-scrollbar-corner, .c5::-webkit-scrollbar-corner { background:transparent; }
-  .c5 ::-webkit-scrollbar-thumb, .c5::-webkit-scrollbar-thumb { background-color:color-mix(in srgb, var(--tx3, #8E9999) 45%, transparent); border:3px solid transparent; background-clip:padding-box; border-radius:999px; min-height:36px; }
-  .c5 ::-webkit-scrollbar-thumb:hover, .c5::-webkit-scrollbar-thumb:hover { background-color:color-mix(in srgb, var(--tx3, #8E9999) 75%, transparent); }
-  .c5 ::-webkit-scrollbar-thumb:active, .c5::-webkit-scrollbar-thumb:active { background-color:var(--tx3, #8E9999); }
+  .c5 ::-webkit-scrollbar-thumb, .c5::-webkit-scrollbar-thumb { background-color:var(--rolagem); border:2px solid transparent; background-clip:padding-box; border-radius:999px; min-height:32px; }
+  .c5 :hover::-webkit-scrollbar-thumb { background-color:var(--rolagem-viva); }
+  .c5 ::-webkit-scrollbar-thumb:hover, .c5 ::-webkit-scrollbar-thumb:active { background-color:var(--rolagem-forte); border-width:1px; }
 }
 @supports not selector(::-webkit-scrollbar) {
-  .c5 { scrollbar-color:color-mix(in srgb, var(--tx3, #8E9999) 40%, transparent) transparent; }
+  .c5 { scrollbar-color:var(--rolagem-viva) transparent; }
   .c5 * { scrollbar-width:thin; }
   .c5 .genui-exemplos { scrollbar-width:none; }
 }

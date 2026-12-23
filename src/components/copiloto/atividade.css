@@ -13,7 +13,7 @@
 .c5-fontes-web { display:inline-flex; align-items:center; gap:8px; align-self:flex-start; max-width:100%; min-height:32px; padding:4px 12px 4px 8px; border:1px solid var(--borda2); border-radius:999px; font-size:13px; color:var(--tx2); transition:background var(--dur-1) ease, color var(--dur-1) ease; }
 .c5-fontes-web:hover, .c5-fontes-web[aria-expanded="true"] { background:var(--hover); color:var(--tx); }
 
-.c5-atvs { list-style:none; margin:0; padding:18px 20px 28px; overflow-y:auto; flex:1; min-height:0; scrollbar-width:thin; scrollbar-color:var(--borda2) transparent; }
+.c5-atvs { list-style:none; margin:0; padding:18px 20px 28px; overflow-y:auto; flex:1; min-height:0; }
 .c5-atv { position:relative; padding:0 0 20px 22px; animation:c5-atv var(--dur-2) var(--saida) both; }
 .c5-atv::before { content:''; position:absolute; left:4px; top:20px; bottom:-6px; width:1px; background:var(--borda2); }
 .c5-atv:last-child::before { display:none; }

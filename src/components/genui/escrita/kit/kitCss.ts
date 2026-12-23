@@ -41,6 +41,11 @@ export const KIT_CSS = `
 }
 @media (prefers-color-scheme: dark) { :root:not([data-tema="claro"]) { ${ESCURO} } }
 :root[data-tema="escuro"] { ${ESCURO} }
+/* Barras de rolagem quase invisíveis, como no resto do Copiloto (23/12): 2 px, sem trilho nem setas. */
+::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-thumb { background-color: var(--borda); border: 2px solid transparent; background-clip: padding-box; border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--borda-2); border-width: 1px; }
 /* Os nomes que o gateway promete ao modelo (contrato fixado em 15/12), sobre os mesmos valores. */
 :root {
   --texto-suave: var(--texto-2);

@@ -122,6 +122,8 @@ function TabelaDeDados({ linhas }: { linhas: string[][] }) {
 
 const CHAVE_DA_LARGURA = 'copiloto:largura-da-folha'
 const LARGURA_MINIMA = 360
+/** O painel estreito (a atividade): largura própria, discreta, que não herda a dos artefatos (pedido do João, 23/12). */
+const ESTREITA = { chave: 'copiloto:largura-da-atividade', minima: 280, maxima: 440 }
 /** A conversa ao lado nunca fica com menos que isto. */
 const CONVERSA_MINIMA = 360
 /** Até 75% do espaço da conversa, deixando sempre a conversa legível. */
@@ -132,7 +134,7 @@ const maximoDaFolha = (folha: HTMLElement | null) => {
 }
 
 /** A folha ao lado (ou por cima): o topo com glifo, título e ações, e o corpo. Artefato e arquivo usam a mesma. Ao lado, a borda esquerda arrasta. */
-export function MolduraDaFolha({ rotulo, glifo, titulo, subtitulo, guias, meio, acoes, topoExtra, rotuloFechar, aoFechar, flutuante, cheia, aoLarguraTotal, children }: {
+export function MolduraDaFolha({ rotulo, glifo, titulo, subtitulo, guias, meio, acoes, topoExtra, rotuloFechar, aoFechar, flutuante, cheia, aoLarguraTotal, estreita, children }: {
   rotulo: string
   glifo: NomeDoIcone
   titulo: string
@@ -149,10 +151,13 @@ export function MolduraDaFolha({ rotulo, glifo, titulo, subtitulo, guias, meio, 
   flutuante?: boolean
   cheia?: boolean
   aoLarguraTotal?: () => void
+  /** O painel estreito da atividade: largura própria, entre 280 e 440 px. */
+  estreita?: boolean
   children: ReactNode
 }) {
   const ref = useRef<HTMLElement>(null)
-  const [largura, setLargura] = useLarguraGuardada(CHAVE_DA_LARGURA)
+  const [guardada, setLargura] = useLarguraGuardada(estreita ? ESTREITA.chave : CHAVE_DA_LARGURA)
+  const largura = estreita && guardada !== null ? Math.min(Math.max(guardada, ESTREITA.minima), ESTREITA.maxima) : guardada
   // Na tela estreita a folha cobre a conversa, e em "largura total" ocupa tudo: aí a largura escolhida não vale.
   const ajustavel = !flutuante && !cheia
   const [arrastando, setArrastando] = useState<number | null>(null)
@@ -161,14 +166,14 @@ export function MolduraDaFolha({ rotulo, glifo, titulo, subtitulo, guias, meio, 
     <section
       ref={ref}
       aria-label={rotulo}
-      className={cn('c5-folha', flutuante && 'c5-flutuante', cheia && 'c5-cheia')}
+      className={cn('c5-folha', estreita && 'c5-folha-estreita', flutuante && 'c5-flutuante', cheia && 'c5-cheia')}
       style={ajustavel && mostrada ? ({ '--c5-larg-folha': `${mostrada}px` } as CSSProperties) : undefined}
     >
       {ajustavel && (
         <AlcaDeLargura
           alvo={ref}
-          min={LARGURA_MINIMA}
-          max={() => maximoDaFolha(ref.current)}
+          min={estreita ? ESTREITA.minima : LARGURA_MINIMA}
+          max={() => (estreita ? Math.min(ESTREITA.maxima, maximoDaFolha(ref.current)) : maximoDaFolha(ref.current))}
           aoMudar={(l) => { if (l === null) { setArrastando(null); setLargura(null) } else setArrastando(l) }}
           aoSoltar={(l) => { setArrastando(null); setLargura(l) }}
           rotulo={`Largura do painel: ${titulo}`}
@@ -296,6 +301,15 @@ export function FolhaDoArtefato({ versoes, indice, turno = null, aoTrocarVersao,
   )
 }
 
+/** As barras de rolagem quase invisíveis do Copiloto (23/12) também na página HTML aberta ao lado, sem mexer no resto dela. */
+const ROLAGEM_DO_VISOR = '<style>::-webkit-scrollbar{width:6px;height:6px;background:transparent}::-webkit-scrollbar-button{display:none;width:0;height:0}::-webkit-scrollbar-thumb{background-color:rgba(128,140,138,.28);border:2px solid transparent;background-clip:padding-box;border-radius:999px}::-webkit-scrollbar-thumb:hover{background-color:rgba(128,140,138,.5);border-width:1px}</style>'
+/** Depois do <head> (ou do <html>): antes do doctype, a página cairia no modo de compatibilidade. */
+export const comRolagemDoVisor = (html: string): string =>
+  /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + ROLAGEM_DO_VISOR)
+    : /<html[^>]*>/i.test(html) ? html.replace(/<html[^>]*>/i, (m) => m + ROLAGEM_DO_VISOR)
+      : /^\s*<!doctype[^>]*>/i.test(html) ? html.replace(/^\s*<!doctype[^>]*>/i, (m) => m + ROLAGEM_DO_VISOR)
+        : ROLAGEM_DO_VISOR + html
+
 type CargaDoArquivo = { estado: 'carregando' } | { estado: 'erro' } | { estado: 'pronto'; url: string | null; html: string | null }
 
 /**
@@ -349,7 +363,7 @@ export function FolhaDoArquivo({ arquivo, obterBlob, aoBaixar, aoFechar, flutuan
   } else if (carga.estado === 'erro') {
     corpo = <div className="c5-folha-aviso" role="alert"><span>Não consegui abrir o arquivo.</span><button type="button" className="c5-bt-sec" onClick={() => { setCarga({ estado: 'carregando' }); setTentativa((n) => n + 1) }}>Tentar de novo</button></div>
   } else if (visor.tipo === 'html') {
-    corpo = <div className="c5-folha-visor"><iframe title={arquivo.nome} sandbox="allow-scripts" srcDoc={carga.html ?? ''} /></div>
+    corpo = <div className="c5-folha-visor"><iframe title={arquivo.nome} sandbox="allow-scripts" srcDoc={comRolagemDoVisor(carga.html ?? '')} /></div>
   } else if (pdfEmTelaCheia && carga.url) {
     const url = carga.url
     corpo = (
