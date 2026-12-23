@@ -152,12 +152,13 @@ export function MolduraDaFolha({ rotulo, glifo, titulo, subtitulo, guias, meio, 
   flutuante?: boolean
   cheia?: boolean
   aoLarguraTotal?: () => void
-  /** O painel estreito da atividade: começa entre 300 e 380 px, com largura guardada à parte; arrasta como os outros. */
-  estreita?: boolean
+  /** O painel estreito (atividade, ambiente): começa entre 300 e 380 px, com largura guardada à parte (o texto é a
+   * chave própria dela); arrasta como os outros. */
+  estreita?: boolean | string
   children: ReactNode
 }) {
   const ref = useRef<HTMLElement>(null)
-  const [guardada, setLargura] = useLarguraGuardada(estreita ? ESTREITA.chave : CHAVE_DA_LARGURA)
+  const [guardada, setLargura] = useLarguraGuardada(typeof estreita === 'string' ? estreita : estreita ? ESTREITA.chave : CHAVE_DA_LARGURA)
   const largura = estreita && guardada !== null ? Math.max(guardada, ESTREITA.minima) : guardada
   // Na tela estreita a folha cobre a conversa, e em "largura total" ocupa tudo: aí a largura escolhida não vale.
   const ajustavel = !flutuante && !cheia

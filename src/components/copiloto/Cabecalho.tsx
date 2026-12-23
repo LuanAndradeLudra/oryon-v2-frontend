@@ -4,14 +4,16 @@
 // Fixar, Exportar, "Abrir na página do Copiloto" (no painel), Configurações e Apagar. À direita, o botão
 // "Artefatos (n)" com a lista da conversa e os botões de quem usa (☰, nova, fechar…).
 
-import { Globe } from 'lucide-react-original'
+import { Check, ChevronRight, Globe, Layers } from 'lucide-react-original'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { cn } from '@/lib/utils'
 import type { ResumoDaConversa } from './api'
 import type { AcoesDaConversa } from './useAcoesDaConversa'
 import { MenuC5 } from './Camada'
 import { IconeC5, type NomeDoIcone } from './IconesDoCopiloto'
 import { GLIFO_DO_TIPO } from './avisos'
+import { IconeDoSite } from './PainelDeAtividade'
 import type { TipoDeArtefato } from './leitorDeArtefatos'
 
 export interface CabecalhoDaConversa {
@@ -37,7 +39,25 @@ function Item({ icone, nome, onClick, perigo, extra }: { icone: NomeDoIcone; nom
   )
 }
 
-export function Cabecalho({ cab, conversaId, titulo, versoesDaFamilia = 1, aoExportar, aoAbrirNavegador, aoAbrirAtividade, atividadeAberta = false, artefatos = [], artefatoAberto = null, aoAbrirArtefato }: {
+/** Uma linha do menu dos bastidores: ícone, nome, o detalhe à direita e a tecla; a aberta fica com o fundo marcado. */
+function OpcaoDosBastidores({ icone, nome, detalhe, tecla, marcada, desligada, expandida, aoClicar }: {
+  icone: ReactNode; nome: string; detalhe?: string; tecla?: string; marcada?: boolean; desligada?: boolean; expandida?: boolean; aoClicar: () => void
+}) {
+  return (
+    <button type="button" className={cn('c5-bast-op', marcada && 'c5-bast-marcada')} role={marcada === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={marcada === undefined ? undefined : marcada}
+      aria-expanded={expandida} disabled={desligada} onClick={aoClicar}>
+      <span className="c5-bast-ico">{icone}</span>
+      <span className="c5-bast-nm">{nome}</span>
+      {detalhe && <span className="c5-bast-ds">{detalhe}</span>}
+      {tecla && <kbd className="c5-bast-tecla" aria-hidden>{tecla}</kbd>}
+    </button>
+  )
+}
+
+/** A dica dos bastidores aparece uma vez por navegador, depois do primeiro pedido pronto. */
+const CHAVE_DA_DICA = 'copiloto:dica-dos-bastidores'
+
+export function Cabecalho({ cab, conversaId, titulo, versoesDaFamilia = 1, aoExportar, aoAbrirNavegador, aoAbrirAtividade, atividadeAberta = false, aoAbrirAmbiente, ambienteAberto = false, navegadorAberto = false, atividadeViva = false, aoVivo = null, ambienteNovo = false, avisoDoAmbiente = null, dicaDosBastidores = false, artefatos = [], artefatoAberto = null, aoAbrirArtefato }: {
   cab: CabecalhoDaConversa
   conversaId: string | null
   titulo: string | null
@@ -50,6 +70,20 @@ export function Cabecalho({ cab, conversaId, titulo, versoesDaFamilia = 1, aoExp
   /** O botão da atividade no topo (23/12): abre e fecha o painel do último pedido. */
   aoAbrirAtividade?: () => void
   atividadeAberta?: boolean
+  /** O painel de ambiente (v1, 23/12): o que está valendo nesta conversa. */
+  aoAbrirAmbiente?: () => void
+  ambienteAberto?: boolean
+  navegadorAberto?: boolean
+  /** Há um pedido em andamento: a atividade diz "ao vivo" no menu dos bastidores. */
+  atividadeViva?: boolean
+  /** O que ele está fazendo agora: a pílula ao lado do botão, e o clique abre o painel daquilo. */
+  aoVivo?: { texto: string; dominio?: string; aoAbrir: () => void } | null
+  /** O ambiente mudou e a pessoa ainda não viu: o ponto no botão e "novo" no menu. */
+  ambienteNovo?: boolean
+  /** O aviso curto do que mudou no ambiente (some sozinho). */
+  avisoDoAmbiente?: string | null
+  /** A conversa já tem um pedido pronto: a dica da primeira vez pode aparecer. */
+  dicaDosBastidores?: boolean
   compacto?: boolean
   artefatos?: Array<{ chave: string; titulo: string; tipo: string; tipoBruto?: TipoDeArtefato; versoes: number }>
   artefatoAberto?: string | null
@@ -57,6 +91,23 @@ export function Cabecalho({ cab, conversaId, titulo, versoesDaFamilia = 1, aoExp
 }) {
   const [aberto, setAberto] = useState(false)
   const [listaAberta, setListaAberta] = useState(false)
+  const [listaDeArtefatos, setListaDeArtefatos] = useState(false)
+  const [dicaVista, setDicaVista] = useState(() => { try { return localStorage.getItem(CHAVE_DA_DICA) === '1' } catch { return true } })
+  const verDica = () => { setDicaVista(true); try { localStorage.setItem(CHAVE_DA_DICA, '1') } catch { /* só não guarda */ } }
+  // Com o menu dos bastidores aberto, A, E e N abrem a atividade, o ambiente e o navegador.
+  useEffect(() => {
+    if (!listaAberta) { setListaDeArtefatos(false); return }
+    const tecla = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      const acao = { a: aoAbrirAtividade, e: aoAbrirAmbiente, n: aoAbrirNavegador }[e.key.toLowerCase()]
+      if (!acao) return
+      e.preventDefault()
+      setListaAberta(false)
+      acao()
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [listaAberta, aoAbrirAtividade, aoAbrirAmbiente, aoAbrirNavegador])
   const refTitulo = useRef<HTMLButtonElement>(null)
   const refArt = useRef<HTMLButtonElement>(null)
   const navegar = useNavigate()
@@ -127,43 +178,62 @@ export function Cabecalho({ cab, conversaId, titulo, versoesDaFamilia = 1, aoExp
         )}
       </MenuC5>
       <div className="c5-dir">
-        {/* 18/12: os recursos ficam à vista no topo, sem depender da IA: artefatos, baixar a conversa e o navegador. */}
-        {conversaId && artefatos.length === 0 && (
-          <button type="button" className="c5-bt-art" title="Artefatos desta conversa (ainda nenhum)" aria-label="Artefatos desta conversa (ainda nenhum)" disabled>
-            <IconeC5 nome="artefatos" tamanho={16} />
-          </button>
-        )}
-        {artefatos.length > 0 && aoAbrirArtefato && (
+        {/* 23/12: os bastidores num botão só (só o ícone, decisão do João): atividade, ambiente, navegador, os artefatos
+            da conversa e baixar. Eram cinco ícones lado a lado ocupando o topo. O ponto diz que há um painel aberto. */}
+        {(aoAbrirAtividade || aoAbrirAmbiente || aoAbrirNavegador || artefatos.length > 0 || aoExportar) && (
           <>
-            <button ref={refArt} type="button" className="c5-bt-art" aria-haspopup="menu" aria-expanded={listaAberta} title="Artefatos desta conversa" onClick={() => setListaAberta((a) => !a)}>
-              <IconeC5 nome="artefatos" tamanho={16} /><span className="c5-rot">Artefatos</span><span className="c5-n c5-num">{artefatos.length}</span>
+            {aoVivo && (
+              <button type="button" className="c5-bast-pilula" onClick={aoVivo.aoAbrir} title={aoVivo.texto}>
+                <span className="c5-bast-pulso" aria-hidden />
+                {aoVivo.dominio && <IconeDoSite dominio={aoVivo.dominio} />}
+                <span className="c5-bast-pilula-txt">{aoVivo.texto}</span>
+                <ChevronRight size={14} strokeWidth={1.6} aria-hidden />
+              </button>
+            )}
+            {!aoVivo && avisoDoAmbiente && aoAbrirAmbiente && (
+              <button key={avisoDoAmbiente} type="button" className="c5-bast-aviso" role="status" onClick={aoAbrirAmbiente}>
+                <Check size={14} strokeWidth={1.8} aria-hidden /><span>{avisoDoAmbiente}</span>
+              </button>
+            )}
+            <span className="c5-bast-ancora">
+            <button ref={refArt} type="button" className="c5-bt-art c5-bastidores" aria-haspopup="menu" aria-expanded={listaAberta} aria-label="Bastidores da conversa" title="Bastidores da conversa" onClick={() => setListaAberta((a) => !a)}>
+              <Layers size={17} strokeWidth={1.6} aria-hidden />
+              {ambienteNovo ? <span className="c5-bastidores-ponto c5-novo" aria-hidden /> : (atividadeAberta || ambienteAberto || navegadorAberto || artefatoAberto) && <span className="c5-bastidores-ponto" aria-hidden />}
             </button>
-            <MenuC5 aberto={listaAberta} aoFechar={() => setListaAberta(false)} ancora={refArt} lado="baixo" alinhar="direita" rotulo="Artefatos">
-              <div className="c5-menu-rot">Nesta conversa</div>
-              {artefatos.map((a) => (
-                <button key={a.chave} type="button" className="c5-opcao" role="menuitemradio" aria-checked={a.chave === artefatoAberto} onClick={() => { setListaAberta(false); aoAbrirArtefato(a.chave) }}>
-                  <span className="c5-ico"><IconeC5 nome={a.tipoBruto ? GLIFO_DO_TIPO[a.tipoBruto] : 'relatorio'} tamanho={20} /></span>
-                  <span className="c5-txt"><span className="c5-nm" title={a.titulo}>{a.titulo}</span><span className="c5-ds">{a.tipo}{a.versoes > 1 ? ` · ${a.versoes} versões` : ''}</span></span>
-                  <IconeC5 nome="check" className="c5-ok" />
+            {dicaDosBastidores && !dicaVista && !listaAberta && (
+              <span className="c5-bast-dica" role="note">
+                Aqui ficam os bastidores: o que o Copiloto fez, o que está valendo e o que ele vê na internet.
+                <button type="button" onClick={verDica}>Entendi</button>
+              </span>
+            )}
+            </span>
+            <MenuC5 aberto={listaAberta} aoFechar={() => setListaAberta(false)} ancora={refArt} lado="baixo" alinhar="direita" largura={264} rotulo="Bastidores da conversa" className="c5-bast">
+              {aoAbrirAtividade && (
+                <OpcaoDosBastidores icone={<IconeC5 nome="atividade" tamanho={16} />} nome="Atividade" detalhe={atividadeViva ? 'ao vivo' : undefined} tecla="A" marcada={atividadeAberta} aoClicar={() => { setListaAberta(false); aoAbrirAtividade() }} />
+              )}
+              {aoAbrirAmbiente && (
+                <OpcaoDosBastidores icone={<Layers size={16} strokeWidth={1.6} aria-hidden />} nome="Ambiente" detalhe={ambienteNovo ? 'novo' : undefined} tecla="E" marcada={ambienteAberto} aoClicar={() => { setListaAberta(false); aoAbrirAmbiente() }} />
+              )}
+              {aoAbrirNavegador && (
+                <OpcaoDosBastidores icone={<Globe size={16} strokeWidth={1.6} aria-hidden />} nome="Navegador" tecla="N" marcada={navegadorAberto} aoClicar={() => { setListaAberta(false); aoAbrirNavegador() }} />
+              )}
+              {conversaId && (
+                <OpcaoDosBastidores icone={<IconeC5 nome="artefatos" tamanho={16} />} nome="Artefatos" detalhe={artefatos.length ? String(artefatos.length) : 'nenhum'} marcada={Boolean(artefatoAberto)}
+                  desligada={!artefatos.length || !aoAbrirArtefato} expandida={artefatos.length ? listaDeArtefatos : undefined} aoClicar={() => setListaDeArtefatos((x) => !x)} />
+              )}
+              {listaDeArtefatos && aoAbrirArtefato && artefatos.map((a) => (
+                <button key={a.chave} type="button" className="c5-bast-sub" role="menuitemradio" aria-checked={a.chave === artefatoAberto} title={a.titulo} onClick={() => { setListaAberta(false); aoAbrirArtefato(a.chave) }}>
+                  <span className="c5-bast-nm">{a.titulo}</span><span className="c5-bast-ds">{a.tipo}</span>
                 </button>
               ))}
+              {aoExportar && (
+                <>
+                  <div className="c5-bast-sep" role="separator" />
+                  <OpcaoDosBastidores icone={<IconeC5 nome="baixar" tamanho={16} />} nome="Baixar a conversa" aoClicar={() => { setListaAberta(false); aoExportar() }} />
+                </>
+              )}
             </MenuC5>
           </>
-        )}
-        {aoExportar && (
-          <button type="button" className="c5-bt-art" title="Baixar a conversa (.md)" aria-label="Baixar a conversa" onClick={aoExportar}>
-            <IconeC5 nome="baixar" tamanho={16} />
-          </button>
-        )}
-        {aoAbrirAtividade && (
-          <button type="button" className="c5-bt-art" title={atividadeAberta ? 'Fechar a atividade' : 'O que o Copiloto fez'} aria-label={atividadeAberta ? 'Fechar a atividade' : 'Abrir a atividade'} aria-pressed={atividadeAberta} onClick={aoAbrirAtividade}>
-            <IconeC5 nome="atividade" tamanho={16} />
-          </button>
-        )}
-        {aoAbrirNavegador && (
-          <button type="button" className="c5-bt-art" title="Abrir o navegador" aria-label="Abrir o navegador" onClick={aoAbrirNavegador}>
-            <Globe size={19} strokeWidth={1.6} aria-hidden />
-          </button>
         )}
         {cab.fim}
       </div>

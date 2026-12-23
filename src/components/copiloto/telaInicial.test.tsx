@@ -42,6 +42,8 @@ describe('a tela inicial', () => {
   })
 
   it('a tarefa pronta põe o texto na caixa com o teclado nela, e o Enter envia', async () => {
+    // As tarefas do começo mudam com a hora e o dia (comecoPessoal.ts): numa manhã de terça, a fila está entre elas.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-22T09:00:00-03:00') })
     const g = gateway()
     render(<MemoryRouter><Conversa conversaId={null} aoMudarConversa={() => {}} /></MemoryRouter>)
     const tarefa = screen.getByRole('button', { name: 'Fila de atendimento' })
@@ -52,6 +54,7 @@ describe('a tela inicial', () => {
     fireEvent.keyDown(caixa(), { key: 'Enter' })
     await waitFor(() => expect(g.de('POST', '/pedidos')).toHaveLength(1))
     expect(g.de('POST', '/pedidos')[0].corpo.texto).toMatch(/^Quem está esperando resposta agora/)
+    vi.useRealTimers()
   })
 })
 

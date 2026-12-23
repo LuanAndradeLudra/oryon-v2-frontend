@@ -26,7 +26,8 @@ import { DesenhosDaConversa, useDesenhos } from './blocos/desenhos'
 import { AnunciosDaConversa } from './AnunciosDaConversa'
 import { ComSaida } from './saida'
 import { ESPERA_DO_TURNO_MS, turnoSaindo, useCaixaQueDesce, type PedidoSaindo } from './saindo'
-import { acoesAbertas, arquivosDaConversa, conversaEmMarkdown, esperandoVoce, separarResposta, turnoDaMensagem } from './estado'
+import { acoesAbertas, arquivosDaConversa, conversaEmMarkdown, esperandoVoce, internetViva, separarResposta, turnoDaMensagem } from './estado'
+import { MODOS, NIVEIS } from './opcoes'
 import { FolhaDoArquivo, FolhaDoArtefato } from './Artefatos'
 import type { TrechoDoPedido } from './FolhaDoDocumento'
 import type { DocumentoNaTela } from './documentos'
@@ -35,11 +36,13 @@ import { artefatosDaConversa, NOME_DO_TIPO, type Artefato } from './leitorDeArte
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { PEDIDO_DE_RETOMAR, Turno, type AcoesDoTurno } from './Turno'
 import { ConfirmarTarefa } from './Tarefa'
+import { PainelDeAmbiente } from './PainelDeAmbiente'
 import { PainelDeAtividade } from './PainelDeAtividade'
 import { adiantarDetalhe } from './detalhesDasEtapas'
 import { NavegacaoDaConversa } from './Navegacao'
 import { useSeguirResposta } from './seguirResposta'
-import { atividadeAbreSozinha, guardarAtividadeSozinha } from './atividadeWeb'
+import { agoraNaInternet, atividadeAbreSozinha, guardarAtividadeSozinha } from './atividadeWeb'
+import { emCurso } from './emCurso'
 import { LinhaDoNavegador, PainelDoNavegador, usouONavegadorAgora, useNavegadorAoVivo } from './PainelDoNavegador'
 import { usePrevias } from './previas'
 import { avisoAntesDeEnviar, useFranquia } from './consumo'
@@ -134,6 +137,8 @@ const SEM_DESENHOS: never[] = []
 
 /** O pedido que passa disto abre o painel de atividade sozinho (como o que usa a internet). */
 const PEDIDO_LONGO_MS = 10_000
+/** Quanto tempo o aviso "o ambiente mudou" fica ao lado do botão dos bastidores. */
+const AVISO_DO_AMBIENTE_MS = 4_500
 
 export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoUsarPreparado, compacto, aoTerminarTurno, cabecalho, titulo, tela, aoTirarTela, aoMudarFolha, paraVoce = 0, aoAbrirConfiguracoes, aoRamificar, origem = null }: {
   conversaId: string | null
@@ -640,7 +645,56 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const seqVivo = turnoVivo?.seq ?? -1
   useEffect(() => { if (recursoNaFolha) setAtividadeEscolhida({ conversa: conversaId, seq: null, ate: seqVivo }) }, [recursoNaFolha, conversaId, seqVivo])
   const atividadeNaFolha = turnoDaAtividade !== null
-  const algoNaFolha = outroNaFolha || atividadeNaFolha
+  // O painel de ambiente (v1, 23/12): só quando nada mais ocupa a folha; abrir outra coisa o fecha.
+  const [ambienteAberto, setAmbienteAberto] = useState(false)
+  const ambienteNaFolha = ambienteAberto && Boolean(conversaId) && !outroNaFolha && !atividadeNaFolha
+  useEffect(() => { if (outroNaFolha || atividadeNaFolha) setAmbienteAberto(false) }, [outroNaFolha, atividadeNaFolha])
+  useEffect(() => { setAmbienteAberto(false) }, [conversaId])
+  const abrirAmbiente = () => {
+    escolher(null)
+    setAtividadeEscolhida({ conversa: conversaId, seq: null, ate: seqVivo })
+    if (navegadorNaFolha) fecharNavegador()
+    setAmbienteAberto(true)
+  }
+  const algoNaFolha = outroNaFolha || atividadeNaFolha || ambienteNaFolha
+
+  // ── Os bastidores avisam (23/12) ──
+  // Ao vivo: o botão vira uma pílula com o que ele está fazendo agora, e o clique abre o painel daquilo (o navegador, se
+  // há página aberta nele; senão, a atividade). Some quando o pedido termina ou quando esse painel já está aberto.
+  const trabalhandoAgora = Boolean(turnoVivo && !turnoVivo.fim && turnoVivo.seq >= c.aoVivoDesde)
+  const pilulaAoVivo = (() => {
+    if (!trabalhandoAgora || !turnoVivo) return null
+    const naWeb = turnoVivo.web && internetViva(turnoVivo) ? turnoVivo.web.etapas[turnoVivo.web.etapas.length - 1] : undefined
+    const etapa = [...turnoVivo.itens].reverse().find((x) => x.tipo === 'etapa')
+    const dominio = naWeb ? (naWeb.tipo === 'pesquisa' ? [...naWeb.paginas].reverse().find((p) => p.lida)?.dominio : naWeb.dominio) : undefined
+    const texto = naWeb ? agoraNaInternet(naWeb) : etapa && etapa.tipo === 'etapa' && !etapa.pronta ? emCurso(etapa.texto) : null
+    if (!texto) return null
+    if (navegador.quadro && naWeb) return navegadorNaFolha ? null : { texto, dominio, aoAbrir: () => { setNavegadorManual(true); navegador.abrir() } }
+    return atividadeNaFolha ? null : { texto, dominio, aoAbrir: () => mostrarAtividade(turnoVivo.seq) }
+  })()
+  // O ambiente mudou nesta conversa (memória guardada ou proposta, raciocínio, autonomia): um aviso curto ao lado do botão
+  // e um ponto até a pessoa abrir o ambiente.
+  const [mudancas, setMudancas] = useState<Array<{ chave: string; texto: string }>>([])
+  useEffect(() => { setMudancas([]) }, [conversaId])
+  /** Muda o raciocínio ou a autonomia da conversa (caixa de pedido ou ambiente) e conta a mudança nos bastidores. */
+  const ajustarConversa = (campos: { modo?: ModoDaConversa; nivel?: NivelDaConversa }) => {
+    void c.ajustar(campos)
+    const texto = campos.nivel ? `Raciocínio: ${NIVEIS.find((n) => n.valor === campos.nivel)?.nome ?? campos.nivel}` : campos.modo ? `Autonomia: ${MODOS.find((m) => m.valor === campos.modo)?.nome ?? campos.modo}` : null
+    if (texto) setMudancas((m) => [...m, { chave: `${texto}:${Date.now()}`, texto }])
+  }
+  const daMemoria = c.estado.turnos.filter((t) => t.seq >= c.aoVivoDesde).flatMap((t) => (t.memorias ?? []).map((m) => ({ chave: `m:${t.seq}:${m.id}:${m.acao}`, texto: `${m.acao === 'proposta' ? 'Propôs para a memória' : m.acao === 'gravada' ? 'Guardou na memória' : 'Mexeu na memória'}: ${m.titulo}` })))
+  const marcas = [...daMemoria, ...mudancas]
+  const [vistas, setVistas] = useState<ReadonlySet<string>>(new Set())
+  useEffect(() => { if (ambienteNaFolha) setVistas(new Set(marcas.map((m) => m.chave))) }, [ambienteNaFolha, marcas.length])
+  const naoVistas = ambienteNaFolha ? [] : marcas.filter((m) => !vistas.has(m.chave))
+  const [aviso, setAviso] = useState<{ chave: string; texto: string } | null>(null)
+  const ultimaNaoVista = naoVistas[naoVistas.length - 1]
+  useEffect(() => {
+    if (!ultimaNaoVista) return
+    setAviso(ultimaNaoVista)
+    const t = window.setTimeout(() => setAviso((a) => (a?.chave === ultimaNaoVista.chave ? null : a)), AVISO_DO_AMBIENTE_MS)
+    return () => window.clearTimeout(t)
+  }, [ultimaNaoVista?.chave])
   const folhaAoLado = algoNaFolha && !flutuante
   useEffect(() => { aoMudarFolha?.(folhaAoLado) }, [folhaAoLado, aoMudarFolha])
   useEffect(() => { if (!algoNaFolha) setFolhaCheia(false) }, [algoNaFolha])
@@ -651,13 +705,14 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       if (folhaCheia) { setFolhaCheia(false); return }
       if (navegadorNaFolha) { fecharNavegador(); return }
       if (turnoDaAtividade) { fecharAtividade(); return }
+      if (ambienteNaFolha) { setAmbienteAberto(false); return }
       setEscolha({ alvo: null, ate: novoAoVivo?.seq ?? -1 })
       setArquivoAberto(null)
       setDocumentoAberto(null)
     }
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
-  }, [algoNaFolha, novoAoVivo, folhaCheia, navegador, atividadeNaFolha])
+  }, [algoNaFolha, novoAoVivo, folhaCheia, navegador, atividadeNaFolha, ambienteNaFolha])
 
   const acoes: AcoesDoTurno = {
     adiantarEtapa: (id, pronta) => { if (conversaId) adiantarDetalhe(conversaId, id, pronta) },
@@ -779,10 +834,10 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       aoTirarAnexo={tirarAnexo}
       doca={doca}
       contexto={tela ? { texto: tela, aoTirar: aoTirarTela } : null}
-      esquerda={<PilulaDoModo modo={conversaId ? c.modo : modoInicial} aoAjustar={({ modo }) => (conversaId ? void c.ajustar({ modo }) : setModoInicial(modo))} aoDetalhes={aoAbrirConfiguracoes ? () => aoAbrirConfiguracoes('geral') : undefined} />}
+      esquerda={<PilulaDoModo modo={conversaId ? c.modo : modoInicial} aoAjustar={({ modo }) => (conversaId ? ajustarConversa({ modo }) : setModoInicial(modo))} aoDetalhes={aoAbrirConfiguracoes ? () => aoAbrirConfiguracoes('geral') : undefined} />}
       direita={(
         <>
-          <PilulaDoNivel nivel={conversaId ? c.nivel : nivelInicial} aoAjustar={({ nivel }) => (conversaId ? void c.ajustar({ nivel }) : setNivelInicial(nivel))} aoPadroes={aoAbrirConfiguracoes ? () => aoAbrirConfiguracoes('geral') : undefined} />
+          <PilulaDoNivel nivel={conversaId ? c.nivel : nivelInicial} aoAjustar={({ nivel }) => (conversaId ? ajustarConversa({ nivel }) : setNivelInicial(nivel))} aoPadroes={aoAbrirConfiguracoes ? () => aoAbrirConfiguracoes('geral') : undefined} />
           <IndicadorDaFranquia franquia={franquia} aoDetalhes={aoAbrirConfiguracoes ? () => aoAbrirConfiguracoes('uso') : undefined} />
         </>
       )}
@@ -813,6 +868,14 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       aoAbrirNavegador={conversaId ? () => { setNavegadorManual(true); navegador.abrir() } : undefined}
       aoAbrirAtividade={conversaId && turnoVivo ? () => (atividadeNaFolha ? fecharAtividade() : mostrarAtividade(turnoVivo.seq)) : undefined}
       atividadeAberta={atividadeNaFolha}
+      aoAbrirAmbiente={conversaId ? () => (ambienteNaFolha ? setAmbienteAberto(false) : abrirAmbiente()) : undefined}
+      ambienteAberto={ambienteNaFolha}
+      navegadorAberto={Boolean(navegadorNaFolha)}
+      atividadeViva={trabalhandoAgora}
+      aoVivo={pilulaAoVivo}
+      ambienteNovo={naoVistas.length > 0}
+      avisoDoAmbiente={!ambienteNaFolha && !pilulaAoVivo ? aviso?.texto ?? null : null}
+      dicaDosBastidores={c.estado.turnos.some((t) => t.fim)}
       compacto={compacto}
       artefatos={[
         ...artefatos.map((g) => {
@@ -929,7 +992,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
         <AnunciosDaConversa estado={c.estado} aoVivoDesde={c.aoVivoDesde} />
       </div>
       {/* Fechar o painel anima: ele continua na tela por um instante enquanto a conversa volta a ocupar o espaço. */}
-      <ComSaida chave={navegadorNaFolha ? 'n:navegador' : grupoAberto ? `a:${grupoAberto.chave}` : documentoNaFolha && conversaId && !arquivoNaFolha ? `d:${documentoNaFolha.documentoId}` : arquivoNaFolha ? `f:${arquivoNaFolha.id}` : turnoDaAtividade ? 'w:atividade' : null}>{navegadorNaFolha ? (
+      <ComSaida chave={navegadorNaFolha ? 'n:navegador' : grupoAberto ? `a:${grupoAberto.chave}` : documentoNaFolha && conversaId && !arquivoNaFolha ? `d:${documentoNaFolha.documentoId}` : arquivoNaFolha ? `f:${arquivoNaFolha.id}` : turnoDaAtividade ? 'w:atividade' : ambienteNaFolha ? 'e:ambiente' : null}>{navegadorNaFolha ? (
         <PainelDoNavegador key={conversaId} ocupado={ocupado} quadro={navegador.quadro} conversaId={conversaId} ponteiro={navegador.ponteiro} legenda={navegador.legenda} aoFechar={fecharNavegador} acoes={turnoVivo?.web ? <button type="button" className="c5-bt-sec" onClick={() => mostrarAtividade(turnoVivo.seq)}>Ver atividade</button> : null} aoUsarNoPedido={c.estado.encerrada ? undefined : usarPaginaNoPedido} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
       ) : grupoAberto ? (
         <FolhaDoArtefato
@@ -959,6 +1022,12 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
         </Suspense>
       ) : turnoDaAtividade && conversaId ? (
         <PainelDeAtividade key={turnoDaAtividade.seq} t={turnoDaAtividade} etapa={daEscolha?.seq === turnoDaAtividade.seq ? daEscolha.etapa ?? null : null} trabalhando={!turnoDaAtividade.fim} conversaId={conversaId} aoVerNavegador={navegador.quadro ? navegador.abrir : undefined} aoFechar={fecharAtividade} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
+      ) : ambienteNaFolha ? (
+        <PainelDeAmbiente estado={c.estado} nivel={c.nivel} modo={c.modo} franquia={franquia} paraVoce={paraVoce}
+          aoAjustar={c.estado.encerrada ? undefined : ajustarConversa} aoAbrirConfiguracoes={aoAbrirConfiguracoes}
+          aoAbrirAtividade={(seq) => { setAmbienteAberto(false); mostrarAtividade(seq) }}
+          aoAbrirConversa={(id) => aoMudarConversa(id)}
+          aoFechar={() => setAmbienteAberto(false)} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
       ) : arquivoNaFolha && (
         <FolhaDoArquivo
           key={arquivoNaFolha.id}
