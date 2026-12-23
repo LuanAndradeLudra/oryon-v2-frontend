@@ -1,18 +1,23 @@
 // ─── A digitação por voz do Copiloto (23/12) ───────────────────────────────────
 //
-// Um microfone na caixa de pedido: clicar grava; o ✓ para e o áudio vira texto na caixa,
-// SEM enviar (a pessoa confere e manda). O áudio é gravado pelo navegador (Opus em webm; mp4 no
-// Safari) e transcrito no gateway (`POST /copiloto/voz`), pela mesma transcrição dos agentes do
-// WhatsApp; nada é guardado. O × (ou Esc) descarta. A gravação para sozinha em 2 minutos.
-// Sem microfone no navegador (ou sem MediaRecorder), o botão não aparece.
+// Um microfone na caixa de pedido. Clicar grava: as ONDAS mostram a voz (pontinhos no silêncio, barras na
+// fala) e as PALAVRAS aparecem na caixa enquanto a pessoa fala (transcrição ao vivo da OpenAI, com a senha
+// de uso único do gateway; o áudio vai direto do navegador). A PAUSA fecha o texto e o deixa na caixa, SEM
+// enviar (o microfone de novo continua dali, acrescentando); o × (ou Esc) descarta e devolve a caixa como estava. Para sozinho em 2 minutos.
+//
+// Reserva: o navegador grava o áudio junto (sem custo). Se o ao vivo não abrir ou cair, esse áudio vai
+// para `POST /copiloto/voz` na pausa. Sem microfone no navegador (ou sem MediaRecorder), o botão não aparece.
 
 import { useEffect, useRef, useState } from 'react'
-import { Check, Mic, X } from 'lucide-react-original'
+import { Mic, X } from 'lucide-react-original'
 import { cn } from '@/lib/utils'
+import { abrirAoVivo, type SessaoAoVivo } from './vozAoVivo'
 
 export const MAX_GRAVACAO_S = 120
 const FORMATOS = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4']
 const AVISO_MS = 5_000
+const BARRAS = 56
+const QUADRO_MS = 70
 
 /** O navegador sabe gravar áudio? */
 export function gravacaoDisponivel(): boolean {
@@ -33,31 +38,96 @@ export const juntarAoTexto = (atual: string, falado: string): string => {
   return atual.trim() ? `${atual.replace(/\s+$/, '')} ${f}` : f
 }
 
+/** O volume de um quadro (0 a 1): abaixo do ruído de fundo é silêncio (vira pontinho). */
+export function nivelDaVoz(quadro: Uint8Array): number {
+  let soma = 0
+  for (const v of quadro) {
+    const x = (v - 128) / 128
+    soma += x * x
+  }
+  const rms = Math.sqrt(soma / Math.max(1, quadro.length))
+  return Math.min(1, Math.max(0, (rms - 0.012) * 6))
+}
+
+/** As ondas: a mais nova entra pela direita. Escreve direto nas barras (sem redesenhar o React a cada quadro). */
+function Ondas({ analisador }: { analisador: AnalyserNode | null }) {
+  const caixa = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    const el = caixa.current
+    if (!el || !analisador) return
+    const barras = Array.from(el.children) as HTMLElement[]
+    const niveis: number[] = new Array(barras.length).fill(0)
+    const quadro = new Uint8Array(analisador.fftSize)
+    let ultimo = 0
+    let pedido = 0
+    const passo = (t: number) => {
+      pedido = requestAnimationFrame(passo)
+      if (t - ultimo < QUADRO_MS) return
+      ultimo = t
+      analisador.getByteTimeDomainData(quadro)
+      niveis.shift()
+      niveis.push(nivelDaVoz(quadro))
+      for (let i = 0; i < barras.length; i++) {
+        const v = niveis[i]
+        barras[i].style.transform = `scaleY(${Math.max(0.12, v)})`
+        barras[i].dataset.voz = v > 0.04 ? '1' : ''
+      }
+    }
+    pedido = requestAnimationFrame(passo)
+    return () => cancelAnimationFrame(pedido)
+  }, [analisador])
+  return (
+    <span ref={caixa} className="c5-ondas" aria-hidden>
+      {Array.from({ length: BARRAS }, (_, i) => <i key={i} />)}
+    </span>
+  )
+}
+
 type Estado = { fase: 'parado' } | { fase: 'gravando'; s: number } | { fase: 'transcrevendo' }
 
-export function Microfone({ aoTranscrever, aoTexto, desligado }: {
+export function Microfone({ aoTranscrever, aoAbrirAoVivo, aoComecar, aoParcial, aoTexto, aoDescartar, aoGravando, desligado }: {
+  /** A reserva: o áudio gravado inteiro vira texto no gateway. */
   aoTranscrever: (audio: Blob) => Promise<string>
+  /** A senha de uso único da transcrição ao vivo. Sem ela, só a reserva. */
+  aoAbrirAoVivo?: () => Promise<{ segredo: string }>
+  aoComecar?: () => void
+  /** O texto falado até agora (substitui o anterior). */
+  aoParcial?: (texto: string) => void
+  /** O texto final. */
   aoTexto: (texto: string) => void
+  /** Descartado ou sem texto: a caixa volta a como estava. */
+  aoDescartar?: () => void
+  aoGravando?: (gravando: boolean) => void
   desligado?: boolean
 }) {
   const [estado, setEstado] = useState<Estado>({ fase: 'parado' })
   const [aviso, setAviso] = useState<string | null>(null)
+  const [analisador, setAnalisador] = useState<AnalyserNode | null>(null)
   const gravador = useRef<MediaRecorder | null>(null)
   const pedacos = useRef<Blob[]>([])
-  const descartar = useRef(false)
+  const contexto = useRef<AudioContext | null>(null)
+  const sessao = useRef<SessaoAoVivo | null>(null)
+  const parcial = useRef('')
   const relogio = useRef<number | null>(null)
   const vivo = useRef(true)
+  const ativa = useRef(false)
 
-  const soltarMicrofone = () => {
+  const soltarTudo = () => {
     if (relogio.current !== null) window.clearInterval(relogio.current)
     relogio.current = null
     gravador.current?.stream.getTracks().forEach((t) => t.stop())
+    void contexto.current?.close().catch(() => undefined)
+    contexto.current = null
+    setAnalisador(null)
   }
   useEffect(() => () => {
     vivo.current = false
-    descartar.current = true
-    if (gravador.current?.state === 'recording') gravador.current.stop()
-    soltarMicrofone()
+    sessao.current?.cancelar()
+    if (gravador.current?.state === 'recording') {
+      gravador.current.onstop = null
+      gravador.current.stop()
+    }
+    soltarTudo()
   }, [])
   useEffect(() => {
     if (!aviso) return
@@ -65,9 +135,58 @@ export function Microfone({ aoTranscrever, aoTexto, desligado }: {
     return () => window.clearTimeout(t)
   }, [aviso])
 
-  const parar = (jogarFora = false) => {
-    descartar.current = jogarFora
-    if (gravador.current?.state === 'recording') gravador.current.stop()
+  /** Para o gravador e entrega o áudio de reserva. */
+  const pararGravador = (): Promise<Blob> => new Promise((resolver) => {
+    const r = gravador.current
+    if (!r || r.state !== 'recording') { resolver(new Blob()); return }
+    r.onstop = () => {
+      const tipo = (r.mimeType || 'audio/webm').split(';')[0]
+      resolver(new Blob(pedacos.current, { type: tipo }))
+      pedacos.current = []
+    }
+    r.stop()
+  })
+
+  const encerrar = () => {
+    ativa.current = false
+    soltarTudo()
+    if (vivo.current) {
+      setEstado({ fase: 'parado' })
+      aoGravando?.(false)
+    }
+  }
+
+  const parar = async (jogarFora = false) => {
+    if (!ativa.current) return
+    ativa.current = false
+    if (jogarFora) {
+      sessao.current?.cancelar()
+      sessao.current = null
+      await pararGravador()
+      aoDescartar?.()
+      encerrar()
+      return
+    }
+    setEstado({ fase: 'transcrevendo' })
+    const [audio, falado] = await Promise.all([pararGravador(), sessao.current ? sessao.current.terminar() : Promise.resolve('')])
+    sessao.current = null
+    soltarTudo()
+    if (!vivo.current) return
+    try {
+      const texto = falado.trim() || (audio.size ? (await aoTranscrever(audio)).trim() : '')
+      if (!vivo.current) return
+      if (texto) aoTexto(texto)
+      else {
+        aoDescartar?.()
+        setAviso('Não ouvi nada na gravação. Tente de novo, mais perto do microfone.')
+      }
+    } catch (err) {
+      if (!vivo.current) return
+      if (parcial.current.trim()) aoTexto(parcial.current)
+      else aoDescartar?.()
+      setAviso(err instanceof Error && err.message ? err.message : 'Não consegui entender o áudio agora. Tente de novo.')
+    }
+    encerrar()
   }
 
   // Esc descarta a gravação (e não fecha mais nada na tela).
@@ -77,21 +196,21 @@ export function Microfone({ aoTranscrever, aoTexto, desligado }: {
       if (e.key !== 'Escape') return
       e.preventDefault()
       e.stopPropagation()
-      parar(true)
+      void parar(true)
     }
     window.addEventListener('keydown', tecla, true)
     return () => window.removeEventListener('keydown', tecla, true)
-  }, [estado.fase])
+  })
 
   useEffect(() => {
-    if (estado.fase === 'gravando' && estado.s >= MAX_GRAVACAO_S) parar()
-  }, [estado])
+    if (estado.fase === 'gravando' && estado.s >= MAX_GRAVACAO_S) void parar()
+  })
 
   const comecar = async () => {
     setAviso(null)
     let fluxo: MediaStream
     try {
-      fluxo = await navigator.mediaDevices.getUserMedia({ audio: true })
+      fluxo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
     } catch (e) {
       const negado = e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'SecurityError')
       setAviso(negado ? 'Libere o microfone no navegador para falar o pedido.' : 'Não achei um microfone neste aparelho.')
@@ -102,41 +221,63 @@ export function Microfone({ aoTranscrever, aoTexto, desligado }: {
     const r = tipo ? new MediaRecorder(fluxo, { mimeType: tipo }) : new MediaRecorder(fluxo)
     gravador.current = r
     pedacos.current = []
-    descartar.current = false
+    parcial.current = ''
     r.ondataavailable = (ev) => { if (ev.data.size) pedacos.current.push(ev.data) }
-    r.onstop = () => {
-      soltarMicrofone()
-      const audio = new Blob(pedacos.current, { type: (r.mimeType || tipo || 'audio/webm').split(';')[0] })
-      pedacos.current = []
-      if (!vivo.current) return
-      if (descartar.current || !audio.size) { setEstado({ fase: 'parado' }); return }
-      setEstado({ fase: 'transcrevendo' })
-      aoTranscrever(audio)
-        .then((texto) => { if (vivo.current) aoTexto(texto) })
-        .catch((err: unknown) => { if (vivo.current) setAviso(err instanceof Error && err.message ? err.message : 'Não consegui entender o áudio agora. Tente de novo.') })
-        .finally(() => { if (vivo.current) setEstado({ fase: 'parado' }) })
-    }
-    r.start()
+    r.start(1_000)
+    ativa.current = true
+    aoComecar?.()
+    aoGravando?.(true)
     setEstado({ fase: 'gravando', s: 0 })
     relogio.current = window.setInterval(() => setEstado((e) => (e.fase === 'gravando' ? { fase: 'gravando', s: e.s + 1 } : e)), 1_000)
+
+    // As ondas e o ao vivo usam o mesmo áudio do microfone.
+    let ctx: AudioContext
+    let fonte: MediaStreamAudioSourceNode
+    try {
+      ctx = new AudioContext()
+      fonte = ctx.createMediaStreamSource(fluxo)
+      const a = ctx.createAnalyser()
+      a.fftSize = 512
+      fonte.connect(a)
+      contexto.current = ctx
+      setAnalisador(a)
+    } catch {
+      return
+    }
+    if (!aoAbrirAoVivo || typeof AudioWorkletNode === 'undefined') return
+    try {
+      const s = await abrirAoVivo({
+        segredo: aoAbrirAoVivo().then((v) => v.segredo),
+        contexto: ctx,
+        fonte,
+        aoParcial: (t) => {
+          if (!ativa.current) return
+          parcial.current = t
+          aoParcial?.(t)
+        },
+        aoCair: () => { sessao.current = null },
+      })
+      if (ativa.current) sessao.current = s
+      else s.cancelar()
+    } catch {
+      sessao.current = null
+    }
   }
 
   const gravando = estado.fase === 'gravando'
   const transcrevendo = estado.fase === 'transcrevendo'
   return (
-    <span className="c5-mic-area">
+    <span className={cn('c5-mic-area', gravando && 'c5-mic-aberta')}>
       {aviso && <span className="c5-mic-aviso" role="status">{aviso}</span>}
       {gravando ? (
         <span className="c5-mic-gravando" role="group" aria-label="Gravando o pedido">
-          <span className="c5-mic-tempo" aria-hidden>
-            <i className="c5-mic-ponto" />
-            {tempoDaGravacao(estado.s)}
-          </span>
-          <button type="button" className="c5-enviar c5-mic" onClick={() => parar(true)} aria-label="Descartar a gravação" title="Descartar (Esc)">
+          <Ondas analisador={analisador} />
+          <span className="c5-mic-tempo" aria-hidden>{tempoDaGravacao(estado.s)}</span>
+          <button type="button" className="c5-enviar c5-mic" onClick={() => void parar(true)} aria-label="Descartar a gravação" title="Descartar (Esc)">
             <X size={15} strokeWidth={1.9} aria-hidden />
           </button>
-          <button type="button" className="c5-enviar c5-mic c5-mic-ok" onClick={() => parar()} aria-label="Transcrever a gravação" title="Pronto: o texto aparece na caixa">
-            <Check size={16} strokeWidth={2.2} aria-hidden />
+          <button type="button" className="c5-mic-pausa" onClick={() => void parar()} aria-label="Pausar a transcrição" title="Pausar: o texto fica na caixa; o microfone continua de onde parou">
+            <i aria-hidden />
           </button>
         </span>
       ) : (
@@ -145,8 +286,8 @@ export function Microfone({ aoTranscrever, aoTexto, desligado }: {
           className={cn('c5-enviar c5-mic', transcrevendo && 'c5-transcrevendo')}
           onClick={() => void comecar()}
           disabled={desligado || transcrevendo}
-          aria-label={transcrevendo ? 'Transcrevendo o áudio' : 'Falar o pedido'}
-          title={transcrevendo ? 'Transcrevendo…' : 'Falar o pedido: o texto aparece aqui para você conferir'}
+          aria-label={transcrevendo ? 'Fechando o texto falado' : 'Falar o pedido'}
+          title={transcrevendo ? 'Fechando o texto…' : 'Falar o pedido: as palavras aparecem aqui enquanto você fala'}
         >
           {transcrevendo ? <span className="c5-mic-roda" aria-hidden /> : <Mic size={16} strokeWidth={1.8} aria-hidden />}
         </button>

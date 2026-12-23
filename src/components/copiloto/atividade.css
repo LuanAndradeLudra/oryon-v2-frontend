@@ -214,19 +214,37 @@
 @keyframes c5-bast-pulso { 0% { opacity:.7; transform:scale(.6); } 100% { opacity:0; transform:scale(1.6); } }
 @media (prefers-reduced-motion: reduce) { .c5-bast-pulso::after { animation:none; } .c5-bast-dica { animation:none; } .c5-bast-capsula, .c5-bast-lado, .c5-bast-lado-in { transition:none !important; } }
 
-/* A digitação por voz (23/12): o microfone ao lado do enviar; gravando, vira "parar" com o tempo ao lado. */
-.c5-mic-area { position:relative; display:inline-flex; align-items:center; gap:6px; }
+/* A digitação por voz (23/12): o microfone ao lado do enviar. Falando, a linha de baixo da caixa vira as ondas
+   (pontinhos no silêncio, barras na voz, a mais nova à direita), o tempo, o × e a pausa; o resto da linha some. */
+.c5-mic-area { position:relative; display:inline-flex; align-items:center; gap:6px; min-width:0; }
 .c5-mic { background:transparent; color:var(--tx3); }
 .c5-mic:hover:not(:disabled) { background:var(--hover); color:var(--tx); }
-.c5-mic-gravando { display:inline-flex; align-items:center; gap:2px; animation:c5-aparece var(--dur-2, .2s) ease both; }
-.c5-mic-gravando { margin-right:4px; }
-.c5-mic-ok { background:var(--brand, #2DD4BF); color:var(--acao-tx); animation:c5-mic-onda 1.6s ease-out infinite; }
-.c5-mic-ok:hover:not(:disabled) { background:var(--brand, #2DD4BF); color:var(--acao-tx); filter:brightness(1.08); }
 .c5-mic.c5-transcrevendo { color:var(--tx2); }
+.c5-linha-caixa.c5-falando .c5-esq > :not(.c5-mais),
+.c5-linha-caixa.c5-falando .c5-dir2 > :not(.c5-mic-area):not(.c5-parar) { display:none; }
+.c5-linha-caixa.c5-falando .c5-dir2 { flex:1; min-width:0; }
+.c5-mic-area.c5-mic-aberta, .c5-mic-aberta .c5-mic-gravando { flex:1; min-width:0; }
+.c5-mic-gravando { display:flex; align-items:center; gap:2px; margin-right:4px; animation:c5-aparece var(--dur-2, .2s) ease both; }
+.c5-ondas { flex:1; min-width:0; height:20px; display:flex; align-items:center; justify-content:flex-end; gap:3px; overflow:hidden; padding:0 10px 0 4px;
+  -webkit-mask-image:linear-gradient(90deg, transparent, #000 32px); mask-image:linear-gradient(90deg, transparent, #000 32px); }
+.c5-ondas i { flex:0 0 2px; height:18px; border-radius:2px; background:var(--tx3); opacity:.5; transform:scaleY(.12); transition:transform 90ms linear, opacity .12s ease, background-color .12s ease; }
+.c5-ondas i[data-voz="1"] { background:var(--tx2); opacity:1; }
+.c5-mic-tempo { flex-shrink:0; padding:0 6px 0 2px; font-size:12px; color:var(--tx3); font-variant-numeric:tabular-nums; }
+/* A pausa, como no Claude Code: um quadrado cinza de cantos suaves, com um quadradinho claro no meio. */
+.c5-mic-pausa { width:32px; height:32px; flex-shrink:0; display:grid; place-items:center; border-radius:8px; background:color-mix(in srgb, var(--tx) 24%, transparent); color:var(--tx); transition:background var(--dur-1, .12s) ease, transform .1s ease; }
+.c5-mic-pausa:hover { background:color-mix(in srgb, var(--tx) 32%, transparent); }
+.c5-mic-pausa:active { transform:scale(.94); }
+.c5-mic-pausa i { width:12px; height:12px; border-radius:3px; background:currentColor; }
 .c5-mic-roda { width:14px; height:14px; border-radius:50%; border:1.6px solid currentColor; border-right-color:transparent; animation:c5-girar .8s linear infinite; }
-.c5-mic-tempo { display:inline-flex; align-items:center; gap:6px; padding:0 6px 0 2px; font-size:12px; color:var(--tx2); font-variant-numeric:tabular-nums; }
-.c5-mic-ponto { width:6px; height:6px; border-radius:50%; background:var(--brand, #2DD4BF); animation:c5-mic-brilho 1.2s ease-in-out infinite; }
 .c5-mic-aviso { position:absolute; right:0; bottom:calc(100% + 8px); width:max-content; max-width:240px; padding:6px 10px; border-radius:var(--r-md, 8px); background:var(--menu); border:1px solid var(--menu-borda); box-shadow:var(--sombra-menu); font-size:12px; line-height:1.4; color:var(--tx2); z-index:5; animation:c5-entra var(--dur-2, .2s) ease both; }
-@keyframes c5-mic-onda { 0% { box-shadow:0 0 0 0 color-mix(in srgb, var(--brand, #2DD4BF) 40%, transparent); } 100% { box-shadow:0 0 0 7px transparent; } }
-@keyframes c5-mic-brilho { 50% { opacity:.35; } }
-@media (prefers-reduced-motion: reduce) { .c5-mic-ok, .c5-mic-ponto, .c5-mic-gravando { animation:none; } .c5-mic-roda { animation-duration:2s; } }
+/* As palavras ditas: a camada sobre o campo, com a mesma letra; o campo por baixo fica invisível (mesmo texto). */
+.c5-campo-voz { position:relative; }
+.c5-campo-voz.c5-com-voz textarea { color:transparent; caret-color:transparent; }
+.c5-falado { position:absolute; inset:0; overflow:hidden; pointer-events:none; color:var(--tx); font:inherit; white-space:pre-wrap; overflow-wrap:break-word; }
+.c5-caixa .c5-falado { font:16px/1.5 var(--fonte); }
+.c5-vazio-caixa .c5-caixa .c5-falado { font-size:17px; }
+.c5-dito { color:var(--tx3); transition:color .4s ease; }
+.c5-falado-fim .c5-dito { color:var(--tx); }
+.c5-palavra { display:inline-block; white-space:pre; animation:c5-palavra .38s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes c5-palavra { from { opacity:0; filter:blur(3px); transform:translateY(2px); } to { opacity:1; filter:none; transform:none; } }
+@media (prefers-reduced-motion: reduce) { .c5-mic-gravando { animation:none; } .c5-palavra { animation:c5-aparece .2s ease both; } .c5-ondas i { transition:none; } .c5-mic-roda { animation-duration:2s; } }

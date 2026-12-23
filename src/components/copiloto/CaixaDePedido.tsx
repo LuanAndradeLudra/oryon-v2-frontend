@@ -23,6 +23,7 @@ import { MenuC5 } from './Camada'
 import { IconeC5, type NomeDoIcone } from './IconesDoCopiloto'
 import { IconeParar } from './Marca'
 import { gravacaoDisponivel, juntarAoTexto, Microfone } from './Microfone'
+import { TextoFalado } from './TextoFalado'
 
 export const AVISO_DE_ERRO = 'O Copiloto pode errar. Confira números importantes antes de decidir.'
 
@@ -42,7 +43,7 @@ type Opcao = { tipo: 'tarefa'; t: TarefaPronta } | { tipo: 'mencao'; m: Mencao }
 
 export function CaixaDePedido({
   texto, aoMudar, aoEnviar, aoAjustarAgora, motivoSemAjuste, aoFazerComoTarefa, aoFocar, aoParar, aoCancelarEspera, aviso, ocupado, podeParar, desligado, placeholder, fila, aoTirarDaFila, esquerda, direita,
-  mencoes = [], aoMudarMencoes, modos, aoMudarModos, paletaAbaixo, anexos = [], aoAnexar, aoTirarAnexo, doca, contexto, semAviso, aoTranscrever,
+  mencoes = [], aoMudarMencoes, modos, aoMudarModos, paletaAbaixo, anexos = [], aoAnexar, aoTirarAnexo, doca, contexto, semAviso, aoTranscrever, aoAbrirVozAoVivo,
 }: {
   texto: string
   aoMudar: (t: string) => void
@@ -90,8 +91,22 @@ export function CaixaDePedido({
   semAviso?: boolean
   /** A digitação por voz (23/12): o áudio gravado vira texto, que entra na caixa sem enviar. */
   aoTranscrever?: (audio: Blob) => Promise<string>
+  /** A transcrição ao vivo: as palavras aparecem na caixa enquanto a pessoa fala. */
+  aoAbrirVozAoVivo?: () => Promise<{ segredo: string }>
 }) {
   const campo = useRef<HTMLTextAreaElement>(null)
+  /** Falando: a caixa mostra as palavras ao vivo (só leitura) e a linha de baixo vira as ondas. */
+  const [falando, setFalando] = useState(false)
+  const antesDaVoz = useRef('')
+  const [falado, setFalado] = useState('')
+  /** O texto final chegou: a camada fica mais um instante, com as palavras passando do cinza à cor normal. */
+  const [assentando, setAssentando] = useState(false)
+  useEffect(() => {
+    if (!assentando) return
+    const t = window.setTimeout(() => setAssentando(false), 420)
+    return () => window.clearTimeout(t)
+  }, [assentando])
+  const comVoz = falando || assentando
   const idLista = useId()
   const [cursor, setCursor] = useState(0)
   const [forcada, setForcada] = useState(false)
@@ -280,6 +295,7 @@ export function CaixaDePedido({
         {anexos.length > 0 && <p className="c5-aviso-anexo">{AVISO_DOS_ANEXOS}</p>}
         {aviso && <p className="c5-aviso-anexo" role="status">{aviso}</p>}
         <label htmlFor="copiloto-pedido" className="sr-only">Seu pedido</label>
+        <div className={cn('c5-campo-voz', comVoz && 'c5-com-voz')}>
         <textarea
           ref={campo}
           id="copiloto-pedido"
@@ -319,13 +335,16 @@ export function CaixaDePedido({
             }
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault()
-              if (!subindo) aoEnviar()
+              if (!subindo && !falando) aoEnviar()
             }
           }}
-          placeholder={placeholder}
+          placeholder={falando ? 'Fale: as palavras aparecem aqui' : placeholder}
           disabled={desligado}
+          readOnly={falando}
         />
-        <div className="c5-linha-caixa">
+        {comVoz && <TextoFalado antes={antesDaVoz.current} falado={falado} fim={assentando} />}
+        </div>
+        <div className={cn('c5-linha-caixa', falando && 'c5-falando')}>
           <div className="c5-esq">
             {aoMudarModos && modos && (
               <>
@@ -395,8 +414,15 @@ export function CaixaDePedido({
             {aoTranscrever && !desligado && gravacaoDisponivel() && (
               <Microfone
                 aoTranscrever={aoTranscrever}
-                aoTexto={(falado) => {
-                  aoMudar(juntarAoTexto(campo.current?.value ?? texto, falado))
+                aoAbrirAoVivo={aoAbrirVozAoVivo}
+                aoGravando={setFalando}
+                aoComecar={() => { antesDaVoz.current = campo.current?.value ?? texto; setFalado('') }}
+                aoParcial={(parcial) => { setFalado(parcial); aoMudar(juntarAoTexto(antesDaVoz.current, parcial)) }}
+                aoDescartar={() => aoMudar(antesDaVoz.current)}
+                aoTexto={(final) => {
+                  setFalado(final)
+                  setAssentando(true)
+                  aoMudar(juntarAoTexto(antesDaVoz.current, final))
                   requestAnimationFrame(() => {
                     const c = campo.current
                     if (c) { c.focus(); c.setSelectionRange(c.value.length, c.value.length) }

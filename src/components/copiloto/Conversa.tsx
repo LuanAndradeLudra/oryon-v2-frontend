@@ -810,6 +810,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       aoFazerComoTarefa={!pendente && !loteSaindo && !c.estado.encerrada && (conversaId ? c.nivel : nivelInicial) !== 'rapido' ? () => { if (texto.trim()) setTarefaPedida({ pedido: texto, daCaixa: true }) } : undefined}
       aoFocar={() => { aquecerCopiloto(pessoa); copilotoApi.manterAcesso?.() }}
       aoTranscrever={copilotoApi.voz}
+      aoAbrirVozAoVivo={copilotoApi.vozAoVivo}
       aoParar={() => void c.parar()}
       aviso={!pendente ? avisoAntesDeEnviar(franquia, conversaId ? c.nivel : nivelInicial, modos.profunda) : null}
       aoCancelarEspera={suaVez && conversaId && !loteSaindo ? () => { setErro(null); void c.parar() } : undefined}

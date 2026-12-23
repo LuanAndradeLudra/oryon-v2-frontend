@@ -598,7 +598,7 @@
   .c5-modal { top:16px; }
   .c5-campo { flex-direction:column; align-items:stretch; gap:10px; }
   /* Toque: alvos de pelo menos 40 px (44 px nas linhas de lista) */
-  .c5-pilula { height:40px; } .c5-mais, .c5-enviar, .c5-franq { width:40px; height:40px; }
+  .c5-pilula { height:40px; } .c5-mais, .c5-enviar, .c5-franq, .c5-mic-pausa { width:40px; height:40px; }
   .c5-icbt { width:40px; height:40px; } .c5-base .c5-acoes .c5-icbt { width:36px; height:36px; }
   .c5-item, .c5-conv { height:44px; } .c5-linha-conv .c5-mais-conv { width:40px; height:40px; }
   .c5-opcao { min-height:44px; } .c5-bt-pri, .c5-bt-sec { height:40px; } .c5-op { height:36px; }

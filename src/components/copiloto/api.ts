@@ -536,6 +536,8 @@ export const copilotoApi = {
     const blob = await res.blob()
     return /^image\/(png|x-icon|jpeg|gif|webp)$/.test(blob.type) ? blob : null
   },
+  /** A digitação por voz ao vivo (23/12): a senha de uso único da transcrição ao vivo (60 s para conectar). */
+  vozAoVivo: () => chamar<{ segredo: string; expiraEm: number | null; modelo: string }>('/copiloto/voz/ao-vivo', { method: 'POST' }),
   /** A digitação por voz (23/12): o áudio gravado na caixa vira texto no gateway (`POST /copiloto/voz`). Nada é guardado. */
   voz: async (audio: Blob): Promise<string> => {
     const token = await getAgentToken()
