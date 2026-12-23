@@ -174,6 +174,20 @@ function comoConfirmacaoDeInscricao(
   }
 }
 
+function normalizarRespostaInscricao(body: unknown, contactIds: string[]): { enrolled: number } {
+  let r: unknown = body
+  if (r && typeof r === 'object' && (r as { data?: unknown }).data != null && typeof (r as { data?: unknown }).data === 'object') {
+    r = (r as { data: unknown }).data
+  }
+  if (!r || typeof r !== 'object') return { enrolled: 1 }
+  const o = r as Record<string, unknown>
+  if (typeof o.enrolled === 'number') return { enrolled: o.enrolled }
+  if (o.id != null && String(o.id) !== '') {
+    return { enrolled: contactIds.length > 1 ? contactIds.length : 1 }
+  }
+  return { enrolled: 1 }
+}
+
 async function get<T>(path: string, config?: AxiosRequestConfig): Promise<T> {
   try {
     const r = await api.get<T>(path, config)
@@ -619,8 +633,8 @@ export const jornadasApiReal: JornadasApi = {
     const contactId = contactIds[0]
     const headers = confirmationToken ? { [CONFIRMATION_HEADER]: confirmationToken } : undefined
     try {
-      await post(`/v1/journeys/${id}/enrollments`, { contactId }, { headers })
-      return { enrolled: 1 }
+      const resposta = await post<unknown>(`/v1/journeys/${id}/enrollments`, { contactId }, { headers })
+      return normalizarRespostaInscricao(resposta, contactIds)
     } catch (err) {
       const conf = extrairConfirmacao(err)
       if (conf) {
