@@ -264,8 +264,10 @@ export interface DetalheDaEtapa {
   resultado: { linhas: string[]; mais: number } | null
   fontes: Array<{ tela: string; filtros: Record<string, string>; periodo: { de: string | null; ate: string | null } | null; rotulo: string }>
   duracaoMs: number | null
-  /** No lugar do resultado, quando ele não é para a pessoa (o texto de um guia, um comando no ambiente). */
+  /** No lugar do resultado, quando ele não é para a pessoa (o texto de um guia). */
   nota?: string
+  /** O trabalho no ambiente de análise (23/12): o objetivo, o que fez e os arquivos; o comando nunca vem. */
+  descricao?: { objetivo?: string; feito: string; arquivos?: string[] }
 }
 
 export class ErroDoCopiloto extends Error {

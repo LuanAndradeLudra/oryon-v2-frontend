@@ -452,16 +452,3 @@
 .c5-ui-desenho-titulo { font-size:var(--ui-l2); font-weight:600; line-height:1.4; color:var(--tx); text-wrap:balance; }
 .c5-ui-desenho-caixa { min-width:0; }
 
-/* 23/12: os blocos com moldura (painéis, tabelas, gráficos) podem passar da coluna do texto quando a área de leitura é
-   larga: até 880 px, centrados, enquanto o texto fica nos 740 px (a leitura confortável). Com painel lateral aberto ou
-   tela estreita, a área encolhe e eles voltam à largura do texto. */
-/* Larguras fixas por faixa (dentro da peça, `cqw` mediria o próprio bloco da resposta, e não a área de leitura): a peça
-   fica centrada na coluna do texto e passa dela para os dois lados por igual. */
-/* A coluna do grid fica na largura do texto: sem isso, a peça larga alargava a coluna e o texto ia junto. */
-.c5-coluna .c5-ui { grid-template-columns:minmax(0, 1fr); }
-@container c5-leitura (min-width:860px) {
-  .c5-coluna .c5-ui > .c5-ui-peca:has(> .c5-ui-painel) { justify-self:center; width:800px; }
-}
-@container c5-leitura (min-width:980px) {
-  .c5-coluna .c5-ui > .c5-ui-peca:has(> .c5-ui-painel) { justify-self:center; width:880px; }
-}

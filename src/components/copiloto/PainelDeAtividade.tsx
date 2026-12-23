@@ -236,10 +236,18 @@ function DetalheDaConsulta({ d, frase }: { d: DetalheDaEtapa; frase?: string }) 
           <ul className="c5-atv-chips" style={vez()}>{d.pedido.map((p) => <li key={p.rotulo} title={p.rotulo}><bdi>{p.valor}</bdi></li>)}</ul>
         </>
       )}
+      {d.descricao && (
+        <>
+          <h4 style={vez()}>O que fez</h4>
+          {d.descricao.objetivo && <p className="c5-atv-objetivo" style={vez()}>{d.descricao.objetivo}</p>}
+          <p className="c5-atv-feito" style={vez()}>{d.descricao.feito}</p>
+          {d.descricao.arquivos && d.descricao.arquivos.length > 0 && <ul className="c5-atv-chips" style={vez()}>{d.descricao.arquivos.map((a) => <li key={a} title={a}><bdi>{a}</bdi></li>)}</ul>}
+        </>
+      )}
       {d.estado === 'andamento' && <p className="c5-atv-nota" style={vez()}>Esperando a resposta…</p>}
       {d.estado === 'erro' && <p className="c5-atv-nao" style={vez()}>Não deu certo.</p>}
       {d.nota && <p className="c5-atv-nota" style={vez()}>{d.nota}</p>}
-      {d.estado === 'pronta' && !d.nota && !d.pedido.length && !d.resultado?.linhas.length && <p className="c5-atv-nota" style={vez()}>{frase ?? 'Sem detalhe para mostrar.'}</p>}
+      {d.estado === 'pronta' && !d.nota && !d.descricao && !d.pedido.length && !d.resultado?.linhas.length && <p className="c5-atv-nota" style={vez()}>{frase ?? 'Sem detalhe para mostrar.'}</p>}
       {d.resultado && d.resultado.linhas.length > 0 && (
         <>
           <h4 style={vez()}>O que voltou</h4>
