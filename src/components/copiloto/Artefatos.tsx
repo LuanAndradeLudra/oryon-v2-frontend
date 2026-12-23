@@ -122,8 +122,9 @@ function TabelaDeDados({ linhas }: { linhas: string[][] }) {
 
 const CHAVE_DA_LARGURA = 'copiloto:largura-da-folha'
 const LARGURA_MINIMA = 360
-/** O painel estreito (a atividade): largura própria, discreta, que não herda a dos artefatos (pedido do João, 23/12). */
-const ESTREITA = { chave: 'copiloto:largura-da-atividade', minima: 280, maxima: 440 }
+/** O painel estreito (a atividade): começa discreto e com largura própria, que não herda a dos artefatos; a pessoa arrasta
+ * até onde quiser, com o mesmo limite dos artefatos e do navegador (pedidos do João, 23/12). */
+const ESTREITA = { chave: 'copiloto:largura-da-atividade', minima: 280 }
 /** A conversa ao lado nunca fica com menos que isto. */
 const CONVERSA_MINIMA = 360
 /** Até 75% do espaço da conversa, deixando sempre a conversa legível. */
@@ -151,13 +152,13 @@ export function MolduraDaFolha({ rotulo, glifo, titulo, subtitulo, guias, meio, 
   flutuante?: boolean
   cheia?: boolean
   aoLarguraTotal?: () => void
-  /** O painel estreito da atividade: largura própria, entre 280 e 440 px. */
+  /** O painel estreito da atividade: começa entre 300 e 380 px, com largura guardada à parte; arrasta como os outros. */
   estreita?: boolean
   children: ReactNode
 }) {
   const ref = useRef<HTMLElement>(null)
   const [guardada, setLargura] = useLarguraGuardada(estreita ? ESTREITA.chave : CHAVE_DA_LARGURA)
-  const largura = estreita && guardada !== null ? Math.min(Math.max(guardada, ESTREITA.minima), ESTREITA.maxima) : guardada
+  const largura = estreita && guardada !== null ? Math.max(guardada, ESTREITA.minima) : guardada
   // Na tela estreita a folha cobre a conversa, e em "largura total" ocupa tudo: aí a largura escolhida não vale.
   const ajustavel = !flutuante && !cheia
   const [arrastando, setArrastando] = useState<number | null>(null)
@@ -173,7 +174,7 @@ export function MolduraDaFolha({ rotulo, glifo, titulo, subtitulo, guias, meio, 
         <AlcaDeLargura
           alvo={ref}
           min={estreita ? ESTREITA.minima : LARGURA_MINIMA}
-          max={() => (estreita ? Math.min(ESTREITA.maxima, maximoDaFolha(ref.current)) : maximoDaFolha(ref.current))}
+          max={() => maximoDaFolha(ref.current)}
           aoMudar={(l) => { if (l === null) { setArrastando(null); setLargura(null) } else setArrastando(l) }}
           aoSoltar={(l) => { setArrastando(null); setLargura(l) }}
           rotulo={`Largura do painel: ${titulo}`}
