@@ -213,3 +213,20 @@
 @keyframes c5-bast-entra { from { opacity:0; transform:translateY(-2px) scale(.98); } to { opacity:1; transform:none; } }
 @keyframes c5-bast-pulso { 0% { opacity:.7; transform:scale(.6); } 100% { opacity:0; transform:scale(1.6); } }
 @media (prefers-reduced-motion: reduce) { .c5-bast-pulso::after { animation:none; } .c5-bast-dica { animation:none; } .c5-bast-capsula, .c5-bast-lado, .c5-bast-lado-in { transition:none !important; } }
+
+/* A digitação por voz (23/12): o microfone ao lado do enviar; gravando, vira "parar" com o tempo ao lado. */
+.c5-mic-area { position:relative; display:inline-flex; align-items:center; gap:6px; }
+.c5-mic { background:transparent; color:var(--tx3); }
+.c5-mic:hover:not(:disabled) { background:var(--hover); color:var(--tx); }
+.c5-mic-gravando { display:inline-flex; align-items:center; gap:2px; animation:c5-aparece var(--dur-2, .2s) ease both; }
+.c5-mic-gravando { margin-right:4px; }
+.c5-mic-ok { background:var(--brand, #2DD4BF); color:var(--acao-tx); animation:c5-mic-onda 1.6s ease-out infinite; }
+.c5-mic-ok:hover:not(:disabled) { background:var(--brand, #2DD4BF); color:var(--acao-tx); filter:brightness(1.08); }
+.c5-mic.c5-transcrevendo { color:var(--tx2); }
+.c5-mic-roda { width:14px; height:14px; border-radius:50%; border:1.6px solid currentColor; border-right-color:transparent; animation:c5-girar .8s linear infinite; }
+.c5-mic-tempo { display:inline-flex; align-items:center; gap:6px; padding:0 6px 0 2px; font-size:12px; color:var(--tx2); font-variant-numeric:tabular-nums; }
+.c5-mic-ponto { width:6px; height:6px; border-radius:50%; background:var(--brand, #2DD4BF); animation:c5-mic-brilho 1.2s ease-in-out infinite; }
+.c5-mic-aviso { position:absolute; right:0; bottom:calc(100% + 8px); width:max-content; max-width:240px; padding:6px 10px; border-radius:var(--r-md, 8px); background:var(--menu); border:1px solid var(--menu-borda); box-shadow:var(--sombra-menu); font-size:12px; line-height:1.4; color:var(--tx2); z-index:5; animation:c5-entra var(--dur-2, .2s) ease both; }
+@keyframes c5-mic-onda { 0% { box-shadow:0 0 0 0 color-mix(in srgb, var(--brand, #2DD4BF) 40%, transparent); } 100% { box-shadow:0 0 0 7px transparent; } }
+@keyframes c5-mic-brilho { 50% { opacity:.35; } }
+@media (prefers-reduced-motion: reduce) { .c5-mic-ok, .c5-mic-ponto, .c5-mic-gravando { animation:none; } .c5-mic-roda { animation-duration:2s; } }

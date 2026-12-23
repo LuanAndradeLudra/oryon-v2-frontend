@@ -536,6 +536,14 @@ export const copilotoApi = {
     const blob = await res.blob()
     return /^image\/(png|x-icon|jpeg|gif|webp)$/.test(blob.type) ? blob : null
   },
+  /** A digitação por voz (23/12): o áudio gravado na caixa vira texto no gateway (`POST /copiloto/voz`). Nada é guardado. */
+  voz: async (audio: Blob): Promise<string> => {
+    const token = await getAgentToken()
+    const res = await fetch(`${COPILOTO_BASE}/copiloto/voz`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': audio.type || 'audio/webm' }, body: audio })
+    const corpo = (await res.json().catch(() => ({}))) as { texto?: unknown; error?: unknown }
+    if (!res.ok || typeof corpo.texto !== 'string') throw new ErroDoCopiloto(typeof corpo.error === 'string' ? corpo.error : 'Não consegui entender o áudio agora.', res.status)
+    return corpo.texto
+  },
   /** Tira um anexo antes de enviar (sai também da Anthropic). */
   tirarAnexo: (id: string) => chamar<unknown>(`/copiloto/anexos/${id}`, { method: 'DELETE' }),
   /** Onda 4, §4.2: prepara o acesso, a marca e o perfil da pessoa antes do primeiro pedido (204, sem corpo). */

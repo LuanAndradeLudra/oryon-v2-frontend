@@ -22,6 +22,7 @@ import { buscarDadosDaConta, filtrarTarefas, gatilhoDoTexto, primeiroEspaco, ROT
 import { MenuC5 } from './Camada'
 import { IconeC5, type NomeDoIcone } from './IconesDoCopiloto'
 import { IconeParar } from './Marca'
+import { gravacaoDisponivel, juntarAoTexto, Microfone } from './Microfone'
 
 export const AVISO_DE_ERRO = 'O Copiloto pode errar. Confira números importantes antes de decidir.'
 
@@ -41,7 +42,7 @@ type Opcao = { tipo: 'tarefa'; t: TarefaPronta } | { tipo: 'mencao'; m: Mencao }
 
 export function CaixaDePedido({
   texto, aoMudar, aoEnviar, aoAjustarAgora, motivoSemAjuste, aoFazerComoTarefa, aoFocar, aoParar, aoCancelarEspera, aviso, ocupado, podeParar, desligado, placeholder, fila, aoTirarDaFila, esquerda, direita,
-  mencoes = [], aoMudarMencoes, modos, aoMudarModos, paletaAbaixo, anexos = [], aoAnexar, aoTirarAnexo, doca, contexto, semAviso,
+  mencoes = [], aoMudarMencoes, modos, aoMudarModos, paletaAbaixo, anexos = [], aoAnexar, aoTirarAnexo, doca, contexto, semAviso, aoTranscrever,
 }: {
   texto: string
   aoMudar: (t: string) => void
@@ -87,6 +88,8 @@ export function CaixaDePedido({
   contexto?: { texto: string; aoTirar?: () => void } | null
   /** Tela inicial: o aviso de que o Copiloto pode errar fica no rodapé da página, e não entre a caixa e as sugestões. */
   semAviso?: boolean
+  /** A digitação por voz (23/12): o áudio gravado vira texto, que entra na caixa sem enviar. */
+  aoTranscrever?: (audio: Blob) => Promise<string>
 }) {
   const campo = useRef<HTMLTextAreaElement>(null)
   const idLista = useId()
@@ -388,6 +391,18 @@ export function CaixaDePedido({
               >
                 Ajustar agora
               </button>
+            )}
+            {aoTranscrever && !desligado && gravacaoDisponivel() && (
+              <Microfone
+                aoTranscrever={aoTranscrever}
+                aoTexto={(falado) => {
+                  aoMudar(juntarAoTexto(campo.current?.value ?? texto, falado))
+                  requestAnimationFrame(() => {
+                    const c = campo.current
+                    if (c) { c.focus(); c.setSelectionRange(c.value.length, c.value.length) }
+                  })
+                }}
+              />
             )}
             {aoCancelarEspera && !temTexto && !desligado ? (
               <button type="button" className="c5-bt-sec" onClick={aoCancelarEspera} title="Cancela o que espera você: nada é feito">Cancelar</button>
