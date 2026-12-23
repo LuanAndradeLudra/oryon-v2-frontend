@@ -36,6 +36,7 @@ import { mensagemEmTexto } from './blocos/texto'
 import { tamanhoLegivel } from './anexosNaCaixa'
 import { GLIFO_DO_ARQUIVO, NOME_DO_VISUALIZADOR, visualizadorDoArquivo, type ArquivoDoCopiloto } from './arquivosGerados'
 import { IconeC5 } from './IconesDoCopiloto'
+import { ImagemNaConversa, quadrosDoTurno } from './ImagensDoTurno'
 import { IconeLapis, IconeRamo, Marca } from './Marca'
 import { avisar } from './avisos'
 import { useAvaliacao } from './useAvaliacao'
@@ -60,6 +61,10 @@ export interface AcoesDoTurno {
   abrirArtefato: (a: Artefato) => void
   versaoDoArtefato: (a: Artefato) => number
   baixarArquivo?: (id: string, nome: string) => Promise<void>
+  /** O conteúdo do arquivo gerado (do cache da conversa): a miniatura da imagem na conversa (23/12). */
+  obterArquivo?: (id: string) => Promise<Blob>
+  /** Deixa um pedido na caixa para a pessoa completar ("Trocar o texto" da imagem). */
+  porNaCaixa?: (pedido: string) => void
   /** Abre o arquivo gerado na folha ao lado (só os que têm visualizador: PDF, HTML, imagem). */
   abrirArquivo?: (a: ArquivoDoCopiloto) => void
   /** Abre ou fecha o painel de atividade deste pedido (21/12). */
@@ -103,9 +108,33 @@ export function LinhaAguarda() {
 /** Onda 4, §5: só para evento antigo, sem `guardado`; o gateway decide pelo teto configurado e pela cópia real. */
 const MAIOR_ARQUIVO_GUARDADO = 10 * 1024 * 1024
 
-function ArquivoGerado({ a, aberto, versao, aoAbrir, aoBaixar }: { a: ArquivoDoCopiloto; aberto: boolean; versao?: { versao: number; de: number }; aoAbrir?: (a: ArquivoDoCopiloto) => void; aoBaixar?: (id: string, nome: string) => Promise<void> }) {
+/** A imagem gerada aparece na conversa (23/12): até este tamanho a miniatura carrega sozinha; acima, só o cartão. */
+const MAIOR_MINIATURA = 8 * 1024 * 1024
+
+function MiniaturaDaImagem({ a, obter, aoAbrir }: { a: ArquivoDoCopiloto; obter: (id: string) => Promise<Blob>; aoAbrir?: (a: ArquivoDoCopiloto) => void }) {
+  const [url, setUrl] = useState<string | null>(null)
+  const [falhou, setFalhou] = useState(false)
+  useEffect(() => {
+    let vivo = true
+    let criada: string | null = null
+    obter(a.id).then((blob) => {
+      if (!vivo) return
+      criada = URL.createObjectURL(blob)
+      setUrl(criada)
+    }, () => { if (vivo) setFalhou(true) })
+    return () => { vivo = false; if (criada) URL.revokeObjectURL(criada) }
+  }, [a.id, obter])
+  if (falhou) return null
+  const img = url ? <img src={url} alt={`Imagem gerada: ${a.nome}`} /> : <span className="c5-miniatura-carregando" aria-hidden />
+  return aoAbrir
+    ? <button type="button" className="c5-miniatura" onClick={() => aoAbrir(a)} aria-label={`Ampliar ${a.nome}`}>{img}</button>
+    : <span className="c5-miniatura">{img}</span>
+}
+
+function ArquivoGerado({ a, aberto, versao, aoAbrir, aoBaixar, obter }: { a: ArquivoDoCopiloto; aberto: boolean; versao?: { versao: number; de: number }; aoAbrir?: (a: ArquivoDoCopiloto) => void; aoBaixar?: (id: string, nome: string) => Promise<void>; obter?: (id: string) => Promise<Blob> }) {
   const [estado, setEstado] = useState<'parado' | 'baixando' | 'erro'>('parado')
   const visor = visualizadorDoArquivo(a.tipo, a.nome)
+  const comMiniatura = visor?.tipo === 'imagem' && obter && a.tamanho <= MAIOR_MINIATURA
   const baixar = () => {
     if (!aoBaixar || estado === 'baixando') return
     setEstado('baixando')
@@ -118,7 +147,8 @@ function ArquivoGerado({ a, aberto, versao, aoAbrir, aoBaixar }: { a: ArquivoDoC
     </>
   )
   return (
-    <li className={cn('c5-arquivo', aberto && 'c5-aberto')}>
+    <li className={cn('c5-arquivo', aberto && 'c5-aberto', comMiniatura && 'c5-arquivo-imagem')}>
+      {comMiniatura && <MiniaturaDaImagem a={a} obter={obter} aoAbrir={aoAbrir} />}
       {visor && aoAbrir
         ? <button type="button" className="c5-arquivo-abrir" onClick={() => aoAbrir(a)} aria-pressed={aberto} aria-label={`Abrir ${a.nome} na folha ao lado`}>{info}</button>
         : info}
@@ -235,6 +265,8 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   // O texto já está escrito e falta a conferência dos números (ela fecha com o evento `conferencia` ou o fim do turno).
   const conferindo = useDepoisDe(emAndamento && !suaVez && resposta.length > 0 && aoVivo.length === 0 && !t.conferencia, ESPERA_DO_CONFERINDO_MS)
   const mostrarAguarda = encaixado && (perguntaAberta || abertas.length > 0)
+  // As imagens geradas (23/12): cada uma no seu quadro, antes do texto; a peça final sai da lista de arquivos.
+  const { quadros, soltos: arquivosSoltos } = quadrosDoTurno(t.imagens ?? [], t.arquivos)
 
   return (
     <FontesDoTurno.Provider value={{ porCodigo: fontesPorCodigo(t.conferencia?.fontes), conhecidos: codigosDasFontes(t.conferencia?.fontes) }}>
@@ -256,6 +288,12 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
           .map((a) => <CartaoAprovacao key={a.acaoId} a={a} previa={previas[a.acaoId]} aoBuscarPrevia={() => acoes.buscarPrevia?.(a.acaoId)} aoDecidir={(d) => acoes.decidir(a.acaoId, d)} aoPedir={(pedido) => acoes.repetir(pedido, undefined, { avancado: true })} desfazerBloqueado={acoes.cartaoAberto} />)}
         {mostrarAguarda && <LinhaAguarda />}
 
+        {quadros.length > 0 && (
+          <div className="c5-img-quadros">
+            {quadros.map((q) => <ImagemNaConversa key={q.chave} q={q} emAndamento={emAndamento} acoes={{ obter: acoes.obterArquivo, baixar: acoes.baixarArquivo, pedir: acoes.pedirDoBloco, porNaCaixa: acoes.porNaCaixa }} />)}
+          </div>
+        )}
+
         {partesDaResposta(resposta, aoVivo).map((p) => (
           <ParteDaResposta key={p.chave} parte={p} desenhada={t.desenhada} nova={(p.mensagem?.seq ?? 0) >= aoVivoDesde} guarda={guarda && `${guarda}${t.seq}|`} aoPedir={acoes.pedirDoBloco} desenhar={(sg, chave) => {
             if (sg.tipo === 'bloco') return <BlocoNaResposta key={chave} b={sg.bloco} conferir={sg.conferir} aoPedir={acoes.pedirDoBloco} />
@@ -276,9 +314,9 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
 
         {emAndamento && t.tentando !== undefined && <div role="status" className="c5-fim-turno"><Marca estado="vivo" tamanho={14} />Tentando de novo…</div>}
 
-        {t.arquivos.length > 0 && (
+        {arquivosSoltos.length > 0 && (
           <ul className="c5-arquivos" aria-label="Arquivos para baixar">
-            {t.arquivos.map((a) => <ArquivoGerado key={a.id} a={a} aberto={arquivoAberto === a.id} versao={versoesDosArquivos[a.id]} aoAbrir={acoes.abrirArquivo} aoBaixar={acoes.baixarArquivo} />)}
+            {arquivosSoltos.map((a) => <ArquivoGerado key={a.id} a={a} aberto={arquivoAberto === a.id} versao={versoesDosArquivos[a.id]} aoAbrir={acoes.abrirArquivo} aoBaixar={acoes.baixarArquivo} obter={acoes.obterArquivo} />)}
           </ul>
         )}
 

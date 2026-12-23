@@ -442,3 +442,44 @@
 .c5-linha-nav { display:flex; align-items:center; gap:6px; width:min(100%, 640px); margin:0 auto 8px; min-height:32px; padding:0 10px; border-radius:var(--r-md); font-size:13px; color:var(--tx2); }
 .c5-linha-nav:hover { background:var(--hover); color:var(--tx); }
 .c5-linha-nav strong { color:var(--tx); font-weight:600; }
+/* A imagem gerada aparece na conversa (23/12): a miniatura em cima do cartão; clicar amplia na folha ao lado. */
+.c5-arquivo-imagem { flex-wrap:wrap; }
+.c5-miniatura { display:block; flex-basis:100%; padding:0; border:0; border-radius:var(--r-md); overflow:hidden; background:var(--raise); line-height:0; }
+.c5-miniatura:is(button) { cursor:zoom-in; }
+.c5-miniatura:is(button):focus-visible { outline:2px solid var(--borda2); outline-offset:2px; }
+.c5-miniatura img { display:block; width:100%; height:auto; max-height:360px; object-fit:contain; }
+.c5-miniatura-carregando { display:block; height:240px; }
+/* A imagem nascendo na conversa (23/12, docs/copiloto-v2/UI-GENERATIVA-IMAGENS-2312.md). */
+.c5-img-quadros { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-start; }
+.c5-img-quadro { display:flex; flex-direction:column; gap:8px; }
+.c5-img-molde { position:relative; width:100%; overflow:hidden; border-radius:var(--r-xl); background:var(--raise); border:1px solid var(--borda); }
+.c5-img-malha { position:absolute; inset:0; width:100%; height:100%; transition:opacity 600ms var(--saida); }
+.c5-img-malha-apaga { opacity:0; }
+.c5-img-camada { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.c5-img-revela { animation:c5-img-revela 700ms var(--saida) both; }
+.c5-img-sobe { animation:c5-img-sobe 400ms ease both; }
+@keyframes c5-img-revela { from { opacity:0; filter:blur(14px); transform:scale(1.02); } to { opacity:1; filter:none; transform:none; } }
+@keyframes c5-img-sobe { from { opacity:0; } to { opacity:1; } }
+.c5-img-etapa { position:absolute; right:10px; bottom:10px; display:inline-flex; gap:8px; align-items:center; padding:4px 10px; border-radius:999px; font-size:12px; color:var(--tx); background:color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter:blur(6px); }
+.c5-img-seg { color:var(--tx3); font-variant-numeric:tabular-nums; }
+.c5-img-ampliar { position:absolute; inset:0; z-index:1; border:0; padding:0; background:transparent; cursor:zoom-in; }
+.c5-img-acao { position:absolute; bottom:10px; z-index:2; display:inline-flex; gap:6px; align-items:center; padding:6px 10px; border-radius:999px; border:0; font-size:13px; color:#fff; background:rgba(0,0,0,.55); backdrop-filter:blur(6px); opacity:0; transition:opacity var(--dur-2) ease; }
+.c5-img-molde:hover .c5-img-acao, .c5-img-acao:focus-visible { opacity:1; }
+.c5-img-editar { left:10px; }
+.c5-img-baixar { right:10px; }
+.c5-img-atalhos { display:flex; flex-wrap:wrap; gap:6px; }
+.c5-img-atalhos .c5-chip { cursor:pointer; }
+.c5-img-falha { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--tx2); }
+.c5-img-cheia { position:fixed; inset:0; z-index:80; display:flex; flex-direction:column; gap:12px; padding:16px 20px; background:color-mix(in srgb, var(--bg) 78%, transparent); backdrop-filter:blur(18px); color:var(--tx); }
+.c5-img-cheia-topo { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.c5-img-cheia-acoes { display:inline-flex; gap:8px; align-items:center; }
+.c5-img-cheia-meio { flex:1; min-height:0; display:flex; gap:12px; }
+.c5-img-versoes { display:flex; flex-direction:column; gap:8px; overflow:auto; }
+.c5-img-versao { width:64px; height:64px; padding:0; border-radius:var(--r-md); overflow:hidden; border:2px solid transparent; background:var(--raise); cursor:pointer; }
+.c5-img-versao.c5-ativa { border-color:var(--brand); }
+.c5-img-versao img { width:100%; height:100%; object-fit:cover; }
+.c5-img-cheia-visor { flex:1; min-width:0; display:grid; place-items:center; }
+.c5-img-cheia-visor img { max-width:100%; max-height:100%; object-fit:contain; border-radius:var(--r-lg); box-shadow:var(--sombra); }
+.c5-img-cheia-caixa { display:flex; gap:8px; align-items:flex-end; width:min(680px,100%); align-self:center; padding:8px; border-radius:var(--r-caixa); border:1px solid var(--borda2); background:var(--raise); }
+.c5-img-cheia-caixa textarea { flex:1; resize:none; border:0; background:transparent; color:var(--tx); font:inherit; padding:8px 10px; outline:none; }
+@media (prefers-reduced-motion: reduce) { .c5-img-revela, .c5-img-sobe { animation:none; } .c5-img-malha { transition:none; } }

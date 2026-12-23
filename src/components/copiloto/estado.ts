@@ -220,6 +220,21 @@ export interface NaoComecou {
 /** O trecho do roteiro que manda desenhar a resposta (`ROTULO_DO_GUIA`, no servidor). */
 const ROTEIRO_DESENHADO = 'oryon-blocos: Resposta desenhada'
 
+/** Uma imagem gerada (docs/copiloto-v2/UI-GENERATIVA-IMAGENS-2312.md). `parada`: o pedido terminou antes de ela chegar. */
+export interface ImagemNaTela {
+  usoId: string
+  id: string
+  proporcao: string
+  estado: 'criando' | 'pronta' | 'falhou' | 'parada'
+  /** A arte guardada (a rota de arquivos a serve). */
+  arquivoId?: string
+  motivo?: string
+  /** A imagem que esta substitui (correção da mesma peça: o mesmo quadro). */
+  corrige?: string
+  /** Quando começou (o relógio da etiqueta). */
+  desde: string
+}
+
 export interface TurnoNaTela {
   seq: number
   pedido: string
@@ -250,6 +265,8 @@ export interface TurnoNaTela {
   esperaVencida?: boolean
   /** Navegação (22/12): as telas que o Copiloto abriu ou sugeriu neste pedido (`abrir_tela`). */
   navegacoes?: NavegacaoNaTela[]
+  /** As imagens que o Copiloto gerou neste pedido (`imagem`, 23/12): o molde, a arte e a falha. */
+  imagens?: ImagemNaTela[]
   /** Onda 3, §5: quanto o pedido usou da franquia (`fim_turno.consumo`). */
   consumo?: ConsumoDoPedido | null
   /** Onda 3, §3.3: o que a conversa fez na memória. */
@@ -659,7 +676,22 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
     case 'proposta':
       t.propostas = [...t.propostas, { id: s(ev.id), texto: s(ev.texto) }]
       break
+    case 'imagem': {
+      const usoId = s(ev.usoId)
+      if (!usoId) break
+      const estado = ev.estado === 'pronta' || ev.estado === 'falhou' ? ev.estado : 'criando'
+      const antes = (t.imagens ?? []).find((i) => i.usoId === usoId)
+      const nova: ImagemNaTela = {
+        usoId, id: s(ev.id) || antes?.id || '', proporcao: s(ev.proporcao) || antes?.proporcao || '1:1', estado, desde: antes?.desde ?? s(ev.em),
+        ...(s(ev.arquivoId) ? { arquivoId: s(ev.arquivoId) } : {}), ...(s(ev.motivo) ? { motivo: s(ev.motivo) } : {}),
+        ...(s(ev.corrige) || antes?.corrige ? { corrige: s(ev.corrige) || antes?.corrige } : {}),
+      }
+      t.imagens = antes ? (t.imagens ?? []).map((i) => (i.usoId === usoId ? nova : i)) : [...(t.imagens ?? []), nova]
+      break
+    }
     case 'fim_turno':
+      // A imagem que ainda estava sendo criada não chega mais: o molde encolhe para a linha de "parou".
+      if (t.imagens?.some((i) => i.estado === 'criando')) t.imagens = t.imagens.map((i) => (i.estado === 'criando' ? { ...i, estado: 'parada' } : i))
       t.fim = { motivo: s(ev.motivo), aviso: (ev.aviso as string | undefined) ?? null, ...(ev.freio === 'consultas' || ev.freio === 'tempo' ? { freio: ev.freio } : {}) }
       delete t.parcial
       t.fimEm = s(ev.em) || null

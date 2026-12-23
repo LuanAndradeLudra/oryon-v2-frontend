@@ -759,6 +759,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       if (!conversaId) return
       baixarBlob(await arquivos.obter(id), nome)
     },
+    obterArquivo: conversaId ? arquivos.obter : undefined,
+    porNaCaixa: c.estado.encerrada ? undefined : porNaCaixa,
     abrirArquivo: (a) => { mostrarRecurso(); escolher(null); setArquivoAberto({ conversa: conversaId, arquivo: a }) },
     abrirDocumento: (d: DocumentoNaTela) => { mostrarRecurso(); escolher(null); setDocumentoAberto({ conversa: conversaId, documentoId: d.documentoId }) },
     chamarDoFormulario: conversaId ? (formularioId, ferramenta, argumentos, chave) => copilotoApi.chamarDoFormulario(conversaId, formularioId, ferramenta, argumentos, chave) : undefined,

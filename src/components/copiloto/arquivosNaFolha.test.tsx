@@ -137,4 +137,27 @@ describe('o cartão do arquivo no turno', () => {
     expect(screen.queryByRole('button', { name: /Abrir dados.xlsx/ })).toBeNull()
     expect(screen.getAllByRole('button', { name: /Baixar/ })).toHaveLength(2)
   })
+
+  it('a imagem gerada aparece na conversa: a miniatura carrega do cache e amplia na folha; a planilha não tem miniatura', async () => {
+    seq = 0
+    const e = aplicarEventos(estadoVazio(), [
+      ev('turno', { pedido: 'Crie um post do Outubro Rosa' }),
+      ev('arquivo', { id: 'i1', nome: 'outubro-rosa-post.png', mime: 'image/png', tamanho: 900 * 1024 }),
+      ev('arquivo', { id: 'x1', nome: 'dados.xlsx', mime: 'application/vnd.ms-excel', tamanho: 9 * 1024 }),
+      ev('fim_turno', { motivo: 'end_turn' }),
+    ])
+    const abrirArquivo = vi.fn()
+    const obterArquivo = vi.fn(async () => new Blob(['png'], { type: 'image/png' }))
+    const acoes = { decidir: vi.fn(), responder: vi.fn(), avaliar: vi.fn(), repetir: vi.fn(), abrirArtefato: vi.fn(), versaoDoArtefato: () => 1, baixarArquivo: vi.fn(async () => {}), abrirArquivo, obterArquivo }
+    const { unmount } = render(<MemoryRouter><Turno t={e.turnos[0]} ultimo aoVivoDesde={999} avaliacoes={{}} acoes={acoes} /></MemoryRouter>)
+    const img = await screen.findByAltText('Imagem gerada: outubro-rosa-post.png')
+    expect(img.getAttribute('src')).toMatch(/^blob:oryon\//)
+    expect(obterArquivo).toHaveBeenCalledTimes(1)
+    expect(obterArquivo).toHaveBeenCalledWith('i1')
+    fireEvent.click(screen.getByRole('button', { name: 'Ampliar outubro-rosa-post.png' }))
+    expect(abrirArquivo).toHaveBeenCalledWith(expect.objectContaining({ id: 'i1' }))
+    expect(screen.queryByRole('button', { name: /Ampliar dados/ })).toBeNull()
+    unmount()
+    expect(revogar).toHaveBeenCalledWith(img.getAttribute('src'))
+  })
 })
