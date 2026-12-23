@@ -3,15 +3,17 @@
 // Um microfone na caixa de pedido. Clicar grava: as ONDAS mostram a voz (pontinhos no silêncio, barras na
 // fala) e as PALAVRAS aparecem na caixa enquanto a pessoa fala (transcrição ao vivo da OpenAI, com a senha
 // de uso único do gateway; o áudio vai direto do navegador). A PAUSA fecha o texto e o deixa na caixa, SEM
-// enviar (o microfone de novo continua dali, acrescentando); o × (ou Esc) descarta e devolve a caixa como estava. Para sozinho em 2 minutos.
+// enviar (o microfone de novo continua dali, acrescentando); um toque curto marca o começo e a pausa (como no Claude Code); o × (ou Esc) descarta e devolve a caixa como estava. Para sozinho em 2 minutos.
 //
-// Reserva: o navegador grava o áudio junto (sem custo). Se o ao vivo não abrir ou cair, esse áudio vai
-// para `POST /copiloto/voz` na pausa. Sem microfone no navegador (ou sem MediaRecorder), o botão não aparece.
+// Passada final: o navegador grava o áudio junto. Na pausa, ele vai inteiro para `POST /copiloto/voz`, que ouve a
+// fala completa e devolve o texto com a pontuação certa; esse texto substitui o do ao vivo (cinza → normal).
+// Se a passada final falhar, fica o texto do ao vivo. Sem microfone no navegador (ou sem MediaRecorder), o botão não aparece.
 
 import { useEffect, useRef, useState } from 'react'
 import { Mic, X } from 'lucide-react-original'
 import { cn } from '@/lib/utils'
 import { abrirAoVivo, type SessaoAoVivo } from './vozAoVivo'
+import { tocarSomDaVoz } from './somDaVoz'
 
 export const MAX_GRAVACAO_S = 120
 const FORMATOS = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4']
@@ -86,8 +88,8 @@ function Ondas({ analisador }: { analisador: AnalyserNode | null }) {
 type Estado = { fase: 'parado' } | { fase: 'gravando'; s: number } | { fase: 'transcrevendo' }
 
 export function Microfone({ aoTranscrever, aoAbrirAoVivo, aoComecar, aoParcial, aoTexto, aoDescartar, aoGravando, desligado }: {
-  /** A reserva: o áudio gravado inteiro vira texto no gateway. */
-  aoTranscrever: (audio: Blob) => Promise<string>
+  /** A passada final: o áudio gravado inteiro vira o texto definitivo, com a pontuação (`aoVivo`: houve a transcrição ao vivo). */
+  aoTranscrever: (audio: Blob, opcoes?: { aoVivo?: boolean }) => Promise<string>
   /** A senha de uso único da transcrição ao vivo. Sem ela, só a reserva. */
   aoAbrirAoVivo?: () => Promise<{ segredo: string }>
   aoComecar?: () => void
@@ -159,6 +161,7 @@ export function Microfone({ aoTranscrever, aoAbrirAoVivo, aoComecar, aoParcial, 
   const parar = async (jogarFora = false) => {
     if (!ativa.current) return
     ativa.current = false
+    tocarSomDaVoz('parar')
     if (jogarFora) {
       sessao.current?.cancelar()
       sessao.current = null
@@ -168,23 +171,25 @@ export function Microfone({ aoTranscrever, aoAbrirAoVivo, aoComecar, aoParcial, 
       return
     }
     setEstado({ fase: 'transcrevendo' })
-    const [audio, falado] = await Promise.all([pararGravador(), sessao.current ? sessao.current.terminar() : Promise.resolve('')])
+    // A passada final (como no Claude Code): o áudio inteiro, com a fala completa, dá a pontuação certa; o texto
+    // dela substitui o provisório. O ao vivo fecha junto e só vale se a final não vier.
+    const usouAoVivo = Boolean(sessao.current)
+    const fimAoVivo = sessao.current ? sessao.current.terminar() : Promise.resolve('')
     sessao.current = null
+    const audio = await pararGravador()
+    let final = ''
+    let erro: unknown = null
+    if (audio.size) {
+      try { final = (await aoTranscrever(audio, { aoVivo: usouAoVivo })).trim() } catch (e) { erro = e }
+    }
+    const falado = (await fimAoVivo).trim() || parcial.current.trim()
     soltarTudo()
     if (!vivo.current) return
-    try {
-      const texto = falado.trim() || (audio.size ? (await aoTranscrever(audio)).trim() : '')
-      if (!vivo.current) return
-      if (texto) aoTexto(texto)
-      else {
-        aoDescartar?.()
-        setAviso('Não ouvi nada na gravação. Tente de novo, mais perto do microfone.')
-      }
-    } catch (err) {
-      if (!vivo.current) return
-      if (parcial.current.trim()) aoTexto(parcial.current)
-      else aoDescartar?.()
-      setAviso(err instanceof Error && err.message ? err.message : 'Não consegui entender o áudio agora. Tente de novo.')
+    const texto = final || falado
+    if (texto) aoTexto(texto)
+    else {
+      aoDescartar?.()
+      setAviso(erro instanceof Error && erro.message ? erro.message : 'Não ouvi nada na gravação. Tente de novo, mais perto do microfone.')
     }
     encerrar()
   }
@@ -224,6 +229,7 @@ export function Microfone({ aoTranscrever, aoAbrirAoVivo, aoComecar, aoParcial, 
     parcial.current = ''
     r.ondataavailable = (ev) => { if (ev.data.size) pedacos.current.push(ev.data) }
     r.start(1_000)
+    tocarSomDaVoz('comecar')
     ativa.current = true
     aoComecar?.()
     aoGravando?.(true)

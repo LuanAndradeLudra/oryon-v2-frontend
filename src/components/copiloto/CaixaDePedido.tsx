@@ -90,7 +90,7 @@ export function CaixaDePedido({
   /** Tela inicial: o aviso de que o Copiloto pode errar fica no rodapé da página, e não entre a caixa e as sugestões. */
   semAviso?: boolean
   /** A digitação por voz (23/12): o áudio gravado vira texto, que entra na caixa sem enviar. */
-  aoTranscrever?: (audio: Blob) => Promise<string>
+  aoTranscrever?: (audio: Blob, opcoes?: { aoVivo?: boolean }) => Promise<string>
   /** A transcrição ao vivo: as palavras aparecem na caixa enquanto a pessoa fala. */
   aoAbrirVozAoVivo?: () => Promise<{ segredo: string }>
 }) {

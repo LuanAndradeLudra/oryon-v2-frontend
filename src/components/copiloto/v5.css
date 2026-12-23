@@ -87,7 +87,10 @@
 .c5-linha-conv input { flex:1; min-width:0; height:30px; margin:2px; padding:0 8px; border-radius:var(--r-sm); border:1px solid var(--tx3); background:var(--bg); outline:0; font-size:14px; }
 .c5-vazio-lista { padding:24px 18px; font-size:13px; color:var(--tx3); }
 .c5-barra-pe { padding:8px 0 10px; border-top:1px solid var(--borda); display:flex; flex-direction:column; gap:2px; flex-shrink:0; }
-.c5-franquia .c5-t { font-size:13px; color:var(--tx2); }
+.c5-pe-linha { display:flex; align-items:center; gap:2px; padding-right:8px; }
+.c5-pe-linha .c5-item { flex:1; min-width:0; }
+.c5-tema { flex-shrink:0; color:var(--tx3); }
+.c5-tema:hover { color:var(--tx); }
 
 .c5-principal { position:relative; display:flex; flex-direction:column; min-width:0; background:var(--bg); }
 .c5-cab { height:56px; flex-shrink:0; display:flex; align-items:center; gap:6px; padding:0 12px 0 16px; container-type:inline-size; }

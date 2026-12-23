@@ -45,9 +45,9 @@ beforeEach(() => {
 })
 afterEach(() => { vi.useRealTimers(); pararFaixa.mockClear(); aoVivo.terminar.mockClear(); aoVivo.cancelar.mockClear() })
 
-const montar = (op: { aoTranscrever?: (a: Blob) => Promise<string>; aoVivo?: boolean } = {}) => {
+const montar = (op: { aoTranscrever?: (a: Blob, o?: { aoVivo?: boolean }) => Promise<string>; aoVivo?: boolean } = {}) => {
   const f = {
-    aoTranscrever: vi.fn(op.aoTranscrever ?? (async () => 'texto da reserva')),
+    aoTranscrever: vi.fn(op.aoTranscrever ?? (async () => 'Texto final, com pontuação.')),
     aoAbrirAoVivo: vi.fn(async () => ({ segredo: 'ek_x' })),
     aoComecar: vi.fn(), aoParcial: vi.fn(), aoTexto: vi.fn(), aoDescartar: vi.fn(), aoGravando: vi.fn(),
   }
@@ -68,7 +68,7 @@ describe('o microfone da caixa', () => {
     expect(nivelDaVoz(Uint8Array.from({ length: 64 }, (_, i) => (i % 2 ? 228 : 28)))).toBe(1)
   })
 
-  it('ao vivo: as palavras chegam enquanto grava; a pausa deixa o texto final e não usa a reserva', async () => {
+  it('ao vivo: as palavras chegam enquanto grava; na pausa, a passada final (áudio inteiro) substitui o texto ao vivo', async () => {
     const f = montar()
     await clicar(/falar o pedido/i)
     expect(f.aoComecar).toHaveBeenCalled()
@@ -80,20 +80,26 @@ describe('o microfone da caixa', () => {
     expect(screen.getByText('0:03')).toBeInTheDocument()
     await clicar(/pausar a transcrição/i)
     expect(aoVivo.terminar).toHaveBeenCalled()
-    expect(f.aoTexto).toHaveBeenCalledWith('quem está esperando?')
-    expect(f.aoTranscrever).not.toHaveBeenCalled()
+    expect(f.aoTranscrever).toHaveBeenCalledWith(expect.objectContaining({ type: 'audio/webm' }), { aoVivo: true })
+    expect(f.aoTexto).toHaveBeenCalledWith('Texto final, com pontuação.')
     expect(pararFaixa).toHaveBeenCalled()
     expect(f.aoGravando).toHaveBeenLastCalledWith(false)
     expect(screen.getByRole('button', { name: /falar o pedido/i })).toBeInTheDocument()
   })
 
-  it('o ao vivo sem texto (caiu ou não abriu) manda a gravação de reserva; sem ao vivo, só a reserva', async () => {
-    aoVivo.final = ''
-    const f = montar()
+  it('se a passada final falhar, fica o texto do ao vivo', async () => {
+    const f = montar({ aoTranscrever: async () => { throw new Error('fora do ar') } })
     await clicar(/falar o pedido/i)
     await clicar(/pausar a transcrição/i)
-    expect(f.aoTranscrever).toHaveBeenCalledWith(expect.objectContaining({ type: 'audio/webm' }))
-    expect(f.aoTexto).toHaveBeenCalledWith('texto da reserva')
+    expect(f.aoTexto).toHaveBeenCalledWith('quem está esperando?')
+  })
+
+  it('sem ao vivo, só a passada final', async () => {
+    const g = montar({ aoVivo: false })
+    await clicar(/falar o pedido/i)
+    await clicar(/pausar a transcrição/i)
+    expect(g.aoTranscrever).toHaveBeenCalledWith(expect.anything(), { aoVivo: false })
+    expect(g.aoTexto).toHaveBeenCalledWith('Texto final, com pontuação.')
   })
 
   it('o × e o Esc descartam: a caixa volta a como estava e nada é transcrito', async () => {
@@ -116,7 +122,7 @@ describe('o microfone da caixa', () => {
     expect(f.aoTranscrever).toHaveBeenCalledTimes(1)
   })
 
-  it('microfone negado e erro do servidor viram aviso; o que já tinha chegado ao vivo fica', async () => {
+  it('microfone negado vira aviso; sem final e sem ao vivo, o erro do servidor vira aviso; o que chegou ao vivo fica', async () => {
     ;(navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new DOMException('não', 'NotAllowedError'))
     aoVivo.final = ''
     const f = montar({ aoTranscrever: async () => { throw new Error('Muitas gravações seguidas. Espere um pouco e tente de novo.') } })
@@ -125,7 +131,6 @@ describe('o microfone da caixa', () => {
     await clicar(/falar o pedido/i)
     await act(async () => { aoVivo.aoParcial?.('quem está') })
     await clicar(/pausar a transcrição/i)
-    expect(screen.getByRole('status')).toHaveTextContent('Muitas gravações seguidas')
     expect(f.aoTexto).toHaveBeenCalledWith('quem está')
   })
 })

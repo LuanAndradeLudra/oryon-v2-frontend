@@ -539,9 +539,9 @@ export const copilotoApi = {
   /** A digitação por voz ao vivo (23/12): a senha de uso único da transcrição ao vivo (60 s para conectar). */
   vozAoVivo: () => chamar<{ segredo: string; expiraEm: number | null; modelo: string }>('/copiloto/voz/ao-vivo', { method: 'POST' }),
   /** A digitação por voz (23/12): o áudio gravado na caixa vira texto no gateway (`POST /copiloto/voz`). Nada é guardado. */
-  voz: async (audio: Blob): Promise<string> => {
+  voz: async (audio: Blob, opcoes: { aoVivo?: boolean } = {}): Promise<string> => {
     const token = await getAgentToken()
-    const res = await fetch(`${COPILOTO_BASE}/copiloto/voz`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': audio.type || 'audio/webm' }, body: audio })
+    const res = await fetch(`${COPILOTO_BASE}/copiloto/voz`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': audio.type || 'audio/webm', ...(opcoes.aoVivo ? { 'X-Voz-Ao-Vivo': '1' } : {}) }, body: audio })
     const corpo = (await res.json().catch(() => ({}))) as { texto?: unknown; error?: unknown }
     if (!res.ok || typeof corpo.texto !== 'string') throw new ErroDoCopiloto(typeof corpo.error === 'string' ? corpo.error : 'Não consegui entender o áudio agora.', res.status)
     return corpo.texto

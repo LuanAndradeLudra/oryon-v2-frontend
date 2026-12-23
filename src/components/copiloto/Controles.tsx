@@ -127,15 +127,3 @@ export function IndicadorDaFranquia({ franquia: f, aoDetalhes }: { franquia: Est
   )
 }
 
-/** O anel pequeno com o rótulo, para o rodapé da barra lateral. */
-export function FranquiaNaBarra({ aoDetalhes }: { aoDetalhes: () => void }) {
-  const [f, setF] = useState<EstadoDaFranquia | null>(null)
-  useEffect(() => { copilotoApi.franquia().then(setF).catch(() => undefined) }, [])
-  if (!f) return null
-  const pct = Math.min(100, Math.round(f.usadoPct))
-  return (
-    <button type="button" className="c5-item c5-franquia" onClick={aoDetalhes} title={`Franquia do mês · renova em ${f.renova}`}>
-      <AnelFranquia pct={pct} /><span className="c5-t"><span className="c5-num">{pct}%</span> da franquia</span>
-    </button>
-  )
-}

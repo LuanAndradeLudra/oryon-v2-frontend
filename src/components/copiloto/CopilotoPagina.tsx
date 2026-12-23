@@ -31,7 +31,7 @@ import { ApagarConversa } from './ApagarConversa'
 import { ConfiguracoesDoCopiloto, type SecaoDasConfiguracoes } from './ConfiguracoesDoCopiloto'
 import { AvisosC5, MenuC5 } from './Camada'
 import { IconeC5 } from './IconesDoCopiloto'
-import { FranquiaNaBarra } from './Controles'
+import { BotaoDoTema } from './BotaoDoTema'
 import { Busca } from './Busca'
 import { AlcaDeLargura } from './AlcaDeLargura'
 import { avisar } from './avisos'
@@ -243,8 +243,11 @@ function BarraDeConversas({ lista, temMais, carregandoMais, aoCarregarMais, conv
         {temMais && <button type="button" className="c5-mais-lista" disabled={carregandoMais} onClick={aoCarregarMais}>{carregandoMais ? 'Carregando…' : 'Mostrar mais'}</button>}
       </nav>
       <div className="c5-barra-pe">
-        <FranquiaNaBarra aoDetalhes={() => aoAbrirConfiguracoes('uso')} />
-        <button type="button" className="c5-item" onClick={() => aoAbrirConfiguracoes()}><IconeC5 nome="config" />Configurações</button>
+        {/* A franquia fica no anel da caixa de pedido e nas Configurações (23/12): a barra lateral só navega. */}
+        <div className="c5-pe-linha">
+          <button type="button" className="c5-item" onClick={() => aoAbrirConfiguracoes()}><IconeC5 nome="config" />Configurações</button>
+          <BotaoDoTema />
+        </div>
       </div>
     </aside>
   )
