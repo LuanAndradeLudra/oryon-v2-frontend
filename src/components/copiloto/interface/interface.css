@@ -144,6 +144,15 @@
 .c5-ui-numeros { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 2fr); gap:var(--ui-e6); align-items:start; }
 .c5-ui-numeros:not(:has(> .c5-ui-faixa)) { grid-template-columns:minmax(0, 1fr); }
 .c5-ui-faixa { display:grid; grid-template-columns:repeat(auto-fill, minmax(124px, 1fr)); gap:var(--ui-e5); padding-left:var(--ui-e6); border-left:1px solid var(--borda2); }
+/* 23/12: com 3 números ou mais na faixa, eles não cabem ao lado do destaque (colunas de ~128 px quebravam o rótulo em
+   3 ou 4 linhas). O destaque sobe para uma linha própria, com o número ao lado das comparações, e a faixa vira uma
+   fileira embaixo, em colunas de pelo menos 140 px. */
+.c5-ui-numeros:has(> .c5-ui-faixa > :nth-child(3)) { grid-template-columns:minmax(0, 1fr); gap:var(--ui-e5); }
+.c5-ui-numeros:has(> .c5-ui-faixa > :nth-child(3)) > .c5-ui-faixa { grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); padding:var(--ui-e5) 0 0; border-left:0; border-top:1px solid var(--borda2); }
+.c5-ui-numeros:has(> .c5-ui-faixa > :nth-child(3)) > .c5-ui-principal { grid-template-columns:auto minmax(0, 1fr); column-gap:var(--ui-e6); row-gap:var(--ui-e1); align-items:center; }
+.c5-ui-numeros:has(> .c5-ui-faixa > :nth-child(3)) > .c5-ui-principal > .c5-ui-rotulo { grid-column:1 / -1; }
+.c5-ui-numeros:has(> .c5-ui-faixa > :nth-child(3)) > .c5-ui-principal > strong { grid-row:span 3; font-size:var(--ui-l4); }
+.c5-ui-numeros:has(> .c5-ui-faixa > :nth-child(3)) > .c5-ui-principal > .c5-ui-dif { grid-column:2; }
 .c5-ui-numero { position:relative; container-type:inline-size; display:grid; align-content:start; gap:var(--ui-e2); width:100%; min-width:0; text-align:left; overflow-wrap:anywhere; }
 .c5-ui-numero > .c5-ui-rotulo { font-size:var(--ui-l1); line-height:1.4; }
 .c5-ui-numero > strong { font-size:min(var(--ui-l3), 15cqi); font-weight:600; line-height:1.2; letter-spacing:-.02em; color:var(--tx); }
@@ -335,6 +344,9 @@
 .c5 .c5-ui-tabela th button i { font-size:var(--ui-l1); font-style:normal; opacity:.45; } .c5 .c5-ui-tabela th[aria-sort] button i, .c5 .c5-ui-tabela th button:hover i { opacity:1; }
 .c5 .c5-ui-tabela table { width:100%; border-collapse:collapse; font-size:var(--ui-l2); }
 .c5 .c5-ui-tabela th, .c5 .c5-ui-tabela td { padding:var(--ui-e3) var(--ui-e4) var(--ui-e3) 0; text-align:left; vertical-align:top; border:0; }
+/* 23/12: a 1ª coluna (o nome da linha) não se espreme quando as outras têm texto longo; endereço comprido quebra na célula. */
+.c5 .c5-ui-tabela tbody td:first-child, .c5 .c5-ui-tabela thead th:first-child { min-width:8em; }
+.c5 .c5-ui-tabela td { overflow-wrap:break-word; }
 .c5 .c5-ui-tabela thead th { font-weight:600; color:var(--tx2); }
 .c5 .c5-ui-tabela tbody th { font-weight:400; color:var(--tx2); }
 .c5 .c5-ui-tabela tbody tr > * { border-top:1px solid var(--borda2); }
@@ -439,3 +451,17 @@
 .c5-ui-desenho { margin:0; display:flex; flex-direction:column; gap:var(--ui-e3); min-width:0; }
 .c5-ui-desenho-titulo { font-size:var(--ui-l2); font-weight:600; line-height:1.4; color:var(--tx); text-wrap:balance; }
 .c5-ui-desenho-caixa { min-width:0; }
+
+/* 23/12: os blocos com moldura (painéis, tabelas, gráficos) podem passar da coluna do texto quando a área de leitura é
+   larga: até 880 px, centrados, enquanto o texto fica nos 740 px (a leitura confortável). Com painel lateral aberto ou
+   tela estreita, a área encolhe e eles voltam à largura do texto. */
+/* Larguras fixas por faixa (dentro da peça, `cqw` mediria o próprio bloco da resposta, e não a área de leitura): a peça
+   fica centrada na coluna do texto e passa dela para os dois lados por igual. */
+/* A coluna do grid fica na largura do texto: sem isso, a peça larga alargava a coluna e o texto ia junto. */
+.c5-coluna .c5-ui { grid-template-columns:minmax(0, 1fr); }
+@container c5-leitura (min-width:860px) {
+  .c5-coluna .c5-ui > .c5-ui-peca:has(> .c5-ui-painel) { justify-self:center; width:800px; }
+}
+@container c5-leitura (min-width:980px) {
+  .c5-coluna .c5-ui > .c5-ui-peca:has(> .c5-ui-painel) { justify-self:center; width:880px; }
+}

@@ -6,16 +6,36 @@ import { cn } from '@/lib/utils'
 import { SeloDeFonte } from './SeloDeFonte'
 
 /** Negrito, itálico, código e selo de fonte dentro de uma linha. */
+/** O endereço só vale se for http ou https e bem formado (nada de javascript:, data: ou endereço torto). */
+export function enderecoSeguro(url: string): string | null {
+  try {
+    const u = new URL(url)
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null
+  } catch {
+    return null
+  }
+}
+
 export function emLinha(s: string, chave: string): ReactNode[] {
   const partes: ReactNode[] = []
-  // Onda 5, §6.3: `[F3]` é a citação da fonte do número.
-  const re = /(`[^`]+`|\*\*[^*]+\*\*|(?<![\p{L}\p{N}*])\*(?![\s*])[^*\n]{1,600}(?<!\s)\*(?![\p{L}\p{N}*])|\[F\d{1,3}\])/gu
+  // Onda 5, §6.3: `[F3]` é a citação da fonte do número. 23/12: `[texto](https://…)` vira link (o guia da internet pede
+  // o link na célula da tabela; antes aparecia cru). Só http e https, em nova aba e sem passar a página de origem.
+  const re = /(\[[^\]\n]{1,200}\]\(https?:\/\/[^\s)]{1,600}\)|`[^`]+`|\*\*[^*]+\*\*|(?<![\p{L}\p{N}*])\*(?![\s*])[^*\n]{1,600}(?<!\s)\*(?![\p{L}\p{N}*])|\[F\d{1,3}\])/gu
   let ultimo = 0
   let m: RegExpExecArray | null
   let n = 0
   while ((m = re.exec(s))) {
     if (m.index > ultimo) partes.push(s.slice(ultimo, m.index))
     const t = m[0]
+    const link = /^\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]{1,600})\)$/.exec(t)
+    if (link) {
+      const destino = enderecoSeguro(link[2])
+      partes.push(destino
+        ? <a key={`${chave}-${n++}`} className="c5-link" href={destino} target="_blank" rel="noopener noreferrer nofollow" title={destino}>{emLinha(link[1], `${chave}-${n}l`)}</a>
+        : link[1])
+      ultimo = m.index + t.length
+      continue
+    }
     partes.push(t.startsWith('[F')
       ? <SeloDeFonte key={`${chave}-${n++}`} codigo={t.slice(1, -1)} />
       : t.startsWith('`')

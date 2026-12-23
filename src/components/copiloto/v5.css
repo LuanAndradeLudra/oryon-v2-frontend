@@ -109,7 +109,7 @@
 .c5-bt-art .c5-n { color:var(--tx3); }
 @container (max-width:480px) { .c5-bt-art .c5-rot { display:none; } }
 
-.c5-rolagem { flex:1; min-height:0; overflow-y:auto; }
+.c5-rolagem { flex:1; min-height:0; overflow-y:auto; container:c5-leitura / inline-size; }
 .c5-coluna { max-width:740px; margin:0 auto; padding:24px 16px 40px; display:flex; flex-direction:column; gap:28px; }
 .c5-entra { animation:c5-entra var(--dur-3) var(--saida) both; }
 /* O que a pessoa escreveu aparece no ato do Enter, sem entrada (22/12). */
@@ -722,3 +722,6 @@
 .c5-nav-de-novo:hover, .c5-nav-de-novo:focus-visible { color:var(--tx); }
 .c5-nav-de-novo svg { color:var(--tx3); }
 .c5-nav-sem { flex-basis:100%; font-size:12px; color:var(--tx3); }
+/* 23/12: o link escrito pelo Copiloto ([texto](https://…)): discreto, sublinhado leve; o teal só ao passar o mouse. */
+.c5 a.c5-link { color:inherit; text-decoration:underline; text-decoration-color:color-mix(in srgb, currentColor 35%, transparent); text-underline-offset:2px; text-decoration-thickness:1px; }
+.c5 a.c5-link:hover { color:var(--brand); text-decoration-color:currentColor; }
