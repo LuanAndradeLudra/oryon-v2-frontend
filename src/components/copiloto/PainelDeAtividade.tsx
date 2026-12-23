@@ -236,10 +236,10 @@ function DetalheDaConsulta({ d, frase }: { d: DetalheDaEtapa; frase?: string }) 
           <ul className="c5-atv-chips" style={vez()}>{d.pedido.map((p) => <li key={p.rotulo} title={p.rotulo}><bdi>{p.valor}</bdi></li>)}</ul>
         </>
       )}
+      {/* O objetivo (a fala do Copiloto) já aparece na trilha, logo acima da etapa: aqui só o que fez (23/12). */}
       {d.descricao && (
         <>
           <h4 style={vez()}>O que fez</h4>
-          {d.descricao.objetivo && <p className="c5-atv-objetivo" style={vez()}>{d.descricao.objetivo}</p>}
           <p className="c5-atv-feito" style={vez()}>{d.descricao.feito}</p>
           {d.descricao.arquivos && d.descricao.arquivos.length > 0 && <ul className="c5-atv-chips" style={vez()}>{d.descricao.arquivos.map((a) => <li key={a} title={a}><bdi>{a}</bdi></li>)}</ul>}
         </>

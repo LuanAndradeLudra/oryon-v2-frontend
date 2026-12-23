@@ -63,8 +63,7 @@
 .c5-atv-linhas li { padding:5px 0; border-bottom:1px solid var(--borda); font-size:13px; color:var(--tx2); overflow-wrap:anywhere; }
 .c5-atv-linhas li:last-child { border-bottom:0; }
 .c5-atv p.c5-atv-nota { font-size:12px; color:var(--tx3); }
-/* 23/12: o trabalho no ambiente de análise: o objetivo (a fala do Copiloto) em itálico leve e o que fez, em texto. */
-.c5-atv p.c5-atv-objetivo { font-size:12px; line-height:1.5; color:var(--tx3); font-style:italic; }
+/* 23/12: o trabalho no ambiente de análise: o que fez, em texto. */
 .c5-atv p.c5-atv-feito { font-size:12.5px; line-height:1.5; color:var(--tx2); }
 .c5-atv-acoes { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
 .c5-atv-acoes a { text-decoration:none; }

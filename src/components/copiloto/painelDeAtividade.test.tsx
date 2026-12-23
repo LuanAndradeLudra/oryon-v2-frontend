@@ -175,7 +175,7 @@ describe('o painel: as etapas da conta (detalhe das etapas, 22/12)', () => {
     expect(api.detalheDaEtapa).toHaveBeenCalledTimes(2)
   })
 
-  it('o trabalho no ambiente de análise conta o que fez: o objetivo, o que fez, os arquivos e o resultado (23/12)', async () => {
+  it('o trabalho no ambiente de análise conta o que fez, os arquivos e o resultado, sem repetir o objetivo da trilha (23/12)', async () => {
     api.detalheDaEtapa.mockResolvedValueOnce({
       estado: 'pronta', duracaoMs: 1300, fontes: [], pedido: [],
       descricao: { objetivo: 'Vou calcular a mediana da primeira resposta por pessoa.', feito: 'Rodou um cálculo em Python com os dados em tabela, e gerou tempos.csv.', arquivos: ['tempos.csv'] },
@@ -183,7 +183,8 @@ describe('o painel: as etapas da conta (detalhe das etapas, 22/12)', () => {
     })
     painel([etapa('sevt_b', 'Fez um cálculo no ambiente', 'calculo')], { etapa: 'sevt_b' })
     expect(await screen.findByText('O que fez')).toBeTruthy()
-    expect(screen.getByText('Vou calcular a mediana da primeira resposta por pessoa.')).toBeTruthy()
+    // O objetivo já está na trilha, acima da etapa: no detalhe, não se repete.
+    expect(screen.queryByText('Vou calcular a mediana da primeira resposta por pessoa.')).toBeNull()
     expect(screen.getByText('Rodou um cálculo em Python com os dados em tabela, e gerou tempos.csv.')).toBeTruthy()
     expect(screen.getByText('tempos.csv')).toBeTruthy()
     expect(screen.getByText('Mediana: 16 min 54 s')).toBeTruthy()
