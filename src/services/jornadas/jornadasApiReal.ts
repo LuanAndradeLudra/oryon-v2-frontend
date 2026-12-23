@@ -23,11 +23,14 @@
 import { isAxiosError, type AxiosRequestConfig } from 'axios'
 import { api } from '@/services/api'
 import type {
+  AlteracaoDoRascunho,
   ApoioDoEditor,
   Catalogo,
   ChecagemDeEntrada,
+  Comentario,
   ConfirmacaoDeInscricao,
   ConfirmacaoNecessaria,
+  ConexoesDasJornadas,
   ContatoParaInscrever,
   EntradaDoTeste,
   FiltroDeInscricoes,
@@ -39,6 +42,7 @@ import type {
   PaginaDeInscricoes,
   PaginaDoRecorte,
   PaginaDoRegistro,
+  PresencaNoEditor,
   PreviaDaPausa,
   PreviaDaPublicacao,
   ProblemaDoDesenho,
@@ -88,10 +92,6 @@ function relancar(err: unknown): never {
 /** Erros H6 que a UI precisa ler crus (`confirmationToken` / prévia). */
 function eConfirmacao(err: unknown): boolean {
   return extrairConfirmacao(err) != null
-}
-
-function naoImplementado(rota: string): never {
-  throw new Error(`not_implemented: ${rota}`)
 }
 
 /** Corpo de publish alinhado ao hash H6 do backend (`note`/`endsAt`/`inFlight`/`backfill`). */
@@ -321,7 +321,7 @@ export const jornadasApiReal: JornadasApi = {
   },
 
   async apoio() {
-    const [templates, numbers, tags, stages, users, departments, customFields, pipelines, connectors] =
+    const [templates, numbers, tags, stages, users, departments, customFields, pipelines, connectors, segments] =
       await Promise.all([
         get<unknown>('/v1/templates', { params: { limit: 100 } }).catch(() => ({ data: [] })),
         get<unknown>('/v1/whatsapp-numbers').catch(() => ({ data: [] })),
@@ -332,6 +332,7 @@ export const jornadasApiReal: JornadasApi = {
         get<unknown>('/settings/custom-fields').catch(() => []),
         get<unknown>('/settings/pipelines').catch(() => []),
         get<unknown>('/connectors').catch(() => []),
+        get<unknown>('/v1/journeys/segments').catch(() => []),
       ])
 
     const tpl = paginaDe<Record<string, unknown>>(templates)
@@ -351,6 +352,7 @@ export const jornadasApiReal: JornadasApi = {
         if (typeof s.id === 'string' && typeof s.name === 'string') dealStages.push({ id: s.id, name: s.name })
       }
     }
+    const segs = Array.isArray(segments) ? segments as Array<Record<string, unknown>> : paginaDe<Record<string, unknown>>(segments)
     const conns = Array.isArray(connectors) ? connectors as Array<Record<string, unknown>> : paginaDe<Record<string, unknown>>(connectors)
     const ligado = conns.find((c) => c.installed === true || c.status === 'connected' || c.status === 'active')
       ?? conns[0]
@@ -388,7 +390,11 @@ export const jornadasApiReal: JornadasApi = {
         type: (['text', 'number', 'date', 'list'].includes(String(f.type)) ? f.type : 'text') as 'text' | 'number' | 'date' | 'list',
         options: Array.isArray(f.options) ? f.options.map(String) : undefined,
       })),
-      segments: [],
+      segments: segs.map((s) => ({
+        id: String(s.id),
+        name: String(s.name ?? ''),
+        size: Number(s.size) || 0,
+      })),
       connector: ligado
         ? {
             name: String(ligado.name ?? ligado.displayName ?? 'Sistema do cliente'),
@@ -411,8 +417,12 @@ export const jornadasApiReal: JornadasApi = {
     })
   },
 
-  async proporComIa(_pedido) {
-    naoImplementado('POST /v1/journeys/ai/propose')
+  async proporComIa(pedido) {
+    return post<PropostaDaIa>('/v1/journeys/ai/propose', {
+      description: pedido.descricao,
+      ...(pedido.journeyId ? { journeyId: pedido.journeyId } : {}),
+      ...(pedido.draft ? { draft: pedido.draft } : {}),
+    })
   },
 
   async criarDaProposta(proposta: PropostaDaIa) {
@@ -470,8 +480,9 @@ export const jornadasApiReal: JornadasApi = {
     return post<Jornada>(`/v1/journeys/${id}/versions/${version}/restore-draft`)
   },
 
-  async historicoDoRascunho(_id) {
-    naoImplementado('GET /v1/journeys/{id}/draft-history')
+  async historicoDoRascunho(id) {
+    const r = await get<AlteracaoDoRascunho[] | { data: AlteracaoDoRascunho[] }>(`/v1/journeys/${id}/draft-history`)
+    return paginaDe<AlteracaoDoRascunho>(r)
   },
 
   async previaDaPausa(id) {
@@ -591,7 +602,7 @@ export const jornadasApiReal: JornadasApi = {
   },
 
   async conexoes() {
-    naoImplementado('GET /v1/journeys/connections')
+    return get<ConexoesDasJornadas>('/v1/journeys/connections')
   },
 
   async limites() {
@@ -680,20 +691,21 @@ export const jornadasApiReal: JornadasApi = {
     })
   },
 
-  async presenca(_id, _meuPasso) {
-    naoImplementado('GET|POST /v1/journeys/{id}/presence')
+  async presenca(id, meuPasso) {
+    return post<PresencaNoEditor[]>(`/v1/journeys/${id}/presence`, { nodeId: meuPasso ?? null })
   },
 
-  async comentarios(_id) {
-    naoImplementado('GET /v1/journeys/{id}/comments')
+  async comentarios(id) {
+    const r = await get<Comentario[] | { data: Comentario[] }>(`/v1/journeys/${id}/comments`)
+    return paginaDe<Comentario>(r)
   },
 
-  async comentar(_id, _c) {
-    naoImplementado('POST /v1/journeys/{id}/comments')
+  async comentar(id, c) {
+    return post<Comentario>(`/v1/journeys/${id}/comments`, c)
   },
 
-  async resolverComentario(_id, _commentId, _resolved) {
-    naoImplementado('PATCH /v1/journeys/{id}/comments/{commentId}')
+  async resolverComentario(id, commentId, resolved) {
+    return patch<Comentario>(`/v1/journeys/${id}/comments/${commentId}`, { resolved })
   },
 }
 
