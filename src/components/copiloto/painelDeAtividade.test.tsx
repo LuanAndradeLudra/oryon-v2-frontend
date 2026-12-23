@@ -175,11 +175,15 @@ describe('o painel: as etapas da conta (detalhe das etapas, 22/12)', () => {
     expect(api.detalheDaEtapa).toHaveBeenCalledTimes(2)
   })
 
-  it('o trabalho no ambiente de análise conta o que fez, os arquivos e o resultado, sem repetir o objetivo da trilha (23/12)', async () => {
+  it('o trabalho no ambiente de análise conta o que fez, os arquivos, o código e a saída, sem repetir o objetivo da trilha (23/12)', async () => {
     api.detalheDaEtapa.mockResolvedValueOnce({
       estado: 'pronta', duracaoMs: 1300, fontes: [], pedido: [],
-      descricao: { objetivo: 'Vou calcular a mediana da primeira resposta por pessoa.', feito: 'Rodou um cálculo em Python com os dados em tabela, e gerou tempos.csv.', arquivos: ['tempos.csv'] },
-      resultado: { linhas: ['Mediana: 16 min 54 s'], mais: 0 },
+      descricao: {
+        objetivo: 'Vou calcular a mediana da primeira resposta por pessoa.', feito: 'Rodou um cálculo em Python com os dados em tabela, e gerou tempos.csv.', arquivos: ['tempos.csv'],
+        codigo: { titulo: 'calculo.py', linguagem: 'python', texto: Array.from({ length: 15 }, (_, i) => `linha_${i + 1} = ${i}`).join('\n') },
+        saida: { texto: 'Mediana: 16 min 54 s', cortada: false },
+      },
+      resultado: null,
     })
     painel([etapa('sevt_b', 'Fez um cálculo no ambiente', 'calculo')], { etapa: 'sevt_b' })
     expect(await screen.findByText('O que fez')).toBeTruthy()
@@ -187,7 +191,17 @@ describe('o painel: as etapas da conta (detalhe das etapas, 22/12)', () => {
     expect(screen.queryByText('Vou calcular a mediana da primeira resposta por pessoa.')).toBeNull()
     expect(screen.getByText('Rodou um cálculo em Python com os dados em tabela, e gerou tempos.csv.')).toBeTruthy()
     expect(screen.getByText('tempos.csv')).toBeTruthy()
-    expect(screen.getByText('Mediana: 16 min 54 s')).toBeTruthy()
+    // Como no Claude Code: o código (fechado nas primeiras 12 linhas, com "ver tudo") e a saída.
+    // Recolhidos: o nome e o tamanho; o clique abre o bloco inteiro, e de novo fecha.
+    const cabCodigo = screen.getByRole('button', { name: /Código\s*calculo\.py\s*15 linhas/ })
+    expect(cabCodigo.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByLabelText('Código: calculo.py')).toBeNull()
+    fireEvent.click(cabCodigo)
+    expect(screen.getByLabelText('Código: calculo.py').textContent).toContain('linha_15 = 14')
+    fireEvent.click(cabCodigo)
+    expect(screen.queryByLabelText('Código: calculo.py')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Saída\s*1 linha/ }))
+    expect(screen.getByLabelText('Saída').textContent).toBe('Mediana: 16 min 54 s')
     expect(screen.queryByText(/ambiente de análise do Copiloto/)).toBeNull()
   })
 

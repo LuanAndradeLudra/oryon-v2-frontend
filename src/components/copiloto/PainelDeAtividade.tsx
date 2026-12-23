@@ -224,6 +224,29 @@ const EsqueletoDoDetalhe = () => (
   </div>
 )
 
+/** O código ou a saída de um trabalho no ambiente (23/12), como no Claude Code: recolhido, com o nome e o tamanho; abre inteiro. */
+function BlocoDeTexto({ rotulo, titulo, texto, cortada, style }: { rotulo: string; titulo?: string; texto: string; cortada?: boolean; style?: CSSProperties }) {
+  const [aberto, setAberto] = useState(false)
+  const id = useId()
+  const linhas = texto.split('\n').length
+  return (
+    <div className={cn('c5-atv-bloco', aberto && 'c5-atv-bloco-aberto')} style={style}>
+      <button type="button" className="c5-atv-bloco-cab" aria-expanded={aberto} aria-controls={id} onClick={() => setAberto(!aberto)}>
+        <IconeC5 nome="chev" tamanho={14} className="c5-chev" />
+        <span>{rotulo}</span>
+        {titulo && <span className="c5-atv-bloco-nome">{titulo}</span>}
+        <span className="c5-atv-bloco-tam">{linhas} {linhas === 1 ? 'linha' : 'linhas'}</span>
+      </button>
+      {aberto && (
+        <>
+          <pre id={id} className="c5-atv-codigo" tabIndex={0} aria-label={titulo ? `${rotulo}: ${titulo}` : rotulo}>{texto}</pre>
+          {cortada && <p className="c5-atv-nota">A saída era maior e foi cortada aqui.</p>}
+        </>
+      )}
+    </div>
+  )
+}
+
 function DetalheDaConsulta({ d, frase }: { d: DetalheDaEtapa; frase?: string }) {
   // Cada parte entra um pouco depois da anterior (`--i`), de cima para baixo.
   let i = 0
@@ -242,6 +265,8 @@ function DetalheDaConsulta({ d, frase }: { d: DetalheDaEtapa; frase?: string }) 
           <h4 style={vez()}>O que fez</h4>
           <p className="c5-atv-feito" style={vez()}>{d.descricao.feito}</p>
           {d.descricao.arquivos && d.descricao.arquivos.length > 0 && <ul className="c5-atv-chips" style={vez()}>{d.descricao.arquivos.map((a) => <li key={a} title={a}><bdi>{a}</bdi></li>)}</ul>}
+          {d.descricao.codigo && <BlocoDeTexto rotulo="Código" titulo={d.descricao.codigo.titulo} texto={d.descricao.codigo.texto} style={vez()} />}
+          {d.descricao.saida && <BlocoDeTexto rotulo="Saída" texto={d.descricao.saida.texto} cortada={d.descricao.saida.cortada} style={vez()} />}
         </>
       )}
       {d.estado === 'andamento' && <p className="c5-atv-nota" style={vez()}>Esperando a resposta…</p>}

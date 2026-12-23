@@ -267,7 +267,15 @@ export interface DetalheDaEtapa {
   /** No lugar do resultado, quando ele não é para a pessoa (o texto de um guia). */
   nota?: string
   /** O trabalho no ambiente de análise (23/12): o objetivo, o que fez e os arquivos; o comando nunca vem. */
-  descricao?: { objetivo?: string; feito: string; arquivos?: string[] }
+  descricao?: {
+    objetivo?: string
+    feito: string
+    arquivos?: string[]
+    /** O comando ou o script (como no Claude Code), já limpo pelo gateway. */
+    codigo?: { titulo: string; texto: string; linguagem: 'python' | 'bash' | 'texto' }
+    /** O que o comando devolveu, inclusive o erro, já limpo. */
+    saida?: { texto: string; cortada: boolean }
+  }
 }
 
 export class ErroDoCopiloto extends Error {
