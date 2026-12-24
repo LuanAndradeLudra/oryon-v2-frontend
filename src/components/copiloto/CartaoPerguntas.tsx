@@ -53,7 +53,7 @@ export function CartaoPerguntas({ p, aoResponder }: { p: PerguntaNaTela; aoRespo
 
   if (p.proposta) {
     return (
-      <section aria-label={`Proposta: ${p.proposta.titulo}`} className="c5-decisao c5-proposta">
+      <section aria-label={`Proposta: ${p.proposta.titulo}`} className="c5-decisao c5-cartao-proposta">
         <div>
           <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>Proposta para aprovar</span>{espera && <span className="c5-passo">{espera}</span>}</div>
           <h4>{p.proposta.titulo}</h4>

@@ -10,6 +10,8 @@ import { IconeC5 } from './IconesDoCopiloto'
 export interface ArquivosNoTexto {
   porNome: ReadonlyMap<string, ArquivoDoCopiloto>
   abrir?: (a: ArquivoDoCopiloto) => void
+  /** Sem prévia (planilha, documento, zip): o link baixa, como na lista de artefatos. */
+  baixar?: (a: ArquivoDoCopiloto) => void
 }
 
 export const ArquivosDaConversa = createContext<ArquivosNoTexto>({ porNome: new Map() })
@@ -25,12 +27,13 @@ export function mapaDeArquivos(arquivos: Iterable<ArquivoDoCopiloto>): Map<strin
 export const NOME_DE_ARQUIVO_NO_TEXTO = String.raw`(?<![\p{L}\p{N}_/.-])[\p{L}\p{N}_][\p{L}\p{N}_.-]{0,100}\.(?:png|jpe?g|webp|gif|svg|pdf|xlsx|xls|csv|docx|pptx|md|html?|txt|json|zip)(?![\p{L}\p{N}_])`
 
 export function NomeDeArquivo({ nome }: { nome: string }) {
-  const { porNome, abrir } = useContext(ArquivosDaConversa)
+  const { porNome, abrir, baixar } = useContext(ArquivosDaConversa)
   const a = porNome.get(nome.toLowerCase())
-  if (!a || !abrir) return <>{nome}</>
-  const tipo = visualizadorDoArquivo(a.tipo, a.nome)?.tipo
+  const tipo = a ? visualizadorDoArquivo(a.tipo, a.nome)?.tipo : undefined
+  const agir = !a ? null : tipo ? abrir : baixar
+  if (!a || !agir) return <>{nome}</>
   return (
-    <button type="button" className="c5-arq-link" onClick={() => abrir(a)} title={`Abrir ${a.nome}`}>
+    <button type="button" className="c5-arq-link" onClick={() => agir(a)} title={`${tipo ? 'Abrir' : 'Baixar'} ${a.nome}`}>
       <IconeC5 nome={GLIFO_DO_ARQUIVO[tipo ?? 'outro']} tamanho={14} />
       <span className="c5-arq-link-n">{a.nome}</span>
     </button>

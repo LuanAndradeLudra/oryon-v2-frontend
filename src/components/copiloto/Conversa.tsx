@@ -964,7 +964,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
             {origem?.tipo === 'ramo' && <div className="c5-faixa c5-faixa-ramo"><IconeRamo /><span>Ramificada de “{origem.titulo ?? 'outra conversa'}”. A original continua como estava.</span><button type="button" className="c5-lnk c5-acao" onClick={() => aoMudarConversa(origem.id)}>Ver a original</button></div>}
             {c.estado.contaminada && <div className="c5-faixa"><IconeC5 nome="espera" tamanho={16} /><span>Nesta conversa eu li mensagens de clientes. Mudanças de risco alto vão sempre esperar a sua aprovação.</span></div>}
             {/* A chave é a posição: os turnos só crescem, e o provisório vira o de verdade sem remontar. */}
-            <ArquivosDaConversa.Provider value={{ porNome: mapaDeArquivos(c.estado.turnos.flatMap((t) => t.arquivos)), abrir: acoes.abrirArquivo }}>
+            <ArquivosDaConversa.Provider value={{ porNome: mapaDeArquivos(c.estado.turnos.flatMap((t) => t.arquivos)), abrir: acoes.abrirArquivo, baixar: acoes.baixarArquivo ? (a) => void acoes.baixarArquivo?.(a.id, a.nome) : undefined }}>
             {turnosNaTela.map((t, i) => {
               const ultimo = i === turnosNaTela.length - 1
               const v = conversaId ? versoes.find((x) => x.seq === t.seq) : undefined
