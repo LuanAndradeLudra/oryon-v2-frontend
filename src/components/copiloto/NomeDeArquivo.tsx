@@ -31,7 +31,7 @@ export function NomeDeArquivo({ nome }: { nome: string }) {
   const tipo = visualizadorDoArquivo(a.tipo, a.nome)?.tipo
   return (
     <button type="button" className="c5-arq-link" onClick={() => abrir(a)} title={`Abrir ${a.nome}`}>
-      <IconeC5 nome={GLIFO_DO_ARQUIVO[tipo ?? 'outro']} tamanho={13} />
+      <IconeC5 nome={GLIFO_DO_ARQUIVO[tipo ?? 'outro']} tamanho={14} />
       <span className="c5-arq-link-n">{a.nome}</span>
     </button>
   )
