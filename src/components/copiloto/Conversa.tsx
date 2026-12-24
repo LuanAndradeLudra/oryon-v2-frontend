@@ -7,6 +7,7 @@
 // os arquivos gerados (PDF, HTML, imagem) abrem na mesma folha, um de cada vez.
 
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ArquivosDaConversa, mapaDeArquivos } from './NomeDeArquivo'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { useCobrancaOculta } from '@/hooks/useCobrancaOculta'
@@ -963,12 +964,14 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
             {origem?.tipo === 'ramo' && <div className="c5-faixa c5-faixa-ramo"><IconeRamo /><span>Ramificada de “{origem.titulo ?? 'outra conversa'}”. A original continua como estava.</span><button type="button" className="c5-lnk c5-acao" onClick={() => aoMudarConversa(origem.id)}>Ver a original</button></div>}
             {c.estado.contaminada && <div className="c5-faixa"><IconeC5 nome="espera" tamanho={16} /><span>Nesta conversa eu li mensagens de clientes. Mudanças de risco alto vão sempre esperar a sua aprovação.</span></div>}
             {/* A chave é a posição: os turnos só crescem, e o provisório vira o de verdade sem remontar. */}
+            <ArquivosDaConversa.Provider value={{ porNome: mapaDeArquivos(c.estado.turnos.flatMap((t) => t.arquivos)), abrir: acoes.abrirArquivo }}>
             {turnosNaTela.map((t, i) => {
               const ultimo = i === turnosNaTela.length - 1
               const v = conversaId ? versoes.find((x) => x.seq === t.seq) : undefined
               const navegacao = v ? { atual: v.atual, total: v.ids.length, aoIr: (i: number) => { if (v.ids[i]) aoMudarConversa(v.ids[i]) } } : undefined
               return <DesenhosDaConversa.Provider key={i} value={desenhos}><Turno t={t} documentos={c.estado.documentos} documentoAberto={documentoNaFolha?.documentoId ?? null} atividadeAberta={turnoDaAtividade?.seq === t.seq} ultimo={ultimo} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} artefatoAberto={mostrado} arquivoAberto={arquivoNaFolha?.id ?? null} encaixado={ultimo && Boolean(pendente)} versoes={navegacao} previas={previas} versoesDosArquivos={versoesDosArquivos} guarda={guardaDaConversa(pessoa, conversaId)} /></DesenhosDaConversa.Provider>
             })}
+            </ArquivosDaConversa.Provider>
             {conversaId && !c.conectado && turnosNaTela.length === 0 && <EsqueletoDaConversa />}
             {conversaId && c.caiu && <div className="c5-faixa" role="status"><Marca estado="vivo" tamanho={16} /><span>Reconectando… o que eu já fiz continua salvo.</span></div>}
           </div>

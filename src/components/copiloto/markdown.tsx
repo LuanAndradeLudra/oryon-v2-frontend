@@ -4,6 +4,7 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { SeloDeFonte } from './SeloDeFonte'
+import { NOME_DE_ARQUIVO_NO_TEXTO, NomeDeArquivo } from './NomeDeArquivo'
 
 /** Negrito, itálico, código e selo de fonte dentro de uma linha. */
 /** O endereço só vale se for http ou https e bem formado (nada de javascript:, data: ou endereço torto). */
@@ -16,11 +17,13 @@ export function enderecoSeguro(url: string): string | null {
   }
 }
 
+const ARQUIVO_INTEIRO = new RegExp(`^${NOME_DE_ARQUIVO_NO_TEXTO}$`, 'u')
+
 export function emLinha(s: string, chave: string): ReactNode[] {
   const partes: ReactNode[] = []
   // Onda 5, §6.3: `[F3]` é a citação da fonte do número. 23/12: `[texto](https://…)` vira link (o guia da internet pede
   // o link na célula da tabela; antes aparecia cru). Só http e https, em nova aba e sem passar a página de origem.
-  const re = /(\[[^\]\n]{1,200}\]\(https?:\/\/[^\s)]{1,600}\)|`[^`]+`|\*\*[^*]+\*\*|(?<![\p{L}\p{N}*])\*(?![\s*])[^*\n]{1,600}(?<!\s)\*(?![\p{L}\p{N}*])|\[F\d{1,3}\])/gu
+  const re = new RegExp(String.raw`(\[[^\]\n]{1,200}\]\(https?:\/\/[^\s)]{1,600}\)|${NOME_DE_ARQUIVO_NO_TEXTO}|` + '`[^`]+`|' + String.raw`\*\*[^*]+\*\*|(?<![\p{L}\p{N}*])\*(?![\s*])[^*\n]{1,600}(?<!\s)\*(?![\p{L}\p{N}*])|\[F\d{1,3}\])`, 'gu')
   let ultimo = 0
   let m: RegExpExecArray | null
   let n = 0
@@ -33,6 +36,13 @@ export function emLinha(s: string, chave: string): ReactNode[] {
       partes.push(destino
         ? <a key={`${chave}-${n++}`} className="c5-link" href={destino} target="_blank" rel="noopener noreferrer nofollow" title={destino}>{emLinha(link[1], `${chave}-${n}l`)}</a>
         : link[1])
+      ultimo = m.index + t.length
+      continue
+    }
+    // 24/12: o nome de um arquivo da conversa vira a pílula que abre a prévia (solto ou entre crases).
+    const nomeDeArquivo = ARQUIVO_INTEIRO.test(t) ? t : t.startsWith('`') && ARQUIVO_INTEIRO.test(t.slice(1, -1)) ? t.slice(1, -1) : null
+    if (nomeDeArquivo) {
+      partes.push(<NomeDeArquivo key={`${chave}-${n++}`} nome={nomeDeArquivo} />)
       ultimo = m.index + t.length
       continue
     }

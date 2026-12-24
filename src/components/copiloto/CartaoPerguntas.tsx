@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import type { PerguntaNaTela } from './estado'
 import { IconeC5 } from './IconesDoCopiloto'
 import { Marca } from './Marca'
+import { blocosDoTexto } from './markdown'
 import { textoDaEspera, useAgora } from './quando'
 
 export interface RespostaDoCartao {
@@ -19,7 +20,7 @@ export interface RespostaDoCartao {
 }
 
 const tituloDaPergunta = (p: PerguntaNaTela) =>
-  p.entendi.length > 0 ? 'O que entendi' : p.rodada ? `Entrevista · rodada ${p.rodada.n}${p.rodada.nome ? `: ${p.rodada.nome}` : ''}` : 'Antes de começar'
+  p.proposta ? 'Proposta' : p.entendi.length > 0 ? 'O que entendi' : p.rodada ? `Entrevista · rodada ${p.rodada.n}${p.rodada.nome ? `: ${p.rodada.nome}` : ''}` : 'Antes de começar'
 
 /** Onda 5: a resposta não chegou ao trabalho e a pergunta voltou (evento `devolvida`). */
 const Devolvida = ({ texto }: { texto?: string }) => (texto ? <div className="c5-alerta-d"><IconeC5 nome="espera" /><span>{texto}</span></div> : null)
@@ -50,12 +51,40 @@ export function CartaoPerguntas({ p, aoResponder }: { p: PerguntaNaTela; aoRespo
     )
   }
 
+  if (p.proposta) {
+    return (
+      <section aria-label={`Proposta: ${p.proposta.titulo}`} className="c5-decisao c5-proposta">
+        <div>
+          <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>Proposta para aprovar</span>{espera && <span className="c5-passo">{espera}</span>}</div>
+          <h4>{p.proposta.titulo}</h4>
+          {p.motivo && <p className="c5-efeito">{p.motivo}</p>}
+        </div>
+        <Devolvida texto={p.devolvida} />
+        <div className="c5-proposta-texto">{blocosDoTexto(p.proposta.texto)}</div>
+        {corrigindo ? (
+          <>
+            <textarea className="c5-campo-livre" rows={3} aria-label="O que ajustar" autoFocus placeholder="O que ajustar na proposta?" value={correcao} onChange={(e) => setCorrecao(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && correcao.trim()) { e.preventDefault(); void enviar({ acao: 'corrigir', texto: correcao.trim() }) } }} />
+            <div className="c5-acoes-d">
+              <button type="button" className="c5-bt-pri" disabled={enviando || !correcao.trim()} onClick={() => void enviar({ acao: 'corrigir', texto: correcao.trim() })}>Enviar ajuste</button>
+              <button type="button" className="c5-bt-sec" disabled={enviando} onClick={() => setCorrigindo(false)}>Voltar</button>
+            </div>
+          </>
+        ) : (
+          <div className="c5-acoes-d">
+            <button type="button" className={cn('c5-bt-pri', enviando && 'c5-carregando')} disabled={enviando} onClick={() => void enviar({ acao: 'confirmar' })}>Aprovar e seguir</button>
+            <button type="button" className="c5-bt-sec" disabled={enviando} onClick={() => setCorrigindo(true)}>Ajustar</button>
+          </div>
+        )}
+      </section>
+    )
+  }
+
   if (p.entendi.length > 0) {
     return (
       <section aria-label={`Perguntas: ${titulo}`} className="c5-decisao">
         <div>
           <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>O que entendi</span>{espera && <span className="c5-passo">{espera}</span>}</div>
-          <h4>Antes de montar, confira se é isso</h4>
+          <h4>Confira se é isso</h4>
           {p.motivo && <p className="c5-efeito">{p.motivo}</p>}
         </div>
         <Devolvida texto={p.devolvida} />
@@ -70,7 +99,7 @@ export function CartaoPerguntas({ p, aoResponder }: { p: PerguntaNaTela; aoRespo
           </>
         ) : (
           <div className="c5-acoes-d">
-            <button type="button" className={cn('c5-bt-pri', enviando && 'c5-carregando')} disabled={enviando} onClick={() => void enviar({ acao: 'confirmar' })}>Está certo, pode montar</button>
+            <button type="button" className={cn('c5-bt-pri', enviando && 'c5-carregando')} disabled={enviando} onClick={() => void enviar({ acao: 'confirmar' })}>Está certo</button>
             <button type="button" className="c5-bt-sec" disabled={enviando} onClick={() => setCorrigindo(true)}>Corrigir</button>
           </div>
         )}

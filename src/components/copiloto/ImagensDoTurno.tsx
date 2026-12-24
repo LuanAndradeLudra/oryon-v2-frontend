@@ -29,10 +29,19 @@ export function quadrosDoTurno(imagens: ImagemNaTela[], arquivos: ArquivoDoCopil
     quadros.push(q)
     porId.set(i.id, q)
   }
+  // A peça final liga ao quadro da imagem de onde saiu (`origem`, gravada pelo oryon_peca). Sem origem, pela ordem
+  // natural dos nomes (1-capa, 2-…): a ordem de chegada dos arquivos trocava os slides (24/12).
   const deImagem = arquivos.filter((a) => visualizadorDoArquivo(a.tipo, a.nome)?.tipo === 'imagem')
   const livres = quadros.filter((q) => q.versoes.some((v) => v.estado === 'pronta'))
   const usados = new Set<string>()
-  deImagem.forEach((a, n) => { if (livres[n]) { livres[n].final = a; usados.add(a.id) } })
+  for (const a of deImagem) {
+    if (!a.origem) continue
+    const q = livres.find((x) => !x.final && x.versoes.some((v) => v.id === a.origem))
+    if (q) { q.final = a; usados.add(a.id) }
+  }
+  const semOrigem = deImagem.filter((a) => !usados.has(a.id)).sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR', { numeric: true }))
+  const vagos = livres.filter((q) => !q.final)
+  semOrigem.forEach((a, n) => { if (vagos[n]) { vagos[n].final = a; usados.add(a.id) } })
   return { quadros, soltos: arquivos.filter((a) => !usados.has(a.id)) }
 }
 

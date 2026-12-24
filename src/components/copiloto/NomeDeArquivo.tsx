@@ -1,0 +1,38 @@
+// ─── O nome de um arquivo da conversa vira link (24/12) ──────────────────────
+//
+// O Copiloto cita o arquivo pelo nome ("serramed-1-capa.png"); a tela liga o nome ao arquivo gerado na conversa e
+// abre a prévia no painel. Nome que a conversa não tem fica como texto: nunca um link para nada.
+
+import { createContext, useContext } from 'react'
+import { GLIFO_DO_ARQUIVO, visualizadorDoArquivo, type ArquivoDoCopiloto } from './arquivosGerados'
+import { IconeC5 } from './IconesDoCopiloto'
+
+export interface ArquivosNoTexto {
+  porNome: ReadonlyMap<string, ArquivoDoCopiloto>
+  abrir?: (a: ArquivoDoCopiloto) => void
+}
+
+export const ArquivosDaConversa = createContext<ArquivosNoTexto>({ porNome: new Map() })
+
+/** O nome, sem caixa: o mesmo arquivo em outra versão fica com o id da mais nova (a lista vem em ordem). */
+export function mapaDeArquivos(arquivos: Iterable<ArquivoDoCopiloto>): Map<string, ArquivoDoCopiloto> {
+  const m = new Map<string, ArquivoDoCopiloto>()
+  for (const a of arquivos) m.set(a.nome.toLowerCase(), a)
+  return m
+}
+
+/** Extensões que viram link quando o nome é de um arquivo da conversa. */
+export const NOME_DE_ARQUIVO_NO_TEXTO = String.raw`(?<![\p{L}\p{N}_/.-])[\p{L}\p{N}_][\p{L}\p{N}_.-]{0,100}\.(?:png|jpe?g|webp|gif|svg|pdf|xlsx|xls|csv|docx|pptx|md|html?|txt|json|zip)(?![\p{L}\p{N}_])`
+
+export function NomeDeArquivo({ nome }: { nome: string }) {
+  const { porNome, abrir } = useContext(ArquivosDaConversa)
+  const a = porNome.get(nome.toLowerCase())
+  if (!a || !abrir) return <>{nome}</>
+  const tipo = visualizadorDoArquivo(a.tipo, a.nome)?.tipo
+  return (
+    <button type="button" className="c5-arq-link" onClick={() => abrir(a)} title={`Abrir ${a.nome}`}>
+      <IconeC5 nome={GLIFO_DO_ARQUIVO[tipo ?? 'outro']} tamanho={13} />
+      <span className="c5-arq-link-n">{a.nome}</span>
+    </button>
+  )
+}

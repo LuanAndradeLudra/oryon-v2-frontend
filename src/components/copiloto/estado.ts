@@ -87,6 +87,8 @@ export interface PerguntaNaTela {
   rodada: { n: number; nome: string } | null
   perguntas: PerguntaDoCopiloto[]
   entendi: string[]
+  /** 24/12: a proposta para aprovar antes de executar (estratégia, texto das peças, direção visual). */
+  proposta?: { titulo: string; texto: string } | null
   respondida: { resumo: string; acao: string } | null
   /** Onda 3, §2.1: até quando a espera vale (nulo: o gateway não mandou). */
   venceEm?: string | null
@@ -260,7 +262,7 @@ export interface TurnoNaTela {
   anexos: Array<{ id: string; nome: string; tamanho: number }>
   /** Fase 12: os arquivos que o Copiloto gerou neste pedido (para baixar). */
   /** `versao` e `guardado` vêm do gateway (cópia real e teto configurável); evento antigo não os traz. */
-  arquivos: Array<{ id: string; nome: string; tipo: string; tamanho: number; versao?: number; guardado?: boolean }>
+  arquivos: Array<{ id: string; nome: string; tipo: string; tamanho: number; versao?: number; guardado?: boolean; origem?: string }>
   /** Onda 3, §2.4: a espera passou do prazo, e o turno fechou sem nada feito. */
   esperaVencida?: boolean
   /** Navegação (22/12): as telas que o Copiloto abriu ou sugeriu neste pedido (`abrir_tela`). */
@@ -651,6 +653,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
         id: s(ev.id), seq: ev.seq, rotulo: s(ev.rotulo), motivo: s(ev.motivo), entrevista: Boolean(ev.entrevista),
         rodada: (ev.rodada as PerguntaNaTela['rodada']) ?? null, perguntas: (ev.perguntas as PerguntaDoCopiloto[] | undefined) ?? [],
         entendi: (ev.entendi as string[] | undefined) ?? [], respondida: null, venceEm: s(ev.venceEm) || null,
+        proposta: ev.proposta && typeof ev.proposta === 'object' ? { titulo: s((ev.proposta as Record<string, unknown>).titulo) || 'Proposta', texto: s((ev.proposta as Record<string, unknown>).texto) } : null,
       }]
       break
     case 'respondido':
@@ -671,7 +674,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       t.esperaVencida = true
       break
     case 'arquivo':
-      if (!t.arquivos.some((a) => a.id === s(ev.id))) t.arquivos = [...t.arquivos, { id: s(ev.id), nome: s(ev.nome) || 'arquivo', tipo: s(ev.mime), tamanho: Number(ev.tamanho ?? 0), ...(typeof ev.versao === 'number' && Number.isInteger(ev.versao) && ev.versao > 0 ? { versao: ev.versao } : {}), ...(typeof ev.guardado === 'boolean' ? { guardado: ev.guardado } : {}) }]
+      if (!t.arquivos.some((a) => a.id === s(ev.id))) t.arquivos = [...t.arquivos, { id: s(ev.id), nome: s(ev.nome) || 'arquivo', tipo: s(ev.mime), tamanho: Number(ev.tamanho ?? 0), ...(typeof ev.versao === 'number' && Number.isInteger(ev.versao) && ev.versao > 0 ? { versao: ev.versao } : {}), ...(typeof ev.guardado === 'boolean' ? { guardado: ev.guardado } : {}), ...(typeof ev.origem === 'string' && /^I\d{1,4}$/.test(ev.origem) ? { origem: ev.origem } : {}) }]
       break
     case 'proposta':
       t.propostas = [...t.propostas, { id: s(ev.id), texto: s(ev.texto) }]
