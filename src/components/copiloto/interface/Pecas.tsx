@@ -25,7 +25,7 @@ import { DaInterface, fmt, num, Vindo } from './contexto'
 import { comUnidade } from './normalizar'
 import { Desenho } from './Desenho'
 import { Barras, Funil, Linha, Rosca, Tabela } from './Graficos'
-import { Icone } from './Icones'
+import { Icone, temIcone } from './Icones'
 import { useDeslizar, useLargura } from './medir'
 import { SEM_CONTA, type Peca } from './motor'
 import { PaletaDeCores } from './PaletaDeCores'
@@ -485,6 +485,7 @@ export function Varias({ ns: todas }: { ns: readonly Peca[] }) {
     } else {
       const n = ns[i]
       const el = 't' in n ? n : null
+      if (el?.t === 'icon' && !temIcone(str(el.p.name))) continue
       out.push(<div key={i} className={cn('c5-ui-peca', !el && 'c5-ui-fala', el?.t === 'icon' && 'c5-ui-do-icone')} style={el ? { ...lugarDe(el.p), ...(el.t === 'box' && el.f.length > 0 && num(el.p.flex) !== null ? { minWidth: 'min(100%, 116px)' } : {}) } : undefined}><Uma n={n} /></div>)
     }
   }
