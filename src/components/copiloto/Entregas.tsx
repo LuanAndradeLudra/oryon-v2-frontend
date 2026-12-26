@@ -37,7 +37,8 @@ export function separarEntregas(arquivos: ArquivoDoCopiloto[], versoes: Versoes)
 
 type Capa = { html: string } | { url: string }
 
-function CapaDaEntrega({ a, obter }: { a: ArquivoDoCopiloto; obter: (id: string) => Promise<Blob> }) {
+/** `altura`: a da moldura em volta (a do cartão, se nada for dito). */
+export function CapaDaEntrega({ a, obter, altura = ALTURA_DA_CAPA }: { a: ArquivoDoCopiloto; obter: (id: string) => Promise<Blob>; altura?: number }) {
   const ref = useRef<HTMLSpanElement>(null)
   const [perto, setPerto] = useState(false)
   const [escala, setEscala] = useState(1)
@@ -48,11 +49,19 @@ function CapaDaEntrega({ a, obter }: { a: ArquivoDoCopiloto; obter: (id: string)
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setPerto(true); io.disconnect() } }, { rootMargin: '300px' })
-    io.observe(el)
-    const ro = new ResizeObserver(() => setEscala(Math.max(0.1, el.clientWidth / LARGURA_DA_PAGINA)))
-    ro.observe(el)
-    return () => { io.disconnect(); ro.disconnect() }
+    // Onde o navegador não tem os observadores (ou eles falham), a capa carrega logo e fica na escala inicial.
+    let io: IntersectionObserver | null = null
+    let ro: ResizeObserver | null = null
+    try {
+      const o = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setPerto(true); o.disconnect() } }, { rootMargin: '300px' })
+      o.observe(el)
+      io = o
+    } catch { setPerto(true) }
+    try {
+      ro = new ResizeObserver(() => setEscala(Math.max(0.1, el.clientWidth / LARGURA_DA_PAGINA)))
+      ro.observe(el)
+    } catch { /* sem medir: a escala inicial */ }
+    return () => { io?.disconnect(); ro?.disconnect() }
   }, [])
 
   useEffect(() => {
@@ -78,9 +87,34 @@ function CapaDaEntrega({ a, obter }: { a: ArquivoDoCopiloto; obter: (id: string)
     <span ref={ref} className={cn('c5-entrega-capa-in', capa && 'c5-pronta')} aria-hidden>
       {!capa ? <span className="c5-entrega-molde" />
         : 'html' in capa
-          ? <iframe title="" tabIndex={-1} scrolling="no" sandbox="allow-scripts" srcDoc={comRolagemDoVisor(capa.html)} style={{ width: LARGURA_DA_PAGINA, height: Math.ceil(ALTURA_DA_CAPA / escala), transform: `scale(${escala})` }} />
+          ? <iframe title="" tabIndex={-1} scrolling="no" sandbox="allow-scripts" srcDoc={comRolagemDoVisor(capa.html)} style={{ width: LARGURA_DA_PAGINA, height: Math.ceil(altura / escala), transform: `scale(${escala})` }} />
           : <img src={capa.url} alt="" />}
     </span>
+  )
+}
+
+/**
+ * Os arquivos com prévia que o turno está escrevendo e ainda não entregou (a etapa de escrita traz o nome). Segue a regra
+ * do topo (`separarEntregas`): o arquivo novo; sem nenhum novo, o que está sendo regravado. `jaExiste`: a conversa já tem um
+ * arquivo com esse nome. `vagas`: quantos lugares sobram antes do texto.
+ */
+export function saidasEmEscrita(itens: ReadonlyArray<{ tipo: string; saida?: string }>, arquivos: readonly ArquivoDoCopiloto[], jaExiste: (nome: string) => boolean, vagas = MAX_NO_TOPO): string[] {
+  const prontos = new Set(arquivos.map((a) => a.nome))
+  const nomes = [...new Set(itens.flatMap((x) => (x.tipo === 'etapa' && x.saida ? [x.saida] : [])))]
+    .filter((n) => { const tipo = visualizadorDoArquivo('', n)?.tipo; return !prontos.has(n) && tipo !== undefined && tipo !== 'texto' })
+  const novos = nomes.filter((n) => !jaExiste(n))
+  // Com um arquivo novo já entregue neste turno, o regravado vai para a lista do fim.
+  const temNovo = novos.length > 0 || arquivos.some((a) => (a.versao ?? 1) === 1 && visualizadorDoArquivo(a.tipo, a.nome) !== null)
+  return (temNovo ? novos : nomes).slice(0, Math.max(0, vagas))
+}
+
+/** O lugar do cartão enquanto o arquivo é escrito: o cartão de verdade entra no mesmo espaço, sem empurrar o texto. */
+export function MoldeDaEntrega({ nome }: { nome: string }) {
+  return (
+    <div className="c5-entrega c5-entrega-vindo" role="status" aria-label={`Escrevendo ${nome}`}>
+      <span className="c5-entrega-capa"><span className="c5-entrega-capa-in"><span className="c5-entrega-molde" /></span></span>
+      <div className="c5-entrega-inf"><span className="c5-txt"><b title={nome}>{nome}</b><small>Escrevendo…</small></span></div>
+    </div>
   )
 }
 

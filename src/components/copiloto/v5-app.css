@@ -518,3 +518,8 @@
 .c5-folha-visor.c5-folha-texto { display:block; overflow:auto; padding:20px 24px; }
 .c5-folha-texto pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font:13.5px/1.6 var(--mono, ui-monospace, monospace); color:var(--tx); }
 @media (prefers-reduced-motion: reduce) { .c5-entrega-nova, .c5-entrega-molde { animation:none; } }
+/* Onda 3 (26/12): o lugar do cartão enquanto o arquivo é escrito, e a imagem anexada no balão do pedido. */
+.c5-entrega-vindo .c5-entrega-capa { cursor:default; }
+.c5-entrega-vindo .c5-entrega-inf { min-height:56px; }
+.c5-anexo-mini { display:block; }
+.c5-anexo-mini img { display:block; width:84px; height:112px; object-fit:cover; object-position:top; border:1px solid var(--borda); border-radius:var(--r-lg); background:var(--hover); }

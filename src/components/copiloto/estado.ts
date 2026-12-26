@@ -21,7 +21,7 @@ import { aplicarAtividade, type AtividadeNaInternet } from './atividadeWeb'
 export type ItemDaTrilha =
   /** `blocos`: os blocos visuais que o gateway validou, pela posição da cerca no `texto`. `ui`: a resposta é em interface. `bloco`: o do texto ao vivo que ela fechou. */
   | { tipo: 'mensagem'; seq: number; texto: string; blocos?: BlocoGravado[]; ui?: InterfaceGravada; bloco?: number }
-  | { tipo: 'etapa'; seq: number; id: string; nome?: string; texto: string; icone: string; menor: boolean; fonte: string | null; erro: boolean; pronta?: boolean; em?: string; fimEm?: string }
+  | { tipo: 'etapa'; seq: number; id: string; nome?: string; texto: string; icone: string; menor: boolean; fonte: string | null; erro: boolean; pronta?: boolean; em?: string; fimEm?: string; saida?: string }
   | { tipo: 'passo'; seq: number; texto: string }
   | { tipo: 'aviso'; seq: number; texto: string }
   | { tipo: 'revisao'; seq: number; porOrigem: boolean }
@@ -554,7 +554,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       if (ev.tipo === 'ferramenta_propria' && !ehEtapaPropria(ev)) break
       t.itens = [...t.itens, {
         tipo: 'etapa', seq: ev.seq, id: s(ev.id), nome: s(ev.nome), texto: s(ev.rotulo) || s(ev.nome).replace(/_/g, ' '), icone: s(ev.icone) || 'dados',
-        menor: Boolean(ev.menor), fonte: (ev.fonte as string | null) ?? null, erro: false, ...(ev.em ? { em: s(ev.em) } : {}),
+        menor: Boolean(ev.menor), fonte: (ev.fonte as string | null) ?? null, erro: false, ...(ev.em ? { em: s(ev.em) } : {}), ...(s(ev.saida).trim() ? { saida: s(ev.saida).trim() } : {}),
       }]
       break
     case 'resultado':

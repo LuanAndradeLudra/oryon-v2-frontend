@@ -7,7 +7,7 @@
 // útil, ramificar) e o resumo de fontes e consumo, que abre o detalhe. 26/12: o arquivo com prévia sobe
 // para antes do texto (`Entregas.tsx`).
 
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import type { DecisaoDaPessoa, DetalheDaAvaliacao, NotaDaResposta } from './api'
@@ -20,7 +20,9 @@ import { CartaoPerguntas, type RespostaDoCartao } from './CartaoPerguntas'
 import { SEQ_SAINDO } from './saindo'
 import { separarResposta, textoAoVivo, textoDoRebaixamento, type TurnoNaTela } from './estado'
 import { fontesNoResumo, OrigemDosNumeros } from './Origem'
-import { CartaoDaEntrega, separarEntregas } from './Entregas'
+import { CartaoDaEntrega, MoldeDaEntrega, saidasEmEscrita, separarEntregas } from './Entregas'
+import { miniaturaDoAnexo } from './miniaturaDoAnexo'
+import { ArquivosDaConversa, ArquivosDoTurno } from './NomeDeArquivo'
 import { resumoDaInternet } from './atividadeWeb'
 import { ParteDaResposta } from './ParteDaResposta'
 import { partesDaResposta } from './partesDaResposta'
@@ -195,7 +197,13 @@ function Pedido({ t, aoEditar, versoes }: { t: TurnoNaTela; aoEditar?: (texto: s
     <div className="c5-pedido c5-entra">
       {t.anexos.length > 0 && (
         <div className="c5-chips" role="list" aria-label="Arquivos anexados ao pedido">
-          {t.anexos.map((a) => <span key={a.id || a.nome} role="listitem" className="c5-chip" title={a.nome}><IconeC5 nome="anexo" />{a.nome} · {tamanhoLegivel(a.tamanho)}</span>)}
+          {t.anexos.map((a) => {
+            // A imagem que a pessoa acabou de mandar aparece no balão (só nesta tela aberta); sem ela, o nome do arquivo.
+            const mini = miniaturaDoAnexo(a.id)
+            return mini
+              ? <span key={a.id || a.nome} role="listitem" className="c5-anexo-mini" title={`${a.nome} · ${tamanhoLegivel(a.tamanho)}`}><img src={mini} alt={a.nome} /></span>
+              : <span key={a.id || a.nome} role="listitem" className="c5-chip" title={a.nome}><IconeC5 nome="anexo" />{a.nome} · {tamanhoLegivel(a.tamanho)}</span>
+          })}
         </div>
       )}
       {editando ? (
@@ -285,6 +293,11 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   // 26/12: o arquivo com prévia sobe para antes do texto; o resto fica na lista do fim.
   const { topo: entregas, resto: arquivosDoFim } = separarEntregas(arquivosSoltos, versoesDosArquivos)
   const entregaNova = ultimo && seqAvaliado >= aoVivoDesde
+  // O arquivo que está sendo escrito já ocupa o lugar do cartão; quando chega, o cartão troca de lugar com o molde, sem entrar de novo.
+  const daConversa = useContext(ArquivosDaConversa).porNome
+  const escrevendo = emAndamento ? saidasEmEscrita(t.itens, t.arquivos, (nome) => daConversa.has(nome.toLowerCase()), 2 - entregas.length) : []
+  const comLugar = new Set(t.itens.flatMap((x) => (x.tipo === 'etapa' && x.saida ? [x.saida] : [])))
+  const doTurno = useMemo(() => ({ arquivos: t.arquivos, fechado: !emAndamento }), [t.arquivos, emAndamento])
   // 26/12: o rodapé em uma linha; o que não é alerta abre por ela.
   const [peAberto, setPeAberto] = useState(false)
   const nFontes = fontesNoResumo(t)
@@ -316,12 +329,14 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
           </div>
         )}
 
-        {entregas.length > 0 && (
+        {(entregas.length > 0 || escrevendo.length > 0) && (
           <div className="c5-entregas">
-            {entregas.map((a) => <CartaoDaEntrega key={a.id} a={a} aberto={arquivoAberto === a.id} versao={versoesDosArquivos[a.id]} nova={entregaNova} aoAbrir={acoes.abrirArquivo} aoBaixar={acoes.baixarArquivo} obter={acoes.obterArquivo} />)}
+            {entregas.map((a) => <CartaoDaEntrega key={a.id} a={a} aberto={arquivoAberto === a.id} versao={versoesDosArquivos[a.id]} nova={entregaNova && !comLugar.has(a.nome)} aoAbrir={acoes.abrirArquivo} aoBaixar={acoes.baixarArquivo} obter={acoes.obterArquivo} />)}
+            {escrevendo.map((nome) => <MoldeDaEntrega key={nome} nome={nome} />)}
           </div>
         )}
 
+        <ArquivosDoTurno.Provider value={doTurno}>
         {partesDaResposta(resposta, aoVivo).map((p) => (
           <ParteDaResposta key={p.chave} parte={p} desenhada={t.desenhada} nova={(p.mensagem?.seq ?? 0) >= aoVivoDesde} guarda={guarda && `${guarda}${t.seq}|`} aoPedir={acoes.pedirDoBloco} desenhar={(sg, chave) => {
             if (sg.tipo === 'bloco') return <BlocoNaResposta key={chave} b={sg.bloco} conferir={sg.conferir} aoPedir={acoes.pedirDoBloco} />
@@ -332,6 +347,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
             return <CartaoDeArtefato key={chave} a={a} versao={acoes.versaoDoArtefato(a)} aberto={artefatoAberto?.chave === a.chave && artefatoAberto.seq === a.seq} aoAbrir={() => acoes.abrirArtefato(a)} />
           }} />
         ))}
+        </ArquivosDoTurno.Provider>
 
         {(t.navegacoes ?? []).map((n) => <CartaoDeNavegacao key={n.usoId} n={n} />)}
         {t.web && !emAndamento && !ultimaResposta && <BotaoDasFontes a={t.web} aberta={atividadeAberta} aoAbrir={() => acoes.abrirAtividade?.(t.seq)} />}

@@ -12,9 +12,15 @@ export interface ArquivosNoTexto {
   abrir?: (a: ArquivoDoCopiloto) => void
   /** Sem prévia (planilha, documento, zip): o link baixa, como na lista de artefatos. */
   baixar?: (a: ArquivoDoCopiloto) => void
+  /** Todas as versões de cada arquivo, pelo nome sem caixa, da mais antiga para a mais nova. */
+  versoes?: ReadonlyMap<string, readonly ArquivoDoCopiloto[]>
+  /** Os bytes do arquivo, para a peça que desenha a capa dele. */
+  obter?: (id: string) => Promise<Blob>
 }
 
 export const ArquivosDaConversa = createContext<ArquivosNoTexto>({ porNome: new Map() })
+/** Os arquivos que este turno entregou, e se ele já terminou: o "depois" de um antes e depois é o arquivo do próprio turno. */
+export const ArquivosDoTurno = createContext<{ arquivos: readonly ArquivoDoCopiloto[]; fechado: boolean }>({ arquivos: [], fechado: true })
 
 /** O nome, sem caixa: o mesmo arquivo em outra versão fica com o id da mais nova (a lista vem em ordem). */
 export function mapaDeArquivos(arquivos: Iterable<ArquivoDoCopiloto>): Map<string, ArquivoDoCopiloto> {

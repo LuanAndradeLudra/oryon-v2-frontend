@@ -108,6 +108,10 @@ function asLinhasDe(n: Peca, cercas: readonly string[]): string[] {
     case 'calendar': return itens((x) => `dia ${str(x.dia)}: ${str(x.rotulo)}`)
     case 'people': return itens((x) => juntar(`${str(x.nome)}${x.valor === undefined ? '' : `: ${valor(x.valor, f)}`}`, str(x.detalhe)))
     case 'palette': return [...itens((x) => juntar(str(x.cor), str(x.nome), str(x.uso), typeof x.parte === 'number' && `${valor(x.parte, 'porcento')} da tela`)), ...objetos(p.fontes).map((x) => `- Fonte ${juntar(str(x.nome), str(x.uso))}`), ...(cita ? [cita.trim()] : [])]
+    case 'shots': {
+      const ds = objetos(p.dados)
+      return ds.length ? ds.map((x) => `- ${juntar(str(x.legenda), `${str(x.arquivo) || str(p.arquivo)}${typeof x.versao === 'number' ? ` (versão ${x.versao})` : ''}`, str(x.detalhe))}`) : str(p.arquivo) ? [`- Antes e depois de ${str(p.arquivo)}`] : []
+    }
     case 'record': return [
       juntar(str(p.nome), str(p.detalhe), p.exemplo === true && 'exemplo'),
       ...(Array.isArray(p.selos) && p.selos.length ? [`- ${p.selos.map(str).filter(Boolean).join(', ')}`] : []),

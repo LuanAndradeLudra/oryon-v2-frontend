@@ -7,6 +7,7 @@
 // os arquivos gerados (PDF, HTML, imagem) abrem na mesma folha, um de cada vez.
 
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { guardarMiniatura } from './miniaturaDoAnexo'
 import { ArquivosDaConversa, mapaDeArquivos } from './NomeDeArquivo'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
@@ -219,7 +220,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       setAnexos((l) => [...l, { chave, nome: arq.name, tamanho: arq.size, estado: problema ? 'erro' : 'subindo', erro: problema ?? undefined }])
       if (problema) continue
       copilotoApi.anexar(arq)
-        .then((r) => setAnexos((l) => l.map((a) => (a.chave === chave ? { ...a, estado: 'pronto', id: r.id } : a))))
+        .then((r) => { guardarMiniatura(r.id, arq); setAnexos((l) => l.map((a) => (a.chave === chave ? { ...a, estado: 'pronto', id: r.id } : a))) })
         .catch((e: unknown) => setAnexos((l) => l.map((a) => (a.chave === chave ? { ...a, estado: 'erro', erro: e instanceof ErroDoCopiloto ? e.message : 'Não deu para anexar' } : a))))
     }
   }
@@ -968,7 +969,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
           <div ref={coluna} className="c5-coluna">
             {origem?.tipo === 'ramo' && <div className="c5-faixa c5-faixa-ramo"><IconeRamo /><span>Ramificada de “{origem.titulo ?? 'outra conversa'}”. A original continua como estava.</span><button type="button" className="c5-lnk c5-acao" onClick={() => aoMudarConversa(origem.id)}>Ver a original</button></div>}
             {/* A chave é a posição: os turnos só crescem, e o provisório vira o de verdade sem remontar. */}
-            <ArquivosDaConversa.Provider value={{ porNome: mapaDeArquivos(c.estado.turnos.flatMap((t) => t.arquivos)), abrir: acoes.abrirArquivo, baixar: acoes.baixarArquivo ? (a) => void acoes.baixarArquivo?.(a.id, a.nome) : undefined }}>
+            <ArquivosDaConversa.Provider value={{ porNome: mapaDeArquivos(c.estado.turnos.flatMap((t) => t.arquivos)), versoes: new Map(Array.from(versoesPorNome, ([nome, grupo]) => [nome.toLowerCase(), grupo])), obter: acoes.obterArquivo, abrir: acoes.abrirArquivo, baixar: acoes.baixarArquivo ? (a) => void acoes.baixarArquivo?.(a.id, a.nome) : undefined }}>
             {turnosNaTela.map((t, i) => {
               const ultimo = i === turnosNaTela.length - 1
               const v = conversaId ? versoes.find((x) => x.seq === t.seq) : undefined

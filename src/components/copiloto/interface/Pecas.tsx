@@ -28,6 +28,7 @@ import { Barras, Funil, Linha, Rosca, Tabela } from './Graficos'
 import { Icone, temIcone } from './Icones'
 import { useDeslizar, useLargura } from './medir'
 import { SEM_CONTA, type Peca } from './motor'
+import { Capturas } from './Capturas'
 import { PaletaDeCores } from './PaletaDeCores'
 import { Comparar, Escala, Etapas, Fluxo, LinhaDoTempo, Numeros, Simulador } from './Prontos'
 import { abrirTela, cor, css, funcao, lista, objetos, resumo, rotuloDaFonte, rotuloDoPedido, str, telaDe, tom, type Props } from './valores'
@@ -325,7 +326,7 @@ const soTexto = (f: readonly Peca[]): string => f.map((x) => ('m' in x ? x.m : s
 /** Texto e selo na mesma linha, dentro de um `<text>`, um `<title>` ou um botão. */
 const naLinha = (f: readonly Peca[]): ReactNode[] => f.map((x, i) => ('m' in x ? <Fragment key={i}>{emLinha(x.m, String(i))}</Fragment> : x.t === 'text' ? <span key={i} className={tom(x.p.tom)} style={estiloDoTexto(x.p)}>{naLinha(x.f)}</span> : <Uma key={i} n={x} />))
 /** Os que ocupam mais altura: o esqueleto já reserva o espaço deles. */
-const ALTOS = new Set(['box', 'svg', 'desenho', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'matrix', 'steps', 'calendar', 'people', 'numbers', 'stages', 'flow', 'timeline', 'schedule', 'compare', 'simulator', 'palette', 'record'])
+const ALTOS = new Set(['box', 'svg', 'desenho', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'matrix', 'steps', 'calendar', 'people', 'numbers', 'stages', 'flow', 'timeline', 'schedule', 'compare', 'simulator', 'palette', 'record', 'shots'])
 /** O nome da versão, escrito em negrito na primeira linha, não é parte da mensagem: vai em cima do balão. O negrito do WhatsApp é com um asterisco só. */
 function Mensagem({ texto }: { texto: string }) {
   const m = /^\*\*([^*\n]+)\*\*\s*\n/.exec(texto)
@@ -415,6 +416,7 @@ function Feita({ n }: { n: Exclude<Peca, { m: string }> }) {
     case 'people': return <Pessoas p={p} />
     case 'palette': return <PaletaDeCores p={p} />
     case 'record': return <Ficha p={p} />
+    case 'shots': return <Capturas p={p} />
     case 'message': return <Mensagem texto={soTexto(n.f).trim()} />
     case 'slider': return <Deslizar p={p} />
     case 'choice': return <Escolha p={p} />

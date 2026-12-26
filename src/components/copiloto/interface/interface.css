@@ -407,6 +407,17 @@
 .c5-ui-ficha dd { margin:0; line-height:1.4; }
 .c5-ui-ficha dd small { display:block; font-size:var(--ui-l1); color:var(--tx3); }
 .c5-ui-ficha > .c5-ui-acao { justify-self:start; }
+/* Antes e depois: a capa de cada arquivo, lado a lado, do mesmo tamanho. */
+.c5-ui-capturas { display:grid; grid-template-columns:repeat(auto-fit, minmax(132px, 1fr)); gap:var(--ui-e4); min-width:0; max-width:calc(var(--n, 2) * 232px); }
+/* A legenda, a capa e o detalhe de cada uma ficam na mesma linha das vizinhas, com qualquer tamanho de legenda. */
+.c5-ui-capturas figure { display:grid; grid-template-rows:subgrid; grid-row:span 3; gap:var(--ui-e3); align-content:start; min-width:0; margin:0; }
+.c5-ui-capturas figcaption { display:flex; flex-wrap:wrap; align-items:baseline; align-self:end; justify-content:space-between; gap:0 var(--ui-e3); font-size:var(--ui-l1); color:var(--tx3); }
+.c5-ui-capturas figcaption span { white-space:nowrap; }
+.c5-ui-capturas figcaption b { font-size:var(--ui-l2); font-weight:600; color:var(--tx); }
+.c5-ui-captura { display:block; width:100%; height:240px; padding:0; overflow:hidden; border:1px solid var(--borda2); border-radius:var(--ui-r1); background:var(--ui-celula); transition:border-color var(--dur-1) ease; }
+.c5-ui-captura:is(button):not(:disabled) { cursor:pointer; }
+.c5-ui-captura:is(button):not(:disabled):hover { border-color:var(--tx3); }
+.c5-ui-captura[data-vazia]:has(small) { display:grid; place-items:center; padding:var(--ui-e4); font-size:var(--ui-l1); color:var(--tx3); text-align:center; }
 
 /* Calendário */
 .c5-ui-calendario { display:grid; gap:var(--ui-e4); }

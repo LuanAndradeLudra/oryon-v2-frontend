@@ -138,7 +138,7 @@ describe('o cartão do arquivo no turno', () => {
     expect(screen.getAllByRole('button', { name: /Baixar/ })).toHaveLength(2)
   })
 
-  it('a imagem gerada aparece na conversa: a miniatura carrega do cache e amplia na folha; a planilha não tem miniatura', async () => {
+  it('a imagem gerada aparece no cartão da entrega, antes do texto: a capa carrega e abre na folha; a planilha não tem capa', async () => {
     seq = 0
     const e = aplicarEventos(estadoVazio(), [
       ev('turno', { pedido: 'Crie um post do Outubro Rosa' }),
@@ -150,13 +150,16 @@ describe('o cartão do arquivo no turno', () => {
     const obterArquivo = vi.fn(async () => new Blob(['png'], { type: 'image/png' }))
     const acoes = { decidir: vi.fn(), responder: vi.fn(), avaliar: vi.fn(), repetir: vi.fn(), abrirArtefato: vi.fn(), versaoDoArtefato: () => 1, baixarArquivo: vi.fn(async () => {}), abrirArquivo, obterArquivo }
     const { unmount } = render(<MemoryRouter><Turno t={e.turnos[0]} ultimo aoVivoDesde={999} avaliacoes={{}} acoes={acoes} /></MemoryRouter>)
-    const img = await screen.findByAltText('Imagem gerada: outubro-rosa-post.png')
+    // 26/12: o arquivo com prévia sobe para o cartão da entrega; a capa é o botão que abre a folha.
+    const capa = await screen.findByRole('button', { name: 'Abrir outubro-rosa-post.png' })
+    await waitFor(() => expect(capa.querySelector('img')).not.toBeNull())
+    const img = capa.querySelector('img')!
     expect(img.getAttribute('src')).toMatch(/^blob:oryon\//)
     expect(obterArquivo).toHaveBeenCalledTimes(1)
     expect(obterArquivo).toHaveBeenCalledWith('i1')
-    fireEvent.click(screen.getByRole('button', { name: 'Ampliar outubro-rosa-post.png' }))
+    fireEvent.click(capa)
     expect(abrirArquivo).toHaveBeenCalledWith(expect.objectContaining({ id: 'i1' }))
-    expect(screen.queryByRole('button', { name: /Ampliar dados/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Abrir dados/ })).toBeNull()
     unmount()
     expect(revogar).toHaveBeenCalledWith(img.getAttribute('src'))
   })

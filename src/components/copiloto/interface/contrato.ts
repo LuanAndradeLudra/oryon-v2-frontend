@@ -93,6 +93,9 @@ export const CONTRATOS: Readonly<Record<string, Contrato>> = {
   palette: { planta: 'cartoes', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, dados: lista({ cor: { tipo: 'cor' }, nome: T, uso: T, parte: D, pedido: PEDIDO }), fontes: lista({ nome: T, uso: T }) } },
   // A ficha de uma coisa só (contato, negócio, campanha, produto): o nome em cima e os campos em pares. Com `exemplo`, mostra como vai ficar.
   record: { planta: 'cartao', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, nome: T, detalhe: T, icone: ICONE, exemplo: S, selos: solta('texto'), pedido: PEDIDO, dados: lista({ rotulo: T, valor: D, formato: F, detalhe: T, tom: TOM }) } },
+  // O antes e depois de um arquivo da conversa (a página que mudou), ou dois arquivos lado a lado. A tela desenha a capa de
+  // cada um a partir do próprio arquivo: sem `versao`, os itens do mesmo arquivo são as últimas versões, em ordem.
+  shots: { planta: 'cartoes', lista: 'dados', colunas: 2, props: { ...MOLDURA, arquivo: { tipo: 'id' }, dados: lista({ arquivo: { tipo: 'id' }, versao: M, legenda: T, detalhe: T }) } },
   stat: { planta: 'cartao', props: { ...MOLDURA, rotulo: T, valor: D, formato: F, detalhe: T, tom: TOM, grande: S } },
   goal: { planta: 'cartao', props: { ...MOLDURA, valor: D, meta: D, base: D, rotulo: T, formato: F } },
 }
@@ -144,7 +147,7 @@ export function tipoDoBotao(p: Readonly<Record<string, unknown>>, valeFonte: (co
 
 /** O nome que o modelo traz de outras bibliotecas, ou de outra peça da casa, para o mesmo papel. Vale o primeiro que a peça tiver. */
 const PAPEIS: ReadonlyArray<{ campos: readonly string[]; apelidos: readonly string[] }> = [
-  { campos: ['titulo', 'rotulo', 'nome', 'dia'], apelidos: ['title', 'label', 'name', 'texto', 'text', 'item', 'etapa', 'categoria'] },
+  { campos: ['titulo', 'rotulo', 'nome', 'dia', 'legenda'], apelidos: ['title', 'label', 'name', 'texto', 'text', 'item', 'etapa', 'categoria', 'caption'] },
   { campos: ['valor', 'parte'], apelidos: ['value', 'total', 'quantidade', 'qtd', 'numero', 'amount', 'count'] },
   { campos: ['detalhe', 'significa', 'resumo', 'uso'], apelidos: ['descricao', 'description', 'desc', 'subtitulo', 'sub', 'obs', 'observacao', 'explicacao'] },
   { campos: ['antes'], apelidos: ['anterior', 'previous', 'prev'] },
