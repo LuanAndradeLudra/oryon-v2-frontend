@@ -517,9 +517,23 @@
 .c5-atv-vezes { font-size:12px; color:var(--tx3); }
 .c5-folha-visor.c5-folha-texto { display:block; overflow:auto; padding:20px 24px; }
 .c5-folha-texto pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font:13.5px/1.6 var(--mono, ui-monospace, monospace); color:var(--tx); }
-@media (prefers-reduced-motion: reduce) { .c5-entrega-nova, .c5-entrega-molde { animation:none; } }
+@media (prefers-reduced-motion: reduce) { .c5-entrega-nova, .c5-entrega-molde, .c5-anexo.c5-subindo::after { animation:none; } }
 /* Onda 3 (26/12): o lugar do cartão enquanto o arquivo é escrito, e a imagem anexada no balão do pedido. */
 .c5-entrega-vindo .c5-entrega-capa { cursor:default; }
 .c5-entrega-vindo .c5-entrega-inf { min-height:56px; }
-.c5-anexo-mini { display:block; }
-.c5-anexo-mini img { display:block; width:84px; height:112px; object-fit:cover; object-position:top; border:1px solid var(--borda); border-radius:var(--r-lg); background:var(--hover); }
+/* O anexo como miniatura, na caixa de pedido e no balão: a prévia ocupa a ficha; sem prévia, o ícone do tipo e o nome. */
+.c5-anexos { display:flex; flex-wrap:wrap; gap:8px; }
+.c5-pedido .c5-anexos { justify-content:flex-end; }
+/* Na caixa, uma linha só, que rola para o lado: vários anexos não empurram o campo de texto para baixo. */
+.c5-caixa .c5-anexos { flex-wrap:nowrap; margin-bottom:8px; overflow-x:auto; scrollbar-width:none; }
+.c5-caixa .c5-anexos::-webkit-scrollbar { display:none; }
+.c5-anexo { position:relative; display:flex; flex:none; flex-direction:column; align-items:center; gap:6px; width:84px; height:112px; padding:14px 8px 26px; overflow:hidden; border:1px solid var(--borda); border-radius:var(--r-lg); background:var(--hover); color:var(--tx2); }
+.c5-anexo.c5-com-previa { padding:0; }
+.c5-anexo img { display:block; width:100%; height:100%; object-fit:cover; object-position:top; background:var(--raise); }
+.c5-anexo-ico { display:grid; place-items:center; color:var(--tx3); }
+.c5-anexo-nome { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; max-width:100%; overflow:hidden; font-size:11px; line-height:1.3; text-align:center; overflow-wrap:break-word; }
+.c5-anexo-texto { position:absolute; inset:0; padding:8px 7px; overflow:hidden; font:5.5px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space:pre; color:var(--tx2); background:var(--raise); }
+.c5-anexo-tipo { position:absolute; left:6px; bottom:6px; padding:1px 6px; border-radius:var(--r-sm); background:var(--bg); font-size:10px; font-weight:600; line-height:1.5; color:var(--tx2); }
+.c5-anexo-tirar { position:absolute; top:4px; right:4px; width:24px; height:24px; display:grid; place-items:center; border-radius:50%; background:var(--bg); color:var(--tx2); }
+.c5-anexo-tirar:hover { color:var(--tx); }
+.c5-anexo.c5-subindo::after { content:''; position:absolute; inset:0; pointer-events:none; background:linear-gradient(100deg, transparent 30%, var(--borda2) 50%, transparent 70%) 0 0 / 220% 100%; animation:c5-entrega-molde 1.4s linear infinite; }

@@ -16,7 +16,8 @@
 // pronto ou com erro); enquanto algum sobe, o enviar espera. Decisão de 02/12: liberado com aviso.
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { ACEITOS, AVISO_DOS_ANEXOS, tamanhoLegivel, type AnexoNaCaixa } from './anexosNaCaixa'
+import { AnexoEmMiniatura } from './AnexoEmMiniatura'
+import { ACEITOS, AVISO_DOS_ANEXOS, type AnexoNaCaixa } from './anexosNaCaixa'
 import { cn } from '@/lib/utils'
 import { buscarDadosDaConta, filtrarTarefas, gatilhoDoTexto, primeiroEspaco, ROTULO_DA_MENCAO, type Mencao, type TarefaPronta } from './comandos'
 import { MenuC5 } from './Camada'
@@ -269,12 +270,17 @@ export function CaixaDePedido({
             ))}
           </ul>
         )}
-        {(anexos.length > 0 || mencoes.length > 0 || ligados.length > 0) && (
+        {/* 26/12: o anexo aparece como miniatura já na caixa. O que não pôde ser anexado fica em linha, com o motivo. */}
+        {anexos.some((a) => a.estado !== 'erro') && (
+          <div className="c5-anexos" role="list" aria-label="Arquivos anexados">
+            {anexos.filter((a) => a.estado !== 'erro').map((a) => <AnexoEmMiniatura key={a.chave} chave={a.chave} nome={a.nome} tamanho={a.tamanho} subindo={a.estado === 'subindo'} aoTirar={() => aoTirarAnexo?.(a.chave)} />)}
+          </div>
+        )}
+        {(anexos.some((a) => a.estado === 'erro') || mencoes.length > 0 || ligados.length > 0) && (
           <div className="c5-chips">
-            {anexos.map((a) => (
-              <span key={a.chave} className={cn('c5-chip', a.estado === 'erro' && 'c5-erro')} title={a.estado === 'erro' ? a.erro : a.nome}>
-                <IconeC5 nome="anexo" />{a.nome}
-                {a.estado === 'subindo' ? <><span className="c5-prog" aria-hidden="true"><i style={{ width: '60%' }} /></span><span className="sr-only">Enviando…</span></> : a.estado === 'erro' ? ` · ${a.erro}` : ` · ${tamanhoLegivel(a.tamanho)}`}
+            {anexos.filter((a) => a.estado === 'erro').map((a) => (
+              <span key={a.chave} className="c5-chip c5-erro" title={a.erro}>
+                <IconeC5 nome="anexo" />{a.nome}{` · ${a.erro}`}
                 <button type="button" aria-label={`Tirar o anexo ${a.nome}`} onClick={() => aoTirarAnexo?.(a.chave)}><IconeC5 nome="fechar" tamanho={14} /></button>
               </span>
             ))}

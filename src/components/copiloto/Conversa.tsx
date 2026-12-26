@@ -7,7 +7,7 @@
 // os arquivos gerados (PDF, HTML, imagem) abrem na mesma folha, um de cada vez.
 
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { guardarMiniatura } from './miniaturaDoAnexo'
+import { esquecerMiniatura, fazerMiniatura, ligarAoId } from './miniaturaDoAnexo'
 import { ArquivosDaConversa, mapaDeArquivos } from './NomeDeArquivo'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
@@ -219,14 +219,17 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       const problema = i >= vagas ? `Até ${ANEXOS_POR_PEDIDO} arquivos por pedido` : problemaDoArquivo(arq.name, arq.size)
       setAnexos((l) => [...l, { chave, nome: arq.name, tamanho: arq.size, estado: problema ? 'erro' : 'subindo', erro: problema ?? undefined }])
       if (problema) continue
+      // A miniatura aparece já na caixa, enquanto o arquivo sobe.
+      fazerMiniatura(chave, arq)
       copilotoApi.anexar(arq)
-        .then((r) => { guardarMiniatura(r.id, arq); setAnexos((l) => l.map((a) => (a.chave === chave ? { ...a, estado: 'pronto', id: r.id } : a))) })
+        .then((r) => { ligarAoId(chave, r.id); setAnexos((l) => l.map((a) => (a.chave === chave ? { ...a, estado: 'pronto', id: r.id } : a))) })
         .catch((e: unknown) => setAnexos((l) => l.map((a) => (a.chave === chave ? { ...a, estado: 'erro', erro: e instanceof ErroDoCopiloto ? e.message : 'Não deu para anexar' } : a))))
     }
   }
   const tirarAnexo = (chave: string) => {
     const a = anexos.find((x) => x.chave === chave)
     if (a?.id) void copilotoApi.tirarAnexo(a.id).catch(() => undefined)
+    esquecerMiniatura(chave)
     setAnexos((l) => l.filter((x) => x.chave !== chave))
   }
   const proximoDaFila = useRef(1)

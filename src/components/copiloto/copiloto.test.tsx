@@ -592,8 +592,12 @@ describe('fase 11: anexos', () => {
     expect(e.turnos[0].anexos).toEqual([{ id: 'x1', nome: 'precos.pdf', tamanho: 3 * 1024 * 1024 }])
     const acoes = { decidir: vi.fn(), responder: vi.fn(), avaliar: vi.fn(), repetir: vi.fn(), abrirArtefato: vi.fn(), versaoDoArtefato: () => 1 }
     render(<MemoryRouter><Turno t={e.turnos[0]} ultimo aoVivoDesde={999} avaliacoes={{}} acoes={acoes} /></MemoryRouter>)
-    expect(screen.getByRole('list', { name: 'Arquivos anexados ao pedido' }).textContent).toContain('precos.pdf')
-    expect(screen.getByText(/precos.pdf · 3,0 MB/)).toBeTruthy()
+    // 26/12: o anexo é uma miniatura; sem a prévia (a tela foi recarregada), a ficha do tipo, com o nome e o selo.
+    const ficha = screen.getByRole('listitem', { name: 'precos.pdf, 3,0 MB' })
+    expect(screen.getByRole('list', { name: 'Arquivos anexados ao pedido' }).contains(ficha)).toBe(true)
+    expect(ficha.getAttribute('title')).toBe('precos.pdf · 3,0 MB')
+    expect(ficha.textContent).toContain('precos')
+    expect(ficha.textContent).toContain('PDF')
   })
 })
 

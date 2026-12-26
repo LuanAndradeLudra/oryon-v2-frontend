@@ -21,7 +21,7 @@ import { SEQ_SAINDO } from './saindo'
 import { separarResposta, textoAoVivo, textoDoRebaixamento, type TurnoNaTela } from './estado'
 import { fontesNoResumo, OrigemDosNumeros } from './Origem'
 import { CartaoDaEntrega, MoldeDaEntrega, saidasEmEscrita, separarEntregas } from './Entregas'
-import { miniaturaDoAnexo } from './miniaturaDoAnexo'
+import { AnexoEmMiniatura } from './AnexoEmMiniatura'
 import { ArquivosDaConversa, ArquivosDoTurno } from './NomeDeArquivo'
 import { resumoDaInternet } from './atividadeWeb'
 import { ParteDaResposta } from './ParteDaResposta'
@@ -196,14 +196,9 @@ function Pedido({ t, aoEditar, versoes }: { t: TurnoNaTela; aoEditar?: (texto: s
   return (
     <div className="c5-pedido c5-entra">
       {t.anexos.length > 0 && (
-        <div className="c5-chips" role="list" aria-label="Arquivos anexados ao pedido">
-          {t.anexos.map((a) => {
-            // A imagem que a pessoa acabou de mandar aparece no balão (só nesta tela aberta); sem ela, o nome do arquivo.
-            const mini = miniaturaDoAnexo(a.id)
-            return mini
-              ? <span key={a.id || a.nome} role="listitem" className="c5-anexo-mini" title={`${a.nome} · ${tamanhoLegivel(a.tamanho)}`}><img src={mini} alt={a.nome} /></span>
-              : <span key={a.id || a.nome} role="listitem" className="c5-chip" title={a.nome}><IconeC5 nome="anexo" />{a.nome} · {tamanhoLegivel(a.tamanho)}</span>
-          })}
+        // Todo anexo é uma miniatura: com a prévia enquanto esta tela está aberta, e sempre com o tipo e o nome.
+        <div className="c5-anexos" role="list" aria-label="Arquivos anexados ao pedido">
+          {t.anexos.map((a) => <AnexoEmMiniatura key={a.id || a.nome} chave={a.id || a.nome} nome={a.nome} tamanho={a.tamanho} />)}
         </div>
       )}
       {editando ? (
