@@ -3,8 +3,9 @@
 // O pedido (balão à direita, com Copiar e Editar ao passar o mouse), a atividade, os cartões de decisão
 // (quando a decisão está encaixada na caixa de pedido, aqui fica só a linha "Esperando a sua decisão
 // na caixa abaixo"), a resposta, o cartão do artefato, os arquivos (PDF, HTML e imagem abrem
-// na folha ao lado; todos baixam), o aviso do fim e a linha da origem dos números com as ações (copiar,
-// útil, não útil, ramificar).
+// na folha ao lado; todos baixam), o aviso do fim e o rodapé em uma linha: as ações (copiar, útil, não
+// útil, ramificar) e o resumo de fontes e consumo, que abre o detalhe. 26/12: o arquivo com prévia sobe
+// para antes do texto (`Entregas.tsx`).
 
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -18,7 +19,9 @@ import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
 import { CartaoPerguntas, type RespostaDoCartao } from './CartaoPerguntas'
 import { SEQ_SAINDO } from './saindo'
 import { separarResposta, textoAoVivo, textoDoRebaixamento, type TurnoNaTela } from './estado'
-import { OrigemDosNumeros } from './Origem'
+import { fontesNoResumo, OrigemDosNumeros } from './Origem'
+import { CartaoDaEntrega, separarEntregas } from './Entregas'
+import { resumoDaInternet } from './atividadeWeb'
 import { ParteDaResposta } from './ParteDaResposta'
 import { partesDaResposta } from './partesDaResposta'
 import { CartaoDoFormulario, type ChamarDoFormulario } from './Formulario'
@@ -40,7 +43,7 @@ import { ImagemNaConversa, quadrosDoTurno } from './ImagensDoTurno'
 import { IconeLapis, IconeRamo, Marca } from './Marca'
 import { avisar } from './avisos'
 import { useAvaliacao } from './useAvaliacao'
-import { textoDoConsumo } from './consumo'
+import { pctLegivel, textoDoConsumo } from './consumo'
 import { ConversasAntigas, MemoriaDaConversa } from './MemoriaNaConversa'
 import { EntregaRevisadaNaTela, FaixaNaoComecou, PontoDaConversa } from './Continuidade'
 import { PendenciasDaRotina, SeloDaRotina } from './PendenciasDaRotina'
@@ -152,9 +155,18 @@ function ArquivoGerado({ a, aberto, versao, aoAbrir, aoBaixar, obter }: { a: Arq
       {visor && aoAbrir
         ? <button type="button" className="c5-arquivo-abrir" onClick={() => aoAbrir(a)} aria-pressed={aberto} aria-label={`Abrir ${a.nome} na folha ao lado`}>{info}</button>
         : info}
-      <button type="button" className="c5-bt-sec" onClick={baixar} disabled={!aoBaixar || estado === 'baixando'}>
-        {estado === 'baixando' ? <Marca estado="vivo" tamanho={16} /> : <IconeC5 nome="baixar" tamanho={16} />}{estado === 'erro' ? 'Tentar de novo' : estado === 'baixando' ? 'Baixando' : 'Baixar'}
-      </button>
+      {visor && aoAbrir ? (
+        <>
+          <button type="button" className="c5-bt-sec" onClick={() => aoAbrir(a)} aria-label={`Abrir ${a.nome}`}>Abrir</button>
+          <button type="button" className="c5-icbt" onClick={baixar} disabled={!aoBaixar || estado === 'baixando'} aria-label={estado === 'erro' ? `Tentar baixar ${a.nome} de novo` : `Baixar ${a.nome}`} title="Baixar">
+            {estado === 'baixando' ? <Marca estado="vivo" tamanho={16} /> : <IconeC5 nome="baixar" tamanho={16} />}
+          </button>
+        </>
+      ) : (
+        <button type="button" className="c5-bt-sec" onClick={baixar} disabled={!aoBaixar || estado === 'baixando'}>
+          {estado === 'baixando' ? <Marca estado="vivo" tamanho={16} /> : <IconeC5 nome="baixar" tamanho={16} />}{estado === 'erro' ? 'Tentar de novo' : estado === 'baixando' ? 'Baixando' : 'Baixar'}
+        </button>
+      )}
     </li>
   )
 }
@@ -218,8 +230,10 @@ function Pedido({ t, aoEditar, versoes }: { t: TurnoNaTela; aoEditar?: (texto: s
   )
 }
 
-export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, documentos, documentoAberto = null, atividadeAberta = false, encaixado = false, versoes, previas = {}, versoesDosArquivos = {}, guarda }: {
+export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, documentos, documentoAberto = null, atividadeAberta = false, encaixado = false, versoes, previas = {}, versoesDosArquivos = {}, guarda, leuDeFora }: {
   t: TurnoNaTela
+  /** 26/12: o que foi lido de fora nesta conversa; aparece no cartão de aprovação, e não mais no topo. */
+  leuDeFora?: string[]
   /** Onde fica, neste navegador, o que a pessoa mexeu nas respostas (`guardaDaConversa`). */
   guarda?: string
   /** Onda 4, §5: a versão de cada arquivo da conversa, pelo id ("versão 2 de 3"). */
@@ -268,6 +282,13 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   const mostrarAguarda = encaixado && (perguntaAberta || abertas.length > 0)
   // As imagens geradas (23/12): cada uma no seu quadro, antes do texto; a peça final sai da lista de arquivos.
   const { quadros, soltos: arquivosSoltos } = quadrosDoTurno(t.imagens ?? [], t.arquivos)
+  // 26/12: o arquivo com prévia sobe para antes do texto; o resto fica na lista do fim.
+  const { topo: entregas, resto: arquivosDoFim } = separarEntregas(arquivosSoltos, versoesDosArquivos)
+  const entregaNova = ultimo && seqAvaliado >= aoVivoDesde
+  // 26/12: o rodapé em uma linha; o que não é alerta abre por ela.
+  const [peAberto, setPeAberto] = useState(false)
+  const nFontes = fontesNoResumo(t)
+  const resumoDoPe = [nFontes ? (nFontes === 1 ? '1 fonte' : `${nFontes} fontes`) : null, t.web ? resumoDaInternet(t.web) : null, t.consumo?.cobrado ? `${pctLegivel(t.consumo.pctDoTurno)} da franquia` : null].filter(Boolean).join(' · ')
 
   return (
     <FontesDoTurno.Provider value={{ porCodigo: fontesPorCodigo(t.conferencia?.fontes), conhecidos: codigosDasFontes(t.conferencia?.fontes) }}>
@@ -283,15 +304,21 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
         {t.ajustes?.map((a) => <div key={a.seq} className="c5-fim-turno c5-ajuste"><IconeC5 nome="enviar" tamanho={14} /><span>Você ajustou no meio do trabalho: “<bdi>{a.texto}</bdi>”</span></div>)}
 
         {t.perguntas.filter((p) => p.respondida || !encaixado).map((p) => <CartaoPerguntas key={p.id} p={p} aoResponder={(r) => acoes.responder(p.id, r)} />)}
-        {!encaixado && usarLote && <RevisaoEmLote abertas={emLote} previas={previas} escolhas={escolhasDoLote} aoEscolher={(m) => setEscolhasDoLote((e) => ({ ...e, ...m }))} aoBuscarPrevia={(id) => acoes.buscarPrevia?.(id)} aoDecidir={acoes.decidir} />}
+        {!encaixado && usarLote && <RevisaoEmLote leuDeFora={leuDeFora} abertas={emLote} previas={previas} escolhas={escolhasDoLote} aoEscolher={(m) => setEscolhasDoLote((e) => ({ ...e, ...m }))} aoBuscarPrevia={(id) => acoes.buscarPrevia?.(id)} aoDecidir={acoes.decidir} />}
         {t.aprovacoes
           .filter((a) => a.estado !== 'aberta' || (!encaixado && !(usarLote && !a.critica)))
-          .map((a) => <CartaoAprovacao key={a.acaoId} a={a} previa={previas[a.acaoId]} aoBuscarPrevia={() => acoes.buscarPrevia?.(a.acaoId)} aoDecidir={(d) => acoes.decidir(a.acaoId, d)} aoPedir={(pedido) => acoes.repetir(pedido, undefined, { avancado: true })} desfazerBloqueado={acoes.cartaoAberto} />)}
+          .map((a) => <CartaoAprovacao key={a.acaoId} a={a} leuDeFora={leuDeFora} previa={previas[a.acaoId]} aoBuscarPrevia={() => acoes.buscarPrevia?.(a.acaoId)} aoDecidir={(d) => acoes.decidir(a.acaoId, d)} aoPedir={(pedido) => acoes.repetir(pedido, undefined, { avancado: true })} desfazerBloqueado={acoes.cartaoAberto} />)}
         {mostrarAguarda && <LinhaAguarda />}
 
         {quadros.length > 0 && (
           <div className="c5-img-quadros">
             {quadros.map((q) => <ImagemNaConversa key={q.chave} q={q} emAndamento={emAndamento} acoes={{ obter: acoes.obterArquivo, baixar: acoes.baixarArquivo, pedir: acoes.pedirDoBloco, porNaCaixa: acoes.porNaCaixa }} />)}
+          </div>
+        )}
+
+        {entregas.length > 0 && (
+          <div className="c5-entregas">
+            {entregas.map((a) => <CartaoDaEntrega key={a.id} a={a} aberto={arquivoAberto === a.id} versao={versoesDosArquivos[a.id]} nova={entregaNova} aoAbrir={acoes.abrirArquivo} aoBaixar={acoes.baixarArquivo} obter={acoes.obterArquivo} />)}
           </div>
         )}
 
@@ -307,7 +334,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
         ))}
 
         {(t.navegacoes ?? []).map((n) => <CartaoDeNavegacao key={n.usoId} n={n} />)}
-        {t.web && !emAndamento && <BotaoDasFontes a={t.web} aberta={atividadeAberta} aoAbrir={() => acoes.abrirAtividade?.(t.seq)} />}
+        {t.web && !emAndamento && !ultimaResposta && <BotaoDasFontes a={t.web} aberta={atividadeAberta} aoAbrir={() => acoes.abrirAtividade?.(t.seq)} />}
 
         {(resposta.length > 0 || t.fim) && soltos.map((d) => <Desenho key={d.id} id={d.id} />)}
 
@@ -315,9 +342,9 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
 
         {emAndamento && t.tentando !== undefined && <div role="status" className="c5-fim-turno"><Marca estado="vivo" tamanho={14} />Tentando de novo…</div>}
 
-        {arquivosSoltos.length > 0 && (
+        {arquivosDoFim.length > 0 && (
           <ul className="c5-arquivos" aria-label="Arquivos para baixar">
-            {arquivosSoltos.map((a) => <ArquivoGerado key={a.id} a={a} aberto={arquivoAberto === a.id} versao={versoesDosArquivos[a.id]} aoAbrir={acoes.abrirArquivo} aoBaixar={acoes.baixarArquivo} obter={acoes.obterArquivo} />)}
+            {arquivosDoFim.map((a) => <ArquivoGerado key={a.id} a={a} aberto={arquivoAberto === a.id} versao={versoesDosArquivos[a.id]} aoAbrir={acoes.abrirArquivo} aoBaixar={acoes.baixarArquivo} obter={acoes.obterArquivo} />)}
           </ul>
         )}
 
@@ -356,16 +383,26 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
         )}
 
         {!emAndamento && ultimaResposta && (
-          <div className={cn('c5-base', !ultimo && 'c5-base-oculta')}>
-            <OrigemDosNumeros t={t} />
+          <OrigemDosNumeros t={t} parte="alertas" />
+        )}
+        {!emAndamento && ultimaResposta && (
+          <div className={cn('c5-base c5-pe', !ultimo && 'c5-base-oculta')}>
             <span className="c5-acoes" role="group" aria-label="Ações da resposta">
               <button type="button" className="c5-icbt" onClick={copiar} aria-label="Copiar resposta" title="Copiar"><IconeC5 nome="copiar" tamanho={16} /></button>
               <BotoesDeAvaliacao av={avaliacao} />
               {acoes.ramificar && <button type="button" className="c5-icbt" onClick={() => acoes.ramificar!(t.seq)} aria-label="Ramificar daqui" title="Ramificar a conversa daqui"><IconeRamo /></button>}
             </span>
+            {resumoDoPe && <button type="button" className="c5-pe-resumo" aria-expanded={peAberto} onClick={() => setPeAberto((x) => !x)} title="De onde veio e quanto usou"><bdi>{resumoDoPe}</bdi><IconeC5 nome="chev" tamanho={14} /></button>}
           </div>
         )}
-        {!emAndamento && textoDoConsumo(t.consumo) && <p className="c5-consumo">{textoDoConsumo(t.consumo)}</p>}
+        {!emAndamento && ultimaResposta && peAberto && (
+          <div className="c5-pe-det c5-entra">
+            <OrigemDosNumeros t={t} parte="detalhe" />
+            {t.web && <BotaoDasFontes a={t.web} aberta={atividadeAberta} aoAbrir={() => acoes.abrirAtividade?.(t.seq)} />}
+            {textoDoConsumo(t.consumo) && <p className="c5-consumo">{textoDoConsumo(t.consumo)}</p>}
+          </div>
+        )}
+        {!emAndamento && !ultimaResposta && textoDoConsumo(t.consumo) && <p className="c5-consumo">{textoDoConsumo(t.consumo)}</p>}
         {avaliacao.perguntando && <PerguntaDoMotivo av={avaliacao} />}
       </div>
     </article>

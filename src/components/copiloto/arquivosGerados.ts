@@ -2,7 +2,8 @@
 //
 // Contrato MARCA-E-RELATORIOS, Frente 1. O cartão do arquivo abre na mesma folha dos artefatos:
 // PDF num iframe com URL de blob (o visualizador do navegador), HTML num iframe isolado (srcdoc,
-// sandbox só com scripts, sem acesso à sessão), imagem num <img>. Os demais tipos só baixam.
+// sandbox só com scripts, sem acesso à sessão), imagem num <img> e texto (md, txt) como texto da
+// conversa. Os demais tipos só baixam.
 
 import type { TurnoNaTela } from './estado'
 import type { NomeDoIcone } from './IconesDoCopiloto'
@@ -10,7 +11,7 @@ import type { NomeDoIcone } from './IconesDoCopiloto'
 /** O arquivo como chega no evento `arquivo` do gateway ({ id, mime, nome, tamanho }; o mime vira `tipo`). */
 export type ArquivoDoCopiloto = TurnoNaTela['arquivos'][number]
 
-export type VisualizadorDoArquivo = 'pdf' | 'html' | 'imagem'
+export type VisualizadorDoArquivo = 'pdf' | 'html' | 'imagem' | 'texto'
 
 const POR_EXTENSAO: Record<string, string> = {
   pdf: 'application/pdf',
@@ -22,6 +23,8 @@ const POR_EXTENSAO: Record<string, string> = {
   gif: 'image/gif',
   webp: 'image/webp',
   svg: 'image/svg+xml',
+  md: 'text/markdown',
+  txt: 'text/plain',
 }
 
 /**
@@ -35,11 +38,12 @@ export function visualizadorDoArquivo(mime: string, nome: string): { tipo: Visua
   if (efetivo === 'application/pdf') return { tipo: 'pdf', mime: efetivo }
   if (efetivo === 'text/html') return { tipo: 'html', mime: efetivo }
   if (efetivo.startsWith('image/')) return { tipo: 'imagem', mime: efetivo }
+  if (efetivo === 'text/markdown' || efetivo === 'text/plain') return { tipo: 'texto', mime: efetivo }
   return null
 }
 
-export const GLIFO_DO_ARQUIVO: Record<VisualizadorDoArquivo | 'outro', NomeDoIcone> = { pdf: 'relatorio', html: 'plano', imagem: 'anexo', outro: 'planilha' }
-export const NOME_DO_VISUALIZADOR: Record<VisualizadorDoArquivo, string> = { pdf: 'PDF', html: 'Página HTML', imagem: 'Imagem' }
+export const GLIFO_DO_ARQUIVO: Record<VisualizadorDoArquivo | 'outro', NomeDoIcone> = { pdf: 'relatorio', html: 'plano', imagem: 'anexo', texto: 'relatorio', outro: 'planilha' }
+export const NOME_DO_VISUALIZADOR: Record<VisualizadorDoArquivo, string> = { pdf: 'PDF', html: 'Página HTML', imagem: 'Imagem', texto: 'Texto' }
 
 /**
  * Cache do blob por arquivo (um download por arquivo, mesmo abrindo e baixando várias vezes).

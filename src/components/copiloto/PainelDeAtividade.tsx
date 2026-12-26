@@ -298,7 +298,21 @@ function DetalheDaConsulta({ d, frase }: { d: DetalheDaEtapa; frase?: string }) 
   )
 }
 
-function EtapaDaConta({ x, conversaId, viva, escolhida }: { x: EtapaDaTrilha; conversaId: string; viva: boolean; escolhida: boolean }) {
+/** 26/12: o nome interno da busca de recurso, como ficou gravado em conversas antigas, e o que a pessoa lê. */
+const ROTULO_ANTIGO: Record<string, string> = { 'Consultou achar ferramenta': 'Procurou o recurso certo' }
+
+/** Etapas iguais em sequência viram uma linha só, com "× N" (a escolhida e a que ainda corre ficam à parte). */
+function semRepetidas<T extends { tipo: string }>(linhas: T[], igual: (a: T, b: T) => boolean): Array<{ x: T; vezes: number }> {
+  const saida: Array<{ x: T; vezes: number }> = []
+  for (const x of linhas) {
+    const antes = saida[saida.length - 1]
+    if (antes && x.tipo === 'etapa' && antes.x.tipo === 'etapa' && igual(antes.x, x)) antes.vezes += 1
+    else saida.push({ x, vezes: 1 })
+  }
+  return saida
+}
+
+function EtapaDaConta({ x, conversaId, viva, escolhida, vezes = 1 }: { x: EtapaDaTrilha; conversaId: string; viva: boolean; escolhida: boolean; vezes?: number }) {
   const pronta = Boolean(x.pronta)
   const [aberta, setAberta] = useState(escolhida)
   const [detalhe, setDetalhe] = useState<DetalheDaEtapa | 'erro' | null>(() => detalheGuardado(conversaId, x.id, pronta))
@@ -334,7 +348,7 @@ function EtapaDaConta({ x, conversaId, viva, escolhida }: { x: EtapaDaTrilha; co
     <li ref={ref} className={cn('c5-atv', viva && 'c5-atv-viva', falhou && 'c5-atv-falhou')}>
       <h3>
         <button type="button" className="c5-atv-bt" aria-expanded={aberta} aria-controls={id} onClick={abrirOuFechar} onPointerEnter={adiantar} onFocus={adiantar}>
-          <span className={cn(viva && 'c5-brilho')}>{viva ? emCurso(x.texto) : x.texto}</span>
+          <span className={cn(viva && 'c5-brilho')}>{viva ? emCurso(x.texto) : ROTULO_ANTIGO[x.texto] ?? x.texto}{vezes > 1 && <small className="c5-atv-vezes"> × {vezes}</small>}</span>
           <IconeC5 nome="chev" tamanho={14} className="c5-chev" />
         </button>
         {tempo && <small className="c5-num">{tempo}</small>}
@@ -385,13 +399,13 @@ export function PainelDeAtividade({ t, trabalhando, conversaId, etapa = null, ao
       acoes={aoVerNavegador && <button type="button" className="c5-bt-sec" onClick={aoVerNavegador}>Ver navegador</button>}
       flutuante={flutuante} cheia={cheia} aoLarguraTotal={aoLarguraTotal} estreita>
       <ol className="c5-atvs">
-        {linhas.map((x) => {
+        {semRepetidas(linhas, (a, b) => a.tipo === 'etapa' && b.tipo === 'etapa' && a.texto === b.texto && Boolean(a.pronta) && Boolean(b.pronta) && !a.erro && !b.erro && a.id !== etapa && b.id !== etapa && !daInternet.some((e) => e.id.endsWith(`:${a.id}`) || e.id.endsWith(`:${b.id}`))).map(({ x, vezes }) => {
           if (x.tipo === 'passo') return <Passo key={x.seq} titulo={x.texto} />
           if (x.tipo === 'mensagem') return <li key={x.seq} className="c5-atv c5-atv-frase"><p><bdi>{x.texto.trim()}</bdi></p></li>
           if (x.tipo !== 'etapa') return null
           const naInternet = daInternet.find((e) => e.id.endsWith(`:${x.id}`))
           if (naInternet) return <Etapa key={x.seq} e={naInternet} viva={webViva && naInternet === daInternet[daInternet.length - 1]} conversaId={conversaId} />
-          return <EtapaDaConta key={x.seq} x={x} conversaId={conversaId} viva={x.seq === vivaDaConta} escolhida={x.id === etapa} />
+          return <EtapaDaConta key={x.seq} x={x} conversaId={conversaId} viva={x.seq === vivaDaConta} escolhida={x.id === etapa} vezes={vezes} />
         })}
         {semLugar.map((e) => <Etapa key={e.id} e={e} viva={webViva && e === daInternet[daInternet.length - 1]} conversaId={conversaId} />)}
         {!algoVivo && trabalhando && <PensandoAgora desde={desdeDoPensamento} />}

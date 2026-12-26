@@ -483,3 +483,38 @@
 .c5-img-cheia-caixa { display:flex; gap:8px; align-items:flex-end; width:min(680px,100%); align-self:center; padding:8px; border-radius:var(--r-caixa); border:1px solid var(--borda2); background:var(--raise); }
 .c5-img-cheia-caixa textarea { flex:1; resize:none; border:0; background:transparent; color:var(--tx); font:inherit; padding:8px 10px; outline:none; }
 @media (prefers-reduced-motion: reduce) { .c5-img-revela, .c5-img-sobe { animation:none; } .c5-img-malha { transition:none; } }
+
+/* ─── 26/12: a resposta mostra em vez de descrever ───────────────────────────
+   A entrega (arquivo com prévia) antes do texto, o rodapé em uma linha e a pílula colada à pontuação. */
+.c5-entregas { display:flex; flex-direction:column; gap:10px; }
+.c5-entrega { width:min(460px,100%); border:1px solid var(--borda); border-radius:var(--r-xl); overflow:hidden; background:var(--raise); transition:border-color var(--dur-1) ease; }
+.c5-entrega.c5-aberto { border-color:var(--tx3); }
+.c5-entrega-capa { display:block; width:100%; height:190px; padding:0; border:0; overflow:hidden; cursor:pointer; background:var(--hover); }
+.c5-entrega-capa:disabled { cursor:default; }
+.c5-entrega-capa-in { display:block; width:100%; height:100%; overflow:hidden; pointer-events:none; }
+.c5-entrega-capa-in > * { opacity:0; transition:opacity var(--dur-3) ease; }
+.c5-entrega-capa-in.c5-pronta > * { opacity:1; }
+.c5-entrega-capa-in iframe { display:block; border:0; background:#fff; transform-origin:0 0; }
+.c5-entrega-capa-in img { display:block; width:100%; height:100%; object-fit:cover; object-position:top; }
+.c5-entrega-molde { display:block; width:100%; height:100%; opacity:1 !important; background:linear-gradient(100deg, transparent 30%, var(--borda) 50%, transparent 70%) 0 0 / 220% 100%; animation:c5-entrega-molde 1.4s linear infinite; }
+@keyframes c5-entrega-molde { to { background-position:-220% 0; } }
+.c5-entrega-inf { display:flex; align-items:center; gap:8px; padding:10px 10px 10px 14px; }
+.c5-entrega-inf .c5-txt { flex:1; min-width:0; }
+.c5-entrega-inf b { display:block; font-weight:500; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.c5-entrega-inf small { display:block; font-size:13px; color:var(--tx3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.c5-entrega-inf .c5-arq-nota { white-space:normal; }
+.c5-entrega-nova { animation:c5-entrega-entra 520ms cubic-bezier(.22,1,.36,1) both; }
+@keyframes c5-entrega-entra { from { opacity:0; max-height:0; transform:translateY(10px); } to { opacity:1; max-height:340px; transform:none; } }
+.c5-base.c5-pe .c5-acoes { margin-left:-6px; }
+.c5-pe-resumo { margin-left:auto; display:inline-flex; align-items:center; gap:4px; min-height:28px; padding:0 4px; border-radius:var(--r-sm); font-size:12.5px; color:var(--tx3); text-align:right; transition:color var(--dur-1) ease; }
+.c5-pe-resumo:hover { color:var(--tx2); }
+.c5-pe-resumo:focus-visible { outline:2px solid var(--borda2); outline-offset:2px; }
+.c5-pe-resumo .c5-ic { flex:none; transition:transform var(--dur-2) ease; }
+.c5-pe-resumo[aria-expanded="true"] .c5-ic { transform:rotate(180deg); }
+.c5-pe-det { display:flex; flex-direction:column; align-items:flex-start; gap:8px; }
+.c5-arq-pt { white-space:nowrap; }
+.c5-arq-pt .c5-arq-link { margin-right:0; }
+.c5-atv-vezes { font-size:12px; color:var(--tx3); }
+.c5-folha-visor.c5-folha-texto { display:block; overflow:auto; padding:20px 24px; }
+.c5-folha-texto pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font:13.5px/1.6 var(--mono, ui-monospace, monospace); color:var(--tx); }
+@media (prefers-reduced-motion: reduce) { .c5-entrega-nova, .c5-entrega-molde { animation:none; } }

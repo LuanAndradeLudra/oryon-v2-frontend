@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { cn } from '@/lib/utils'
 import type { DecisaoDaPessoa, PreviaDaAcao } from './api'
-import { acoesRegistradas, camposLegiveis, RISCO_EM_PORTUGUES, tituloDaAprovacao, tituloDoRegistro, type AprovacaoNaTela, type ResultadoDoItem } from './estado'
+import { acoesRegistradas, camposLegiveis, oQueLiDeFora, RISCO_EM_PORTUGUES, tituloDaAprovacao, tituloDoRegistro, type AprovacaoNaTela, type ResultadoDoItem } from './estado'
 import { IconeC5 } from './IconesDoCopiloto'
 import { Marca } from './Marca'
 import { lerKit, TITULO_DO_KIT } from './KitDaMarca'
@@ -47,7 +47,8 @@ function refDoPlano(a: AprovacaoNaTela, previas: PreviaDaAcao[]): RefDoPlano | n
 const PREPARA_EXECUCAO = 'preparar_execucao_do_plano'
 
 const Alerta = ({ children }: { children: string }) => <div className="c5-alerta-d"><IconeC5 nome="espera" /><span>{children}</span></div>
-const AlertaDeClientes = () => <Alerta>Nesta conversa eu li texto de fora da sua equipe (mensagens, páginas ou arquivos). Confira se o pedido veio mesmo de você.</Alerta>
+/** 26/12: o aviso saiu do topo da conversa e fica aqui, dizendo o que foi lido; sem a lista (conversa antiga), a frase geral. */
+const AlertaDeClientes = ({ leu }: { leu?: readonly string[] }) => <Alerta>{`Nesta conversa eu li ${leu?.length ? oQueLiDeFora(leu) : 'texto de fora da sua equipe (mensagens, páginas ou arquivos)'}. Confira se o pedido veio mesmo de você.`}</Alerta>
 function AlertaDeOrigem({ a }: { a: AprovacaoNaTela }) {
   if (!a.semOrigem.length) return null
   return <Alerta>{`Não achei de onde veio ${a.semOrigem.map((f) => `“${f.bruto}”`).join(', ')}: fui eu que escolhi. Confira antes de aprovar.`}</Alerta>
@@ -166,8 +167,10 @@ function Decidida({ a, previa, aoPedir, desfazerBloqueado }: { a: AprovacaoNaTel
   )
 }
 
-export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDecidir, aoPedir, desfazerBloqueado }: {
+export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDecidir, aoPedir, desfazerBloqueado, leuDeFora }: {
   a: AprovacaoNaTela
+  /** O que foi lido de fora nesta conversa (web, clientes, anexo, conversas). */
+  leuDeFora?: readonly string[]
   /** Sem ela (ainda não chegou), o cartão espera. */
   previa?: EstadoDaPrevia
   aoBuscarPrevia: () => void
@@ -230,7 +233,7 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
       <AutomacoesDaAcao automacoes={automacoesDoEvento} />
       {a.motivo === 'automacao' && <Alerta>Pedimos você porque isto dispara uma automação que fala com o paciente.</Alerta>}
       {problema && <p role="alert" className="c5-sem-previa">{problema}</p>}
-      {a.contaminada && <AlertaDeClientes />}
+      {a.contaminada && <AlertaDeClientes leu={leuDeFora} />}
       <AlertaDeOrigem a={a} />
       <details className="c5-tecnico">
         <summary>Ver os dados técnicos</summary>
@@ -277,8 +280,9 @@ function cuidadoNoLote(a: AprovacaoNaTela, previa: EstadoDaPrevia): string | nul
  * Várias mudanças esperando ao mesmo tempo: conferir cada uma, desmarcar as que não valem e decidir de uma vez.
  * As escolhas ficam fora (`escolhas`, por ação) para durar quando uma crítica toma a vez e o lote volta.
  */
-export function RevisaoEmLote({ abertas, previas, escolhas, aoEscolher, aoBuscarPrevia, aoDecidir, aoEnviar }: {
+export function RevisaoEmLote({ abertas, previas, escolhas, aoEscolher, aoBuscarPrevia, aoDecidir, aoEnviar, leuDeFora }: {
   abertas: AprovacaoNaTela[]
+  leuDeFora?: readonly string[]
   previas: Record<string, EstadoDaPrevia>
   /** Marcada ou não, por ação; a que falta entra pelo padrão e é gravada logo. */
   escolhas: Readonly<Record<string, boolean>>
@@ -324,7 +328,7 @@ export function RevisaoEmLote({ abertas, previas, escolhas, aoEscolher, aoBuscar
         <h4>{abertas.length} mudanças esperam a sua aprovação</h4>
         <p className="c5-efeito">Nada foi feito ainda. Desmarque o que não deve acontecer.</p>
       </div>
-      {abertas.some((a) => a.contaminada) && <AlertaDeClientes />}
+      {abertas.some((a) => a.contaminada) && <AlertaDeClientes leu={leuDeFora} />}
       <div className="c5-escolhas" role="group" aria-label="Mudanças">
         {itens.map(({ a, previa, hash }, i) => {
           const vistas = previa.fase === 'pronta' || previa.fase === 'incompleta' ? previa.previas : []
