@@ -305,12 +305,22 @@ export function FolhaDoArtefato({ versoes, indice, turno = null, aoTrocarVersao,
 
 /** As barras de rolagem quase invisíveis do Copiloto (23/12) também na página HTML aberta ao lado, sem mexer no resto dela. */
 const ROLAGEM_DO_VISOR = '<style>::-webkit-scrollbar{width:6px;height:6px;background:transparent}::-webkit-scrollbar-button{display:none;width:0;height:0}::-webkit-scrollbar-thumb{background-color:rgba(128,140,138,.28);border:2px solid transparent;background-clip:padding-box;border-radius:999px}::-webkit-scrollbar-thumb:hover{background-color:rgba(128,140,138,.5);border-width:1px}</style>'
-/** Depois do <head> (ou do <html>): antes do doctype, a página cairia no modo de compatibilidade. */
-export const comRolagemDoVisor = (html: string): string =>
-  /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + ROLAGEM_DO_VISOR)
-    : /<html[^>]*>/i.test(html) ? html.replace(/<html[^>]*>/i, (m) => m + ROLAGEM_DO_VISOR)
-      : /^\s*<!doctype[^>]*>/i.test(html) ? html.replace(/^\s*<!doctype[^>]*>/i, (m) => m + ROLAGEM_DO_VISOR)
-        : ROLAGEM_DO_VISOR + html
+/**
+ * O que a página da IA pode buscar fora: letras do Google e, na folha (que a pessoa abriu), bibliotecas dos dois
+ * distribuidores conhecidos. O resto não sai: uma imagem ou um `fetch` para outro endereço levaria dados da conversa.
+ */
+const LETRAS = "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; img-src data: blob:; media-src data: blob:"
+const COM_CODIGO = `${LETRAS}; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com`
+/**
+ * A página para um iframe isolado: a política e as barras de rolagem na frente de tudo, depois de um doctype nosso (sem
+ * ele, a página cairia no modo de compatibilidade). O leitor junta o doctype, o <html> e o <head> dela aos já abertos.
+ * Procurar o <head> no texto deixaria a página escapar com um <head> escrito num comentário.
+ */
+export const paginaIsolada = (html: string, comCodigo: boolean): string =>
+  `<!doctype html><meta http-equiv="Content-Security-Policy" content="${comCodigo ? COM_CODIGO : LETRAS}">${ROLAGEM_DO_VISOR}${html.replace(/^\uFEFF/, '')}`
+
+/** Acima disto o texto entra sem formatação: montar os blocos de um arquivo enorme prenderia a tela. */
+const MAIOR_TEXTO_FORMATADO = 200_000
 
 type CargaDoArquivo = { estado: 'carregando' } | { estado: 'erro' } | { estado: 'pronto'; url: string | null; html: string | null }
 
@@ -370,9 +380,9 @@ export function FolhaDoArquivo({ arquivo, versoes, aoTrocarVersao, obterBlob, ao
   } else if (carga.estado === 'erro') {
     corpo = <div className="c5-folha-aviso" role="alert"><span>Não consegui abrir o arquivo.</span><button type="button" className="c5-bt-sec" onClick={() => { setCarga({ estado: 'carregando' }); setTentativa((n) => n + 1) }}>Tentar de novo</button></div>
   } else if (visor.tipo === 'html') {
-    corpo = <div className="c5-folha-visor"><iframe title={arquivo.nome} sandbox="allow-scripts" srcDoc={comRolagemDoVisor(carga.html ?? '')} /></div>
+    corpo = <div className="c5-folha-visor"><iframe title={arquivo.nome} sandbox="allow-scripts" srcDoc={paginaIsolada(carga.html ?? '', true)} /></div>
   } else if (visor.tipo === 'texto') {
-    corpo = <div className="c5-folha-visor c5-folha-texto">{/\.md$/i.test(arquivo.nome) ? <TextoRico texto={carga.html ?? ''} /> : <pre>{carga.html ?? ''}</pre>}</div>
+    corpo = <div className="c5-folha-visor c5-folha-texto">{/\.md$/i.test(arquivo.nome) && (carga.html ?? '').length <= MAIOR_TEXTO_FORMATADO ? <TextoRico texto={carga.html ?? ''} /> : <pre>{carga.html ?? ''}</pre>}</div>
   } else if (pdfEmTelaCheia && carga.url) {
     const url = carga.url
     corpo = (

@@ -85,7 +85,7 @@ const CAMINHO_DE_SAIDA = /\/mnt\/session\/outputs\/[^\s`'"<>)\]*]+/g
  */
 const LINHA_DA_PASTA = /^[ \t]*(?:[-*][ \t]+)?(?:(?:os|o)[ \t]+)?arquivos?[ \t]+(?:(?:est[ãa]o|est[áa]|fica(?:m)?|salvos?|gerados?)[ \t]+)?em[ \t]+`?\/mnt\/session\/outputs\/?`?[ \t]*:?[ \t]*$\n?/gim
 /** No meio da frase ("o relatório está pronto em /mnt/session/outputs/"), sai só o "em <pasta>". */
-const EM_PASTA = /[ \t]*(?:em|na pasta)[ \t]+`?\/mnt\/session\/outputs\/?`?(?=[ \t.,;:!?)]|$)/gim
+const EM_PASTA = /[ \t]?(?:em|na pasta)[ \t]+`?\/mnt\/session\/outputs\/?`?(?=[ \t.,;:!?)]|$)/gim
 
 /** O endereço interno de um objeto (`[Ver a campanha](oryon://campanhas/<id>)`) não abre no chat: fica só o texto do link. */
 const LINK_INTERNO = /\[([^\]\n]{1,200})\]\(oryon:\/\/[^)\s]{0,300}\)/g

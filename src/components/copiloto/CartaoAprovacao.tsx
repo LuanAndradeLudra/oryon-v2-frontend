@@ -186,6 +186,7 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
   // A senha do Wi-Fi que a página entrega: só neste cartão, e daqui direto ao servidor.
   const [wifi, setWifi] = useState<Record<string, Wifi>>({})
   const [wifiFalhou, setWifiFalhou] = useState(false)
+  const [paginasVistas, setPaginasVistas] = useState<ReadonlySet<string>>(new Set())
   const cartao = useRef<HTMLElement>(null)
   const agora = useAgora()
   const armado = useBotaoArmado(previa.fase === 'pronta' ? `${a.acaoId} ${previa.hash}` : null, cartao)
@@ -200,6 +201,8 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
   }
   const esperamWifi = pedemWifi(previa.fase === 'pronta' ? previa.previas : [])
   const faltaWifi = esperamWifi.some((id) => !wifiCompleto(wifi[id]))
+  /** Ninguém publica o que não viu: a página ainda abre, ou não abriu. */
+  const faltaVer = previa.fase === 'pronta' && previa.previas.some((p) => { const pg = lerPagina(p.pagina); return pg !== null && !paginasVistas.has(pg.arquivoId) })
   /** Sem o Wi-Fi guardado, a página iria ao ar sem a senha: a aprovação só sai depois dele. */
   const aprovar = async (hash: string) => {
     if (esperamWifi.length) {
@@ -209,7 +212,7 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
     }
     await decidir('principal', { aprovar: true, previa: hash })
   }
-  const doWifi = { valores: wifi, aoMudar: (id: string, w: Wifi) => { setWifiFalhou(false); setWifi((x) => ({ ...x, [id]: w })) }, travado: enviando !== null }
+  const doWifi = { valores: wifi, aoMudar: (id: string, w: Wifi) => { setWifiFalhou(false); setWifi((x) => ({ ...x, [id]: w })) }, travado: enviando !== null, aoVer: (id: string) => setPaginasVistas((x) => (x.has(id) ? x : new Set([...x, id]))) }
   // O botão some ao carregar de novo: o foco fica no cartão, e não perdido na página.
   const buscarDeNovo = () => { cartao.current?.focus(); aoBuscarPrevia() }
   const previas = previa.fase === 'pronta' || previa.fase === 'incompleta' ? previa.previas : []
@@ -257,12 +260,12 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
         <pre>{JSON.stringify(a.entrada, null, 2)}</pre>
       </details>
       <div className="c5-acoes-d">
-        {previa.fase === 'pronta' && !semListaDoPlano && lista !== 'mudou' && <button type="button" className={cn('c5-bt-pri', enviando === 'principal' && 'c5-carregando')} disabled={Boolean(enviando) || !armado || listaNaoVale || faltaWifi} onClick={() => void aprovar(previa.hash)}>{varias ? `${padrao.botao} as ${previas.length}` : lerPagina(previas[0]?.pagina) ? 'Publicar' : padrao.botao}</button>}
+        {previa.fase === 'pronta' && !semListaDoPlano && lista !== 'mudou' && <button type="button" className={cn('c5-bt-pri', enviando === 'principal' && 'c5-carregando')} disabled={Boolean(enviando) || !armado || listaNaoVale || faltaWifi || faltaVer} onClick={() => void aprovar(previa.hash)}>{varias ? `${padrao.botao} as ${previas.length}` : lerPagina(previas[0]?.pagina) ? 'Publicar' : padrao.botao}</button>}
         {previa.fase === 'pronta' && executaPlano && (semListaDoPlano || lista === 'mudou') && <button type="button" className={cn('c5-bt-pri', enviando === 'principal' && 'c5-carregando')} disabled={Boolean(enviando)} onClick={() => void decidir('principal', { aprovar: false, motivo: lista === 'mudou' ? MOTIVO_DO_PLANO_MUDOU : PREPARAR_DE_NOVO })}>Preparar de novo</button>}
         {previa.fase === 'incompleta' && <button type="button" className={cn('c5-bt-pri', enviando === 'principal' && 'c5-carregando')} disabled={Boolean(enviando)} onClick={() => void decidir('principal', { aprovar: false, motivo: PREPARAR_DE_NOVO })}>Preparar de novo</button>}
         {previa.fase === 'erro' && <button type="button" className="c5-bt-pri" disabled={Boolean(enviando)} onClick={buscarDeNovo}>Tentar de novo</button>}
         <button type="button" className="c5-bt-sec" disabled={Boolean(enviando)} onClick={() => void decidir('recusar', { aprovar: false })}>Recusar</button>
-        <span className="c5-rodape-d">{faltaWifi ? 'Preencha a rede e a senha do Wi-Fi para publicar.' : 'Ou diga na caixa o que fazer de diferente.'}</span>
+        <span className="c5-rodape-d">{faltaVer ? 'Dá para publicar assim que a página aparecer aqui.' : faltaWifi ? 'Preencha a rede e a senha do Wi-Fi para publicar.' : 'Ou diga na caixa o que fazer de diferente.'}</span>
       </div>
     </section>
   )

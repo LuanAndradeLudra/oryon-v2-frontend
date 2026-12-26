@@ -21,9 +21,11 @@ const THUMBNAIL_WIDTH_PX = 400
  * chegar, exatamente como já funcionava antes desta feature.
  */
 export async function renderPdfThumbnail(file: File): Promise<string | null> {
+  let tarefa: ReturnType<typeof pdfjsLib.getDocument> | null = null
   try {
     const buffer = await file.arrayBuffer()
-    const pdf = await pdfjsLib.getDocument({ data: buffer }).promise
+    tarefa = pdfjsLib.getDocument({ data: buffer })
+    const pdf = await tarefa.promise
     const page = await pdf.getPage(1)
 
     const baseViewport = page.getViewport({ scale: 1 })
@@ -40,5 +42,8 @@ export async function renderPdfThumbnail(file: File): Promise<string | null> {
     return canvas.toDataURL('image/png')
   } catch {
     return null
+  } finally {
+    // Cada documento abre um processo no navegador: sem fechar, uma conversa com muitos PDFs os acumula.
+    void tarefa?.destroy?.().catch(() => {})
   }
 }

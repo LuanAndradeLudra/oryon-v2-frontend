@@ -17,9 +17,11 @@ export interface WifiDoCartao {
   valores: Readonly<Record<string, Wifi>>
   aoMudar: (arquivoId: string, w: Wifi) => void
   travado: boolean
+  /** A página apareceu no cartão: só então ela pode ser aprovada. */
+  aoVer: (arquivoId: string) => void
 }
 
-function ComoVaiFicar({ arquivoId }: { arquivoId: string }) {
+function ComoVaiFicar({ arquivoId, aoVer }: { arquivoId: string; aoVer?: (arquivoId: string) => void }) {
   const [html, setHtml] = useState<string | null>(null)
   const [erro, setErro] = useState(false)
   const [inteira, setInteira] = useState(false)
@@ -29,6 +31,7 @@ function ComoVaiFicar({ arquivoId }: { arquivoId: string }) {
     paginasApi.previa(arquivoId).then((h) => { if (vale) setHtml(h) }, () => { if (vale) setErro(true) })
     return () => { vale = false }
   }, [arquivoId, vez])
+  useEffect(() => { if (html !== null) aoVer?.(arquivoId) }, [aoVer, arquivoId, html])
   if (erro) return <div className="c5-sem-previa"><span>Não consegui mostrar a página agora.</span><button type="button" className="c5-bt-sec" onClick={() => { setErro(false); setVez((x) => x + 1) }}>Tentar de novo</button></div>
   return (
     <div className={cn('c5-pagina-previa', inteira && 'c5-inteira')} aria-busy={html === null}>
@@ -62,7 +65,7 @@ export function PaginaNaPrevia({ pagina, wifi }: { pagina: unknown; wifi?: WifiD
   if (!p) return null
   return (
     <>
-      <ComoVaiFicar arquivoId={p.arquivoId} />
+      <ComoVaiFicar arquivoId={p.arquivoId} aoVer={wifi?.aoVer} />
       {p.wifi === 'pedir' && wifi && <CamposDoWifi arquivoId={p.arquivoId} wifi={wifi} />}
     </>
   )

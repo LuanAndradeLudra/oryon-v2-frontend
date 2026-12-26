@@ -63,6 +63,14 @@ describe('publicar uma página, no cartão', () => {
     expect(decidir).toHaveBeenCalledWith({ aprovar: true, previa: 'h1' })
   })
 
+  it('ninguém publica o que não viu: espera a página abrir, e se ela não abre, não publica', async () => {
+    http.get.mockRejectedValueOnce(new Error('fora'))
+    cartao({ arquivoId: ID, nova: true, wifi: null })
+    expect(publicar().disabled).toBe(true)
+    fireEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }))
+    await waitFor(() => expect(publicar().disabled).toBe(false))
+  })
+
   it('se a senha não for guardada, avisa e não aprova', async () => {
     http.put.mockRejectedValue(new Error('fora'))
     cartao({ arquivoId: ID, nova: true, wifi: 'pedir' })

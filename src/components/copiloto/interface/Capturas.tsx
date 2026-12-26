@@ -54,7 +54,7 @@ export function Capturas({ p }: { p: Props }) {
           <figure key={i}>
             <figcaption>{x.legenda && <b>{x.legenda}</b>}{versao !== null && <span>versão {versao}</span>}</figcaption>
             {x.a
-              ? <button type="button" className="c5-ui-captura" disabled={!abrir} onClick={() => abrir?.(x.a!)} aria-label={`Abrir ${x.a.nome}${versao !== null ? `, versão ${versao}` : ''}`}>{obter && <CapaDaEntrega a={x.a} obter={obter} altura={ALTURA} />}</button>
+              ? <button type="button" className="c5-ui-captura" disabled={!abrir} onClick={() => abrir?.(x.a!)} aria-label={`Abrir ${x.a.nome}${versao !== null ? `, versão ${versao}` : ''}`}>{obter && <CapaDaEntrega key={x.a.id} a={x.a} obter={obter} altura={ALTURA} />}</button>
               : <span className="c5-ui-captura" data-vazia="">{x.vindo ? <span className="c5-entrega-molde" /> : <small><bdi>{x.nome}</bdi> não está nesta conversa</small>}</span>}
             {x.detalhe && <p className="c5-ui-sub">{x.detalhe}</p>}
           </figure>

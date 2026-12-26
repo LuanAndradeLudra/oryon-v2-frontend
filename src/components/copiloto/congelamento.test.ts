@@ -32,7 +32,7 @@ function rodarComPrazo<T>(corpo: string, dados: unknown, prazoMs: number): Promi
       // external: entram vazios (este teste mede o texto do chat, não o desenho).
       loader: { '.css': 'empty' },
       plugins: [{ name: 'texto-cru-vazio', setup(b) {
-        b.onResolve({ filter: /[?]raw$/ }, (a) => ({ path: a.path, namespace: 'cru' }))
+        b.onResolve({ filter: /[?](raw|url)$/ }, (a) => ({ path: a.path, namespace: 'cru' }))
         b.onLoad({ filter: /.*/, namespace: 'cru' }, () => ({ contents: '', loader: 'text' }))
       } }],
       define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{"MODE":"test"}' },
