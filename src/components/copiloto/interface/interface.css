@@ -462,6 +462,15 @@
 .c5-ui-marcar small { display:block; font-size:var(--ui-l2); color:var(--tx3); }
 
 @container c5-ui (max-width:520px) {
+  /* A paleta no celular (medição de 26/12: ela tinha de 490 a 630 px de altura): amostras pequenas lado a lado, com o nome e o
+     código; o uso de cada cor abre ao tocar. */
+  .c5-ui-cores { grid-template-columns:repeat(auto-fill, minmax(56px, 1fr)); }
+  .c5-ui-cores button { padding:0; border:0; background:none; }
+  .c5-ui-cores i { height:auto; aspect-ratio:1; margin-bottom:var(--ui-e2); }
+  .c5-ui-cores button[aria-expanded="true"] i { outline:2px solid var(--ui-d1); outline-offset:1px; }
+  .c5-ui-cores b, .c5-ui-cores code { padding:0; }
+  .c5-ui-cores b { font-size:var(--ui-l1); line-height:1.25; }
+  .c5-ui-cores small { display:none; }
   .c5 .c5-ui-tabela .c5-ui-criterios th, .c5 .c5-ui-tabela .c5-ui-criterios td { padding:var(--ui-e3) var(--ui-e3); }
   /* A composição livre se reorganiza: a linha quebra, e a grade fica com as colunas que cabem. */
   .c5-ui-grade { grid-template-columns:repeat(auto-fit, minmax(min(100%, 130px), 1fr)); }

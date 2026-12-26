@@ -59,7 +59,7 @@ export function PaletaDeCores({ p }: { p: Props }) {
       ))}</ul>}
       {fontes.length > 0 && <ul className="c5-ui-letras" aria-label="Fontes">{fontes.map((f, i) => <Letra key={i} nome={f.nome} uso={f.uso} />)}</ul>}
       <Dobra>{x && (
-        <Detalhe titulo={x.nome ? `${x.nome}: ${x.cor}` : x.cor} pedido={x.pedido}>
+        <Detalhe titulo={x.nome ? `${x.nome}: ${x.cor}` : x.cor} texto={[x.uso, x.parte !== null && `${fmt(x.parte, 'porcento')} da tela`].filter(Boolean).join(', ') || undefined} pedido={x.pedido}>
           <div className="c5-ui-contraste" aria-hidden="true">{['#ffffff', '#000000'].map((t) => <span key={t} style={{ ...css({ '--amostra': x.cor }), color: t }}>Texto</span>)}</div>
           <p>{(['#ffffff', '#000000'] as const).map((t, i) => { const k = contraste(x.cor, t); return `${i ? 'Preto' : 'Branco'} em cima: ${RAZAO.format(k)} para 1, ${serve(k)}` }).join('. ')}.</p>
           <Comandos><Comando aoClicar={() => copiar(x.cor)}>Copiar código</Comando></Comandos>
