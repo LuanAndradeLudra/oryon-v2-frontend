@@ -24,6 +24,7 @@ import { CartaoDaEntrega, MoldeDaEntrega, saidasEmEscrita, separarEntregas } fro
 import { AnexoEmMiniatura } from './AnexoEmMiniatura'
 import { ArquivosDaConversa, ArquivosDoTurno } from './NomeDeArquivo'
 import { resumoDaInternet } from './atividadeWeb'
+import { PaginasDaResposta } from './PaginaPublicada'
 import { ParteDaResposta } from './ParteDaResposta'
 import { partesDaResposta } from './partesDaResposta'
 import { CartaoDoFormulario, type ChamarDoFormulario } from './Formulario'
@@ -345,6 +346,8 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
           }} />
         ))}
         </ArquivosDoTurno.Provider>
+
+        {t.fim && <PaginasDaResposta texto={resposta.map((m) => m.texto).join('\n')} />}
 
         {(t.navegacoes ?? []).map((n) => <CartaoDeNavegacao key={n.usoId} n={n} />)}
         {t.web && !emAndamento && !ultimaResposta && <BotaoDasFontes a={t.web} aberta={atividadeAberta} aoAbrir={() => acoes.abrirAtividade?.(t.seq)} />}

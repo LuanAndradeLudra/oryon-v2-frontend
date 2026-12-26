@@ -8,6 +8,7 @@ import { Fragment, useState } from 'react'
 import type { AutomacoesDaEscrita, PreviaDaAcao } from './api'
 import { IconeC5 } from './IconesDoCopiloto'
 import { KitDaMarca, lerKit } from './KitDaMarca'
+import { PaginaNaPrevia, type WifiDoCartao } from './PaginaPublicada'
 
 /** Um valor; a cor (#RRGGBB) ganha a amostra ao lado. */
 export function Valor({ valor }: { valor: string }) {
@@ -117,7 +118,7 @@ export function AutomacoesDaAcao({ automacoes }: { automacoes: AutomacoesDaEscri
 const ROTULOS_DO_KIT = new Set(['Cores', 'Fonte', 'Logo'])
 const ATENCAO = 'Atenção'
 
-export function DetalhesDaPrevia({ p }: { p: PreviaDaAcao }) {
+export function DetalhesDaPrevia({ p, wifi }: { p: PreviaDaAcao; wifi?: WifiDoCartao }) {
   const kit = lerKit(p.kit)
   const atencao = p.campos.find((c) => c.rotulo === ATENCAO)?.valor ?? ''
   const campos = kit ? p.campos.filter((c) => c.rotulo !== ATENCAO) : p.campos
@@ -126,6 +127,7 @@ export function DetalhesDaPrevia({ p }: { p: PreviaDaAcao }) {
   return (
     <>
       {kit && <KitDaMarca kit={kit} atencao={atencao} />}
+      <PaginaNaPrevia pagina={p.pagina} wifi={wifi} />
       {temLinhas && (
         <dl className="c5-detalhes">
           {p.alvo && <div className="c5-det"><dt>Em quem ou em quê</dt><dd><bdi>{p.alvo}</bdi></dd></div>}
@@ -143,14 +145,14 @@ export function DetalhesDaPrevia({ p }: { p: PreviaDaAcao }) {
 }
 
 /** Várias ações numa aprovação só: todas, uma a uma. */
-export function ListaDePrevias({ previas }: { previas: PreviaDaAcao[] }) {
+export function ListaDePrevias({ previas, wifi }: { previas: PreviaDaAcao[]; wifi?: WifiDoCartao }) {
   return (
     <ol className="c5-previas" aria-label="Ações">
       {previas.map((p, i) => (
         <li key={i}>
           <h5>{i + 1}. <bdi>{p.titulo}</bdi></h5>
           <p className="c5-efeito"><bdi>{p.efeito}</bdi></p>
-          <DetalhesDaPrevia p={p} />
+          <DetalhesDaPrevia p={p} wifi={wifi} />
         </li>
       ))}
     </ol>

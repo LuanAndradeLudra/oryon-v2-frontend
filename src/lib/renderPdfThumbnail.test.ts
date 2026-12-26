@@ -58,6 +58,9 @@ describe('renderPdfThumbnail', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as never)
     vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(fakeDataUrl)
 
+    const destroy = vi.fn(() => Promise.resolve())
+    vi.mocked(getDocument).mockReturnValue({ ...vi.mocked(getDocument)(new Uint8Array()), destroy } as never)
     await expect(renderPdfThumbnail(makeFile())).resolves.toBe(fakeDataUrl)
+    expect(destroy).toHaveBeenCalledTimes(1) // o processo do PDF fecha
   })
 })

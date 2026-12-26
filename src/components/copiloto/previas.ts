@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { copilotoApi, lerAutomacoes, type PreviaDaAcao } from './api'
+import { lerPagina } from './paginas'
 
 export type EstadoDaPrevia =
   | { fase: 'carregando' }
@@ -42,6 +43,8 @@ function ehPrevia(v: unknown): v is PreviaDaAcao {
       && (itens.lista === undefined || itens.lista === null || todos(itens.lista, (x) => ehTexto(x.nome) && ehTextoOuNulo(x.detalhe)))))
     // As regras entram no hash: torta, a pessoa aprovaria sem ver a regra que a ação respeita.
     && (p.regras === undefined || p.regras === null || todos(p.regras, (r) => temTexto(r.texto) && r.respeitada === true))
+    // Sem saber qual é a página, a pessoa publicaria sem ver.
+    && (p.pagina === undefined || p.pagina === null || lerPagina(p.pagina) !== null)
     // Automações tortas tiram o botão de aprovar, como no gateway: a pessoa aprovaria sem saber o que dispara.
     && (p.automacoes === undefined || p.automacoes === null || lerAutomacoes(p.automacoes) !== null)
 }

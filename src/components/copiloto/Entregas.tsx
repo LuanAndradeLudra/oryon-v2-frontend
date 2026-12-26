@@ -2,13 +2,13 @@
 //
 // O arquivo do turno que tem prévia (página, PDF ou imagem) aparece antes do texto, com a capa
 // de verdade e "Abrir" como ação principal; "Baixar" vira ícone. Os demais ficam na lista do fim.
-// A página HTML é desenhada na largura de um celular, num iframe isolado (srcdoc, sandbox só
-// com scripts, sem acesso à sessão) e encolhida até caber na capa.
+// A página HTML é desenhada na largura de um celular, num iframe isolado, e encolhida até caber na capa. A capa aparece
+// sem ninguém pedir: o código da página não roda nela, e nada é buscado fora.
 
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { tamanhoLegivel } from './anexosNaCaixa'
-import { comRolagemDoVisor } from './Artefatos'
+import { paginaIsolada } from './Artefatos'
 import { NOME_DO_VISUALIZADOR, visualizadorDoArquivo, type ArquivoDoCopiloto } from './arquivosGerados'
 import { IconeC5 } from './IconesDoCopiloto'
 import { Marca } from './Marca'
@@ -87,7 +87,7 @@ export function CapaDaEntrega({ a, obter, altura = ALTURA_DA_CAPA }: { a: Arquiv
     <span ref={ref} className={cn('c5-entrega-capa-in', capa && 'c5-pronta')} aria-hidden>
       {!capa ? <span className="c5-entrega-molde" />
         : 'html' in capa
-          ? <iframe title="" tabIndex={-1} scrolling="no" sandbox="allow-scripts" srcDoc={comRolagemDoVisor(capa.html)} style={{ width: LARGURA_DA_PAGINA, height: Math.ceil(altura / escala), transform: `scale(${escala})` }} />
+          ? <iframe title="" tabIndex={-1} scrolling="no" sandbox="" srcDoc={paginaIsolada(capa.html, false)} style={{ width: LARGURA_DA_PAGINA, height: Math.ceil(altura / escala), transform: `scale(${escala})` }} />
           : <img src={capa.url} alt="" />}
     </span>
   )

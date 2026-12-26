@@ -75,6 +75,8 @@ export interface PreviaDaAcao {
   plano?: unknown
   /** Onda 6, §3.4: a prévia do desfazer, item a item (lida por `lerPreviaDoDesfazer`; ausente no backend de antes). */
   desfazer?: unknown
+  /** 26/12: só na publicação de uma página (lido por `lerPagina`). */
+  pagina?: unknown
 }
 
 /** Aprovar exige o hash da prévia que a pessoa viu; recusar, não. */
