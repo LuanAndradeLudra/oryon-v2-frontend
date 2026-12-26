@@ -71,7 +71,7 @@ describe('Memória nas Configurações', () => {
     abrir()
     await screen.findByRole('article', { name: 'Desconto' })
     expect(doItem('Desconto').getByText('Esperando a sua decisão em Esperando você')).toBeTruthy()
-    expect(doItem('Desconto').getByText(/em que li mensagens de clientes/)).toBeTruthy()
+    expect(doItem('Desconto').getByText(/em que li texto de fora da sua equipe/)).toBeTruthy()
     expect(doItem('Desconto').queryByRole('button', { name: 'Corrigir' })).toBeNull()
     expect(doItem('Plantão').getByText('Vale até 31/12/2026')).toBeTruthy()
   })

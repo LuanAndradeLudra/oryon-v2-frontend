@@ -56,7 +56,7 @@ describe('o painel de ambiente', () => {
     expect(within(autonomia).getAllByRole('radio').map((b) => b.getAttribute('aria-label'))).toEqual(['Planejar', 'Perguntar', 'Baixo risco', 'Automático'])
     fireEvent.click(within(autonomia).getByRole('radio', { name: 'Planejar' }))
     expect(ajustar).toHaveBeenLastCalledWith({ modo: 'planejar' })
-    expect(screen.getByText(/Leu mensagens de clientes/)).toBeTruthy()
+    expect(screen.getByText(/Leu texto de fora da sua equipe/)).toBeTruthy()
     expect(screen.getByText('0,4%')).toBeTruthy()
 
     // Memória: os itens à vista, com o selo de quem não coube; a arquivada não entra.

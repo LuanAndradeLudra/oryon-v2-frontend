@@ -545,8 +545,8 @@
 /* A proposta para aprovar (24/12): o texto em Markdown, com rolagem própria quando é longo. */
 .c5-proposta-texto { font-size:14px; line-height:1.6; max-height:420px; overflow:auto; padding-right:4px; display:flex; flex-direction:column; gap:8px; }
 .c5-proposta-texto > * { flex:none; }
-.c5-proposta-texto :is(h1,h2,h3,h4) { font-size:14px; font-weight:600; margin:6px 0 0; }
-.c5-proposta-texto :is(ul,ol) { margin:0; padding-left:20px; }
+.c5-proposta-texto h1, .c5-proposta-texto h2, .c5-proposta-texto h3, .c5-proposta-texto h4 { font-size:14px; font-weight:600; margin:6px 0 0; }
+.c5-proposta-texto ul, .c5-proposta-texto ol { margin:0; padding-left:20px; }
 .c5-proposta-texto table { font-size:13px; }
 .c5-cartao-proposta textarea.c5-campo-livre { resize:vertical; min-height:72px; }
 /* Editar o pedido, versões e ramo */

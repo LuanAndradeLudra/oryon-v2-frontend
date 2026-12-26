@@ -80,6 +80,8 @@ describe('na conversa', () => {
   it('debaixo da resposta: quanto o pedido usou da franquia', async () => {
     const g = abrir()
     await g.emitir(['turno', { pedido: 'Como foi hoje?' }], ['mensagem', { texto: 'Bem.' }], ['fim_turno', { motivo: 'end_turn', consumo: { pctDoTurno: 0.04, usadoPct: 30, cobrado: true } }])
+    // 26/12: o consumo fica no rodapé de uma linha e a frase inteira abre por ele.
+    fireEvent.click(await screen.findByTitle('De onde veio e quanto usou'))
     expect(await screen.findByText('Este pedido usou menos de 0,1% da franquia do mês')).toBeTruthy()
   })
 

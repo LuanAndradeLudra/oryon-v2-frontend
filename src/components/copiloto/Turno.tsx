@@ -296,7 +296,9 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   // 26/12: o rodapé em uma linha; o que não é alerta abre por ela.
   const [peAberto, setPeAberto] = useState(false)
   const nFontes = fontesNoResumo(t)
-  const resumoDoPe = [nFontes ? (nFontes === 1 ? '1 fonte' : `${nFontes} fontes`) : null, t.web ? resumoDaInternet(t.web) : null, t.consumo?.cobrado ? `${pctLegivel(t.consumo.pctDoTurno)} da franquia` : null].filter(Boolean).join(' · ')
+  // Conferido sem lista de fontes: o rodapé ainda precisa de um jeito de abrir o detalhe.
+  const conferiu = t.conferencia?.estado === 'conferida' && t.conferencia.conferidos > 0
+  const resumoDoPe = [nFontes ? (nFontes === 1 ? '1 fonte' : `${nFontes} fontes`) : conferiu ? 'números conferidos' : null, t.web ? resumoDaInternet(t.web) : null, t.consumo?.cobrado ? `${pctLegivel(t.consumo.pctDoTurno)} da franquia` : null].filter(Boolean).join(' · ')
 
   return (
     <FontesDoTurno.Provider value={{ porCodigo: fontesPorCodigo(t.conferencia?.fontes), conhecidos: codigosDasFontes(t.conferencia?.fontes) }}>
