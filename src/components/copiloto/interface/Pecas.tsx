@@ -110,6 +110,18 @@ function Criterios({ p }: { p: Props }) {
 }
 
 /** Os passos. Com `marcar`, viram lista de tarefas: o que a pessoa marca continua marcado quando ela volta. */
+/**
+ * "1) Ligue… 2) Confirme… 3) Anote…" num parágrafo só (bateria de 25/12, no celular): vira uma ação por linha. Só com a
+ * numeração começando em 1 e seguida, para não cortar um "2) " que é parte da frase.
+ */
+function acoesDoDetalhe(texto: string): string[] | null {
+  const marcas = [...texto.matchAll(/(?:^|\s)(\d{1,2})[).]\s+/g)]
+  if (marcas.length < 2 || marcas.some((m, i) => Number(m[1]) !== i + 1)) return null
+  const partes = marcas.map((m, i) => texto.slice(m.index! + m[0].length, marcas[i + 1]?.index ?? texto.length).trim().replace(/[;,]$/, ''))
+  const antes = texto.slice(0, marcas[0].index).trim()
+  return partes.every(Boolean) ? (antes ? [antes, ...partes] : partes) : null
+}
+
 function Passos({ p }: { p: Props }) {
   const { pedir, marcas, marcar } = useContext(DaInterface)
   const ref = useDeslizar<HTMLOListElement>()
@@ -121,6 +133,7 @@ function Passos({ p }: { p: Props }) {
       {p.marcar === true && <div className="c5-ui-andamento"><span className="c5-num">{feitos} de {d.length} feitos</span><div className="c5-ui-regua" aria-hidden="true"><i style={css({ '--p': `${(feitos / (d.length || 1)) * 100}%` })} /></div></div>}
       <ol ref={ref} className="c5-ui-passos">{d.map((x, i) => {
         const feito = p.marcar === true && marcas[chave(x, i)] === true
+        const acoes = acoesDoDetalhe(str(x.detalhe))
         return (
           <li key={i} data-feito={feito || undefined}>
             {p.marcar === true
@@ -129,7 +142,8 @@ function Passos({ p }: { p: Props }) {
             <div>
               {x.quando !== undefined && <span className="c5-ui-rot">{str(x.quando)}</span>}
               <b>{str(x.titulo)}</b>
-              {str(x.detalhe) && <p className="c5-ui-sub">{emLinha(str(x.detalhe), 'd')}</p>}
+              {acoes ? <ul className="c5-ui-sub c5-ui-acoes">{acoes.map((a, j) => <li key={j}>{emLinha(a, `d${j}`)}</li>)}</ul>
+                : str(x.detalhe) && <p className="c5-ui-sub">{emLinha(str(x.detalhe), 'd')}</p>}
               {str(x.ganho) && <p className="c5-ui-sub c5-ui-bom">{str(x.ganho)}</p>}
               {/* Embaixo do passo, dizendo a ação: na coluna da direita, o rótulo inteiro espremeria o texto. */}
               {telaDe(x.abrir) ? <Abrir rota={telaDe(x.abrir)!} className="c5-ui-acao">{abrirTela(x.abrir)}</Abrir>
@@ -435,7 +449,8 @@ function Moldura({ n, fonte, aviso, children }: { n: Exclude<Peca, { m: string }
   return (
     <section ref={painel} className={cn('c5-ui-painel', dentro && 'c5-ui-raso')} aria-labelledby={titulo ? id : undefined}>
       {(titulo || sub || selo || menu) && (
-        <header>
+        // Sem título (bateria de 25/12, o medidor): só o menu, no canto, sem abrir uma faixa vazia em cima da peça.
+        <header className={!titulo && !sub && !selo ? 'c5-ui-so-menu' : undefined}>
           <div>{titulo && <h4 id={id}><bdi>{titulo}</bdi></h4>}{sub && <p><bdi>{sub}</bdi></p>}</div>
           {selo}
           {menu && <MenuDaPeca n={n} titulo={titulo} fonte={fonte} painel={painel} aoAmpliar={ampliada ? undefined : () => setAmpliar(true)} />}

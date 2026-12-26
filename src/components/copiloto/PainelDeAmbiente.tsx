@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 import { copilotoApi, type EstadoDaFranquia, type ItemDeMemoria, type MemoriaDoCopiloto, type ModoDaConversa, type NivelDaConversa, type PerfilDoCopiloto, type ResumoDaConversa } from './api'
 import { MolduraDaFolha } from './Artefatos'
 import type { SecaoDasConfiguracoes } from './ConfiguracoesDoCopiloto'
-import type { EstadoDaConversa } from './estado'
+import { oQueLiDeFora, type EstadoDaConversa } from './estado'
 import { MODOS, NIVEIS, useModos } from './opcoes'
 import { IconeDoSite } from './PainelDeAtividade'
 import { regrasDaEmpresaApi, type RegrasDaEmpresa } from './regrasDaEmpresa'
@@ -203,7 +203,7 @@ export function PainelDeAmbiente({ estado, nivel, modo, franquia, paraVoce = 0, 
         <Bloco rotulo="Autonomia">
           <Regua rotulo="Autonomia" opcoes={opcoesDeModo} atual={modo} aoEscolher={aoAjustar ? (v) => aoAjustar({ modo: v }) : undefined} />
           {modoAtual && <p className="c5-amb-dica"><b>{CURTO_DO_MODO[modoAtual.valor] ?? modoAtual.nome}</b> · {modoAtual.resultado}</p>}
-          {estado.contaminada && <p className="c5-amb-aviso"><Lock size={13} strokeWidth={1.6} aria-hidden />Leu mensagens de clientes: mudanças de risco alto esperam você.</p>}
+          {estado.contaminada && <p className="c5-amb-aviso"><Lock size={13} strokeWidth={1.6} aria-hidden />Leu {oQueLiDeFora(estado.leuDeFora ?? [])}: mudanças de risco alto esperam você.</p>}
         </Bloco>
 
         {franquia && Number.isFinite(franquia.usadoPct) && (

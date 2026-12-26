@@ -45,12 +45,14 @@ export function OrigemDosNumeros({ t }: { t: TurnoNaTela }) {
   const ressalva = c?.estado === 'com_ressalva'
   const sentido = c?.sentido ?? []
   const achados = c?.achados ?? []
-  if (!fontes && !passou && !ressalva && !sentido.length && !achados.length) return null
+  const estimados = c?.estimados ?? []
+  if (!fontes && !passou && !ressalva && !sentido.length && !achados.length && !estimados.length) return null
   return (
     <div className={cn('c5-origem', ressalva && 'c5-ressalva')}>
       {(passou || ressalva) && <IconeC5 nome={passou ? 'conferido' : 'espera'} tamanho={14} />}
       <span>
         {passou && <span className="c5-linha-o">Conferi {c.conferidos} {c.conferidos === 1 ? 'número' : 'números'} com os dados lidos.</span>}
+        {estimados.length > 0 && <span className="c5-linha-o">{estimados.length === 1 ? 'É estimativa, com a suposição dita no texto' : 'São estimativas, com a suposição dita no texto'}: {entreAspas(estimados)}.</span>}
         {ressalva && <span className="c5-linha-o">{[c.semFonte.length ? `Não achei de onde ${c.semFonte.length === 1 ? 'veio' : 'vieram'} ${entreAspas(c.semFonte)}.` : sentido.length || achados.length ? '' : 'Parte dos números ficou sem origem nos dados lidos.', 'Confira antes de usar.'].filter(Boolean).join(' ')}</span>}
         {/* A conferência por código (auditoria de 22/12) entra na mesma lista do conferente: o que ficou, e o certo quando se sabe. */}
         {(sentido.length > 0 || achados.length > 0) && (

@@ -47,7 +47,7 @@ function refDoPlano(a: AprovacaoNaTela, previas: PreviaDaAcao[]): RefDoPlano | n
 const PREPARA_EXECUCAO = 'preparar_execucao_do_plano'
 
 const Alerta = ({ children }: { children: string }) => <div className="c5-alerta-d"><IconeC5 nome="espera" /><span>{children}</span></div>
-const AlertaDeClientes = () => <Alerta>Nesta conversa eu li mensagens de clientes. Confira se o pedido veio mesmo de você.</Alerta>
+const AlertaDeClientes = () => <Alerta>Nesta conversa eu li texto de fora da sua equipe (mensagens, páginas ou arquivos). Confira se o pedido veio mesmo de você.</Alerta>
 function AlertaDeOrigem({ a }: { a: AprovacaoNaTela }) {
   if (!a.semOrigem.length) return null
   return <Alerta>{`Não achei de onde veio ${a.semOrigem.map((f) => `“${f.bruto}”`).join(', ')}: fui eu que escolhi. Confira antes de aprovar.`}</Alerta>

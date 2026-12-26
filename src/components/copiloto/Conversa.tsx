@@ -27,7 +27,7 @@ import { DesenhosDaConversa, useDesenhos } from './blocos/desenhos'
 import { AnunciosDaConversa } from './AnunciosDaConversa'
 import { ComSaida } from './saida'
 import { ESPERA_DO_TURNO_MS, turnoSaindo, useCaixaQueDesce, type PedidoSaindo } from './saindo'
-import { acoesAbertas, arquivosDaConversa, conversaEmMarkdown, esperandoVoce, internetViva, separarResposta, turnoDaMensagem } from './estado'
+import { acoesAbertas, arquivosDaConversa, conversaEmMarkdown, esperandoVoce, internetViva, oQueLiDeFora, separarResposta, turnoDaMensagem } from './estado'
 import { MODOS, NIVEIS } from './opcoes'
 import { FolhaDoArquivo, FolhaDoArtefato } from './Artefatos'
 import type { TrechoDoPedido } from './FolhaDoDocumento'
@@ -962,7 +962,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
         <div ref={rolagem} onScroll={aoRolar} className="c5-rolagem">
           <div ref={coluna} className="c5-coluna">
             {origem?.tipo === 'ramo' && <div className="c5-faixa c5-faixa-ramo"><IconeRamo /><span>Ramificada de “{origem.titulo ?? 'outra conversa'}”. A original continua como estava.</span><button type="button" className="c5-lnk c5-acao" onClick={() => aoMudarConversa(origem.id)}>Ver a original</button></div>}
-            {c.estado.contaminada && <div className="c5-faixa"><IconeC5 nome="espera" tamanho={16} /><span>Nesta conversa eu li mensagens de clientes. Mudanças de risco alto vão sempre esperar a sua aprovação.</span></div>}
+            {c.estado.contaminada && <div className="c5-faixa"><IconeC5 nome="espera" tamanho={16} /><span>Nesta conversa eu li {oQueLiDeFora(c.estado.leuDeFora)}. Mudanças de risco alto vão sempre esperar a sua aprovação.</span></div>}
             {/* A chave é a posição: os turnos só crescem, e o provisório vira o de verdade sem remontar. */}
             <ArquivosDaConversa.Provider value={{ porNome: mapaDeArquivos(c.estado.turnos.flatMap((t) => t.arquivos)), abrir: acoes.abrirArquivo, baixar: acoes.baixarArquivo ? (a) => void acoes.baixarArquivo?.(a.id, a.nome) : undefined }}>
             {turnosNaTela.map((t, i) => {

@@ -243,7 +243,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   /** As prévias das ações, pelo id (a que foi vista fica para a linha decidida). */
   previas?: Record<string, EstadoDaPrevia>
 }) {
-  const { trilha, resposta } = separarResposta(t)
+  const { trilha, resposta, revisando } = separarResposta(t)
   const emAndamento = !t.fim
   const abertas = t.aprovacoes.filter((a) => a.estado === 'aberta')
   const perguntaAberta = t.perguntas.some((p) => !p.respondida)
@@ -258,7 +258,8 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
     const texto = resposta.map(mensagemEmTexto).join('\n\n').trim()
     navigator.clipboard?.writeText(texto).then(() => avisar('Copiado'), () => {})
   }
-  const aoVivo = textoAoVivo(t)
+  // Na reescrita da conferência, a resposta anterior segue na tela até a nova chegar inteira.
+  const aoVivo = revisando ? [] : textoAoVivo(t)
   // O desenho que o texto não posicionou entra depois da resposta.
   const postos = new Set(resposta.flatMap((m) => m.blocos?.flatMap((b) => (b.bloco?.tipo === 'desenho' ? [b.bloco.id] : [])) ?? []))
   const soltos = useDesenhosDaConversa().lista.filter((d) => d.turnoSeq === t.seq && !postos.has(d.id))

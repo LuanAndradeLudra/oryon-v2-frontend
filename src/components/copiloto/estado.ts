@@ -182,6 +182,8 @@ export interface Conferencia {
   estado: 'conferida' | 'com_ressalva' | 'nao_se_aplica'
   conferidos: number
   semFonte: string[]
+  /** Valores sem fonte com a suposição dita no texto (bateria de 25/12): a tela os mostra como estimativa. */
+  estimados: string[]
   fontes: FonteDaConferencia[]
   /** Onda 4, §6 (ausente no gateway de antes: lista vazia). */
   sentido: PontoAConferir[]
@@ -347,6 +349,8 @@ export interface EstadoDaConversa {
   ultimoSeq: number
   turnos: TurnoNaTela[]
   contaminada: boolean
+  /** De onde veio o texto de fora (`web`, `clientes`, `anexo`, `conversas`); o evento de antes não diz: lista vazia. */
+  leuDeFora: string[]
   encerrada: boolean
   avaliacoes: Record<number, NotaDaResposta>
   /** Onda 5, §2.1: os pedidos que esperam a vez (o evento `fila` traz a lista inteira a cada mudança). */
@@ -357,7 +361,15 @@ export interface EstadoDaConversa {
   desenhos?: DesenhoNaTela[]
 }
 
-export const estadoVazio = (): EstadoDaConversa => ({ ultimoSeq: 0, turnos: [], contaminada: false, encerrada: false, avaliacoes: {}, fila: [] })
+export const estadoVazio = (): EstadoDaConversa => ({ ultimoSeq: 0, turnos: [], contaminada: false, leuDeFora: [], encerrada: false, avaliacoes: {}, fila: [] })
+
+const LIDO_DE_FORA: Record<string, string> = { web: 'páginas da internet', clientes: 'mensagens de clientes', anexo: 'um arquivo anexado', conversas: 'conversas antigas que tinham lido texto de fora' }
+/** O que foi lido de fora, em palavras (bateria de 25/12: a faixa dizia "mensagens de clientes" quando só a internet foi lida). */
+export function oQueLiDeFora(origens: readonly string[]): string {
+  const ditas = [...new Set(origens.map((o) => LIDO_DE_FORA[o]).filter(Boolean))]
+  if (!ditas.length) return 'texto de fora da sua equipe'
+  return ditas.length === 1 ? ditas[0] : `${ditas.slice(0, -1).join(', ')} e ${ditas[ditas.length - 1]}`
+}
 
 /** O texto de um pedido da fila já vem cortado do gateway (120); a tela confere, porque o texto é de fora. */
 const MAIOR_TEXTO_DA_FILA = 120
@@ -423,6 +435,7 @@ function lerConferencia(ev: EventoDaTrilha): Conferencia {
     estado: ev.estado === 'conferida' || ev.estado === 'com_ressalva' ? ev.estado : 'nao_se_aplica',
     conferidos: Number(ev.conferidos) || 0,
     semFonte: Array.isArray(ev.semFonte) ? ev.semFonte.map(s).filter(Boolean) : [],
+    estimados: Array.isArray(ev.estimados) ? ev.estimados.map(s).filter(Boolean).slice(0, 12) : [],
     fontes: fontes.map((f) => ({
       rotulo: limpo(s(f?.rotulo), 120), periodo: lerPeriodo(f?.periodo), lidoEm: s(f?.lidoEm), dias: lerDias(f?.periodo),
       ...(typeof f?.codigo === 'string' ? { codigo: limpo(f.codigo, 8) } : {}),
@@ -485,7 +498,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
     })
     return novo
   }
-  if (ev.tipo === 'contaminada') return { ...novo, contaminada: true }
+  if (ev.tipo === 'contaminada') return { ...novo, contaminada: true, leuDeFora: typeof ev.origem === 'string' && !novo.leuDeFora.includes(ev.origem) ? [...novo.leuDeFora, ev.origem] : novo.leuDeFora }
   if (ev.tipo === 'encerrada') return { ...novo, encerrada: true }
   // O resultado chega depois da decisão, e o turno pode já ser outro: vai para o cartão da ação, onde estiver.
   if (ev.tipo === 'resultado_da_acao') {
@@ -719,9 +732,14 @@ export interface MensagemDaResposta { seq: number; texto: string; blocos?: Bloco
  * ("Vou olhar as campanhas") e ficam na trilha; a resposta é o que veio depois da última ferramenta.
  * Depois de uma revisão (conferência de origem), a resposta antiga sai da tela e a trilha diz que foi refeita.
  */
-export function separarResposta(t: TurnoNaTela): { trilha: ItemDaTrilha[]; resposta: MensagemDaResposta[] } {
+export function separarResposta(t: TurnoNaTela): { trilha: ItemDaTrilha[]; resposta: MensagemDaResposta[]; revisando: boolean } {
   let corte = 0
   t.itens.forEach((x, i) => { if (x.tipo === 'revisao') corte = i + 1 })
+  // Bateria de 25/12: a resposta sumia enquanto a reescrita era escrita, e voltava diferente. Até a nova chegar inteira, a
+  // anterior fica na tela (e o texto ao vivo da reescrita não aparece); ela é trocada no mesmo lugar.
+  const anterior = corte && !t.itens.slice(corte).some((x) => x.tipo === 'mensagem')
+    ? [...t.itens.slice(0, corte)].reverse().find((x): x is Extract<ItemDaTrilha, { tipo: 'mensagem' }> => x.tipo === 'mensagem')
+    : undefined
   const antesDaRevisao = t.itens.slice(0, corte).filter((x) => x.tipo !== 'mensagem')
   const itens = t.itens.slice(corte)
   let ultimaEtapa = -1
@@ -735,13 +753,14 @@ export function separarResposta(t: TurnoNaTela): { trilha: ItemDaTrilha[]; respo
   // Com o trabalho andando, a frase escrita antes de o plano avançar é andamento ("Vou olhar…"), e não a resposta.
   const andou = t.fim ? undefined : t.planoAndouEm
   const candidatas = depoisDaAvaliacao.length ? depoisDaAvaliacao : finais
-  const resposta = andou === undefined ? candidatas : candidatas.filter((m) => m.seq > andou)
+  const resposta = anterior ? [anterior] : andou === undefined ? candidatas : candidatas.filter((m) => m.seq > andou)
   const andamento = finais.filter((m) => !resposta.includes(m))
   const trilha = [...antesDaRevisao, ...itens.slice(0, ultimaEtapa + 1), ...andamento, ...itens.slice(ultimaEtapa + 1).filter((x) => x.tipo !== 'mensagem')]
   return {
     // O bloco e a interface são da resposta: na trilha, a mensagem de andamento sai só em palavras.
     trilha: trilha.map((x) => (x.tipo === 'mensagem' ? { ...x, texto: x.ui ? textoDaInterface(semCercas(x.texto)) : semCercas(x.texto) } : x)),
     resposta: resposta.map((m) => ({ seq: m.seq, texto: m.texto, ...(m.blocos ? { blocos: m.blocos } : {}), ...(m.ui ? { ui: m.ui } : {}), ...(m.bloco === undefined ? {} : { bloco: m.bloco }) })),
+    revisando: Boolean(anterior) && !t.fim,
   }
 }
 

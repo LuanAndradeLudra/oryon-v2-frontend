@@ -38,6 +38,9 @@
 .c5-ui-painel.c5-ui-raso { padding:0; border:0; border-radius:0; background:none; }
 .c5-ui-painel > header { display:flex; align-items:flex-start; justify-content:space-between; gap:var(--ui-e4); }
 .c5-ui-painel > header > div { min-width:0; flex:1; }
+.c5-ui-painel:has(> header.c5-ui-so-menu) { position:relative; }
+.c5-ui-painel > header.c5-ui-so-menu { position:absolute; top:var(--ui-e3); right:var(--ui-e3); z-index:1; }
+.c5-ui-acoes { display:grid; gap:var(--ui-e1); margin:0; padding-left:1.1em; list-style:disc; }
 .c5-ui-painel > header > .c5-ui-fonte { padding-top:var(--ui-e1); }
 /* O menu da peça: discreto até a pessoa passar por cima ou chegar pelo teclado. */
 .c5-ui-menu-da-peca { flex:none; display:grid; place-items:center; width:28px; height:28px; margin:calc(-1 * var(--ui-e2)) calc(-1 * var(--ui-e2)) 0 0; border-radius:var(--ui-r1); color:var(--tx3); opacity:.7; transition:opacity var(--dur-1) ease, background var(--dur-1) ease, color var(--dur-1) ease; }
