@@ -44,8 +44,11 @@ export function Capturas({ p }: { p: Props }) {
     return [{ ...q, a: lista[lugar], vindo: false, de: lista.length }]
   }).slice(0, MAX_LADO_A_LADO)
   if (!mostradas.length) return null
-  // Uma versão só: não há antes.
-  const itens = atalho && mostradas.length === 1 ? [{ ...mostradas[0], legenda: 'Agora' }] : mostradas
+  // Só o nome do arquivo e uma versão só (medição de 26/12: o Copiloto usou a peça num arquivo novo): não há antes, e o
+  // cartão da entrega, no topo, já mostra o arquivo deste turno. O arquivo novo que ainda não chegou também não guarda lugar.
+  const unica = atalho && mostradas.length === 1 ? mostradas[0] : null
+  if (unica && (unica.a ? doTurno.some((x) => x.id === unica.a!.id) : unica.vindo && unica.de === 0)) return null
+  const itens = unica ? [{ ...unica, legenda: 'Agora' }] : mostradas
   return (
     <div className="c5-ui-capturas" style={css({ '--n': String(itens.length) })}>
       {itens.map((x, i) => {

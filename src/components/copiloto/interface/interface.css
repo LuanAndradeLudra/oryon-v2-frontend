@@ -407,6 +407,8 @@
 .c5-ui-ficha dd { margin:0; line-height:1.4; }
 .c5-ui-ficha dd small { display:block; font-size:var(--ui-l1); color:var(--tx3); }
 .c5-ui-ficha > .c5-ui-acao { justify-self:start; }
+/* A peça que não tem o que mostrar (o antes e depois de um arquivo novo, a paleta sem cor válida) não deixa a moldura só com o título. */
+.c5-ui-peca:has(> .c5-ui-painel > header:only-child) { display:none; }
 /* Antes e depois: a capa de cada arquivo, lado a lado, do mesmo tamanho. */
 .c5-ui-capturas { display:grid; grid-template-columns:repeat(auto-fit, minmax(132px, 1fr)); gap:var(--ui-e4); min-width:0; max-width:calc(var(--n, 2) * 232px); }
 /* A legenda, a capa e o detalhe de cada uma ficam na mesma linha das vizinhas, com qualquer tamanho de legenda. */
