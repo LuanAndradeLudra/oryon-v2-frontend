@@ -322,8 +322,11 @@ type CargaDoArquivo = { estado: 'carregando' } | { estado: 'erro' } | { estado: 
  * No iPhone/iPad o iframe de PDF só mostra a 1ª página: o PDF abre em tela cheia (window.open no
  * clique, para o Safari não bloquear).
  */
-export function FolhaDoArquivo({ arquivo, obterBlob, aoBaixar, aoFechar, flutuante, cheia, aoLarguraTotal }: {
+export function FolhaDoArquivo({ arquivo, versoes, aoTrocarVersao, obterBlob, aoBaixar, aoFechar, flutuante, cheia, aoLarguraTotal }: {
   arquivo: ArquivoDoCopiloto
+  /** 26/12: as versões deste arquivo na conversa (mesmo nome), da mais antiga para a mais nova. */
+  versoes?: ArquivoDoCopiloto[]
+  aoTrocarVersao?: (a: ArquivoDoCopiloto) => void
   obterBlob: (id: string) => Promise<Blob>
   aoBaixar: () => void
   aoFechar: () => void
@@ -343,10 +346,10 @@ export function FolhaDoArquivo({ arquivo, obterBlob, aoBaixar, aoFechar, flutuan
     let url: string | null = null
     obterBlob(arquivo.id)
       .then(async (blob) => {
-        const html = tipo === 'html' ? await blob.text() : null
+        const html = tipo === 'html' || tipo === 'texto' ? await blob.text() : null
         if (!vivo) return
         // Blob tipado: sem o mime certo o navegador baixa o PDF em vez de mostrar.
-        if (tipo !== 'html') url = URL.createObjectURL(blob.type === mime ? blob : new Blob([blob], { type: mime }))
+        if (tipo !== 'html' && tipo !== 'texto') url = URL.createObjectURL(blob.type === mime ? blob : new Blob([blob], { type: mime }))
         setCarga({ estado: 'pronto', url, html })
       })
       .catch(() => { if (vivo) setCarga({ estado: 'erro' }) })
@@ -358,6 +361,8 @@ export function FolhaDoArquivo({ arquivo, obterBlob, aoBaixar, aoFechar, flutuan
 
   // Só abre na folha o que tem visualizador (o cartão dos outros tipos só baixa).
   if (!visor) return null
+  const lista = versoes ?? []
+  const indiceDaVersao = lista.findIndex((x) => x.id === arquivo.id)
   const pdfEmTelaCheia = visor.tipo === 'pdf' && ehIOS()
   let corpo: ReactNode
   if (carga.estado === 'carregando') {
@@ -366,6 +371,8 @@ export function FolhaDoArquivo({ arquivo, obterBlob, aoBaixar, aoFechar, flutuan
     corpo = <div className="c5-folha-aviso" role="alert"><span>Não consegui abrir o arquivo.</span><button type="button" className="c5-bt-sec" onClick={() => { setCarga({ estado: 'carregando' }); setTentativa((n) => n + 1) }}>Tentar de novo</button></div>
   } else if (visor.tipo === 'html') {
     corpo = <div className="c5-folha-visor"><iframe title={arquivo.nome} sandbox="allow-scripts" srcDoc={comRolagemDoVisor(carga.html ?? '')} /></div>
+  } else if (visor.tipo === 'texto') {
+    corpo = <div className="c5-folha-visor c5-folha-texto">{/\.md$/i.test(arquivo.nome) ? <TextoRico texto={carga.html ?? ''} /> : <pre>{carga.html ?? ''}</pre>}</div>
   } else if (pdfEmTelaCheia && carga.url) {
     const url = carga.url
     corpo = (
@@ -387,6 +394,13 @@ export function FolhaDoArquivo({ arquivo, obterBlob, aoBaixar, aoFechar, flutuan
       glifo={GLIFO_DO_ARQUIVO[visor.tipo]}
       titulo={arquivo.nome}
       subtitulo={`${NOME_DO_VISUALIZADOR[visor.tipo]} · ${tamanhoLegivel(arquivo.tamanho)}`}
+      meio={indiceDaVersao >= 0 && lista.length > 1 && aoTrocarVersao && (
+        <span className="c5-versoes">
+          <button type="button" className="c5-icbt" aria-label="Versão anterior" disabled={indiceDaVersao === 0} style={indiceDaVersao === 0 ? { opacity: 0.35 } : undefined} onClick={() => aoTrocarVersao(lista[indiceDaVersao - 1])}><span style={{ display: 'inline-grid', transform: 'rotate(90deg)' }}><IconeC5 nome="chev" tamanho={14} /></span></button>
+          <span className="c5-num" aria-label={`Versão ${indiceDaVersao + 1} de ${lista.length}`}>v{indiceDaVersao + 1}</span>
+          <button type="button" className="c5-icbt" aria-label="Próxima versão" disabled={indiceDaVersao === lista.length - 1} style={indiceDaVersao === lista.length - 1 ? { opacity: 0.35 } : undefined} onClick={() => aoTrocarVersao(lista[indiceDaVersao + 1])}><span style={{ display: 'inline-grid', transform: 'rotate(-90deg)' }}><IconeC5 nome="chev" tamanho={14} /></span></button>
+        </span>
+      )}
       rotuloFechar="Fechar o arquivo"
       aoFechar={aoFechar}
       flutuante={flutuante}

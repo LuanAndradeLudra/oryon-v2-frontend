@@ -7,6 +7,7 @@
 // os arquivos gerados (PDF, HTML, imagem) abrem na mesma folha, um de cada vez.
 
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { esquecerMiniatura, fazerMiniatura, ligarAoId } from './miniaturaDoAnexo'
 import { ArquivosDaConversa, mapaDeArquivos } from './NomeDeArquivo'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
@@ -27,7 +28,7 @@ import { DesenhosDaConversa, useDesenhos } from './blocos/desenhos'
 import { AnunciosDaConversa } from './AnunciosDaConversa'
 import { ComSaida } from './saida'
 import { ESPERA_DO_TURNO_MS, turnoSaindo, useCaixaQueDesce, type PedidoSaindo } from './saindo'
-import { acoesAbertas, arquivosDaConversa, conversaEmMarkdown, esperandoVoce, internetViva, oQueLiDeFora, separarResposta, turnoDaMensagem } from './estado'
+import { acoesAbertas, arquivosDaConversa, conversaEmMarkdown, esperandoVoce, internetViva, separarResposta, turnoDaMensagem } from './estado'
 import { MODOS, NIVEIS } from './opcoes'
 import { FolhaDoArquivo, FolhaDoArtefato } from './Artefatos'
 import type { TrechoDoPedido } from './FolhaDoDocumento'
@@ -218,14 +219,17 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       const problema = i >= vagas ? `Até ${ANEXOS_POR_PEDIDO} arquivos por pedido` : problemaDoArquivo(arq.name, arq.size)
       setAnexos((l) => [...l, { chave, nome: arq.name, tamanho: arq.size, estado: problema ? 'erro' : 'subindo', erro: problema ?? undefined }])
       if (problema) continue
+      // A miniatura aparece já na caixa, enquanto o arquivo sobe.
+      fazerMiniatura(chave, arq)
       copilotoApi.anexar(arq)
-        .then((r) => setAnexos((l) => l.map((a) => (a.chave === chave ? { ...a, estado: 'pronto', id: r.id } : a))))
+        .then((r) => { ligarAoId(chave, r.id); setAnexos((l) => l.map((a) => (a.chave === chave ? { ...a, estado: 'pronto', id: r.id } : a))) })
         .catch((e: unknown) => setAnexos((l) => l.map((a) => (a.chave === chave ? { ...a, estado: 'erro', erro: e instanceof ErroDoCopiloto ? e.message : 'Não deu para anexar' } : a))))
     }
   }
   const tirarAnexo = (chave: string) => {
     const a = anexos.find((x) => x.chave === chave)
     if (a?.id) void copilotoApi.tirarAnexo(a.id).catch(() => undefined)
+    esquecerMiniatura(chave)
     setAnexos((l) => l.filter((x) => x.chave !== chave))
   }
   const proximoDaFila = useRef(1)
@@ -565,6 +569,12 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const versoesDosArquivos = useMemo(() => Object.fromEntries(arquivosDaConversa(c.estado).map((a) => [a.id, { versao: a.versao, de: a.de }])), [c.estado])
   // Os arquivos chegam em eventos separados dos blocos de texto. Uma entrada por id, mesmo em reenvios.
   const arquivosDoMenu = useMemo(() => new Map(c.estado.turnos.flatMap((t) => t.arquivos.map((a) => [a.id, a] as const))), [c.estado.turnos])
+  // 26/12: as versões de um arquivo são um artefato só (pelo nome); a mais nova representa o grupo.
+  const versoesPorNome = useMemo(() => {
+    const m = new Map<string, ArquivoDoCopiloto[]>()
+    for (const a of arquivosDoMenu.values()) m.set(a.nome, [...(m.get(a.nome) ?? []), a])
+    return m
+  }, [arquivosDoMenu])
   const desenhos = useDesenhos(conversaId, c.estado.desenhos ?? SEM_DESENHOS, c.aoVivoDesde, user?.id ?? null, c.estado.encerrada)
   const artefatos = useMemo(() => artefatosDaConversa(c.estado, (t) => separarResposta(t).resposta), [c.estado])
   const [escolha, setEscolha] = useState<{ alvo: { chave: string; seq: number } | null; ate: number }>({ alvo: null, ate: -1 })
@@ -799,8 +809,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     (x.venceEm || c.espera?.tipo !== tipo ? x : { ...x, venceEm: c.espera.venceEm })
   const doca = pendente && conversaId ? (
     pendente.tipo === 'pergunta' ? <CartaoPerguntas key={pendente.pergunta.id} p={comPrazo(pendente.pergunta, 'pergunta')} aoResponder={(r) => acoes.responder(pendente.pergunta.id, r)} />
-      : pendente.tipo === 'lote' ? <RevisaoEmLote abertas={pendente.abertas} previas={previas} escolhas={escolhasDoLote} aoEscolher={(m) => setEscolhasDoLote((e) => ({ ...e, ...m }))} aoBuscarPrevia={(id) => void buscarPrevia(id)} aoDecidir={acoes.decidir} aoEnviar={(saindo) => { if (saindo) setErro(null); setLoteSaindo(saindo ? pendente.abertas.map((a) => a.acaoId) : null) }} />
-        : <CartaoAprovacao key={pendente.aprovacao.acaoId} a={comPrazo(pendente.aprovacao, 'aprovacao')} previa={previas[pendente.aprovacao.acaoId]} aoBuscarPrevia={() => void buscarPrevia(pendente.aprovacao.acaoId)} aoDecidir={(d) => { setErro(null); return acoes.decidir(pendente.aprovacao.acaoId, d) }} />
+      : pendente.tipo === 'lote' ? <RevisaoEmLote leuDeFora={c.estado.leuDeFora} abertas={pendente.abertas} previas={previas} escolhas={escolhasDoLote} aoEscolher={(m) => setEscolhasDoLote((e) => ({ ...e, ...m }))} aoBuscarPrevia={(id) => void buscarPrevia(id)} aoDecidir={acoes.decidir} aoEnviar={(saindo) => { if (saindo) setErro(null); setLoteSaindo(saindo ? pendente.abertas.map((a) => a.acaoId) : null) }} />
+        : <CartaoAprovacao key={pendente.aprovacao.acaoId} leuDeFora={c.estado.leuDeFora} a={comPrazo(pendente.aprovacao, 'aprovacao')} previa={previas[pendente.aprovacao.acaoId]} aoBuscarPrevia={() => void buscarPrevia(pendente.aprovacao.acaoId)} aoDecidir={(d) => { setErro(null); return acoes.decidir(pendente.aprovacao.acaoId, d) }} />
   ) : null
 
   const caixa = (
@@ -888,14 +898,13 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
           return { chave: g.chave, titulo: v.titulo, tipo: NOME_DO_TIPO[v.tipo], tipoBruto: v.tipo, versoes: g.versoes.length }
         }),
         ...(c.estado.documentos ?? []).map((d) => ({ chave: `d:${d.documentoId}`, titulo: d.titulo, tipo: 'Documento', versoes: d.versao })),
-        ...Array.from(arquivosDoMenu.values(), (a) => {
+        ...Array.from(versoesPorNome.values(), (grupo) => {
+          const a = grupo[grupo.length - 1]
           const visor = visualizadorDoArquivo(a.tipo, a.nome)
-          const v = versoesDosArquivos[a.id]
-          const tipo = visor ? NOME_DO_VISUALIZADOR[visor.tipo] : 'Baixar arquivo'
-          return { chave: `f:${a.id}`, titulo: a.nome, tipo: v?.de > 1 ? `${tipo} · versão ${v.versao} de ${v.de}` : tipo, versoes: 1 }
+          return { chave: `f:${a.id}`, titulo: a.nome, tipo: visor ? NOME_DO_VISUALIZADOR[visor.tipo] : 'Baixar arquivo', versoes: grupo.length }
         }),
       ]}
-      artefatoAberto={navegadorNaFolha ? null : arquivoNaFolha ? `f:${arquivoNaFolha.id}` : documentoNaFolha ? `d:${documentoNaFolha.documentoId}` : mostrado?.chave ?? null}
+      artefatoAberto={navegadorNaFolha ? null : arquivoNaFolha ? `f:${(versoesPorNome.get(arquivoNaFolha.nome) ?? [arquivoNaFolha]).slice(-1)[0].id}` : documentoNaFolha ? `d:${documentoNaFolha.documentoId}` : mostrado?.chave ?? null}
       aoAbrirArtefato={(chave) => {
         if (chave.startsWith('f:')) {
           const a = arquivosDoMenu.get(chave.slice(2))
@@ -962,14 +971,13 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
         <div ref={rolagem} onScroll={aoRolar} className="c5-rolagem">
           <div ref={coluna} className="c5-coluna">
             {origem?.tipo === 'ramo' && <div className="c5-faixa c5-faixa-ramo"><IconeRamo /><span>Ramificada de “{origem.titulo ?? 'outra conversa'}”. A original continua como estava.</span><button type="button" className="c5-lnk c5-acao" onClick={() => aoMudarConversa(origem.id)}>Ver a original</button></div>}
-            {c.estado.contaminada && <div className="c5-faixa"><IconeC5 nome="espera" tamanho={16} /><span>Nesta conversa eu li {oQueLiDeFora(c.estado.leuDeFora)}. Mudanças de risco alto vão sempre esperar a sua aprovação.</span></div>}
             {/* A chave é a posição: os turnos só crescem, e o provisório vira o de verdade sem remontar. */}
-            <ArquivosDaConversa.Provider value={{ porNome: mapaDeArquivos(c.estado.turnos.flatMap((t) => t.arquivos)), abrir: acoes.abrirArquivo, baixar: acoes.baixarArquivo ? (a) => void acoes.baixarArquivo?.(a.id, a.nome) : undefined }}>
+            <ArquivosDaConversa.Provider value={{ porNome: mapaDeArquivos(c.estado.turnos.flatMap((t) => t.arquivos)), versoes: new Map(Array.from(versoesPorNome, ([nome, grupo]) => [nome.toLowerCase(), grupo])), obter: acoes.obterArquivo, abrir: acoes.abrirArquivo, baixar: acoes.baixarArquivo ? (a) => void acoes.baixarArquivo?.(a.id, a.nome) : undefined }}>
             {turnosNaTela.map((t, i) => {
               const ultimo = i === turnosNaTela.length - 1
               const v = conversaId ? versoes.find((x) => x.seq === t.seq) : undefined
               const navegacao = v ? { atual: v.atual, total: v.ids.length, aoIr: (i: number) => { if (v.ids[i]) aoMudarConversa(v.ids[i]) } } : undefined
-              return <DesenhosDaConversa.Provider key={i} value={desenhos}><Turno t={t} documentos={c.estado.documentos} documentoAberto={documentoNaFolha?.documentoId ?? null} atividadeAberta={turnoDaAtividade?.seq === t.seq} ultimo={ultimo} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} artefatoAberto={mostrado} arquivoAberto={arquivoNaFolha?.id ?? null} encaixado={ultimo && Boolean(pendente)} versoes={navegacao} previas={previas} versoesDosArquivos={versoesDosArquivos} guarda={guardaDaConversa(pessoa, conversaId)} /></DesenhosDaConversa.Provider>
+              return <DesenhosDaConversa.Provider key={i} value={desenhos}><Turno t={t} documentos={c.estado.documentos} documentoAberto={documentoNaFolha?.documentoId ?? null} atividadeAberta={turnoDaAtividade?.seq === t.seq} ultimo={ultimo} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} artefatoAberto={mostrado} arquivoAberto={arquivoNaFolha?.id ?? null} encaixado={ultimo && Boolean(pendente)} versoes={navegacao} previas={previas} versoesDosArquivos={versoesDosArquivos} leuDeFora={c.estado.leuDeFora} guarda={guardaDaConversa(pessoa, conversaId)} /></DesenhosDaConversa.Provider>
             })}
             </ArquivosDaConversa.Provider>
             {conversaId && !c.conectado && turnosNaTela.length === 0 && <EsqueletoDaConversa />}
@@ -999,7 +1007,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
         <AnunciosDaConversa estado={c.estado} aoVivoDesde={c.aoVivoDesde} />
       </div>
       {/* Fechar o painel anima: ele continua na tela por um instante enquanto a conversa volta a ocupar o espaço. */}
-      <ComSaida chave={navegadorNaFolha ? 'n:navegador' : grupoAberto ? `a:${grupoAberto.chave}` : documentoNaFolha && conversaId && !arquivoNaFolha ? `d:${documentoNaFolha.documentoId}` : arquivoNaFolha ? `f:${arquivoNaFolha.id}` : turnoDaAtividade ? 'w:atividade' : ambienteNaFolha ? 'e:ambiente' : null}>{navegadorNaFolha ? (
+      <ComSaida chave={navegadorNaFolha ? 'n:navegador' : grupoAberto ? `a:${grupoAberto.chave}` : documentoNaFolha && conversaId && !arquivoNaFolha ? `d:${documentoNaFolha.documentoId}` : arquivoNaFolha ? `f:${arquivoNaFolha.nome}` : turnoDaAtividade ? 'w:atividade' : ambienteNaFolha ? 'e:ambiente' : null}>{navegadorNaFolha ? (
         <PainelDoNavegador key={conversaId} ocupado={ocupado} quadro={navegador.quadro} conversaId={conversaId} ponteiro={navegador.ponteiro} legenda={navegador.legenda} aoFechar={fecharNavegador} acoes={turnoVivo?.web ? <button type="button" className="c5-bt-sec" onClick={() => mostrarAtividade(turnoVivo.seq)}>Ver atividade</button> : null} aoUsarNoPedido={c.estado.encerrada ? undefined : usarPaginaNoPedido} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
       ) : grupoAberto ? (
         <FolhaDoArtefato
@@ -1039,6 +1047,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
         <FolhaDoArquivo
           key={arquivoNaFolha.id}
           arquivo={arquivoNaFolha}
+          versoes={versoesPorNome.get(arquivoNaFolha.nome)}
+          aoTrocarVersao={(a) => setArquivoAberto({ conversa: conversaId, arquivo: a })}
           obterBlob={arquivos.obter}
           aoBaixar={() => void acoes.baixarArquivo?.(arquivoNaFolha.id, arquivoNaFolha.nome).catch(() => avisar('Não consegui baixar o arquivo', 'fechar', true))}
           aoFechar={() => setArquivoAberto(null)}

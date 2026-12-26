@@ -87,10 +87,15 @@ export const CONTRATOS: Readonly<Record<string, Contrato>> = {
   heatmap: { planta: 'grade', lista: 'valores', aoVivo: 1, props: { ...MOLDURA, formato: F, linhas: solta('texto'), colunas: solta('texto'), valores: solta('grade') } },
   table: { planta: 'linhas', lista: 'linhas', aoVivo: 1, props: { ...MOLDURA, colunas: solta('texto'), linhas: solta('grade') } },
   matrix: { planta: 'linhas', lista: 'linhas', aoVivo: 1, props: { ...MOLDURA, opcoes: solta('texto'), recomendada: M, linhas: lista({ rotulo: T, valores: solta('grade') }) } },
-  steps: { planta: 'linhas', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, marcar: S, dados: lista({ quando: T, titulo: T, detalhe: T, ganho: T, abrir: { tipo: 'tela' }, pedido: PEDIDO, icone: ICONE, tom: TOM }) } },
+  steps: { planta: 'linhas', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, marcar: S, dados: lista({ quando: T, titulo: T, detalhe: T, ganho: T, estado: { tipo: 'escolha', opcoes: ['feito', 'pendente'] }, abrir: { tipo: 'tela' }, pedido: PEDIDO, icone: ICONE, tom: TOM }) } },
   calendar: { planta: 'grade', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, mes: { tipo: 'id' }, dados: lista({ dia: M, rotulo: T }) } },
   people: { planta: 'cartoes', lista: 'dados', props: { ...MOLDURA, dados: lista({ nome: T, valor: D, formato: F, detalhe: T, tom: TOM, serie: solta('dado') }) } },
-  palette: { planta: 'cartoes', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, dados: lista({ cor: { tipo: 'cor' }, nome: T, uso: T, parte: D, pedido: PEDIDO }) } },
+  palette: { planta: 'cartoes', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, dados: lista({ cor: { tipo: 'cor' }, nome: T, uso: T, parte: D, pedido: PEDIDO }), fontes: lista({ nome: T, uso: T }) } },
+  // A ficha de uma coisa só (contato, negócio, campanha, produto): o nome em cima e os campos em pares. Com `exemplo`, mostra como vai ficar.
+  record: { planta: 'cartao', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, nome: T, detalhe: T, icone: ICONE, exemplo: S, selos: solta('texto'), pedido: PEDIDO, dados: lista({ rotulo: T, valor: D, formato: F, detalhe: T, tom: TOM }) } },
+  // O antes e depois de um arquivo da conversa (a página que mudou), ou dois arquivos lado a lado. A tela desenha a capa de
+  // cada um a partir do próprio arquivo: sem `versao`, os itens do mesmo arquivo são as últimas versões, em ordem.
+  shots: { planta: 'cartoes', lista: 'dados', colunas: 2, props: { ...MOLDURA, arquivo: { tipo: 'id' }, dados: lista({ arquivo: { tipo: 'id' }, versao: M, legenda: T, detalhe: T }) } },
   stat: { planta: 'cartao', props: { ...MOLDURA, rotulo: T, valor: D, formato: F, detalhe: T, tom: TOM, grande: S } },
   goal: { planta: 'cartao', props: { ...MOLDURA, valor: D, meta: D, base: D, rotulo: T, formato: F } },
 }
@@ -142,7 +147,7 @@ export function tipoDoBotao(p: Readonly<Record<string, unknown>>, valeFonte: (co
 
 /** O nome que o modelo traz de outras bibliotecas, ou de outra peça da casa, para o mesmo papel. Vale o primeiro que a peça tiver. */
 const PAPEIS: ReadonlyArray<{ campos: readonly string[]; apelidos: readonly string[] }> = [
-  { campos: ['titulo', 'rotulo', 'nome', 'dia'], apelidos: ['title', 'label', 'name', 'texto', 'text', 'item', 'etapa', 'categoria'] },
+  { campos: ['titulo', 'rotulo', 'nome', 'dia', 'legenda'], apelidos: ['title', 'label', 'name', 'texto', 'text', 'item', 'etapa', 'categoria', 'caption'] },
   { campos: ['valor', 'parte'], apelidos: ['value', 'total', 'quantidade', 'qtd', 'numero', 'amount', 'count'] },
   { campos: ['detalhe', 'significa', 'resumo', 'uso'], apelidos: ['descricao', 'description', 'desc', 'subtitulo', 'sub', 'obs', 'observacao', 'explicacao'] },
   { campos: ['antes'], apelidos: ['anterior', 'previous', 'prev'] },
@@ -151,6 +156,7 @@ const PAPEIS: ReadonlyArray<{ campos: readonly string[]; apelidos: readonly stri
   { campos: ['formato'], apelidos: ['format', 'unidade', 'unit'] },
   { campos: ['destaque'], apelidos: ['highlight'] },
   { campos: ['tom'], apelidos: ['tone', 'cor', 'color'] },
+  { campos: ['estado'], apelidos: ['status', 'situacao', 'feito', 'done', 'concluido'] },
 ]
 /** O campo da peça que faz o papel de `nome`, ou nulo. */
 export function campoDe(nome: string, campos: Campos): string | null {

@@ -42,8 +42,12 @@ export function emLinha(s: string, chave: string): ReactNode[] {
     // 24/12: o nome de um arquivo da conversa vira a pílula que abre a prévia (solto ou entre crases).
     const nomeDeArquivo = ARQUIVO_INTEIRO.test(t) ? t : t.startsWith('`') && ARQUIVO_INTEIRO.test(t.slice(1, -1)) ? t.slice(1, -1) : null
     if (nomeDeArquivo) {
-      partes.push(<NomeDeArquivo key={`${chave}-${n++}`} nome={nomeDeArquivo} />)
-      ultimo = m.index + t.length
+      // 26/12: a pontuação que vem logo depois fica colada à pílula, na mesma linha.
+      const pontuacao = /^[.,;:!?)]+/.exec(s.slice(m.index + t.length))?.[0] ?? ''
+      const pilula = <NomeDeArquivo key={`${chave}-${n++}`} nome={nomeDeArquivo} />
+      partes.push(pontuacao ? <span key={`${chave}-${n++}`} className="c5-arq-pt">{pilula}{pontuacao}</span> : pilula)
+      ultimo = m.index + t.length + pontuacao.length
+      re.lastIndex = ultimo
       continue
     }
     partes.push(t.startsWith('[F')
