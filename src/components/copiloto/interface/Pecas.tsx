@@ -127,27 +127,37 @@ function Passos({ p }: { p: Props }) {
   const ref = useDeslizar<HTMLOListElement>()
   const d = objetos(p.dados)
   const chave = (x: Props, i: number) => `p${i}-${resumo(str(x.titulo))}`
-  const feitos = d.filter((x, i) => marcas[chave(x, i)]).length
+  // Com `estado` nos itens, a peça diz o que já está feito e o que falta. Com `marcar` junto, o estado é só a marca inicial.
+  const comEstado = d.some((x) => x.estado === 'feito' || x.estado === 'pendente')
+  const feitoEm = (x: Props, i: number): boolean => (p.marcar === true ? (marcas as Record<string, boolean | undefined>)[chave(x, i)] ?? x.estado === 'feito' : x.estado === 'feito')
+  const feitos = d.filter(feitoEm).length
+  // O primeiro que falta é o próximo passo: só ele leva o botão cheio.
+  const proximo = comEstado ? d.findIndex((x, i) => !feitoEm(x, i)) : -1
+  const soEstado = comEstado && p.marcar !== true
   return (
     <div className="c5-ui-grafico">
-      {p.marcar === true && <div className="c5-ui-andamento"><span className="c5-num">{feitos} de {d.length} feitos</span><div className="c5-ui-regua" aria-hidden="true"><i style={css({ '--p': `${(feitos / (d.length || 1)) * 100}%` })} /></div></div>}
-      <ol ref={ref} className="c5-ui-passos">{d.map((x, i) => {
-        const feito = p.marcar === true && marcas[chave(x, i)] === true
+      {(p.marcar === true || comEstado) && <div className="c5-ui-andamento"><span className="c5-num">{feitos} de {d.length} feitos</span><div className="c5-ui-regua" aria-hidden="true"><i style={css({ '--p': `${(feitos / (d.length || 1)) * 100}%` })} /></div></div>}
+      <ol ref={ref} className="c5-ui-passos" data-estado={soEstado || undefined}>{d.map((x, i) => {
+        const feito = (p.marcar === true || comEstado) && feitoEm(x, i)
+        const falta = soEstado && !feito
         const acoes = acoesDoDetalhe(str(x.detalhe))
         return (
-          <li key={i} data-feito={feito || undefined}>
+          <li key={i} data-feito={feito || undefined} data-falta={falta || undefined}>
             {p.marcar === true
               ? <button type="button" role="checkbox" aria-checked={feito} aria-label={str(x.titulo)} className="c5-ui-marca" onClick={() => marcar(chave(x, i), !feito)}>{feito ? <Icone nome="check" tamanho={14} /> : i + 1}</button>
-              : <span className="c5-num c5-ui-ordem" aria-hidden="true">{i + 1}</span>}
+              : soEstado ? <span className="c5-num c5-ui-estado" aria-hidden="true">{feito ? <Icone nome="check" tamanho={14} /> : i + 1}</span>
+                : <span className="c5-num c5-ui-ordem" aria-hidden="true">{i + 1}</span>}
             <div>
+              {soEstado && (falta ? <span className="c5-ui-rot c5-ui-falta">Falta</span> : <span className="sr-only">Feito: </span>)}
               {x.quando !== undefined && <span className="c5-ui-rot">{str(x.quando)}</span>}
               <b>{str(x.titulo)}</b>
               {acoes ? <ul className="c5-ui-sub c5-ui-acoes">{acoes.map((a, j) => <li key={j}>{emLinha(a, `d${j}`)}</li>)}</ul>
                 : str(x.detalhe) && <p className="c5-ui-sub">{emLinha(str(x.detalhe), 'd')}</p>}
               {str(x.ganho) && <p className="c5-ui-sub c5-ui-bom">{str(x.ganho)}</p>}
               {/* Embaixo do passo, dizendo a ação: na coluna da direita, o rótulo inteiro espremeria o texto. */}
-              {telaDe(x.abrir) ? <Abrir rota={telaDe(x.abrir)!} className="c5-ui-acao">{abrirTela(x.abrir)}</Abrir>
-                : typeof x.pedido === 'string' && x.pedido && pedir && <button type="button" className="c5-ui-acao" title={x.pedido} onClick={() => pedir(x.pedido as string)}>{rotuloDoPedido(x.pedido)}</button>}
+              {/* O passo já feito não pede mais nada. */}
+              {soEstado && feito ? null : telaDe(x.abrir) ? <Abrir rota={telaDe(x.abrir)!} className="c5-ui-acao">{abrirTela(x.abrir)}</Abrir>
+                : typeof x.pedido === 'string' && x.pedido && pedir && <button type="button" className={cn('c5-ui-acao', i === proximo && 'c5-ui-acao-cheia')} title={x.pedido} onClick={() => pedir(x.pedido as string)}>{rotuloDoPedido(x.pedido)}</button>}
             </div>
           </li>
         )
@@ -208,6 +218,41 @@ function Pessoas({ p }: { p: Props }) {
         </li>
       )
     })}</ul>
+  )
+}
+
+/** "Maria Souza" → MS; "Wi-Fi" → WI. */
+const iniciais = (nome: string): string => {
+  const ps = nome.split(/[\s-]+/).filter((x) => /^[\p{L}\d]/u.test(x))
+  return `${ps[0]?.[0] ?? ''}${ps.length > 1 ? ps[ps.length - 1][0] : ps[0]?.[1] ?? ''}`.toUpperCase()
+}
+/** A ficha de uma coisa só (contato, negócio, campanha): o nome em cima, os selos e os campos em pares. Com `exemplo`, diz que o dado é fictício. */
+function Ficha({ p }: { p: Props }) {
+  const { pedir } = useContext(DaInterface)
+  const nome = str(p.nome).trim()
+  const icone = str(p.icone)
+  const selos = lista(p.selos).map(str).filter(Boolean).slice(0, 6)
+  const d = objetos(p.dados)
+  return (
+    <div className="c5-ui-ficha">
+      {(nome || p.exemplo === true) && (
+        <header>
+          {nome && <span className="c5-ui-avatar" aria-hidden="true">{icone && temIcone(icone) ? <Icone nome={icone} tamanho={18} /> : iniciais(nome)}</span>}
+          <div>{nome && <b><bdi>{nome}</bdi></b>}{str(p.detalhe) && <span className="c5-ui-sub">{str(p.detalhe)}</span>}</div>
+          {p.exemplo === true && <span className="c5-ui-selo c5-ui-de-exemplo">Exemplo</span>}
+        </header>
+      )}
+      {selos.length > 0 && <ul className="c5-ui-selos" aria-label="Etiquetas">{selos.map((s, i) => <li key={i} className="c5-ui-selo"><bdi>{s}</bdi></li>)}</ul>}
+      {d.length > 0 && (
+        <dl>{d.map((x, i) => (
+          <div key={i}>
+            <dt>{str(x.rotulo)}</dt>
+            <dd className={tom(x.tom)}>{typeof x.valor === 'number' ? fmt(x.valor, x.formato) : str(x.valor) || fmt(null)}{str(x.detalhe) && <small>{str(x.detalhe)}</small>}</dd>
+          </div>
+        ))}</dl>
+      )}
+      {typeof p.pedido === 'string' && p.pedido && pedir && <button type="button" className="c5-ui-acao" title={p.pedido} onClick={() => pedir(p.pedido as string)}>{rotuloDoPedido(p.pedido)}</button>}
+    </div>
   )
 }
 
@@ -280,7 +325,7 @@ const soTexto = (f: readonly Peca[]): string => f.map((x) => ('m' in x ? x.m : s
 /** Texto e selo na mesma linha, dentro de um `<text>`, um `<title>` ou um botão. */
 const naLinha = (f: readonly Peca[]): ReactNode[] => f.map((x, i) => ('m' in x ? <Fragment key={i}>{emLinha(x.m, String(i))}</Fragment> : x.t === 'text' ? <span key={i} className={tom(x.p.tom)} style={estiloDoTexto(x.p)}>{naLinha(x.f)}</span> : <Uma key={i} n={x} />))
 /** Os que ocupam mais altura: o esqueleto já reserva o espaço deles. */
-const ALTOS = new Set(['box', 'svg', 'desenho', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'matrix', 'steps', 'calendar', 'people', 'numbers', 'stages', 'flow', 'timeline', 'schedule', 'compare', 'simulator', 'palette'])
+const ALTOS = new Set(['box', 'svg', 'desenho', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'matrix', 'steps', 'calendar', 'people', 'numbers', 'stages', 'flow', 'timeline', 'schedule', 'compare', 'simulator', 'palette', 'record'])
 /** O nome da versão, escrito em negrito na primeira linha, não é parte da mensagem: vai em cima do balão. O negrito do WhatsApp é com um asterisco só. */
 function Mensagem({ texto }: { texto: string }) {
   const m = /^\*\*([^*\n]+)\*\*\s*\n/.exec(texto)
@@ -304,7 +349,7 @@ const doNumeroSolto = (p: Props): Props => {
   const nome = str(p.rotulo) || str(p.titulo)
   return { ...p, rotulo: nome, nota: [str(p.detalhe), nome === str(p.titulo) ? '' : str(p.titulo), str(p.sub)].filter(Boolean).join(' · ') || undefined, detalhe: undefined }
 }
-const DE_DADO = new Set(['box', 'svg', 'stat', 'goal', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'people', 'numbers', 'stages', 'flow', 'timeline', 'schedule', 'compare', 'simulator', 'palette'])
+const DE_DADO = new Set(['box', 'svg', 'stat', 'goal', 'bars', 'line', 'donut', 'funnel', 'heatmap', 'table', 'people', 'numbers', 'stages', 'flow', 'timeline', 'schedule', 'compare', 'simulator', 'palette', 'record'])
 
 /** O que a peça precisa ter para ser desenhada enquanto chega. Sem isso, fica a forma dela. */
 const dePe = (n: Exclude<Peca, { m: string }>): boolean => {
@@ -369,6 +414,7 @@ function Feita({ n }: { n: Exclude<Peca, { m: string }> }) {
     case 'calendar': return <Calendario p={p} />
     case 'people': return <Pessoas p={p} />
     case 'palette': return <PaletaDeCores p={p} />
+    case 'record': return <Ficha p={p} />
     case 'message': return <Mensagem texto={soTexto(n.f).trim()} />
     case 'slider': return <Deslizar p={p} />
     case 'choice': return <Escolha p={p} />

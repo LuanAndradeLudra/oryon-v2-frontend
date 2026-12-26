@@ -87,10 +87,12 @@ export const CONTRATOS: Readonly<Record<string, Contrato>> = {
   heatmap: { planta: 'grade', lista: 'valores', aoVivo: 1, props: { ...MOLDURA, formato: F, linhas: solta('texto'), colunas: solta('texto'), valores: solta('grade') } },
   table: { planta: 'linhas', lista: 'linhas', aoVivo: 1, props: { ...MOLDURA, colunas: solta('texto'), linhas: solta('grade') } },
   matrix: { planta: 'linhas', lista: 'linhas', aoVivo: 1, props: { ...MOLDURA, opcoes: solta('texto'), recomendada: M, linhas: lista({ rotulo: T, valores: solta('grade') }) } },
-  steps: { planta: 'linhas', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, marcar: S, dados: lista({ quando: T, titulo: T, detalhe: T, ganho: T, abrir: { tipo: 'tela' }, pedido: PEDIDO, icone: ICONE, tom: TOM }) } },
+  steps: { planta: 'linhas', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, marcar: S, dados: lista({ quando: T, titulo: T, detalhe: T, ganho: T, estado: { tipo: 'escolha', opcoes: ['feito', 'pendente'] }, abrir: { tipo: 'tela' }, pedido: PEDIDO, icone: ICONE, tom: TOM }) } },
   calendar: { planta: 'grade', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, mes: { tipo: 'id' }, dados: lista({ dia: M, rotulo: T }) } },
   people: { planta: 'cartoes', lista: 'dados', props: { ...MOLDURA, dados: lista({ nome: T, valor: D, formato: F, detalhe: T, tom: TOM, serie: solta('dado') }) } },
-  palette: { planta: 'cartoes', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, dados: lista({ cor: { tipo: 'cor' }, nome: T, uso: T, parte: D, pedido: PEDIDO }) } },
+  palette: { planta: 'cartoes', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, dados: lista({ cor: { tipo: 'cor' }, nome: T, uso: T, parte: D, pedido: PEDIDO }), fontes: lista({ nome: T, uso: T }) } },
+  // A ficha de uma coisa só (contato, negócio, campanha, produto): o nome em cima e os campos em pares. Com `exemplo`, mostra como vai ficar.
+  record: { planta: 'cartao', lista: 'dados', aoVivo: 1, props: { ...MOLDURA, nome: T, detalhe: T, icone: ICONE, exemplo: S, selos: solta('texto'), pedido: PEDIDO, dados: lista({ rotulo: T, valor: D, formato: F, detalhe: T, tom: TOM }) } },
   stat: { planta: 'cartao', props: { ...MOLDURA, rotulo: T, valor: D, formato: F, detalhe: T, tom: TOM, grande: S } },
   goal: { planta: 'cartao', props: { ...MOLDURA, valor: D, meta: D, base: D, rotulo: T, formato: F } },
 }
@@ -151,6 +153,7 @@ const PAPEIS: ReadonlyArray<{ campos: readonly string[]; apelidos: readonly stri
   { campos: ['formato'], apelidos: ['format', 'unidade', 'unit'] },
   { campos: ['destaque'], apelidos: ['highlight'] },
   { campos: ['tom'], apelidos: ['tone', 'cor', 'color'] },
+  { campos: ['estado'], apelidos: ['status', 'situacao', 'feito', 'done', 'concluido'] },
 ]
 /** O campo da peça que faz o papel de `nome`, ou nulo. */
 export function campoDe(nome: string, campos: Campos): string | null {

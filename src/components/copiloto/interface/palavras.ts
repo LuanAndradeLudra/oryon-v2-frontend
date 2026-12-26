@@ -104,10 +104,16 @@ function asLinhasDe(n: Peca, cercas: readonly string[]): string[] {
         ...(typeof p.recomendada === 'number' && opcoes[p.recomendada] ? [`Recomendo: ${opcoes[p.recomendada]}`] : []),
       ]
     }
-    case 'steps': return objetos(p.dados).map((x, i) => `${i + 1}. ${juntar(str(x.quando), str(x.titulo), str(x.detalhe), str(x.ganho))}`)
+    case 'steps': return objetos(p.dados).map((x, i) => `${i + 1}. ${juntar(str(x.quando), str(x.titulo), str(x.detalhe), str(x.ganho), x.estado === 'feito' ? 'feito' : x.estado === 'pendente' ? 'falta' : undefined)}`)
     case 'calendar': return itens((x) => `dia ${str(x.dia)}: ${str(x.rotulo)}`)
     case 'people': return itens((x) => juntar(`${str(x.nome)}${x.valor === undefined ? '' : `: ${valor(x.valor, f)}`}`, str(x.detalhe)))
-    case 'palette': return [...itens((x) => juntar(str(x.cor), str(x.nome), str(x.uso), typeof x.parte === 'number' && `${valor(x.parte, 'porcento')} da tela`)), ...(cita ? [cita.trim()] : [])]
+    case 'palette': return [...itens((x) => juntar(str(x.cor), str(x.nome), str(x.uso), typeof x.parte === 'number' && `${valor(x.parte, 'porcento')} da tela`)), ...objetos(p.fontes).map((x) => `- Fonte ${juntar(str(x.nome), str(x.uso))}`), ...(cita ? [cita.trim()] : [])]
+    case 'record': return [
+      juntar(str(p.nome), str(p.detalhe), p.exemplo === true && 'exemplo'),
+      ...(Array.isArray(p.selos) && p.selos.length ? [`- ${p.selos.map(str).filter(Boolean).join(', ')}`] : []),
+      ...itens((x) => `${str(x.rotulo)}: ${valor(x.valor, x.formato)}${x.detalhe ? ` (${str(x.detalhe)})` : ''}`),
+      ...(cita ? [cita.trim()] : []),
+    ].filter(Boolean)
     case 'slider': return [`- ${str(p.rotulo)}: ${comUnidade((q) => valor(p.valor, q), undefined, p.sufixo)} (a pessoa pode mudar)`]
     case 'choice': return [`- ${str(p.rotulo) || 'Opções'}: ${(Array.isArray(p.opcoes) ? p.opcoes : []).map((o) => str(o && typeof o === 'object' ? (o as Record<string, unknown>).rotulo : o)).join(', ')}`]
     case 'checkbox': return [`- [ ] ${str(p.rotulo)}${p.detalhe ? ` (${str(p.detalhe)})` : ''}`]

@@ -40,7 +40,7 @@
 .c5-ui-painel > header > div { min-width:0; flex:1; }
 .c5-ui-painel:has(> header.c5-ui-so-menu) { position:relative; }
 .c5-ui-painel > header.c5-ui-so-menu { position:absolute; top:var(--ui-e3); right:var(--ui-e3); z-index:1; }
-.c5-ui-acoes { display:grid; gap:var(--ui-e1); margin:0; padding-left:1.1em; list-style:disc; }
+.c5-ui-acoes { display:grid; gap:var(--ui-e1); margin:0; padding-left:var(--ui-e5); list-style:disc; }
 .c5-ui-painel > header > .c5-ui-fonte { padding-top:var(--ui-e1); }
 /* O menu da peça: discreto até a pessoa passar por cima ou chegar pelo teclado. */
 .c5-ui-menu-da-peca { flex:none; display:grid; place-items:center; width:28px; height:28px; margin:calc(-1 * var(--ui-e2)) calc(-1 * var(--ui-e2)) 0 0; border-radius:var(--ui-r1); color:var(--tx3); opacity:.7; transition:opacity var(--dur-1) ease, background var(--dur-1) ease, color var(--dur-1) ease; }
@@ -178,6 +178,13 @@
 .c5-ui-cores small { font-size:var(--ui-l1); line-height:1.45; color:var(--tx3); }
 .c5-ui-faixa-de-cores { display:flex; height:20px; overflow:hidden; border:1px solid var(--borda2); border-radius:var(--ui-r1); }
 .c5-ui-faixa-de-cores > i { flex:var(--p) 1 0; min-width:2px; background:var(--amostra); }
+.c5-ui-letras { display:grid; grid-template-columns:repeat(auto-fill, minmax(128px, 1fr)); gap:var(--ui-e3); padding:0; list-style:none; }
+.c5-ui-letras li { display:grid; grid-template-columns:auto minmax(0, 1fr); column-gap:var(--ui-e4); align-items:center; min-width:0; padding:var(--ui-e3) var(--ui-e4); border:1px solid var(--borda); border-radius:var(--ui-r1); background:var(--ui-celula); font-size:var(--ui-l2); }
+.c5-ui-letras li:not(:has(> span)) { grid-template-columns:minmax(0, 1fr); }
+.c5-ui-letras span { grid-row:span 2; font-size:var(--ui-l4); line-height:1; color:var(--tx); }
+.c5-ui-letras b { align-self:end; font-weight:600; }
+.c5-ui-letras small { align-self:start; font-size:var(--ui-l1); line-height:1.45; color:var(--tx3); }
+.c5-ui-letras b:last-child { align-self:center; grid-row:span 2; }
 .c5-ui-contraste { display:flex; flex-wrap:wrap; gap:var(--ui-e3); }
 .c5-ui-contraste > span { padding:var(--ui-e3) var(--ui-e4); border:1px solid var(--borda2); border-radius:var(--ui-r1); background:var(--amostra); font-size:var(--ui-l2); font-weight:600; }
 /* Barras: o nome em cima, a barra com a largura toda. Nome comprido nunca espreme o gráfico. */
@@ -374,6 +381,32 @@
 .c5-ui-marca:hover { border-color:var(--ui-d1); } .c5-ui-marca[aria-checked="true"] { border-color:transparent; background:var(--ui-f1); color:var(--ui-sobre); }
 .c5-ui-passos [data-feito] b { color:var(--tx3); text-decoration:line-through; }
 .c5-ui-ordem { font-size:var(--ui-l3); font-weight:600; line-height:1.1; letter-spacing:-.03em; color:var(--tx3); }
+/* Passos com estado: o feito fica discreto, com o visto; o que falta ganha a superfície, o rótulo e o botão. */
+.c5-ui-estado { display:grid; place-items:center; width:24px; height:24px; border-radius:var(--ui-r3); background:var(--ui-trilho); font-size:var(--ui-l1); font-weight:600; color:var(--tx2); }
+.c5-ui-passos [data-feito] > .c5-ui-estado { color:var(--ok); }
+.c5-ui-passos[data-estado] { gap:var(--ui-e2); }
+.c5-ui-passos[data-estado] li { padding:var(--ui-e3) 0; border-top:0; }
+.c5-ui-passos[data-estado] [data-feito] b { font-weight:400; color:var(--tx2); text-decoration:none; }
+.c5-ui-passos[data-estado] [data-feito] .c5-ui-sub { color:var(--tx3); }
+.c5-ui-passos[data-estado] [data-falta] { margin-inline:calc(-1 * var(--ui-e4)); padding:var(--ui-e4); border:1px solid var(--borda2); border-radius:var(--ui-r1); background:var(--ui-celula); }
+.c5-ui-falta { display:block; font-weight:600; color:var(--warn); }
+.c5-ui-acao-cheia, .c5-ui-acao-cheia:hover:not(:disabled) { border-color:transparent; background:var(--acao-bg); color:var(--acao-tx); }
+.c5-ui-acao-cheia:hover:not(:disabled) { opacity:.9; }
+/* A ficha: o nome com as iniciais, os selos e os campos em pares. */
+.c5-ui-ficha { display:grid; gap:var(--ui-e4); min-width:0; font-size:var(--ui-l2); }
+.c5-ui-ficha > header { display:flex; align-items:center; gap:var(--ui-e4); min-width:0; }
+.c5-ui-ficha > header > div { display:grid; flex:1; min-width:0; }
+.c5-ui-ficha > header b { font-weight:600; line-height:1.35; color:var(--tx); }
+.c5-ui-ficha > header .c5-ui-avatar { flex:none; background:var(--ui-f1); }
+.c5-ui-selos { display:flex; flex-wrap:wrap; gap:var(--ui-e2) var(--ui-e3); padding:0; list-style:none; }
+.c5-ui-selo { display:inline-flex; align-items:center; min-height:24px; max-width:100%; padding:0 var(--ui-e4); border-radius:var(--ui-r3); background:var(--ui-trilho); font-size:var(--ui-l1); font-weight:600; color:var(--tx); }
+.c5-ui-de-exemplo { flex:none; font-weight:400; color:var(--tx2); }
+.c5-ui-ficha dl { display:grid; grid-template-columns:repeat(auto-fit, minmax(132px, 1fr)); gap:var(--ui-e4) var(--ui-e5); margin:0; padding-top:var(--ui-e4); border-top:1px solid var(--borda2); color:var(--tx); }
+.c5-ui-ficha dl > div { display:grid; gap:var(--ui-e1); align-content:start; min-width:0; }
+.c5-ui-ficha dt { font-size:var(--ui-l1); color:var(--tx3); }
+.c5-ui-ficha dd { margin:0; line-height:1.4; }
+.c5-ui-ficha dd small { display:block; font-size:var(--ui-l1); color:var(--tx3); }
+.c5-ui-ficha > .c5-ui-acao { justify-self:start; }
 
 /* Calendário */
 .c5-ui-calendario { display:grid; gap:var(--ui-e4); }

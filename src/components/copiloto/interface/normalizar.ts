@@ -23,6 +23,11 @@ const ESCOLHAS: Readonly<Record<string, string>> = {
   success: 'bom', positivo: 'bom', positive: 'bom', green: 'bom', verde: 'bom', ok: 'bom', warning: 'atencao', 'atenção': 'atencao', alerta: 'atencao', amber: 'atencao', amarelo: 'atencao', neutral: 'fraco', neutro: 'fraco',
   danger: 'ruim', error: 'ruim', negativo: 'ruim', negative: 'ruim', red: 'ruim', vermelho: 'ruim', higher: 'maior', lower: 'menor', won: 'ganho', lost: 'perda', perdido: 'perda', review: 'rever', revisar: 'rever',
 }
+/** O passo feito ou por fazer, como o modelo costuma escrever (`feito: true`, "done", "falta"). Só vale na peça que tem esses estados. */
+const ESTADOS: Readonly<Record<string, string>> = {
+  true: 'feito', sim: 'feito', ok: 'feito', done: 'feito', completed: 'feito', complete: 'feito', pronto: 'feito', pronta: 'feito', concluido: 'feito', 'concluído': 'feito', concluida: 'feito', 'concluída': 'feito', completo: 'feito',
+  false: 'pendente', nao: 'pendente', 'não': 'pendente', falta: 'pendente', faltando: 'pendente', pending: 'pendente', todo: 'pendente', aberto: 'pendente', 'a fazer': 'pendente',
+}
 
 /** "R$ 5.380", "73%" e "1.204" como número, com o formato que o texto dizia. Nulo: tem mais do que um número ("5 a 10", "16 min 54 s"). */
 export function numeroDoTexto(t: string): { valor: number; formato?: string } | null {
@@ -62,8 +67,7 @@ function converter(v: unknown, c: Campo): unknown {
     case 'sim': return v === true || (typeof v === 'string' && /^(?:true|sim|yes|1)$/i.test(v.trim())) || (v === false ? false : undefined)
     case 'escolha': {
       const t = String(v).trim().toLowerCase()
-      const x = c.opcoes!.includes(t) ? t : ESCOLHAS[t]
-      return x && c.opcoes!.includes(x) ? x : undefined
+      return c.opcoes!.includes(t) ? t : [ESCOLHAS[t], ESTADOS[t]].find((x) => x !== undefined && c.opcoes!.includes(x))
     }
     case 'fonte': return /F\d{1,3}/.exec(String(v))?.[0]
     case 'lista': return c.de ? itensDe(v, c.de) : soltosDe(v, c.solta!)
