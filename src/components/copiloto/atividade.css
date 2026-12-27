@@ -1,0 +1,286 @@
+/* O painel de atividade e a linha viva (PainelDeAtividade.tsx). Os tempos são os do Copiloto: --dur-1 a --dur-3. */
+.c5-sites { display:inline-flex; flex-shrink:0; }
+.c5-sites:empty { display:none; }
+.c5-site { width:20px; height:20px; border-radius:50%; background:#fff; color:#4B5555; display:inline-grid; place-items:center; overflow:hidden; flex-shrink:0; }
+.c5-site img { width:14px; height:14px; object-fit:contain; display:block; }
+.c5-site svg { width:12px; height:12px; }
+.c5-sites .c5-site { box-shadow:0 0 0 2px var(--bg); animation:c5-atv var(--dur-2) var(--saida) both; }
+.c5-sites .c5-site + .c5-site { margin-left:-6px; }
+.c5-linha-web { display:inline-flex; align-items:center; gap:10px; max-width:100%; min-height:20px; color:inherit; text-align:left; border-radius:var(--r-sm); }
+.c5-linha-web:hover { color:var(--tx); }
+.c5-linha-web > bdi { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.c5-linha-web .c5-site { width:18px; height:18px; }
+.c5-fontes-web { display:inline-flex; align-items:center; gap:8px; align-self:flex-start; max-width:100%; min-height:32px; padding:4px 12px 4px 8px; border:1px solid var(--borda2); border-radius:999px; font-size:13px; color:var(--tx2); transition:background var(--dur-1) ease, color var(--dur-1) ease; }
+.c5-fontes-web:hover, .c5-fontes-web[aria-expanded="true"] { background:var(--hover); color:var(--tx); }
+
+.c5-atvs { list-style:none; margin:0; padding:18px 20px 28px; overflow-y:auto; flex:1; min-height:0; }
+.c5-atv { position:relative; padding:0 0 20px 22px; animation:c5-atv var(--dur-2) var(--saida) both; }
+.c5-atv::before { content:''; position:absolute; left:4px; top:20px; bottom:-6px; width:1px; background:var(--borda2); }
+.c5-atv:last-child::before { display:none; }
+.c5-atv::after { content:''; position:absolute; left:0; top:6px; width:9px; height:9px; border-radius:50%; background:var(--tx3); }
+.c5-atv-viva::after { background:var(--brand); }
+.c5-atv h3 { display:flex; justify-content:space-between; gap:12px; margin:0 0 6px; font-size:14px; font-weight:500; line-height:1.5; color:var(--tx); overflow-wrap:anywhere; }
+.c5-atv h3 small { font-size:12px; font-weight:400; color:var(--tx3); white-space:nowrap; padding-top:2px; }
+.c5-atv p { margin:0; padding:2px 0; font-size:13px; color:var(--tx2); }
+.c5-atv p.c5-atv-nao { color:var(--warn); }
+.c5-atv ul { list-style:none; margin:0; padding:0; }
+.c5-buscas li { display:flex; gap:8px; align-items:flex-start; padding:3px 0; font-size:13px; color:var(--tx2); overflow-wrap:anywhere; }
+.c5-buscas li, .c5-pags li { animation:c5-atv var(--dur-2) var(--saida) both; }
+.c5-buscas svg { flex-shrink:0; margin-top:3px; color:var(--tx3); }
+.c5-pag { display:flex; align-items:center; gap:10px; min-height:34px; margin:0 -8px; padding:4px 8px; border-radius:var(--r-md); font-size:13px; color:var(--tx2); text-decoration:none; }
+.c5-pag:hover { background:var(--hover); color:var(--tx); }
+.c5-pag-t { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.c5-pag-d { flex-shrink:0; max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; color:var(--tx3); }
+.c5-atv-mais { margin-top:4px; font-size:13px; }
+.c5-atv-barra { height:3px; margin:4px 0 10px; border-radius:3px; background:var(--hover); overflow:hidden; }
+.c5-atv-barra i { display:block; height:100%; background:var(--tx2); transform-origin:left; transition:transform 1s linear; }
+.c5-faixa-prints { display:flex; gap:8px; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x proximity; padding-bottom:4px; }
+.c5-foto { flex:0 0 auto; height:124px; aspect-ratio:16/10; display:grid; place-items:center; padding:0; border:1px solid var(--borda2); border-radius:var(--r-lg); background:var(--hover); overflow:hidden; color:var(--tx3); scroll-snap-align:start; transition:border-color var(--dur-1) ease; }
+.c5-foto-cel { aspect-ratio:390/700; }
+.c5-faixa-prints > button { cursor:zoom-in; }
+.c5-foto img { width:100%; height:100%; object-fit:cover; object-position:top; display:block; animation:c5-foto .35s ease both; }
+
+/* Os prints em tela cheia (VisorDePrints.tsx). Escuro nos dois temas: a imagem é que conta. */
+.c5-camada .c5-modal.c5-visor { inset:0; width:100%; height:100%; max-height:none; transform:none; border:0; border-radius:0; background:#060808; color:#ECEFEF; animation:c5-visor var(--dur-3) var(--saida) both; }
+.c5-camada .c5-modal.c5-visor.c5-saindo { animation:c5-visor-sai var(--dur-2) ease both; }
+.c5-visor-cab { flex-shrink:0; display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; padding:max(8px, env(safe-area-inset-top, 0px)) 8px 8px; text-align:center; }
+.c5-visor-cab b { display:block; font-size:15px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .c5-visor-cab small { display:block; font-size:13px; color:#A9B4B4; }
+.c5-visor .c5-icbt { width:44px; height:44px; border-radius:50%; color:#ECEFEF; } .c5-visor .c5-icbt:hover, .c5-visor .c5-icbt[aria-pressed="true"] { background:#1C2121; color:#fff; }
+.c5-visor-meio { position:relative; flex:1; min-height:0; }
+.c5-visor-trilho { height:100%; display:flex; overflow-x:auto; scroll-snap-type:x mandatory; overscroll-behavior:contain; scrollbar-width:none; } .c5-visor-trilho::-webkit-scrollbar { display:none; }
+.c5-visor-trilho.c5-travado { overflow:hidden; }
+.c5-visor-quadro { flex:0 0 100%; min-width:0; height:100%; padding:0 12px; display:grid; place-items:center; grid-template:minmax(0,1fr) / minmax(0,1fr); scroll-snap-align:center; scroll-snap-stop:always; touch-action:manipulation; cursor:zoom-in; color:#A9B4B4; }
+.c5-visor-quadro img { max-width:100%; max-height:100%; object-fit:contain; border-radius:var(--r-md); animation:c5-foto .25s ease both; user-select:none; }
+.c5-visor-quadro.c5-ampliado { display:block; overflow:auto; overscroll-behavior:contain; touch-action:pan-x pan-y; cursor:zoom-out; }
+.c5-visor-quadro.c5-ampliado img { width:245%; max-width:none; max-height:none; } .c5-visor-quadro.c5-visor-cel.c5-ampliado img { width:min(100%, 780px); margin:0 auto; display:block; }
+.c5-visor-seta { position:absolute; top:50%; width:44px; height:44px; margin-top:-22px; border-radius:50%; display:none; place-items:center; background:rgba(28,33,33,.9); color:#ECEFEF; }
+.c5-visor-antes { left:16px; } .c5-visor-antes .c5-ic { transform:rotate(90deg); } .c5-visor-depois { right:16px; } .c5-visor-depois .c5-ic { transform:rotate(-90deg); }
+@media (hover:hover) and (pointer:fine) { .c5-visor-seta { display:grid; } }
+.c5-visor-minis { flex-shrink:0; display:flex; gap:8px; overflow-x:auto; padding:12px 16px max(16px, env(safe-area-inset-bottom, 0px)); scrollbar-width:none; } .c5-visor-minis::-webkit-scrollbar { display:none; }
+.c5-visor-minis::before, .c5-visor-minis::after { content:""; margin:auto; }
+.c5-visor-minis button { flex:0 0 auto; width:52px; height:52px; padding:0; border-radius:10px; overflow:hidden; background:#1C2121; opacity:.5; transition:opacity var(--dur-1) ease; }
+.c5-visor-minis button:hover { opacity:.8; } .c5-visor-minis button[aria-current] { opacity:1; box-shadow:0 0 0 2px #060808, 0 0 0 4px #ECEFEF; }
+.c5-visor-minis img { width:100%; height:100%; object-fit:cover; object-position:top; display:block; }
+@keyframes c5-visor { from { opacity:0; transform:scale(.97); } to { opacity:1; transform:none; } }
+@keyframes c5-visor-sai { from { opacity:1; } to { opacity:0; } }
+.c5-atv-cores { display:flex; flex-wrap:wrap; gap:6px; }
+.c5-atv-cores i { width:26px; height:26px; border-radius:var(--r-sm); border:1px solid var(--borda2); }
+@keyframes c5-atv { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+@keyframes c5-foto { from { opacity:0; } to { opacity:1; } }
+@media (prefers-reduced-motion: reduce) {
+  .c5-sites .c5-site, .c5-atv, .c5-buscas li, .c5-pags li, .c5-foto img, .c5-visor-quadro img { animation:none; }
+  .c5-atv-barra i { transition:none; }
+}
+@media (pointer: coarse) { .c5-pag, .c5-fontes-web { min-height:44px; } }
+
+/* O detalhe das etapas (docs/copiloto-v2/detalhe-das-etapas, 22/12): cada etapa da conta abre com o que pediu e o que voltou. */
+.c5-atv-bt { color:inherit; text-align:left; font:inherit; border-radius:var(--r-sm); }
+.c5-atv-bt:hover { color:var(--tx); }
+.c5-atv h3 .c5-atv-bt { flex:1; min-width:0; }
+.c5-atv-falhou::after { background:var(--danger); }
+.c5-atv-frase::after { width:5px; height:5px; left:2px; top:9px; background:var(--borda2); }
+.c5-atv-frase p { color:var(--tx2); font-style:italic; overflow-wrap:anywhere; }
+.c5-atv-det { padding:2px 0 4px; }
+.c5-atv-det h4 { margin:10px 0 6px; font-size:12px; font-weight:500; color:var(--tx3); }
+.c5-atv-det h4:first-child { margin-top:4px; }
+.c5-atv ul.c5-atv-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.c5-atv-chips li { max-width:100%; padding:2px 10px; border:1px solid var(--borda2); border-radius:999px; font-size:12px; color:var(--tx2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.c5-atv-linhas li { padding:5px 0; border-bottom:1px solid var(--borda); font-size:13px; color:var(--tx2); overflow-wrap:anywhere; }
+.c5-atv-linhas li:last-child { border-bottom:0; }
+.c5-atv p.c5-atv-nota { font-size:12px; color:var(--tx3); }
+/* 23/12: o trabalho no ambiente de análise: o que fez, em texto; o código e a saída em blocos de fonte de código. */
+.c5-atv-bloco { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.c5-atv-bloco-cab { display:flex; align-items:center; gap:6px; min-width:0; padding:4px 0; font-size:12px; font-weight:500; color:var(--tx2); text-align:left; }
+.c5-atv-bloco-cab:hover { color:var(--tx); }
+.c5-atv-bloco-cab .c5-chev { flex-shrink:0; color:var(--tx3); transform:rotate(-90deg); transition:transform var(--dur-2, .2s) ease; }
+.c5-atv-bloco-aberto .c5-atv-bloco-cab .c5-chev { transform:none; }
+.c5-atv-bloco-nome { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:400; color:var(--tx3); font-family:var(--mono, ui-monospace, monospace); }
+.c5-atv-bloco-tam { margin-left:auto; flex-shrink:0; font-weight:400; color:var(--tx3); font-size:11px; }
+.c5-atv pre.c5-atv-codigo { margin:0; padding:8px 10px; max-height:320px; overflow:auto; border:1px solid var(--borda2); border-radius:8px; background:var(--hover); font:11.5px/1.55 var(--mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); color:var(--tx2); white-space:pre-wrap; overflow-wrap:anywhere; tab-size:2; }
+.c5-atv pre.c5-atv-codigo:focus-visible { outline:2px solid var(--brand); outline-offset:1px; }
+.c5-atv p.c5-atv-feito { font-size:12.5px; line-height:1.5; color:var(--tx2); }
+.c5-atv-acoes { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.c5-atv-acoes a { text-decoration:none; }
+.c5-atv-fonte { display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.c5-atv-fonte small { font-size:12px; color:var(--tx3); }
+
+/* A abertura de uma etapa sem salto (22/12): a altura segue o conteúdo devagar, o esqueleto guarda o lugar e cada parte
+   do detalhe entra um pouco depois da anterior. Mesma curva e mesmos tempos do resto do Copiloto. */
+.c5-altura-suave { overflow:hidden; transition:height var(--altura); }
+.c5-altura-suave > div { padding-bottom:2px; }
+.c5-atv-esq { display:flex; flex-direction:column; gap:10px; padding:6px 0 8px; animation:c5-atv-aparece var(--dur-3) ease both; }
+.c5-atv-esq .c5-esq-l { height:10px; }
+.c5-atv-esq-chips { display:flex; gap:6px; margin-bottom:4px; }
+.c5-atv-esq-chips i { width:84px; height:22px; border-radius:999px; background:linear-gradient(90deg, var(--hover) 0%, var(--borda2) 50%, var(--hover) 100%); background-size:200% 100%; animation:c5-brilho 1.4s linear infinite; }
+.c5-atv-esq-chips i:nth-child(2) { width:64px; } .c5-atv-esq-chips i:nth-child(3) { width:104px; }
+.c5-atv-surge > :not(.c5-atv-linhas), .c5-atv-surge .c5-atv-linhas > li, .c5-atv-nota.c5-atv-surge { animation:c5-atv var(--dur-3) var(--saida) both; animation-delay:calc(var(--i, 0) * 35ms); }
+.c5-atv-bt { display:inline-flex; align-items:center; gap:6px; }
+.c5-atv-bt .c5-chev { flex-shrink:0; opacity:0; color:var(--tx3); }
+.c5-atv-bt:hover .c5-chev, .c5-atv-bt:focus-visible .c5-chev { opacity:1; }
+.c5-atv-bt[aria-expanded="true"] .c5-chev { transform:rotate(180deg); }
+@keyframes c5-atv-aparece { from { opacity:0; } to { opacity:1; } }
+@media (prefers-reduced-motion: reduce) {
+  .c5-altura-suave { transition:none; }
+  .c5-atv-esq, .c5-atv-esq-chips i, .c5-atv-surge > :not(.c5-atv-linhas), .c5-atv-surge .c5-atv-linhas > li, .c5-atv-nota.c5-atv-surge { animation:none; }
+}
+
+/* ─── O painel de ambiente (v1, 23/12; visual minimalista aprovado no mesmo dia): blocos separados pelo espaço, rótulo
+   pequeno em cima, conteúdo embaixo. Raciocínio num segmentado e autonomia numa régua (sem menu suspenso), a franquia numa
+   barra fina, a memória pelos itens, as fontes com o ícone do site e os arquivos em chips. ─── */
+.c5-amb { overflow-y:auto; flex:1; min-height:0; padding:6px 0 28px; }
+.c5-amb-bloco { padding:14px 20px 4px; }
+.c5-amb-cab { display:flex; align-items:baseline; gap:8px; margin-bottom:9px; }
+.c5-amb-cab h3, .c5-amb-sub { margin:0; font-size:12px; font-weight:500; color:var(--tx3); }
+.c5-amb-sub { margin:14px 0 6px; }
+.c5-amb-cab b { margin-left:auto; font-size:12.5px; font-weight:500; color:var(--tx); font-variant-numeric:tabular-nums; }
+.c5-amb .c5-amb-link { margin-left:auto; padding:0; border:0; background:none; font:inherit; font-size:12px; color:var(--tx3); cursor:pointer; text-decoration:underline; text-decoration-color:var(--borda2); text-underline-offset:3px; transition:color var(--dur-1) var(--saida); }
+.c5-amb .c5-amb-link:hover { color:var(--tx); }
+.c5-amb-dica { margin:8px 2px 0; font-size:12px; line-height:1.45; color:var(--tx3); }
+.c5-amb-nada { margin:0; font-size:12.5px; color:var(--tx3); }
+.c5-amb-texto { margin:0; font-size:13px; line-height:1.55; color:var(--tx); display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
+.c5-amb-aviso { display:flex; align-items:flex-start; gap:7px; margin:10px 2px 0; font-size:12px; line-height:1.45; color:var(--tx2); }
+.c5-amb-aviso svg { flex-shrink:0; margin-top:2px; color:var(--tx3); }
+.c5-amb-rodape { margin:18px 20px 0; font-size:11.5px; color:var(--tx3); }
+
+/* O que espera você: a faixa discreta no topo. */
+.c5-amb-espera { padding:6px 14px 2px; }
+.c5-amb .c5-amb-faixa { display:flex; align-items:center; gap:10px; width:100%; padding:10px 12px; border:1px solid var(--borda); border-radius:12px; background:var(--raise); color:var(--tx); font:inherit; font-size:13px; text-align:left; cursor:pointer; transition:background var(--dur-1) var(--saida), border-color var(--dur-1) var(--saida); }
+.c5-amb .c5-amb-faixa:hover { background:var(--hover); border-color:var(--borda2); }
+.c5-amb-faixa svg:first-child { color:var(--tx3); }
+.c5-amb-seta { margin-left:auto; color:var(--tx3); transition:transform var(--dur-1) var(--saida); }
+.c5-amb .c5-amb-faixa:hover .c5-amb-seta { transform:translateX(2px); }
+.c5-amb-lista-espera { margin:8px 6px 0; }
+
+/* Raciocínio: o segmentado. O fundo da opção escolhida desliza (--i) sobre o trilho. */
+.c5-amb-seg { position:relative; display:grid; grid-template-columns:repeat(var(--n), 1fr); padding:3px; border-radius:11px; background:var(--side); border:1px solid var(--borda); }
+.c5-amb-seg-fundo { position:absolute; top:3px; bottom:3px; left:3px; width:calc((100% - 6px) / var(--n)); border-radius:8px; background:var(--raise); box-shadow:0 0 0 1px var(--borda2) inset; transform:translateX(calc(var(--i) * 100%)); transition:transform var(--altura); }
+.c5-amb-seg button { position:relative; z-index:1; padding:7px 4px; border:0; background:none; font:inherit; font-size:12.5px; color:var(--tx3); cursor:pointer; border-radius:8px; transition:color var(--dur-1) var(--saida); }
+.c5-amb-seg button:hover:not(:disabled) { color:var(--tx); }
+.c5-amb-seg button[aria-checked="true"] { color:var(--tx); font-weight:500; }
+.c5-amb-seg button:disabled { cursor:default; }
+
+/* Autonomia: a régua de quatro pontos. O traço cheio anda até o ponto escolhido (--p, de 0 a 1). */
+.c5-amb-regua { position:relative; padding-top:2px; }
+.c5-amb-trilho { position:absolute; left:calc(12.5%); right:calc(12.5%); top:11px; height:2px; border-radius:2px; background:var(--borda2); }
+.c5-amb-trilho span { display:block; height:100%; width:calc(var(--p) * 100%); border-radius:2px; background:var(--tx2); transition:width var(--altura); }
+.c5-amb-pontos { position:relative; display:grid; grid-template-columns:repeat(4, 1fr); }
+.c5-amb-pontos button { display:flex; flex-direction:column; align-items:center; padding:4px 0; border:0; background:none; font:inherit; cursor:pointer; border-radius:8px; }
+.c5-amb-pontos button:disabled { cursor:default; }
+.c5-amb-ponto { width:11px; height:11px; border-radius:50%; background:var(--bg); border:1.5px solid var(--borda2); transition:background var(--altura), border-color var(--altura), transform var(--dur-1) var(--saida); }
+.c5-amb-pontos .c5-amb-cheio .c5-amb-ponto { background:var(--tx2); border-color:var(--tx2); }
+.c5-amb-pontos button[aria-checked="true"] .c5-amb-ponto { background:var(--tx); border-color:var(--tx); transform:scale(1.15); }
+.c5-amb-pontos button:hover:not(:disabled) .c5-amb-ponto { border-color:var(--tx2); }
+.c5-amb-pontas { display:flex; justify-content:space-between; margin:2px 0 0; padding:0 calc(12.5% - 14px); font-size:11px; color:var(--tx3); }
+.c5-amb-dica b { font-weight:500; color:var(--tx); }
+
+/* Franquia: a barra fina. */
+.c5-amb .c5-amb-franquia { display:block; width:100%; padding:0; border:0; background:none; font:inherit; text-align:left; cursor:pointer; }
+.c5-amb .c5-amb-franquia:disabled { cursor:default; }
+.c5-amb-barra { display:block; height:3px; border-radius:3px; background:var(--borda); overflow:hidden; }
+.c5-amb-barra span { display:block; min-width:4px; height:100%; border-radius:3px; background:var(--tx2); transition:width var(--altura); }
+
+/* A memória e as listas curtas: ponto pequeno, texto, selo de quem não coube. */
+.c5-amb-secao, .c5-amb-itens, .c5-amb-sites, .c5-amb-chips { list-style:none; margin:0; padding:0; }
+.c5-amb-itens li { position:relative; display:flex; align-items:baseline; gap:8px; padding:3px 0 3px 13px; font-size:12.5px; line-height:1.5; color:var(--tx); }
+.c5-amb-itens li::before { content:""; position:absolute; left:2px; top:11px; width:4px; height:4px; border-radius:50%; background:var(--tx3); opacity:.7; }
+.c5-amb-itens li.c5-amb-fora { color:var(--tx3); }
+.c5-amb-itens .c5-amb-link { margin-left:0; text-align:left; }
+.c5-amb-mais { font-size:12px; color:var(--tx3); }
+.c5-amb-itens li.c5-amb-mais::before { display:none; }
+.c5-amb-selo { flex-shrink:0; margin-left:auto; padding:0 7px; border-radius:6px; border:1px solid var(--borda); font-size:11px; line-height:18px; color:var(--tx3); }
+
+/* Fontes: o site com o ícone dele e os arquivos em chips. */
+.c5-amb-sites li button { display:flex; align-items:center; gap:10px; width:calc(100% + 16px); margin:0 -8px; padding:6px 8px; border:0; border-radius:8px; background:none; color:var(--tx); font:inherit; font-size:13px; text-align:left; cursor:pointer; transition:background var(--dur-1) var(--saida); }
+.c5-amb-sites li button:hover:not(:disabled) { background:var(--hover); }
+.c5-amb-sites li button:disabled { cursor:default; }
+.c5-amb-sites .c5-site { width:16px; height:16px; }
+.c5-amb-num { margin-left:auto; font-size:12px; color:var(--tx3); font-variant-numeric:tabular-nums; }
+.c5-amb-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+.c5-amb-chips li { display:inline-flex; align-items:center; gap:6px; max-width:100%; padding:4px 10px; border:1px solid var(--borda); border-radius:999px; font-size:12px; color:var(--tx2); }
+.c5-amb-chips li bdi { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.c5-amb-chips svg { flex-shrink:0; color:var(--tx3); }
+.c5-amb button:focus-visible { outline:2px solid var(--acento, #2DD4BF); outline-offset:2px; }
+@media (prefers-reduced-motion: reduce) { .c5-amb-seg-fundo, .c5-amb-trilho span, .c5-amb-ponto, .c5-amb-barra span { transition:none; } }
+
+/* Os bastidores da conversa (23/12): um botão só no topo (o ponto diz que há um painel aberto) e o menu compacto: ícone,
+   nome, o detalhe à direita e a tecla; o painel aberto fica com o fundo marcado, sem o sinal de visto. */
+.c5-bt-art.c5-bastidores { position:relative; }
+.c5-bastidores-ponto { position:absolute; top:5px; right:5px; width:6px; height:6px; border-radius:50%; background:var(--brand, #2DD4BF); box-shadow:0 0 0 2px var(--bg); }
+.c5-bast { padding:6px !important; }
+.c5-bast .c5-bast-op { display:flex; align-items:center; gap:10px; width:100%; padding:8px 10px; border:0; border-radius:8px; background:none; color:var(--tx); font:inherit; font-size:13px; text-align:left; cursor:pointer; transition:background var(--dur-1) var(--saida); }
+.c5-bast .c5-bast-op:hover:not(:disabled), .c5-bast .c5-bast-op:focus-visible { background:var(--hover); outline:none; }
+.c5-bast .c5-bast-op.c5-bast-marcada { background:var(--hover); }
+.c5-bast .c5-bast-op:disabled { cursor:default; color:var(--tx3); }
+.c5-bast-ico { display:inline-flex; flex-shrink:0; color:var(--tx3); }
+.c5-bast .c5-bast-marcada .c5-bast-ico { color:var(--tx); }
+.c5-bast-nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.c5-bast-ds { flex-shrink:0; font-size:12px; color:var(--tx3); }
+.c5-bast-tecla { flex-shrink:0; min-width:18px; padding:0 4px; border:1px solid var(--borda); border-radius:5px; font:11px/16px var(--mono, ui-monospace, monospace); text-align:center; color:var(--tx3); }
+.c5-bast .c5-bast-sub { display:flex; align-items:baseline; gap:8px; width:100%; padding:6px 10px 6px 36px; border:0; border-radius:8px; background:none; color:var(--tx2); font:inherit; font-size:12.5px; text-align:left; cursor:pointer; }
+.c5-bast .c5-bast-sub:hover, .c5-bast .c5-bast-sub[aria-checked="true"] { background:var(--hover); color:var(--tx); }
+.c5-bast-sep { height:1px; margin:6px 4px; background:var(--borda); }
+
+/* Os bastidores avisam (23/12): a pílula do que ele faz agora (clique abre o painel daquilo), o aviso curto do que mudou
+   no ambiente, o ponto azul de novidade não vista e a dica da primeira vez. Um aviso por vez; o ao vivo vem primeiro. */
+.c5-bast-ancora { position:relative; display:inline-flex; flex-shrink:0; }
+.c5-bastidores-ponto.c5-novo { background:#60A5FA; }
+/* Um elemento só (23/12): parado é o botão do ícone; aberto, a mesma cápsula ganha a borda e o lado esquerdo cresce
+   (a largura máxima anda de 0 até caber; o título não a encolhe) com o que está acontecendo. */
+.c5-bast-capsula { display:inline-flex; align-items:center; flex-shrink:0; height:34px; border:1px solid transparent; border-radius:999px; transition:border-color var(--altura), background var(--altura); }
+.c5-bast-capsula.c5-bast-aberta { border-color:var(--borda2); background:var(--raise); }
+.c5-bast-lado { display:flex; flex-shrink:0; height:100%; max-width:0; overflow:hidden; transition:max-width var(--altura); }
+.c5-bast-aberta .c5-bast-lado { max-width:min(320px, 40vw); }
+.c5-bast-lado-in { display:flex; align-items:center; min-width:0; overflow:hidden; opacity:0; transition:opacity var(--dur-1) var(--saida); }
+.c5-bast-aberta .c5-bast-lado-in { opacity:1; transition:opacity var(--dur-2) var(--saida) 120ms; }
+.c5 .c5-bast-status { display:inline-flex; align-items:center; gap:8px; max-width:min(280px, 36vw); height:34px; padding:0 10px 0 13px; border:0; border-radius:999px 0 0 999px; background:none; color:var(--tx); font:inherit; font-size:12.5px; white-space:nowrap; cursor:pointer; transition:background var(--dur-1) var(--saida); }
+.c5 .c5-bast-status:hover { background:var(--hover); }
+.c5 .c5-bast-status .c5-site { width:14px; height:14px; flex-shrink:0; }
+.c5-bast-status-txt { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.c5-bast-ok { flex-shrink:0; color:var(--brand, #2DD4BF); }
+.c5-bast-traco { flex-shrink:0; width:1px; height:16px; background:var(--borda2); }
+.c5-bast-aberta .c5-bt-art.c5-bastidores { border-radius:0 999px 999px 0; height:32px; padding:0 10px 0 9px; }
+.c5-bast-aberta .c5-bt-art.c5-bastidores:hover { background:var(--hover); }
+.c5-bast-pulso { position:relative; width:7px; height:7px; flex-shrink:0; border-radius:50%; background:var(--brand, #2DD4BF); }
+.c5-bast-pulso::after { content:""; position:absolute; inset:-4px; border-radius:50%; border:1.5px solid var(--brand, #2DD4BF); opacity:0; animation:c5-bast-pulso 1.8s var(--saida) infinite; }
+@media (max-width: 640px) { .c5-bast-status-txt { display:none; } .c5 .c5-bast-status { padding-right:8px; } }
+.c5-bast-dica { position:absolute; top:calc(100% + 8px); right:0; z-index:30; width:250px; padding:11px 12px; border:1px solid var(--borda2); border-radius:12px; background:var(--raise); color:var(--tx); font-size:12.5px; line-height:1.45; box-shadow:0 8px 24px rgba(0,0,0,.22); animation:c5-bast-entra var(--dur-2) var(--saida) both; }
+.c5-bast-dica::before { content:""; position:absolute; top:-5px; right:12px; width:8px; height:8px; background:var(--raise); border-left:1px solid var(--borda2); border-top:1px solid var(--borda2); transform:rotate(45deg); }
+.c5-bast-dica button { display:block; margin-top:8px; padding:0; border:0; background:none; color:var(--tx2); font:inherit; font-size:12px; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+@keyframes c5-bast-entra { from { opacity:0; transform:translateY(-2px) scale(.98); } to { opacity:1; transform:none; } }
+@keyframes c5-bast-pulso { 0% { opacity:.7; transform:scale(.6); } 100% { opacity:0; transform:scale(1.6); } }
+@media (prefers-reduced-motion: reduce) { .c5-bast-pulso::after { animation:none; } .c5-bast-dica { animation:none; } .c5-bast-capsula, .c5-bast-lado, .c5-bast-lado-in { transition:none !important; } }
+
+/* A digitação por voz (23/12): o microfone ao lado do enviar. Falando, a linha de baixo da caixa vira as ondas
+   (pontinhos no silêncio, barras na voz, a mais nova à direita), o tempo, o × e a pausa; o resto da linha some. */
+.c5-mic-area { position:relative; display:inline-flex; align-items:center; gap:6px; min-width:0; }
+.c5-mic { background:transparent; color:var(--tx3); }
+.c5-mic:hover:not(:disabled) { background:var(--hover); color:var(--tx); }
+.c5-mic.c5-transcrevendo { color:var(--tx2); }
+.c5-linha-caixa.c5-falando .c5-esq > :not(.c5-mais),
+.c5-linha-caixa.c5-falando .c5-dir2 > :not(.c5-mic-area):not(.c5-parar) { display:none; }
+.c5-linha-caixa.c5-falando .c5-dir2 { flex:1; min-width:0; }
+.c5-mic-area.c5-mic-aberta, .c5-mic-aberta .c5-mic-gravando { flex:1; min-width:0; }
+.c5-mic-gravando { display:flex; align-items:center; gap:2px; margin-right:4px; animation:c5-aparece var(--dur-2, .2s) ease both; }
+.c5-ondas { flex:1; min-width:0; height:20px; display:flex; align-items:center; justify-content:flex-end; gap:3px; overflow:hidden; padding:0 10px 0 4px;
+  -webkit-mask-image:linear-gradient(90deg, transparent, #000 32px); mask-image:linear-gradient(90deg, transparent, #000 32px); }
+.c5-ondas i { flex:0 0 2px; height:18px; border-radius:2px; background:var(--tx3); opacity:.5; transform:scaleY(.12); transition:transform 90ms linear, opacity .12s ease, background-color .12s ease; }
+.c5-ondas i[data-voz="1"] { background:var(--tx2); opacity:1; }
+.c5-mic-tempo { flex-shrink:0; padding:0 6px 0 2px; font-size:12px; color:var(--tx3); font-variant-numeric:tabular-nums; }
+/* A pausa, como no Claude Code: um quadrado cinza de cantos suaves, com um quadradinho claro no meio. */
+.c5-mic-pausa { width:32px; height:32px; flex-shrink:0; display:grid; place-items:center; border-radius:8px; background:color-mix(in srgb, var(--tx) 24%, transparent); color:var(--tx); transition:background var(--dur-1, .12s) ease, transform .1s ease; }
+.c5-mic-pausa:hover { background:color-mix(in srgb, var(--tx) 32%, transparent); }
+.c5-mic-pausa:active { transform:scale(.94); }
+.c5-mic-pausa i { width:12px; height:12px; border-radius:3px; background:currentColor; }
+.c5-mic-roda { width:14px; height:14px; border-radius:50%; border:1.6px solid currentColor; border-right-color:transparent; animation:c5-girar .8s linear infinite; }
+.c5-mic-aviso { position:absolute; right:0; bottom:calc(100% + 8px); width:max-content; max-width:240px; padding:6px 10px; border-radius:var(--r-md, 8px); background:var(--menu); border:1px solid var(--menu-borda); box-shadow:var(--sombra-menu); font-size:12px; line-height:1.4; color:var(--tx2); z-index:5; animation:c5-entra var(--dur-2, .2s) ease both; }
+/* As palavras ditas: a camada sobre o campo, com a mesma letra; o campo por baixo fica invisível (mesmo texto). */
+.c5-campo-voz { position:relative; }
+.c5-campo-voz.c5-com-voz textarea { color:transparent; caret-color:transparent; }
+.c5-falado { position:absolute; inset:0; overflow:hidden; pointer-events:none; color:var(--tx); font:inherit; white-space:pre-wrap; overflow-wrap:break-word; }
+.c5-caixa .c5-falado { font:16px/1.5 var(--fonte); }
+.c5-vazio-caixa .c5-caixa .c5-falado { font-size:17px; }
+.c5-dito { color:var(--tx3); transition:color .4s ease; }
+.c5-falado-fim .c5-dito { color:var(--tx); }
+.c5-palavra { display:inline-block; white-space:pre; animation:c5-palavra .38s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes c5-palavra { from { opacity:0; filter:blur(3px); transform:translateY(2px); } to { opacity:1; filter:none; transform:none; } }
+@media (prefers-reduced-motion: reduce) { .c5-mic-gravando { animation:none; } .c5-palavra { animation:c5-aparece .2s ease both; } .c5-ondas i { transition:none; } .c5-mic-roda { animation-duration:2s; } }

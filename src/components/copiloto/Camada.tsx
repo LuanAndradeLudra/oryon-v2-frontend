@@ -18,6 +18,8 @@ export function CamadaC5({ children }: { children: ReactNode }) {
 }
 
 const ehCelular = () => typeof window !== 'undefined' && window.innerWidth < 768
+/** A altura em que um menu de quatro opções cabe sem rolar. */
+const ALTURA_CONFORTAVEL = 400
 
 export function MenuC5({ aberto, aoFechar, ancora, lado = 'cima', alinhar = 'esquerda', largura, rotulo, papel = 'menu', manterFoco, className, children }: {
   aberto: boolean
@@ -44,10 +46,13 @@ export function MenuC5({ aberto, aoFechar, ancora, lado = 'cima', alinhar = 'esq
       if (!a || cel) { setPos({}); return }
       const W = window.innerWidth, H = window.innerHeight, w = largura ?? 300
       const p: CSSProperties = { width: w }
-      if (lado === 'cima') { p.bottom = H - a.top + 8; p.maxHeight = a.top - 16 } else { p.top = a.bottom + 6; p.maxHeight = H - a.bottom - 16 }
+      // Sem altura do lado pedido (a caixa no meio da tela inicial), o menu abre para o lado que tem mais espaço.
+      const acima = a.top - 16, abaixo = H - a.bottom - 16
+      const paraCima = lado === 'cima' ? !(acima < ALTURA_CONFORTAVEL && abaixo > acima) : abaixo < ALTURA_CONFORTAVEL && acima > abaixo
+      if (paraCima) { p.bottom = H - a.top + 8; p.maxHeight = acima } else { p.top = a.bottom + 6; p.maxHeight = abaixo }
       if (alinhar === 'direita') p.right = Math.max(8, W - a.right)
       else p.left = Math.max(8, Math.min(a.left, W - w - 8))
-      p.transformOrigin = `${lado === 'cima' ? 'bottom' : 'top'} ${alinhar === 'direita' ? 'right' : 'left'}`
+      p.transformOrigin = `${paraCima ? 'bottom' : 'top'} ${alinhar === 'direita' ? 'right' : 'left'}`
       setPos(p)
     }
     medir()

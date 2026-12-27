@@ -2642,17 +2642,18 @@ html:has(.cop-recua) body { background: color-mix(in srgb, var(--color-surface-9
    a lateral do app, e a volta cabe nela inteira, sem passar por cima da conversa. */
 .no-copiloto { --c5-larg-barra-tela: 224px; }
 .no-copiloto .c5 { --c5-larg-barra: var(--c5-larg-barra-tela); }
+/* A volta (23/12): só a seta, num botão pequeno na mesma linha da marca do Copiloto (o nome fica na dica). */
 .volta-do-copiloto {
   position: absolute;
-  top: 10px;
+  top: 12px;
   left: 8px;
   z-index: 30;
   display: flex;
   align-items: center;
-  gap: 8px;
-  width: calc(var(--c5-larg-barra-tela, 224px) - 16px);
-  height: 36px;
-  padding: 0 10px;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border-radius: var(--radius-md);
   font-size: 13px;
   white-space: nowrap;
@@ -2660,10 +2661,10 @@ html:has(.cop-recua) body { background: color-mix(in srgb, var(--color-surface-9
   color: var(--color-surface-400);
   transition: background-color 120ms ease, color 120ms ease;
 }
-.volta-do-copiloto span { overflow: hidden; text-overflow: ellipsis; }
+.volta-do-copiloto span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .volta-do-copiloto:hover { background: var(--color-hover, color-mix(in srgb, var(--color-surface-50) 8%, transparent)); color: var(--color-surface-50); }
 .volta-do-copiloto:focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: -2px; }
-.no-copiloto .c5-barra { padding-top: 46px; }
+.no-copiloto .c5-barra-topo { padding-left: 44px; }
 /* Sem a lateral do Copiloto (recolhida, ou escondida com a folha aberta abaixo de 1440 px), a volta vira só a
    seta e o topo da conversa abre espaço para ela. */
 .no-copiloto:is(:has(.c5-barra-recolhida), :has(.c5-folha-cheia)) .volta-do-copiloto { width: 36px; padding: 0; justify-content: center; }

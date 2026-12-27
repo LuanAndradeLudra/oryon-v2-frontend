@@ -75,6 +75,8 @@ export interface PreviaDaAcao {
   plano?: unknown
   /** Onda 6, §3.4: a prévia do desfazer, item a item (lida por `lerPreviaDoDesfazer`; ausente no backend de antes). */
   desfazer?: unknown
+  /** 26/12: só na publicação de uma página (lido por `lerPagina`). */
+  pagina?: unknown
 }
 
 /** Aprovar exige o hash da prévia que a pessoa viu; recusar, não. */
@@ -139,7 +141,8 @@ export interface ItemDaFila {
 /** Fase 12: Configurações do Copiloto → Personalização (o /perfil.md na memória da pessoa). */
 export interface PerfilDoCopiloto {
   tamanho: 'curtas' | 'equilibradas' | 'detalhadas'
-  formato: 'tabela' | 'grafico' | 'texto'
+  /** 21/12: tomou o lugar de `formato` (tabela, gráfico ou texto). */
+  visual: 'completo' | 'simples'
   sobre: string
 }
 
@@ -256,6 +259,27 @@ export interface NovoItemDeMemoria {
 }
 
 /** Erro do gateway, com o status e o código (a tela decide o que oferecer). */
+/** O detalhe de uma etapa (`GET /copiloto/conversas/:id/etapas/:usoId`). */
+export interface DetalheDaEtapa {
+  estado: 'andamento' | 'pronta' | 'erro'
+  pedido: Array<{ rotulo: string; valor: string }>
+  resultado: { linhas: string[]; mais: number } | null
+  fontes: Array<{ tela: string; filtros: Record<string, string>; periodo: { de: string | null; ate: string | null } | null; rotulo: string }>
+  duracaoMs: number | null
+  /** No lugar do resultado, quando ele não é para a pessoa (o texto de um guia). */
+  nota?: string
+  /** O trabalho no ambiente de análise (23/12): o objetivo, o que fez e os arquivos; o comando nunca vem. */
+  descricao?: {
+    objetivo?: string
+    feito: string
+    arquivos?: string[]
+    /** O comando ou o script (como no Claude Code), já limpo pelo gateway. */
+    codigo?: { titulo: string; texto: string; linguagem: 'python' | 'bash' | 'texto' }
+    /** O que o comando devolveu, inclusive o erro, já limpo. */
+    saida?: { texto: string; cortada: boolean }
+  }
+}
+
 export class ErroDoCopiloto extends Error {
   readonly status: number
   readonly codigo?: string
@@ -394,9 +418,11 @@ export const copilotoApi = {
   ajustar: (id: string, campos: { modo?: ModoDaConversa; nivel?: NivelDaConversa }) =>
     chamar<{ modo: ModoDaConversa; nivel: NivelDaConversa }>(`/copiloto/conversas/${id}`, { method: 'PATCH', body: JSON.stringify(campos) }),
   /** `chave`: uma por envio. Repetida na nova tentativa, o gateway devolve o mesmo aceite, sem segundo trabalho. */
-  pedir: (id: string, texto: string, chave: string, extra: ExtrasDoPedido = {}) => chamar<PedidoAceito>(`/copiloto/conversas/${id}/pedidos`, json({
+  pedir: (id: string, texto: string, chave: string, extra: ExtrasDoPedido = {}, nova?: { nivel: NivelDaConversa; modo: ModoDaConversa }) => chamar<PedidoAceito>(`/copiloto/conversas/${id}/pedidos`, json({
     texto,
     chave,
+    // O primeiro pedido de uma conversa nova: o gateway cria a conversa com este id, o nível e o modo (22/12).
+    ...(nova ? { nova } : {}),
     ...(extra.tela ? { tela: extra.tela } : {}),
     ...(extra.mencoes?.length ? { mencoes: extra.mencoes.map(({ tipo, id: mid, nome }) => ({ tipo, id: mid, nome })) } : {}),
     ...(extra.entrevista ? { entrevista: true } : {}),
@@ -469,6 +495,10 @@ export const copilotoApi = {
   /** Visual v5: ramificar abre uma conversa nova com tudo até o turno (inclusive). */
   ramificar: (id: string, seq: number) => chamar<{ id: string }>(`/copiloto/conversas/${id}/ramos`, json({ ate: seq })),
   /** Visual v5: as versões de cada pedido editado (para a navegação ‹ 1/2 ›). */
+  /** O detalhe de uma etapa para o painel de atividade (o que ele pediu e o que voltou), lido no histórico da sessão. */
+  detalheDaEtapa: (id: string, usoId: string) => chamar<DetalheDaEtapa>(`/copiloto/conversas/${id}/etapas/${encodeURIComponent(usoId)}`),
+  /** Os detalhes de todas as etapas de um pedido, numa leitura só (27/12). O gateway de antes responde 404. */
+  detalhesDoPedido: (id: string, seq: number) => chamar<{ etapas: Record<string, DetalheDaEtapa> }>(`/copiloto/conversas/${id}/etapas?turno=${seq}`).then((r) => r.etapas ?? {}),
   versoes: (id: string) => chamar<{ versoes: Array<{ seq: number; ids: string[]; atual: number }> }>(`/copiloto/conversas/${id}/versoes`).then((r) => r.versoes).catch(() => []),
   /** Fase 11: manda o arquivo (o corpo é o próprio arquivo; o nome vai no cabeçalho). */
   anexar: (arquivo: File) =>
@@ -490,6 +520,15 @@ export const copilotoApi = {
     }
     return res.blob()
   },
+  /** Internet: uma captura de tela da conversa (`GET /copiloto/conversas/:id/capturas/:capturaId`, JPEG), como o arquivo: blob com o login. */
+  baixarCaptura: async (conversaId: string, capturaId: string): Promise<Blob> => {
+    const token = await getAgentToken()
+    const res = await fetch(`${COPILOTO_BASE}/copiloto/conversas/${encodeURIComponent(conversaId)}/capturas/${encodeURIComponent(capturaId)}`, { headers: { Authorization: `Bearer ${token}` } })
+    if (!res.ok) throw new ErroDoCopiloto('Não deu para abrir a imagem agora.', res.status)
+    const blob = await res.blob()
+    if (!/^image\/(jpeg|png|webp)$/.test(blob.type)) throw new ErroDoCopiloto('A captura não veio como imagem.', 415)
+    return blob
+  },
   /**
    * Onda 6: o logo da prévia do kit da marca, pelo id (`GET /copiloto/logos/:id`, com o login da pessoa). Só vale imagem
    * PNG, JPEG ou WebP: o que o gateway mandar com outro tipo é recusado aqui.
@@ -502,10 +541,31 @@ export const copilotoApi = {
     if (!/^image\/(png|jpeg|webp)$/.test(blob.type)) throw new ErroDoCopiloto('O logo não veio como imagem.', 415)
     return blob
   },
+  /** O ícone de um site lido, buscado pelo gateway (`GET /copiloto/icones/:dominio`). Null: o site não tem. */
+  icone: async (dominio: string): Promise<Blob | null> => {
+    const token = await getAgentToken()
+    const res = await fetch(`${COPILOTO_BASE}/copiloto/icones/${encodeURIComponent(dominio)}`, { headers: { Authorization: `Bearer ${token}` } })
+    if (res.status === 204) return null
+    if (!res.ok) throw new ErroDoCopiloto('O ícone não veio.', res.status)
+    const blob = await res.blob()
+    return /^image\/(png|x-icon|jpeg|gif|webp)$/.test(blob.type) ? blob : null
+  },
+  /** A digitação por voz ao vivo (23/12): a senha de uso único da transcrição ao vivo (60 s para conectar). */
+  vozAoVivo: () => chamar<{ segredo: string; expiraEm: number | null; modelo: string }>('/copiloto/voz/ao-vivo', { method: 'POST' }),
+  /** A digitação por voz (23/12): o áudio gravado na caixa vira texto no gateway (`POST /copiloto/voz`). Nada é guardado. */
+  voz: async (audio: Blob, opcoes: { aoVivo?: boolean } = {}): Promise<string> => {
+    const token = await getAgentToken()
+    const res = await fetch(`${COPILOTO_BASE}/copiloto/voz`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': audio.type || 'audio/webm', ...(opcoes.aoVivo ? { 'X-Voz-Ao-Vivo': '1' } : {}) }, body: audio })
+    const corpo = (await res.json().catch(() => ({}))) as { texto?: unknown; error?: unknown }
+    if (!res.ok || typeof corpo.texto !== 'string') throw new ErroDoCopiloto(typeof corpo.error === 'string' ? corpo.error : 'Não consegui entender o áudio agora.', res.status)
+    return corpo.texto
+  },
   /** Tira um anexo antes de enviar (sai também da Anthropic). */
   tirarAnexo: (id: string) => chamar<unknown>(`/copiloto/anexos/${id}`, { method: 'DELETE' }),
   /** Onda 4, §4.2: prepara o acesso, a marca e o perfil da pessoa antes do primeiro pedido (204, sem corpo). */
   aquecer: () => chamar<unknown>('/copiloto/aquecer', { method: 'POST' }),
+  /** Deixa o token do gateway pronto enquanto a pessoa escreve: o envio não espera a renovação dele. Falha fica para o envio. */
+  manterAcesso: (): void => { void getAgentToken().catch(() => undefined) },
   parar: (id: string) => chamar<{ ok: true }>(`/copiloto/conversas/${id}/parar`, json({})),
   /** O corpo cru: quem decide se a prévia serve para aprovar é `lerPreviaParaAprovar` (previas.ts). */
   previa: (id: string, acaoId: string) => chamar<unknown>(`/copiloto/conversas/${id}/acoes/${acaoId}/previa`),

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { EventoDaTrilha } from './api'
 import { FolhaDoArtefato } from './Artefatos'
@@ -25,7 +25,13 @@ const turno = (...meio: Array<() => EventoDaTrilha | EventoDaTrilha[]>): TurnoNa
 const resposta = () => ev('mensagem', { texto: 'Foram 402 atendimentos.' })
 const conferencia = (dados: Record<string, unknown>) => () => ev('conferencia', { conferidos: 0, semFonte: [], fontes, ...dados })
 const acoes = { decidir: vi.fn(), responder: vi.fn(), avaliar: vi.fn(), repetir: vi.fn(), abrirArtefato: vi.fn(), versaoDoArtefato: () => 1 }
-const mostrarTurno = (t: TurnoNaTela) => render(<MemoryRouter><Turno t={t} ultimo aoVivoDesde={999} avaliacoes={{}} acoes={acoes} /></MemoryRouter>)
+// 26/12: o rodapé da resposta cabe em uma linha; o que foi conferido e a lista de fontes abrem por ele (os alertas ficam à mostra).
+const mostrarTurno = (t: TurnoNaTela) => {
+  const r = render(<MemoryRouter><Turno t={t} ultimo aoVivoDesde={999} avaliacoes={{}} acoes={acoes} /></MemoryRouter>)
+  const pe = screen.queryByTitle('De onde veio e quanto usou')
+  if (pe) fireEvent.click(pe)
+  return r
+}
 const mostrarFolha = (t: TurnoNaTela | null) => render(<MemoryRouter><FolhaDoArtefato versoes={[lerArtefato('tipo: relatorio\ntitulo: Novembro\n---\nForam 402.', 3)!]} indice={0} turno={t} aoTrocarVersao={vi.fn()} aoFechar={vi.fn()} /></MemoryRouter>)
 const texto = () => document.body.textContent ?? ''
 

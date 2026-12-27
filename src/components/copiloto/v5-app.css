@@ -39,7 +39,12 @@
 .c5-pilula:disabled, .c5-mais:disabled { opacity:.5; cursor:default; }
 
 /* Conversa no app */
+.c5-parte-ui { display:contents; }
 .c5-texto-novo { animation:c5-aparece var(--dur-2) var(--saida) both; }
+/* A palavra que acabou de chegar aparece aos poucos (`useTinta` em textoFluido.ts). */
+.c5-resposta::highlight(c5-tinta-1), .c5-resposta *::highlight(c5-tinta-1) { color:color-mix(in srgb, var(--tx) 38%, var(--bg)); }
+.c5-resposta::highlight(c5-tinta-2), .c5-resposta *::highlight(c5-tinta-2) { color:color-mix(in srgb, var(--tx) 60%, var(--bg)); }
+.c5-resposta::highlight(c5-tinta-3), .c5-resposta *::highlight(c5-tinta-3) { color:color-mix(in srgb, var(--tx) 80%, var(--bg)); }
 /* De onde vieram os números: na resposta (ao lado das ações, que descem quando falta largura) e na folha. */
 .c5-base { flex-wrap:wrap; }
 .c5-base .c5-origem { flex:1 1 240px; }
@@ -60,11 +65,11 @@
 .c5-motivo-mais { display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--tx2); }
 .c5-motivo textarea { width:100%; resize:vertical; padding:8px 12px; border-radius:var(--r-md); border:1px solid var(--borda2); background:var(--bg); outline:0; color:var(--tx); font:16px/1.5 var(--fonte); }
 .c5-motivo textarea:focus { border-color:var(--tx3); }
-.c5-turno-ativ { display:flex; flex-direction:column; gap:10px; }
+.c5-turno-ativ { display:flex; flex-direction:column; }
+.c5-turno-ativ > :is(.c5-trilha-aviso, .c5-revisao) { margin-top:10px; }
 /* A prévia da ação: nada é cortado; a decisão rola dentro da caixa e os botões ficam à vista.
    (O max-height em % de v5.css não vale: a caixa não tem altura definida.) */
 .c5-doca { max-height:min(60dvh, 540px); }
-.c5-doca .c5-com-previa .c5-acoes-d { position:sticky; bottom:0; margin:0 -16px -14px; padding:10px 16px 14px; background:var(--raise); border-top:1px solid var(--borda); }
 .c5-com-previa:focus { outline:none; }
 .c5-decisao .c5-nada-feito { margin:4px 0 0; font-size:13px; color:var(--tx3); }
 .c5-det dd { min-width:0; overflow-wrap:anywhere; }
@@ -86,6 +91,73 @@
 .c5-item-lote { display:flex; flex-direction:column; gap:8px; } .c5-item-lote + .c5-item-lote { margin-top:10px; }
 .c5-escolha:disabled { cursor:default; }
 .c5-escolha .c5-cuidado { color:var(--warn); }
+/* ─── A decisão em duas etapas (27/12): o cartão curto na caixa de pedido e a folha de revisão ─── */
+.c5-curta { gap:14px; }
+.c5-doca:has(> .c5-curta) { border-bottom:0; margin-bottom:0; }
+.c5-doca .c5-decisao.c5-curta { padding:14px 14px 10px; }
+.c5-curta-topo { display:grid; grid-template-columns:auto minmax(0,1fr); gap:12px; align-items:center; }
+.c5-curta-ic { width:54px; height:54px; border-radius:var(--r-lg); display:grid; place-items:center; background:var(--hover); color:var(--tx2); }
+.c5-decisao.c5-curta h4 { margin:0; font-size:15px; overflow-wrap:anywhere; }
+.c5-curta-topo > div > span { display:block; margin-top:2px; font-size:13px; line-height:1.45; color:var(--tx2); overflow-wrap:anywhere; }
+.c5-curta-topo small { display:block; margin-top:2px; font-size:12px; color:var(--tx3); }
+.c5-curta .c5-detalhes { border:0; border-radius:0; background:none; } .c5-curta .c5-det { padding:7px 0; }
+.c5-par { display:grid; grid-template-columns:minmax(max-content, 1fr) minmax(0, 1.5fr); gap:8px; }
+.c5-par :is(.c5-bt-pri, .c5-bt-sec), .c5-rev-pe .c5-bt-pri { height:44px; justify-content:center; border-radius:var(--r-lg); font-size:15px; font-weight:600; }
+.c5-par .c5-bt-sec { border-color:transparent; background:var(--hover); white-space:nowrap; }
+@container c5 (min-width:640px) {
+  .c5-curta { flex-flow:row wrap; align-items:center; }
+  .c5-curta > * { flex:1 1 100%; } .c5-curta > .c5-curta-topo { flex:1 1 280px; }
+  .c5-curta > .c5-par { flex:0 0 auto; margin-left:auto; display:flex; }
+  .c5-par :is(.c5-bt-pri, .c5-bt-sec) { height:38px; padding:0 16px; font-size:14px; }
+}
+.c5-pagina-mini { width:54px; height:68px; border-radius:10px; overflow:hidden; background:#fff; border:1px solid var(--borda); }
+.c5-pagina-mini iframe { display:block; width:375px; height:472px; border:0; transform:scale(.144); transform-origin:0 0; pointer-events:none; }
+
+.c5-camada .c5-modal.c5-rev { top:50%; transform:translate(-50%, -50%); width:min(620px, calc(100% - 32px)); max-height:min(86dvh, 820px); background:var(--bg); animation:c5-modal-centro var(--dur-3) var(--saida) both; }
+.c5-rev-cab { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; padding:8px; flex-shrink:0; }
+.c5-rev-cab h3 { margin:0; text-align:center; font-size:16px; font-weight:600; line-height:1.3; } .c5-rev-cab .c5-icbt { width:44px; height:44px; border-radius:50%; }
+.c5-rev-corpo { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:4px 20px 20px; display:flex; flex-direction:column; gap:18px; outline:0; overflow-wrap:anywhere; }
+.c5-rev-corpo > * { flex-shrink:0; }
+.c5-rev-pe { flex-shrink:0; display:grid; gap:10px; padding:12px 20px max(16px, env(safe-area-inset-bottom, 0px)); border-top:1px solid var(--borda); }
+.c5-rev-pe p { margin:0; font-size:13px; line-height:1.45; color:var(--tx2); text-align:center; overflow-wrap:anywhere; } .c5-rev-pe b { color:var(--tx); font-weight:500; } .c5-rev-pe .c5-falta { color:var(--warn); }
+.c5-rev :is(.c5-rev-grupo, .c5-wifi) h4 { margin:0 0 2px; font-size:13px; font-weight:500; color:var(--tx3); }
+.c5-rev .c5-detalhes { border:0; border-radius:0; background:none; }
+.c5-rev .c5-det { align-items:center; min-height:48px; padding:10px 0; font-size:14px; } .c5-rev .c5-det dt { color:var(--tx2); } .c5-rev .c5-det:not(.c5-det-longo) dt { flex:0 0 auto; max-width:50%; } .c5-rev .c5-det .c5-lnk { padding-inline:0; }
+.c5-rev .c5-tecnico summary { min-height:32px; font-size:13px; }
+/* A mensagem como a pessoa vai receber no WhatsApp. */
+.c5-rev .c5-balao { padding:16px 14px; border:0; border-radius:var(--r-xl); background:#0C1716; }
+.c5-rev .c5-balao small { color:#A9B4B4; }
+.c5-rev .c5-balao p { width:fit-content; max-width:92%; margin-top:10px; padding:10px 14px; border-radius:4px 16px 16px 16px; background:#0B3D36; color:#ECEFEF; font-size:15px; }
+[data-theme="light"] .c5-rev .c5-balao { background:#EFE9E1; } [data-theme="light"] .c5-rev .c5-balao small { color:#5F6B6B; } [data-theme="light"] .c5-rev .c5-balao p { background:#D9FDD3; color:#111B21; }
+@media (max-width:767px) {
+  .c5-camada .c5-modal.c5-rev { inset:auto 0 0; width:100%; height:94dvh; max-height:none; transform:none; border-width:1px 0 0; border-radius:24px 24px 0 0; animation:c5-rev-sobe 380ms var(--saida) both; }
+  .c5-camada .c5-modal.c5-rev.c5-saindo { animation:c5-rev-desce 180ms ease-in both; }
+  .c5-rev-corpo { padding-inline:16px; } .c5-rev-pe { padding-inline:16px; }
+}
+@keyframes c5-rev-sobe { from { transform:translateY(100%); } to { transform:none; } }
+@keyframes c5-rev-desce { from { transform:none; } to { transform:translateY(100%); } }
+
+/* Páginas publicadas: a página como vai ficar, o Wi-Fi que ela entrega e, no ar, o link com o QR code. */
+.c5-pagina-previa { position:relative; border:1px solid var(--borda); border-radius:var(--r-xl); overflow:hidden; background:var(--bg); }
+.c5-pagina-previa iframe { display:block; width:calc(100% + 20px); height:min(42dvh, 340px); border:0; background:#fff; pointer-events:none; transition:height var(--dur-3) var(--saida); }
+.c5-pagina-previa.c5-inteira iframe { width:100%; height:min(68dvh, 620px); pointer-events:auto; }
+.c5-pagina-vem { height:min(42dvh, 340px); display:grid; place-items:center; font-size:13px; color:var(--tx3); }
+.c5-ampliar { position:absolute; right:10px; bottom:10px; height:40px; padding:0 14px; border-radius:20px; background:rgba(18,22,22,.91); color:#ECEFEF; font-size:13px; font-weight:500; }
+.c5-wifi { display:grid; gap:6px; }
+.c5-wifi label { font-size:13px; color:var(--tx2); }
+.c5-wifi label ~ label { margin-top:6px; }
+.c5-wifi input { width:100%; min-width:0; height:40px; padding:0 12px; border-radius:var(--r-md); border:1px solid var(--borda2); background:var(--bg); color:var(--tx); outline:0; font:16px var(--fonte); }
+.c5-wifi input:focus { border-color:var(--tx3); }
+.c5-wifi-senha { display:flex; align-items:center; gap:6px; } .c5-wifi-senha .c5-lnk { flex-shrink:0; white-space:nowrap; }
+.c5-wifi small { font-size:12px; line-height:1.45; color:var(--tx3); }
+.c5-pagina-no-ar { width:min(420px, 100%); padding:14px 16px; border:1px solid var(--borda); border-radius:var(--r-lg); display:flex; flex-direction:column; gap:12px; }
+.c5-pagina-no-ar h5 { margin:0; display:flex; align-items:baseline; gap:8px; font-size:14px; font-weight:600; line-height:1.4; overflow-wrap:anywhere; }
+.c5-pagina-no-ar h5 small { font-size:12px; font-weight:400; color:var(--warn); }
+.c5-pagina-link { display:flex; align-items:center; gap:14px; }
+.c5-pagina-link svg { width:112px; height:112px; flex-shrink:0; border-radius:var(--r-md); }
+.c5-pagina-link a { min-width:0; font-size:14px; line-height:1.5; color:var(--brand); overflow-wrap:anywhere; }
+.c5-pagina-link a:hover { text-decoration:underline; text-underline-offset:3px; }
+.c5-pagina-acoes { display:flex; flex-wrap:wrap; gap:8px; }
 .c5-registro { margin-top:8px; display:flex; flex-direction:column; gap:8px; }
 .c5-tecnico { font-size:12px; color:var(--tx3); }
 .c5-tecnico summary { cursor:pointer; width:fit-content; }
@@ -133,7 +205,9 @@
 .c5-conversa { position:relative; display:flex; height:100%; min-height:0; min-width:0; }
 .c5-conversa > .c5-principal { flex:1; min-width:0; display:flex; flex-direction:column; }
 .c5-conversa.c5-com-folha-cheia > .c5-principal { display:none; }
-.c5-vazio-caixa { width:min(740px, 100%); text-align:left; }
+.c5-vazio-caixa { width:min(740px, 100%); margin-top:24px; text-align:left; }
+/* Na tela inicial a caixa é a peça principal: nasce com duas linhas e letra um pouco maior. */
+.c5-vazio-caixa .c5-caixa textarea { font-size:17px; min-height:52px; }
 .c5-novas { position:absolute; left:50%; transform:translateX(-50%); bottom:150px; z-index:5; display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 12px; border-radius:999px; background:var(--menu); border:1px solid var(--menu-borda); box-shadow:var(--sombra-menu); font-size:13px; color:var(--tx); }
 .c5-erro-caixa { padding:0 16px 8px; } .c5-erro-caixa .c5-faixa { max-width:740px; margin:0 auto; }
 
@@ -354,6 +428,16 @@
 .c5-doc-recomendacao { display:flex; flex-direction:column; gap:4px; padding:12px 14px; border-radius:var(--r-md); border:1px solid var(--borda2); border-left:3px solid var(--brand); background:var(--raise); }
 .c5-doc-rotulo { font-size:12px; font-weight:600; color:var(--tx2); text-transform:uppercase; letter-spacing:.04em; }
 .c5-doc-acao { margin:0; font-size:15px; font-weight:500; color:var(--tx); }
+.c5-doc-paleta { margin:0; padding:0; list-style:none; display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:12px; }
+.c5-doc-cor { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.c5-doc-amostra { display:block; height:44px; border-radius:var(--r-md); border:1px solid var(--tx3); }
+.c5-doc-cor-txt { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.c5-doc-cor-nome { font-size:13px; font-weight:600; color:var(--tx); }
+.c5-doc-cor-hex { align-self:flex-start; padding:0; border:0; background:none; font:inherit; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; color:var(--tx); cursor:pointer; text-decoration:underline; text-underline-offset:2px; }
+.c5-doc-cor-hex:is(code) { cursor:default; text-decoration:none; }
+.c5-doc-imagem { margin:0; display:flex; flex-direction:column; gap:6px; min-width:0; }
+.c5-doc-img { display:block; max-width:100%; height:auto; border-radius:var(--r-md); border:1px solid var(--borda2); }
+.c5-doc-img-espera { aspect-ratio:16/10; border-radius:var(--r-md); background:var(--hover); }
 .c5-doc-esqueleto { height:220px; border-radius:var(--r-md); background:var(--hover); }
 .c5-doc-nums summary { cursor:pointer; font-size:13px; color:var(--tx2); }
 .c5-doc-nums .c5-tabela-wrap { margin-top:6px; max-height:260px; overflow:auto; }
@@ -424,3 +508,98 @@
 .c5-linha-nav { display:flex; align-items:center; gap:6px; width:min(100%, 640px); margin:0 auto 8px; min-height:32px; padding:0 10px; border-radius:var(--r-md); font-size:13px; color:var(--tx2); }
 .c5-linha-nav:hover { background:var(--hover); color:var(--tx); }
 .c5-linha-nav strong { color:var(--tx); font-weight:600; }
+/* A imagem gerada aparece na conversa (23/12): a miniatura em cima do cartão; clicar amplia na folha ao lado. */
+.c5-arquivo-imagem { flex-wrap:wrap; }
+.c5-miniatura { display:block; flex-basis:100%; padding:0; border:0; border-radius:var(--r-md); overflow:hidden; background:var(--raise); line-height:0; }
+.c5-miniatura:is(button) { cursor:zoom-in; }
+.c5-miniatura:is(button):focus-visible { outline:2px solid var(--borda2); outline-offset:2px; }
+.c5-miniatura img { display:block; width:100%; height:auto; max-height:360px; object-fit:contain; }
+.c5-miniatura-carregando { display:block; height:240px; }
+/* A imagem nascendo na conversa (23/12, docs/copiloto-v2/UI-GENERATIVA-IMAGENS-2312.md). */
+.c5-img-quadros { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-start; }
+.c5-img-quadro { display:flex; flex-direction:column; gap:8px; }
+.c5-img-molde { position:relative; width:100%; overflow:hidden; border-radius:var(--r-xl); background:var(--raise); border:1px solid var(--borda); }
+.c5-img-malha { position:absolute; inset:0; width:100%; height:100%; transition:opacity 600ms var(--saida); }
+.c5-img-malha-apaga { opacity:0; }
+.c5-img-camada { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.c5-img-revela { animation:c5-img-revela 700ms var(--saida) both; }
+.c5-img-sobe { animation:c5-img-sobe 400ms ease both; }
+@keyframes c5-img-revela { from { opacity:0; filter:blur(14px); transform:scale(1.02); } to { opacity:1; filter:none; transform:none; } }
+@keyframes c5-img-sobe { from { opacity:0; } to { opacity:1; } }
+.c5-img-etapa { position:absolute; right:10px; bottom:10px; display:inline-flex; gap:8px; align-items:center; padding:4px 10px; border-radius:999px; font-size:12px; color:var(--tx); background:color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter:blur(6px); }
+.c5-img-seg { color:var(--tx3); font-variant-numeric:tabular-nums; }
+.c5-img-ampliar { position:absolute; inset:0; z-index:1; border:0; padding:0; background:transparent; cursor:zoom-in; }
+.c5-img-acao { position:absolute; bottom:10px; z-index:2; display:inline-flex; gap:6px; align-items:center; padding:6px 10px; border-radius:999px; border:0; font-size:13px; color:#fff; background:rgba(0,0,0,.55); backdrop-filter:blur(6px); opacity:0; transition:opacity var(--dur-2) ease; }
+.c5-img-molde:hover .c5-img-acao, .c5-img-acao:focus-visible { opacity:1; }
+.c5-img-editar { left:10px; }
+.c5-img-baixar { right:10px; }
+.c5-img-atalhos { display:flex; flex-wrap:wrap; gap:6px; }
+.c5-img-atalhos .c5-chip { cursor:pointer; }
+.c5-img-falha { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--tx2); }
+.c5-img-cheia { position:fixed; inset:0; z-index:80; display:flex; flex-direction:column; gap:12px; padding:16px 20px; background:color-mix(in srgb, var(--bg) 78%, transparent); backdrop-filter:blur(18px); color:var(--tx); }
+.c5-img-cheia-topo { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.c5-img-cheia-acoes { display:inline-flex; gap:8px; align-items:center; }
+.c5-img-cheia-meio { flex:1; min-height:0; display:flex; gap:12px; }
+.c5-img-versoes { display:flex; flex-direction:column; gap:8px; overflow:auto; }
+.c5-img-versao { width:64px; height:64px; padding:0; border-radius:var(--r-md); overflow:hidden; border:2px solid transparent; background:var(--raise); cursor:pointer; }
+.c5-img-versao.c5-ativa { border-color:var(--brand); }
+.c5-img-versao img { width:100%; height:100%; object-fit:cover; }
+.c5-img-cheia-visor { flex:1; min-width:0; display:grid; place-items:center; }
+.c5-img-cheia-visor img { max-width:100%; max-height:100%; object-fit:contain; border-radius:var(--r-lg); box-shadow:var(--sombra); }
+.c5-img-cheia-caixa { display:flex; gap:8px; align-items:flex-end; width:min(680px,100%); align-self:center; padding:8px; border-radius:var(--r-caixa); border:1px solid var(--borda2); background:var(--raise); }
+.c5-img-cheia-caixa textarea { flex:1; resize:none; border:0; background:transparent; color:var(--tx); font:inherit; padding:8px 10px; outline:none; }
+@media (prefers-reduced-motion: reduce) { .c5-img-revela, .c5-img-sobe { animation:none; } .c5-img-malha { transition:none; } }
+
+/* ─── 26/12: a resposta mostra em vez de descrever ───────────────────────────
+   A entrega (arquivo com prévia) antes do texto, o rodapé em uma linha e a pílula colada à pontuação. */
+.c5-entregas { display:flex; flex-direction:column; gap:10px; }
+.c5-entrega { width:min(460px,100%); border:1px solid var(--borda); border-radius:var(--r-xl); overflow:hidden; background:var(--raise); transition:border-color var(--dur-1) ease; }
+.c5-entrega.c5-aberto { border-color:var(--tx3); }
+.c5-entrega-capa { display:block; width:100%; height:190px; padding:0; border:0; overflow:hidden; cursor:pointer; background:var(--hover); }
+.c5-entrega-capa:disabled { cursor:default; }
+.c5-entrega-capa-in { display:block; width:100%; height:100%; overflow:hidden; pointer-events:none; }
+.c5-entrega-capa-in > * { opacity:0; transition:opacity var(--dur-3) ease; }
+.c5-entrega-capa-in.c5-pronta > * { opacity:1; }
+.c5-entrega-capa-in iframe { display:block; border:0; background:#fff; transform-origin:0 0; }
+.c5-entrega-capa-in img { display:block; width:100%; height:100%; object-fit:cover; object-position:top; }
+.c5-entrega-molde { display:block; width:100%; height:100%; opacity:1 !important; background:linear-gradient(100deg, transparent 30%, var(--borda) 50%, transparent 70%) 0 0 / 220% 100%; animation:c5-entrega-molde 1.4s linear infinite; }
+@keyframes c5-entrega-molde { to { background-position:-220% 0; } }
+.c5-entrega-inf { display:flex; align-items:center; gap:8px; padding:10px 10px 10px 14px; }
+.c5-entrega-inf .c5-txt { flex:1; min-width:0; }
+.c5-entrega-inf b { display:block; font-weight:500; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.c5-entrega-inf small { display:block; font-size:13px; color:var(--tx3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.c5-entrega-inf .c5-arq-nota { white-space:normal; }
+.c5-entrega-nova { animation:c5-entrega-entra 520ms cubic-bezier(.22,1,.36,1) both; }
+@keyframes c5-entrega-entra { from { opacity:0; max-height:0; transform:translateY(10px); } to { opacity:1; max-height:340px; transform:none; } }
+.c5-base.c5-pe .c5-acoes { margin-left:-6px; }
+.c5-pe-resumo { margin-left:auto; display:inline-flex; align-items:center; gap:4px; min-height:28px; padding:0 4px; border-radius:var(--r-sm); font-size:12.5px; color:var(--tx3); text-align:right; transition:color var(--dur-1) ease; }
+.c5-pe-resumo:hover { color:var(--tx2); }
+.c5-pe-resumo:focus-visible { outline:2px solid var(--borda2); outline-offset:2px; }
+.c5-pe-resumo .c5-ic { flex:none; transition:transform var(--dur-2) ease; }
+.c5-pe-resumo[aria-expanded="true"] .c5-ic { transform:rotate(180deg); }
+.c5-pe-det { display:flex; flex-direction:column; align-items:flex-start; gap:8px; }
+.c5-arq-pt { white-space:nowrap; }
+.c5-arq-pt .c5-arq-link { margin-right:0; }
+.c5-atv-vezes { font-size:12px; color:var(--tx3); }
+.c5-folha-visor.c5-folha-texto { display:block; overflow:auto; padding:20px 24px; }
+.c5-folha-texto pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font:13.5px/1.6 var(--mono, ui-monospace, monospace); color:var(--tx); }
+@media (prefers-reduced-motion: reduce) { .c5-entrega-nova, .c5-entrega-molde, .c5-anexo.c5-subindo::after { animation:none; } }
+/* Onda 3 (26/12): o lugar do cartão enquanto o arquivo é escrito, e a imagem anexada no balão do pedido. */
+.c5-entrega-vindo .c5-entrega-capa { cursor:default; }
+.c5-entrega-vindo .c5-entrega-inf { min-height:56px; }
+/* O anexo como miniatura, na caixa de pedido e no balão: a prévia ocupa a ficha; sem prévia, o ícone do tipo e o nome. */
+.c5-anexos { display:flex; flex-wrap:wrap; gap:8px; }
+.c5-pedido .c5-anexos { justify-content:flex-end; }
+/* Na caixa, uma linha só, que rola para o lado: vários anexos não empurram o campo de texto para baixo. */
+.c5-caixa .c5-anexos { flex-wrap:nowrap; margin-bottom:8px; overflow-x:auto; scrollbar-width:none; }
+.c5-caixa .c5-anexos::-webkit-scrollbar { display:none; }
+.c5-anexo { position:relative; display:flex; flex:none; flex-direction:column; align-items:center; gap:6px; width:84px; height:112px; padding:14px 8px 26px; overflow:hidden; border:1px solid var(--borda); border-radius:var(--r-lg); background:var(--hover); color:var(--tx2); }
+.c5-anexo.c5-com-previa { padding:0; }
+.c5-anexo img { display:block; width:100%; height:100%; object-fit:cover; object-position:top; background:var(--raise); }
+.c5-anexo-ico { display:grid; place-items:center; color:var(--tx3); }
+.c5-anexo-nome { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; max-width:100%; overflow:hidden; font-size:11px; line-height:1.3; text-align:center; overflow-wrap:break-word; }
+.c5-anexo-texto { position:absolute; inset:0; padding:8px 7px; overflow:hidden; font:5.5px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space:pre; color:var(--tx2); background:var(--raise); }
+.c5-anexo-tipo { position:absolute; left:6px; bottom:6px; padding:1px 6px; border-radius:var(--r-sm); background:var(--bg); font-size:10px; font-weight:600; line-height:1.5; color:var(--tx2); }
+.c5-anexo-tirar { position:absolute; top:4px; right:4px; width:24px; height:24px; display:grid; place-items:center; border-radius:50%; background:var(--bg); color:var(--tx2); }
+.c5-anexo-tirar:hover { color:var(--tx); }
+.c5-anexo.c5-subindo::after { content:''; position:absolute; inset:0; pointer-events:none; background:linear-gradient(100deg, transparent 30%, var(--borda2) 50%, transparent 70%) 0 0 / 220% 100%; animation:c5-entrega-molde 1.4s linear infinite; }

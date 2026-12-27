@@ -19,7 +19,7 @@ export const enderecoWeb = (url: string) => { try { return /^https?:$/.test(new 
 /** O rascunho que "Usar esta página no pedido" põe na caixa. */
 export const pedidoDaPagina = (titulo: string, url: string) => `Analise esta página: ${titulo ? titulo + ' — ' : ''}${url}`
 
-export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, aoUsarNoPedido, flutuante, cheia, aoLarguraTotal, children }: {
+export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, aoUsarNoPedido, flutuante, cheia, aoLarguraTotal, acoes = null, children }: {
   conversaId?: string | null
   quadro: QuadroDoNavegador | null
   ocupado?: boolean
@@ -30,6 +30,8 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, aoUs
   flutuante?: boolean
   cheia?: boolean
   aoLarguraTotal?: () => void
+  /** No topo, antes de "Fechar" (voltar à atividade). */
+  acoes?: ReactNode
   children: ReactNode
 }) {
   const [estado, setEstado] = useState(vazio)
@@ -118,7 +120,7 @@ export function Navegador({ conversaId, quadro, ocupado, legenda, aoFechar, aoUs
     })}
   </div>
   return <MolduraDaFolha rotulo="O que o Copiloto está vendo na internet" glifo="externo" titulo="Navegador ao vivo"
-    subtitulo={quadro?.dominio ?? ''} guias={abas || null} acoes={null} rotuloFechar="Fechar" aoFechar={aoFechar}
+    subtitulo={quadro?.dominio ?? ''} guias={abas || null} acoes={acoes} rotuloFechar="Fechar" aoFechar={aoFechar}
     flutuante={flutuante} cheia={cheia} aoLarguraTotal={aoLarguraTotal}>
     <div className="nv">
       <div className="nv-ferramentas" role="toolbar" aria-label="Página">

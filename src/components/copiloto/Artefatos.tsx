@@ -122,6 +122,9 @@ function TabelaDeDados({ linhas }: { linhas: string[][] }) {
 
 const CHAVE_DA_LARGURA = 'copiloto:largura-da-folha'
 const LARGURA_MINIMA = 360
+/** O painel estreito (a atividade): começa discreto e com largura própria, que não herda a dos artefatos; a pessoa arrasta
+ * até onde quiser, com o mesmo limite dos artefatos e do navegador (pedidos do João, 23/12). */
+const ESTREITA = { chave: 'copiloto:largura-da-atividade', minima: 280 }
 /** A conversa ao lado nunca fica com menos que isto. */
 const CONVERSA_MINIMA = 360
 /** Até 75% do espaço da conversa, deixando sempre a conversa legível. */
@@ -132,7 +135,7 @@ const maximoDaFolha = (folha: HTMLElement | null) => {
 }
 
 /** A folha ao lado (ou por cima): o topo com glifo, título e ações, e o corpo. Artefato e arquivo usam a mesma. Ao lado, a borda esquerda arrasta. */
-export function MolduraDaFolha({ rotulo, glifo, titulo, subtitulo, guias, meio, acoes, topoExtra, rotuloFechar, aoFechar, flutuante, cheia, aoLarguraTotal, children }: {
+export function MolduraDaFolha({ rotulo, glifo, titulo, subtitulo, guias, meio, acoes, topoExtra, rotuloFechar, aoFechar, flutuante, cheia, aoLarguraTotal, estreita, children }: {
   rotulo: string
   glifo: NomeDoIcone
   titulo: string
@@ -149,10 +152,14 @@ export function MolduraDaFolha({ rotulo, glifo, titulo, subtitulo, guias, meio, 
   flutuante?: boolean
   cheia?: boolean
   aoLarguraTotal?: () => void
+  /** O painel estreito (atividade, ambiente): começa entre 300 e 380 px, com largura guardada à parte (o texto é a
+   * chave própria dela); arrasta como os outros. */
+  estreita?: boolean | string
   children: ReactNode
 }) {
   const ref = useRef<HTMLElement>(null)
-  const [largura, setLargura] = useLarguraGuardada(CHAVE_DA_LARGURA)
+  const [guardada, setLargura] = useLarguraGuardada(typeof estreita === 'string' ? estreita : estreita ? ESTREITA.chave : CHAVE_DA_LARGURA)
+  const largura = estreita && guardada !== null ? Math.max(guardada, ESTREITA.minima) : guardada
   // Na tela estreita a folha cobre a conversa, e em "largura total" ocupa tudo: aí a largura escolhida não vale.
   const ajustavel = !flutuante && !cheia
   const [arrastando, setArrastando] = useState<number | null>(null)
@@ -161,13 +168,13 @@ export function MolduraDaFolha({ rotulo, glifo, titulo, subtitulo, guias, meio, 
     <section
       ref={ref}
       aria-label={rotulo}
-      className={cn('c5-folha', flutuante && 'c5-flutuante', cheia && 'c5-cheia')}
+      className={cn('c5-folha', estreita && 'c5-folha-estreita', flutuante && 'c5-flutuante', cheia && 'c5-cheia')}
       style={ajustavel && mostrada ? ({ '--c5-larg-folha': `${mostrada}px` } as CSSProperties) : undefined}
     >
       {ajustavel && (
         <AlcaDeLargura
           alvo={ref}
-          min={LARGURA_MINIMA}
+          min={estreita ? ESTREITA.minima : LARGURA_MINIMA}
           max={() => maximoDaFolha(ref.current)}
           aoMudar={(l) => { if (l === null) { setArrastando(null); setLargura(null) } else setArrastando(l) }}
           aoSoltar={(l) => { setArrastando(null); setLargura(l) }}
@@ -296,6 +303,25 @@ export function FolhaDoArtefato({ versoes, indice, turno = null, aoTrocarVersao,
   )
 }
 
+/** As barras de rolagem quase invisíveis do Copiloto (23/12) também na página HTML aberta ao lado, sem mexer no resto dela. */
+const ROLAGEM_DO_VISOR = '<style>::-webkit-scrollbar{width:6px;height:6px;background:transparent}::-webkit-scrollbar-button{display:none;width:0;height:0}::-webkit-scrollbar-thumb{background-color:rgba(128,140,138,.28);border:2px solid transparent;background-clip:padding-box;border-radius:999px}::-webkit-scrollbar-thumb:hover{background-color:rgba(128,140,138,.5);border-width:1px}</style>'
+/**
+ * O que a página da IA pode buscar fora: letras do Google e, na folha (que a pessoa abriu), bibliotecas dos dois
+ * distribuidores conhecidos. O resto não sai: uma imagem ou um `fetch` para outro endereço levaria dados da conversa.
+ */
+const LETRAS = "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; img-src data: blob:; media-src data: blob:"
+const COM_CODIGO = `${LETRAS}; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com`
+/**
+ * A página para um iframe isolado: a política e as barras de rolagem na frente de tudo, depois de um doctype nosso (sem
+ * ele, a página cairia no modo de compatibilidade). O leitor junta o doctype, o <html> e o <head> dela aos já abertos.
+ * Procurar o <head> no texto deixaria a página escapar com um <head> escrito num comentário.
+ */
+export const paginaIsolada = (html: string, comCodigo: boolean): string =>
+  `<!doctype html><meta http-equiv="Content-Security-Policy" content="${comCodigo ? COM_CODIGO : LETRAS}">${ROLAGEM_DO_VISOR}${html.replace(/^\uFEFF/, '')}`
+
+/** Acima disto o texto entra sem formatação: montar os blocos de um arquivo enorme prenderia a tela. */
+const MAIOR_TEXTO_FORMATADO = 200_000
+
 type CargaDoArquivo = { estado: 'carregando' } | { estado: 'erro' } | { estado: 'pronto'; url: string | null; html: string | null }
 
 /**
@@ -306,8 +332,11 @@ type CargaDoArquivo = { estado: 'carregando' } | { estado: 'erro' } | { estado: 
  * No iPhone/iPad o iframe de PDF só mostra a 1ª página: o PDF abre em tela cheia (window.open no
  * clique, para o Safari não bloquear).
  */
-export function FolhaDoArquivo({ arquivo, obterBlob, aoBaixar, aoFechar, flutuante, cheia, aoLarguraTotal }: {
+export function FolhaDoArquivo({ arquivo, versoes, aoTrocarVersao, obterBlob, aoBaixar, aoFechar, flutuante, cheia, aoLarguraTotal }: {
   arquivo: ArquivoDoCopiloto
+  /** 26/12: as versões deste arquivo na conversa (mesmo nome), da mais antiga para a mais nova. */
+  versoes?: ArquivoDoCopiloto[]
+  aoTrocarVersao?: (a: ArquivoDoCopiloto) => void
   obterBlob: (id: string) => Promise<Blob>
   aoBaixar: () => void
   aoFechar: () => void
@@ -327,10 +356,10 @@ export function FolhaDoArquivo({ arquivo, obterBlob, aoBaixar, aoFechar, flutuan
     let url: string | null = null
     obterBlob(arquivo.id)
       .then(async (blob) => {
-        const html = tipo === 'html' ? await blob.text() : null
+        const html = tipo === 'html' || tipo === 'texto' ? await blob.text() : null
         if (!vivo) return
         // Blob tipado: sem o mime certo o navegador baixa o PDF em vez de mostrar.
-        if (tipo !== 'html') url = URL.createObjectURL(blob.type === mime ? blob : new Blob([blob], { type: mime }))
+        if (tipo !== 'html' && tipo !== 'texto') url = URL.createObjectURL(blob.type === mime ? blob : new Blob([blob], { type: mime }))
         setCarga({ estado: 'pronto', url, html })
       })
       .catch(() => { if (vivo) setCarga({ estado: 'erro' }) })
@@ -342,6 +371,8 @@ export function FolhaDoArquivo({ arquivo, obterBlob, aoBaixar, aoFechar, flutuan
 
   // Só abre na folha o que tem visualizador (o cartão dos outros tipos só baixa).
   if (!visor) return null
+  const lista = versoes ?? []
+  const indiceDaVersao = lista.findIndex((x) => x.id === arquivo.id)
   const pdfEmTelaCheia = visor.tipo === 'pdf' && ehIOS()
   let corpo: ReactNode
   if (carga.estado === 'carregando') {
@@ -349,7 +380,9 @@ export function FolhaDoArquivo({ arquivo, obterBlob, aoBaixar, aoFechar, flutuan
   } else if (carga.estado === 'erro') {
     corpo = <div className="c5-folha-aviso" role="alert"><span>Não consegui abrir o arquivo.</span><button type="button" className="c5-bt-sec" onClick={() => { setCarga({ estado: 'carregando' }); setTentativa((n) => n + 1) }}>Tentar de novo</button></div>
   } else if (visor.tipo === 'html') {
-    corpo = <div className="c5-folha-visor"><iframe title={arquivo.nome} sandbox="allow-scripts" srcDoc={carga.html ?? ''} /></div>
+    corpo = <div className="c5-folha-visor"><iframe title={arquivo.nome} sandbox="allow-scripts" srcDoc={paginaIsolada(carga.html ?? '', true)} /></div>
+  } else if (visor.tipo === 'texto') {
+    corpo = <div className="c5-folha-visor c5-folha-texto">{/\.md$/i.test(arquivo.nome) && (carga.html ?? '').length <= MAIOR_TEXTO_FORMATADO ? <TextoRico texto={carga.html ?? ''} /> : <pre>{carga.html ?? ''}</pre>}</div>
   } else if (pdfEmTelaCheia && carga.url) {
     const url = carga.url
     corpo = (
@@ -371,6 +404,13 @@ export function FolhaDoArquivo({ arquivo, obterBlob, aoBaixar, aoFechar, flutuan
       glifo={GLIFO_DO_ARQUIVO[visor.tipo]}
       titulo={arquivo.nome}
       subtitulo={`${NOME_DO_VISUALIZADOR[visor.tipo]} · ${tamanhoLegivel(arquivo.tamanho)}`}
+      meio={indiceDaVersao >= 0 && lista.length > 1 && aoTrocarVersao && (
+        <span className="c5-versoes">
+          <button type="button" className="c5-icbt" aria-label="Versão anterior" disabled={indiceDaVersao === 0} style={indiceDaVersao === 0 ? { opacity: 0.35 } : undefined} onClick={() => aoTrocarVersao(lista[indiceDaVersao - 1])}><span style={{ display: 'inline-grid', transform: 'rotate(90deg)' }}><IconeC5 nome="chev" tamanho={14} /></span></button>
+          <span className="c5-num" aria-label={`Versão ${indiceDaVersao + 1} de ${lista.length}`}>v{indiceDaVersao + 1}</span>
+          <button type="button" className="c5-icbt" aria-label="Próxima versão" disabled={indiceDaVersao === lista.length - 1} style={indiceDaVersao === lista.length - 1 ? { opacity: 0.35 } : undefined} onClick={() => aoTrocarVersao(lista[indiceDaVersao + 1])}><span style={{ display: 'inline-grid', transform: 'rotate(-90deg)' }}><IconeC5 nome="chev" tamanho={14} /></span></button>
+        </span>
+      )}
       rotuloFechar="Fechar o arquivo"
       aoFechar={aoFechar}
       flutuante={flutuante}

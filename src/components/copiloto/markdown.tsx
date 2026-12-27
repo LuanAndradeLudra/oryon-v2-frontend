@@ -4,22 +4,58 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { SeloDeFonte } from './SeloDeFonte'
+import { NOME_DE_ARQUIVO_NO_TEXTO, NomeDeArquivo } from './NomeDeArquivo'
 
-function emLinha(s: string, chave: string): ReactNode[] {
+/** Negrito, itálico, código e selo de fonte dentro de uma linha. */
+/** O endereço só vale se for http ou https e bem formado (nada de javascript:, data: ou endereço torto). */
+export function enderecoSeguro(url: string): string | null {
+  try {
+    const u = new URL(url)
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null
+  } catch {
+    return null
+  }
+}
+
+const ARQUIVO_INTEIRO = new RegExp(`^${NOME_DE_ARQUIVO_NO_TEXTO}$`, 'u')
+
+export function emLinha(s: string, chave: string): ReactNode[] {
   const partes: ReactNode[] = []
-  // Onda 5, §6.3: `[F3]` é a citação da fonte do número.
-  const re = /(`[^`]+`|\*\*[^*]+\*\*|\[F\d{1,3}\])/g
+  // Onda 5, §6.3: `[F3]` é a citação da fonte do número. 23/12: `[texto](https://…)` vira link (o guia da internet pede
+  // o link na célula da tabela; antes aparecia cru). Só http e https, em nova aba e sem passar a página de origem.
+  const re = new RegExp(String.raw`(\[[^\]\n]{1,200}\]\(https?:\/\/[^\s)]{1,600}\)|${NOME_DE_ARQUIVO_NO_TEXTO}|` + '`[^`]+`|' + String.raw`\*\*[^*]+\*\*|(?<![\p{L}\p{N}*])\*(?![\s*])[^*\n]{1,600}(?<!\s)\*(?![\p{L}\p{N}*])|\[F\d{1,3}\])`, 'gu')
   let ultimo = 0
   let m: RegExpExecArray | null
   let n = 0
   while ((m = re.exec(s))) {
     if (m.index > ultimo) partes.push(s.slice(ultimo, m.index))
     const t = m[0]
+    const link = /^\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]{1,600})\)$/.exec(t)
+    if (link) {
+      const destino = enderecoSeguro(link[2])
+      partes.push(destino
+        ? <a key={`${chave}-${n++}`} className="c5-link" href={destino} target="_blank" rel="noopener noreferrer nofollow" title={destino}>{emLinha(link[1], `${chave}-${n}l`)}</a>
+        : link[1])
+      ultimo = m.index + t.length
+      continue
+    }
+    // 24/12: o nome de um arquivo da conversa vira a pílula que abre a prévia (solto ou entre crases).
+    const nomeDeArquivo = ARQUIVO_INTEIRO.test(t) ? t : t.startsWith('`') && ARQUIVO_INTEIRO.test(t.slice(1, -1)) ? t.slice(1, -1) : null
+    if (nomeDeArquivo) {
+      // 26/12: a pontuação que vem logo depois fica colada à pílula, na mesma linha.
+      const pontuacao = /^[.,;:!?)]+/.exec(s.slice(m.index + t.length))?.[0] ?? ''
+      const pilula = <NomeDeArquivo key={`${chave}-${n++}`} nome={nomeDeArquivo} />
+      partes.push(pontuacao ? <span key={`${chave}-${n++}`} className="c5-arq-pt">{pilula}{pontuacao}</span> : pilula)
+      ultimo = m.index + t.length + pontuacao.length
+      re.lastIndex = ultimo
+      continue
+    }
     partes.push(t.startsWith('[F')
       ? <SeloDeFonte key={`${chave}-${n++}`} codigo={t.slice(1, -1)} />
       : t.startsWith('`')
       ? <code key={`${chave}-${n++}`} className="rounded bg-surface-800 px-1 py-0.5 text-[0.9em] text-surface-100">{t.slice(1, -1)}</code>
-      : <strong key={`${chave}-${n++}`} className="font-semibold text-surface-50">{t.slice(2, -2)}</strong>)
+      : !t.startsWith('**') ? <em key={`${chave}-${n++}`}>{emLinha(t.slice(1, -1), `${chave}-${n}i`)}</em>
+      : <strong key={`${chave}-${n++}`} className="font-semibold text-surface-50">{emLinha(t.slice(2, -2), `${chave}-${n}n`)}</strong>)
     ultimo = m.index + t.length
   }
   if (ultimo < s.length) partes.push(s.slice(ultimo))
@@ -49,11 +85,14 @@ const CAMINHO_DE_SAIDA = /\/mnt\/session\/outputs\/[^\s`'"<>)\]*]+/g
  */
 const LINHA_DA_PASTA = /^[ \t]*(?:[-*][ \t]+)?(?:(?:os|o)[ \t]+)?arquivos?[ \t]+(?:(?:est[ãa]o|est[áa]|fica(?:m)?|salvos?|gerados?)[ \t]+)?em[ \t]+`?\/mnt\/session\/outputs\/?`?[ \t]*:?[ \t]*$\n?/gim
 /** No meio da frase ("o relatório está pronto em /mnt/session/outputs/"), sai só o "em <pasta>". */
-const EM_PASTA = /[ \t]*(?:em|na pasta)[ \t]+`?\/mnt\/session\/outputs\/?`?(?=[ \t.,;:!?)]|$)/gim
+const EM_PASTA = /[ \t]?(?:em|na pasta)[ \t]+`?\/mnt\/session\/outputs\/?`?(?=[ \t.,;:!?)]|$)/gim
+
+/** O endereço interno de um objeto (`[Ver a campanha](oryon://campanhas/<id>)`) não abre no chat: fica só o texto do link. */
+const LINK_INTERNO = /\[([^\]\n]{1,200})\]\(oryon:\/\/[^)\s]{0,300}\)/g
 
 /** Troca `/mnt/session/outputs/pasta/relatorio.pdf` por `relatorio.pdf`, sem levar a pontuação final da frase. */
 export function semCaminhoTecnico(texto: string): string {
-  return texto.replace(LINHA_DA_PASTA, '').replace(EM_PASTA, '').replace(CAMINHO_DE_SAIDA, (caminho) => {
+  return texto.replace(LINK_INTERNO, '$1').replace(LINHA_DA_PASTA, '').replace(EM_PASTA, '').replace(CAMINHO_DE_SAIDA, (caminho) => {
     const pontuacao = caminho.match(/[.,;:!?]+$/)?.[0] ?? ''
     const limpo = caminho.slice(0, caminho.length - pontuacao.length)
     return (limpo.split('/').pop() || limpo) + pontuacao

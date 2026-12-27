@@ -20,6 +20,7 @@ import { areaDaRota } from '@/components/support/supportModel'
 import { acompanharLista, copilotoApi, type ResumoDaConversa } from './api'
 import { Conversa } from './Conversa'
 import { agruparPorData, conversaParaRetomar, usePodeVerCopiloto } from './acesso'
+import { tomarConversaAoLado } from './Navegacao'
 import { IconeTresPontos, Marca } from './Marca'
 import { NOME_DO_COPILOTO } from './nome'
 import { EsperandoVoce } from './Pendencias'
@@ -30,7 +31,7 @@ import { ApagarConversa } from './ApagarConversa'
 import { ConfiguracoesDoCopiloto, type SecaoDasConfiguracoes } from './ConfiguracoesDoCopiloto'
 import { AvisosC5, MenuC5 } from './Camada'
 import { IconeC5 } from './IconesDoCopiloto'
-import { FranquiaNaBarra } from './Controles'
+import { BotaoDoTema } from './BotaoDoTema'
 import { Busca } from './Busca'
 import { AlcaDeLargura } from './AlcaDeLargura'
 import { avisar } from './avisos'
@@ -38,6 +39,7 @@ import { aquecerCopiloto } from './aquecer'
 import './v5.css'
 import './v5-app.css'
 import './blocos/blocos.css'
+import './interface/interface.css'
 
 interface ListaDaBarra {
   /** A primeira página (nula até chegar). */
@@ -51,10 +53,16 @@ interface ListaDaBarra {
  * A lista da barra, por páginas (onda 2, §5). Recarregar troca a primeira página: as de "Mostrar mais" ficam, menos as que subiram para a primeira,
  * e as que a primeira empurrou para fora passam a elas (a que foi apagada sai das duas).
  */
+/** Mudanças da lista que chegam juntas (em até meio segundo) viram uma leitura só. */
+const ESPERA_DA_RECARGA_MS = 500
+
 function useConversasRecentes() {
   const [l, setL] = useState<ListaDaBarra>({ primeira: null, depois: [], proximo: null })
   const [carregandoMais, setCarregandoMais] = useState(false)
+  /** A recarga que o aviso de uma conversa desconhecida marcou para daqui a pouco. */
+  const recargaMarcada = useRef<number | null>(null)
   const recarregar = useCallback(() => {
+    if (recargaMarcada.current !== null) { window.clearTimeout(recargaMarcada.current); recargaMarcada.current = null }
     copilotoApi.conversas()
       .then((p) => setL((e) => {
         if (!e.depois.length) return { primeira: p.conversas, depois: [], proximo: p.proximo }
@@ -95,7 +103,12 @@ function useConversasRecentes() {
   useEffect(() => acompanharLista((ev) => {
     if (ev.tipo !== 'conversa' || typeof ev.id !== 'string') return
     const id = ev.id
-    if (!conhecidas.current.has(id)) { recarregar(); return }
+    // A conversa que nasceu nesta tela chega aqui um instante antes de a própria tela pedir a lista: espera um pouco, e a
+    // recarga dela vale pelas duas (eram dois pedidos iguais em 30 ms a cada conversa nova).
+    if (!conhecidas.current.has(id)) {
+      recargaMarcada.current ??= window.setTimeout(() => { recargaMarcada.current = null; recarregar() }, ESPERA_DA_RECARGA_MS)
+      return
+    }
     const muda = (c: ResumoDaConversa): ResumoDaConversa => (c.id !== id ? c : {
       ...c,
       ...(ev.estado === 'livre' || ev.estado === 'trabalhando' || ev.estado === 'encerrada' ? { estado: ev.estado } : {}),
@@ -117,11 +130,15 @@ function useConversasRecentes() {
 /** Onda 2, §5: as que esperam a pessoa vêm inteiras do gateway (a lista tem corte); sem a rota, valem as da lista. */
 function useConversasEsperando(primeira: ResumoDaConversa[] | null) {
   const [esperando, setEsperando] = useState<ResumoDaConversa[] | null>(null)
+  const jaLeu = useRef(false)
   useEffect(() => {
     if (!primeira) return
     let vivo = true
-    copilotoApi.esperando().then((x) => { if (vivo) setEsperando(x) }).catch(() => { if (vivo) setEsperando(null) })
-    return () => { vivo = false }
+    const ler = () => { copilotoApi.esperando().then((x) => { if (vivo) setEsperando(x) }).catch(() => { if (vivo) setEsperando(null) }) }
+    // A lista muda várias vezes em seguida (o aviso do fim do trabalho e, logo depois, a lista nova): uma leitura só.
+    if (!jaLeu.current) { jaLeu.current = true; ler(); return () => { vivo = false } }
+    const t = window.setTimeout(ler, ESPERA_DA_RECARGA_MS)
+    return () => { vivo = false; window.clearTimeout(t) }
   }, [primeira])
   return esperando ?? (primeira ?? []).filter((c) => c.esperando)
 }
@@ -226,8 +243,11 @@ function BarraDeConversas({ lista, temMais, carregandoMais, aoCarregarMais, conv
         {temMais && <button type="button" className="c5-mais-lista" disabled={carregandoMais} onClick={aoCarregarMais}>{carregandoMais ? 'Carregando…' : 'Mostrar mais'}</button>}
       </nav>
       <div className="c5-barra-pe">
-        <FranquiaNaBarra aoDetalhes={() => aoAbrirConfiguracoes('uso')} />
-        <button type="button" className="c5-item" onClick={() => aoAbrirConfiguracoes()}><IconeC5 nome="config" />Configurações</button>
+        {/* A franquia fica no anel da caixa de pedido e nas Configurações (23/12): a barra lateral só navega. */}
+        <div className="c5-pe-linha">
+          <button type="button" className="c5-item" onClick={() => aoAbrirConfiguracoes()}><IconeC5 nome="config" />Configurações</button>
+          <BotaoDoTema />
+        </div>
       </div>
     </aside>
   )
@@ -403,6 +423,9 @@ function ConteudoDoPainel({ aoFechar }: { aoFechar: () => void }) {
     if (!isOpen || procurou.current) return
     procurou.current = true
     if (preloadedMessage) return
+    // Navegação (22/12): a pessoa saiu da tela do Copiloto para a tela que ele abriu; a conversa segue aqui ao lado.
+    const aoLado = tomarConversaAoLado()
+    if (aoLado) { setConversaId(aoLado); return }
     copilotoApi.conversas().then((p) => setConversaId(conversaParaRetomar(p.conversas))).catch(() => undefined)
   }, [isOpen, preloadedMessage])
 

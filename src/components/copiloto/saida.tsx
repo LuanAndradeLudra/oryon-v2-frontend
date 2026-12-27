@@ -9,6 +9,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 /** Saída de menus e avisos; janelas e painéis usam a mais longa. */
 export const SAIDA_CURTA_MS = 120
 export const SAIDA_MS = 180
+/** O painel ao lado, na abertura e no fechamento (`--painel` em v5.css). */
+export const PAINEL_MS = 320
 
 export function semMovimento(): boolean {
   // Nos testes, a saída é imediata: eles conferem o que está na tela logo depois de fechar.
@@ -29,16 +31,18 @@ export function useSaida(aberto: boolean, ms = SAIDA_MS): { montado: boolean; sa
   return { montado: aberto || montado, saindo: !aberto && montado }
 }
 
+const guardar = (onde: { conteudo: ReactNode }, conteudo: ReactNode): void => { onde.conteudo = conteudo }
+
 /**
- * O conteúdo que some continua desenhado durante a saída (com o último estado que teve). Serve ao painel ao lado, que
+ * O conteúdo que some continua desenhado durante a saída, como estava ao fechar. Serve ao painel ao lado, que
  * é escolhido entre três (artefato, documento, arquivo): trocar de um para outro não anima; fechar, sim.
  */
-export function ComSaida({ chave, children, ms = SAIDA_MS }: { chave: string | null; children: ReactNode; ms?: number }) {
+export function ComSaida({ chave, children, ms = PAINEL_MS }: { chave: string | null; children: ReactNode; ms?: number }) {
   const temAgora = chave !== null && Boolean(children)
-  // O último conteúdo, guardado como estado derivado das props, só quando o painel muda (a `chave`): a conversa
-  // redesenha a cada pedaço de texto ao vivo, e guardar a cada vez desenharia o painel duas vezes.
-  const [ultimo, setUltimo] = useState<{ chave: string; conteudo: ReactNode } | null>(null)
-  if (temAgora && ultimo?.chave !== chave) setUltimo({ chave, conteudo: children })
+  // O que está na tela agora fica guardado depois de cada desenho, sem pedir outro (a conversa redesenha a cada pedaço de texto
+  // ao vivo). Ao fechar, é ele que sai: guardar só o da abertura fazia o painel voltar ao começo enquanto sumia.
+  const [ultimo] = useState<{ conteudo: ReactNode }>(() => ({ conteudo: null }))
+  useEffect(() => { if (temAgora) guardar(ultimo, children) })
   // Abrindo: só quando aparece um painel onde não havia nenhum (trocar de um artefato para outro não anima a largura).
   const [abriuEm, setAbriuEm] = useState<string | null>(null)
   const [aberto, setAberto] = useState(temAgora)
@@ -48,13 +52,13 @@ export function ComSaida({ chave, children, ms = SAIDA_MS }: { chave: string | n
   }
   useEffect(() => {
     if (abriuEm === null) return
-    const t = window.setTimeout(() => setAbriuEm(null), 320)
+    const t = window.setTimeout(() => setAbriuEm(null), ms + 40)
     return () => window.clearTimeout(t)
-  }, [abriuEm])
+  }, [abriuEm, ms])
   const { montado } = useSaida(temAgora, ms)
-  if (!temAgora && (!montado || !ultimo)) return null
+  if (!temAgora && !montado) return null
   // O mesmo envoltório aberto e fechando: o painel não é montado de novo (o PDF não recarrega) ao começar a sair.
   const saindo = !temAgora
   const classe = saindo ? 'c5-envolve c5-saindo-envolve' : abriuEm !== null ? 'c5-envolve c5-abrindo' : 'c5-envolve'
-  return <div className={classe} aria-hidden={saindo || undefined} inert={saindo || undefined}>{saindo ? ultimo?.conteudo : children}</div>
+  return <div className={classe} aria-hidden={saindo || undefined} inert={saindo || undefined}>{saindo ? ultimo.conteudo : children}</div>
 }

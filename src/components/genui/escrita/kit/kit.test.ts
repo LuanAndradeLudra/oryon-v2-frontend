@@ -161,3 +161,42 @@ describe('a ponte dentro da caixa', () => {
     enviar.mockRestore()
   })
 })
+
+describe('a chegada ao vivo do desenho', () => {
+  const mandar = (data: object) => window.dispatchEvent(new MessageEvent('message', { data: { canal: CANAL, ...data }, source: window }))
+  const raiz = () => document.getElementById('oryon-raiz')!
+
+  it('fora do documento ao vivo, o código por mensagem não entra', () => {
+    document.documentElement.removeAttribute('data-ao-vivo')
+    document.body.innerHTML = '<div id="oryon-raiz"></div>'
+    mandar({ tipo: 'parcial', html: '<p>nada</p>' })
+    expect(raiz().innerHTML).toBe('')
+  })
+
+  it('ajusta a raiz no lugar a cada pedaço e põe os scripts uma vez só, no fim', () => {
+    document.documentElement.setAttribute('data-ao-vivo', '1')
+    document.body.innerHTML = '<div id="oryon-raiz"></div>'
+    mandar({ tipo: 'parcial', html: '<div class="a"><b>305</b> entre' })
+    const primeiro = raiz().querySelector('.a')!
+    expect(raiz().textContent).toBe('305 entre')
+    // A pessoa mexe; o pedaço seguinte não refaz o que já estava.
+    primeiro.setAttribute('data-mexeu', '1')
+    mandar({ tipo: 'parcial', html: '<div class="a" data-mexeu="1"><b>305</b> entregues</div><p>depois</p><script>window.__rodou = (window.__rodou || 0) + 1</script>' })
+    expect(raiz().querySelector('.a')).toBe(primeiro)
+    expect(raiz().querySelector('p')?.textContent).toBe('depois')
+    expect((window as unknown as { __rodou?: number }).__rodou).toBeUndefined()
+    const fim = '<div class="a" data-mexeu="1"><b>305</b> entregues</div><p>depois</p><script>window.__rodou = (window.__rodou || 0) + 1; document.addEventListener("DOMContentLoaded", function () { window.__pronto = true })</script>'
+    mandar({ tipo: 'final', html: fim })
+    mandar({ tipo: 'final', html: fim })
+    mandar({ tipo: 'parcial', html: '<p>tarde demais</p>' })
+    expect(raiz().querySelector('.a')).toBe(primeiro)
+    // O script entra uma vez, novo (o do pedaço não roda); o jsdom do teste não executa script, o navegador sim.
+    const scripts = raiz().querySelectorAll('script')
+    expect(scripts).toHaveLength(1)
+    expect(scripts[0].textContent).toContain('window.__rodou')
+    expect(raiz().textContent).not.toContain('tarde demais')
+    // A troca do addEventListener (para quem espera o documento carregar) só vale enquanto o script entra.
+    expect(Object.hasOwn(document, 'addEventListener')).toBe(false)
+    expect(Object.hasOwn(window, 'addEventListener')).toBe(false)
+  })
+})

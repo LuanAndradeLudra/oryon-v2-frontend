@@ -87,6 +87,8 @@ export function useAccountState(): { state: AccountState | null; loaded: boolean
     const f = () => force((n) => n + 1)
     subs.add(f)
     listen()
+    // A resposta pode ter chegado entre o desenho e esta inscrição: sem reler, o portão ficava em "Carregando" (21/12).
+    f()
     return () => { subs.delete(f) }
   }, [])
 

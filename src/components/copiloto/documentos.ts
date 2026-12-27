@@ -29,6 +29,10 @@ export type ConteudoDoBloco =
   | { tipo: 'metas'; titulo: string; formato: Formato; itens: Array<{ rotulo: string; valor: Valor; meta: Valor }> }
   | { tipo: 'tabela'; titulo: string; colunas: string[]; linhas: Array<Array<string | number | null>> }
   | { tipo: 'mapa'; titulo: string; celulas: Array<{ dia: number; hora: number; valor: Valor }> }
+  /** Internet (§6 do contrato): as cores de um site ou de uma marca, de 1 a 24, com o código `#rrggbb`. */
+  | { tipo: 'paleta'; titulo: string; cores: Array<{ hex: string; nome: string; uso: string }> }
+  /** Internet (§6): uma captura de tela guardada na conversa (`GET …/capturas/:id`), com a legenda que serve de texto alternativo. */
+  | { tipo: 'imagem'; titulo: string; captura: string; legenda: string }
   /** O bloco veio fora do contrato: a tela avisa em vez de esconder (sumir em silêncio perderia parte do documento). */
   | { tipo: 'ilegivel' }
 
@@ -72,6 +76,7 @@ export const MAX_CELULAS_DO_MAPA = 7 * 24
 const MAX_TEXTO = 4_000
 const MAX_ROTULO = 300
 const MAX_SEM_FONTE = 20
+export const MAX_CORES = 24
 
 // Controle e direção de texto, menos a quebra de linha (o parágrafo a usa).
 const INVISIVEL = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f؜​-‏‪-‮⁦-⁩﻿]/g
@@ -87,6 +92,7 @@ const FORMATOS: readonly Formato[] = ['numero', 'reais', 'percentual', 'minutos'
 const formato = (v: unknown): Formato => (FORMATOS.includes(v as Formato) ? (v as Formato) : 'numero')
 
 /** A lista do contrato, sem passar do teto; o que não é lista vira vazia. */
+export const HEX = /^#[0-9a-f]{6}$/i
 const lista = (v: unknown, max: number): unknown[] => (Array.isArray(v) ? v.slice(0, max) : [])
 
 function lerConteudo(b: Record<string, unknown>): ConteudoDoBloco | null {
@@ -130,6 +136,17 @@ function lerConteudo(b: Record<string, unknown>): ConteudoDoBloco | null {
       })
       return { tipo: 'mapa', titulo: titulo(), celulas }
     }
+    case 'paleta': {
+      // Cor com código fora de #rrggbb sai; sem nenhuma cor boa, o bloco é ilegível (uma paleta vazia não diz nada).
+      const cores = lista(b.cores, MAX_CORES).flatMap((x) => {
+        const o = ehObjeto(x) ? x : {}
+        const hex = typeof o.hex === 'string' ? o.hex.trim() : ''
+        return HEX.test(hex) ? [{ hex: hex.toUpperCase(), nome: textoLimpo(o.nome, 80), uso: textoLimpo(o.uso, 200) }] : []
+      })
+      return cores.length ? { tipo: 'paleta', titulo: titulo(), cores } : null
+    }
+    case 'imagem':
+      return ehUuid(b.captura) ? { tipo: 'imagem', titulo: titulo(), captura: b.captura, legenda: textoLimpo(b.legenda, 300) } : null
     default:
       return null
   }
@@ -235,7 +252,7 @@ export const EXPLICACAO_DO_SELO: Record<Selo, string> = {
 /** O que o bloco é, em palavras de gestor (para o botão e o aviso de cada trecho). */
 export const NOME_DO_BLOCO: Record<BlocoDoDocumento['tipo'], string> = {
   titulo: 'Título', paragrafo: 'Texto', recomendacao: 'Recomendação', numero: 'Número', linha: 'Gráfico de linha', barras: 'Gráfico de barras',
-  rosca: 'Gráfico de pizza', comparativo: 'Comparação', metas: 'Metas', tabela: 'Tabela', mapa: 'Mapa de horários', ilegivel: 'Trecho',
+  rosca: 'Gráfico de pizza', comparativo: 'Comparação', metas: 'Metas', tabela: 'Tabela', mapa: 'Mapa de horários', paleta: 'Paleta de cores', imagem: 'Imagem', ilegivel: 'Trecho',
 }
 
 export const nomeDoAutor = (a: 'copiloto' | 'pessoa') => (a === 'pessoa' ? 'Você editou' : 'Copiloto')

@@ -6,25 +6,30 @@
 // ação dizendo o que fazer de diferente. A folha do artefato fica ao lado (ou por cima, quando estreito);
 // os arquivos gerados (PDF, HTML, imagem) abrem na mesma folha, um de cada vez.
 
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { esquecerMiniatura, fazerMiniatura, ligarAoId } from './miniaturaDoAnexo'
+import { ArquivosDaConversa, mapaDeArquivos } from './NomeDeArquivo'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { useCobrancaOculta } from '@/hooks/useCobrancaOculta'
 import { homeApi } from '@/services/api'
 import { cn } from '@/lib/utils'
 import { copilotoApi, ErroDoCopiloto, type ExtrasDoPedido, type ItemDaFila, type ModoDaConversa, type NivelDaConversa, type PedidoAceito } from './api'
-import { CaixaDePedido, type ModosDoPedido, type PedidoNaFila } from './CaixaDePedido'
-import { type Mencao } from './comandos'
+import { AVISO_DE_ERRO, CaixaDePedido, type ModosDoPedido, type PedidoNaFila } from './CaixaDePedido'
+import { primeiroEspaco, type Mencao } from './comandos'
 import { contarUso, dicaJaVista, marcarDicaVista, tarefasDoMomento } from './comecoPessoal'
 import { lerPadroes } from './padroes'
 import { ANEXOS_POR_PEDIDO, problemaDoArquivo, type AnexoNaCaixa } from './anexosNaCaixa'
 import { Cabecalho, type CabecalhoDaConversa } from './Cabecalho'
+import { MenuC5 } from './Camada'
 import { IndicadorDaFranquia, PilulaDoModo, PilulaDoNivel } from './Controles'
 import { aquecerCopiloto } from './aquecer'
 import { DesenhosDaConversa, useDesenhos } from './blocos/desenhos'
 import { AnunciosDaConversa } from './AnunciosDaConversa'
 import { ComSaida } from './saida'
-import { acoesAbertas, arquivosDaConversa, conversaEmMarkdown, esperandoVoce, separarResposta, turnoDaMensagem } from './estado'
+import { ESPERA_DO_TURNO_MS, turnoSaindo, useCaixaQueDesce, type PedidoSaindo } from './saindo'
+import { acoesAbertas, arquivosDaConversa, conversaEmMarkdown, esperandoVoce, internetViva, separarResposta, turnoDaMensagem } from './estado'
+import { MODOS, NIVEIS } from './opcoes'
 import { FolhaDoArquivo, FolhaDoArtefato } from './Artefatos'
 import type { TrechoDoPedido } from './FolhaDoDocumento'
 import type { DocumentoNaTela } from './documentos'
@@ -33,6 +38,13 @@ import { artefatosDaConversa, NOME_DO_TIPO, type Artefato } from './leitorDeArte
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { PEDIDO_DE_RETOMAR, Turno, type AcoesDoTurno } from './Turno'
 import { ConfirmarTarefa } from './Tarefa'
+import { PainelDeAmbiente } from './PainelDeAmbiente'
+import { PainelDeAtividade } from './PainelDeAtividade'
+import { adiantarDetalhe } from './detalhesDasEtapas'
+import { NavegacaoDaConversa } from './Navegacao'
+import { useSeguirResposta } from './seguirResposta'
+import { agoraNaInternet, atividadeAbreSozinha, guardarAtividadeSozinha } from './atividadeWeb'
+import { emCurso } from './emCurso'
 import { LinhaDoNavegador, PainelDoNavegador, usouONavegadorAgora, useNavegadorAoVivo } from './PainelDoNavegador'
 import { usePrevias } from './previas'
 import { avisoAntesDeEnviar, useFranquia } from './consumo'
@@ -43,9 +55,12 @@ import { IconeC5 } from './IconesDoCopiloto'
 import { IconeRamo, Marca } from './Marca'
 import { avisar } from './avisos'
 import { apagarRascunhos, gravarRascunho, lerRascunho } from './rascunhos'
+import { guardaDaConversa } from './interface/guardado'
 import './v5.css'
 import './v5-app.css'
 import './blocos/blocos.css'
+import './interface/interface.css'
+import './atividade.css'
 
 // Onda 6, §4: a folha do documento traz os gráficos (recharts); só carrega quando a pessoa abre um documento.
 const FolhaDoDocumento = lazy(() => import('./FolhaDoDocumento'))
@@ -67,44 +82,65 @@ const ESPERA_MAXIMA_MS = 30_000
 const MAX_NOVAS_TENTATIVAS = 6
 const recusaPassageira = (e: ErroDoCopiloto) => e.status === 429 || e.codigo === 'tarefa_em_andamento' || e.codigo === 'muitos_pedidos' || e.codigo === 'tente_de_novo'
 
-/** A novidade das formas de resposta, uma vez por navegador (L6). */
+/**
+ * A novidade das formas de resposta, uma vez por navegador (L6). É um selo no canto da tela inicial, e o texto abre no
+ * clique: a faixa inteira ficava no meio da composição, como mais um cartão (22/12).
+ */
 function DicaDasFormas() {
   const [vista, setVista] = useState(dicaJaVista)
+  const [aberta, setAberta] = useState(false)
+  const ref = useRef<HTMLButtonElement>(null)
   if (vista) return null
   return (
-    <div className="c5-dica" role="note">
-      <span><b>Novo:</b> as respostas agora trazem gráficos, metas e listas. Nos gráficos de barras e de rosca, o menu ⋯ mostra os números em tabela.</span>
-      <button type="button" className="c5-lnk" onClick={() => { marcarDicaVista(); setVista(true) }}>Entendi</button>
-    </div>
+    <>
+      <button ref={ref} type="button" className="c5-novidade" aria-haspopup="dialog" aria-expanded={aberta} onClick={() => setAberta((a) => !a)}>Novidade</button>
+      <MenuC5 aberto={aberta} aoFechar={() => setAberta(false)} ancora={ref} lado="baixo" alinhar="direita" largura={300} papel="dialog" rotulo="Novidade">
+        <div className="c5-novidade-txt">
+          <p><b>Respostas com gráficos, metas e listas.</b> Nos gráficos de barras e de rosca, o menu ⋯ mostra os números em tabela.</p>
+          <button type="button" className="c5-bt-sec" onClick={() => { marcarDicaVista(); setVista(true); setAberta(false) }}>Entendi</button>
+        </div>
+      </MenuC5>
+    </>
   )
 }
 
 const saudacao = (h: number) => (h >= 5 && h < 12 ? 'Bom dia' : h >= 12 && h < 18 ? 'Boa tarde' : 'Boa noite')
 
-/** "Agora na conta": três números vivos no estado vazio (o clique vira um pedido pronto). */
+/**
+ * "Agora na conta": até três números vivos, numa linha entre a saudação e a caixa (o clique vira um pedido pronto). Eram
+ * cartões grandes, que ocupavam o centro da tela no lugar da caixa (22/12). A linha guarda a altura dela antes de os
+ * números chegarem, para nada pular.
+ */
 function AgoraNaConta({ aoPedir, paraVoce }: { aoPedir: (t: string) => void; paraVoce: number }) {
   const [n, setN] = useState<{ esperando: number; semDono: number | null; resolvidas: number } | null>(null)
+  const [semNumeros, setSemNumeros] = useState(false)
   useEffect(() => {
     let vivo = true
     homeApi.getStats().then((r) => {
       if (!vivo) return
       const s = r.data
       setN({ esperando: s.waitingCount ?? s.queueCount ?? 0, semDono: s.unassignedCount ?? null, resolvidas: s.conversationsResolvedToday ?? 0 })
-    }).catch(() => undefined)
+    }).catch(() => { if (vivo) setSemNumeros(true) })
     return () => { vivo = false }
   }, [])
-  if (!n) return null
-  // Auditoria de UX (17/12, L6): cartão com zero não diz nada e empurra as tarefas para baixo. Tudo zerado, uma linha só.
-  const cartoes = [
-    n.esperando > 0 && <button key="agora" type="button" role="listitem" onClick={() => aoPedir('Quem está esperando atendimento agora?')}><span className="c5-k">Agora</span><b className="c5-num">{n.esperando}</b><small>conversas esperando{n.semDono ? `, ${n.semDono} sem responsável` : ''}</small></button>,
-    n.resolvidas > 0 && <button key="hoje" type="button" role="listitem" onClick={() => aoPedir('Como está o atendimento de hoje?')}><span className="c5-k">Hoje</span><b className="c5-num">{n.resolvidas}</b><small>conversas resolvidas</small></button>,
-    paraVoce > 0 && <button key="voce" type="button" role="listitem" onClick={() => aoPedir('O que está esperando uma decisão minha?')}><span className="c5-k">Para você</span><b className="c5-num">{paraVoce}</b><small>esperando sua decisão</small></button>,
+  // O que espera a pessoa vem primeiro e não depende dos números do atendimento. Número zerado não aparece (L6, 17/12).
+  const itens = [
+    paraVoce > 0 && <button key="voce" type="button" role="listitem" className="c5-agora-voce" onClick={() => aoPedir('O que está esperando uma decisão minha?')}><b className="c5-num">{paraVoce}</b> {paraVoce === 1 ? 'decisão espera você' : 'decisões esperam você'}</button>,
+    n && n.esperando > 0 && <button key="agora" type="button" role="listitem" onClick={() => aoPedir('Quem está esperando atendimento agora?')}><b className="c5-num">{n.esperando}</b> {n.esperando === 1 ? 'conversa esperando resposta' : 'conversas esperando resposta'}{n.semDono ? `, ${n.semDono} sem responsável` : ''}</button>,
+    n && n.resolvidas > 0 && <button key="hoje" type="button" role="listitem" onClick={() => aoPedir('Como está o atendimento de hoje?')}><b className="c5-num">{n.resolvidas}</b> {n.resolvidas === 1 ? 'resolvida hoje' : 'resolvidas hoje'}</button>,
   ].filter(Boolean)
-  if (!cartoes.length) return <p className="c5-agora-calmo">Nada esperando por você agora.</p>
-  return <div className={cn('c5-agora', cartoes.length < 3 && 'c5-agora-poucos')} role="list" aria-label="Agora na conta">{cartoes}</div>
+  if (n && !itens.length) return <p className="c5-agora c5-agora-calmo">Nada esperando por você agora.</p>
+  // Os números não vieram e não há decisão esperando: a linha não guarda lugar à toa.
+  if (semNumeros && !itens.length) return null
+  return <div className="c5-agora" role="list" aria-label="Agora na conta">{itens}</div>
 }
 
 const SEM_DESENHOS: never[] = []
+
+/** O pedido que passa disto abre o painel de atividade sozinho (como o que usa a internet). */
+const PEDIDO_LONGO_MS = 10_000
+/** Quanto tempo o aviso "o ambiente mudou" fica ao lado do botão dos bastidores. */
+const AVISO_DO_AMBIENTE_MS = 4_500
 
 export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoUsarPreparado, compacto, aoTerminarTurno, cabecalho, titulo, tela, aoTirarTela, aoMudarFolha, paraVoce = 0, aoAbrirConfiguracoes, aoRamificar, origem = null }: {
   conversaId: string | null
@@ -151,9 +187,6 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const [erro, setErro] = useState<ErroDoCopiloto | null>(null)
   const [nivelInicial, setNivelInicial] = useState<NivelDaConversa>(() => lerPadroes().nivel)
   const [modoInicial, setModoInicial] = useState<ModoDaConversa>(() => lerPadroes().modo)
-  const fim = useRef<HTMLDivElement>(null)
-  const rolagem = useRef<HTMLDivElement>(null)
-  const colado = useRef(true)
   const [temNovas, setTemNovas] = useState(false)
   // A fila da tela: o envio que está saindo, e o gateway antigo, que recusa um segundo trabalho (409 `ja_trabalhando`).
   // A fila de verdade fica no servidor (`c.estado.fila`).
@@ -186,39 +219,42 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       const problema = i >= vagas ? `Até ${ANEXOS_POR_PEDIDO} arquivos por pedido` : problemaDoArquivo(arq.name, arq.size)
       setAnexos((l) => [...l, { chave, nome: arq.name, tamanho: arq.size, estado: problema ? 'erro' : 'subindo', erro: problema ?? undefined }])
       if (problema) continue
+      // A miniatura aparece já na caixa, enquanto o arquivo sobe.
+      fazerMiniatura(chave, arq)
       copilotoApi.anexar(arq)
-        .then((r) => setAnexos((l) => l.map((a) => (a.chave === chave ? { ...a, estado: 'pronto', id: r.id } : a))))
+        .then((r) => { ligarAoId(chave, r.id); setAnexos((l) => l.map((a) => (a.chave === chave ? { ...a, estado: 'pronto', id: r.id } : a))) })
         .catch((e: unknown) => setAnexos((l) => l.map((a) => (a.chave === chave ? { ...a, estado: 'erro', erro: e instanceof ErroDoCopiloto ? e.message : 'Não deu para anexar' } : a))))
     }
   }
   const tirarAnexo = (chave: string) => {
     const a = anexos.find((x) => x.chave === chave)
     if (a?.id) void copilotoApi.tirarAnexo(a.id).catch(() => undefined)
+    esquecerMiniatura(chave)
     setAnexos((l) => l.filter((x) => x.chave !== chave))
   }
   const proximoDaFila = useRef(1)
 
-  const irParaOFim = useCallback((suave = false) => {
-    fim.current?.scrollIntoView?.({ block: 'end', behavior: suave ? 'smooth' : 'auto' })
-    colado.current = true
-    setTemNovas(false)
-  }, [])
+  // Enquanto a pessoa escreve (e por dois minutos depois da última tecla), o acesso ao gateway fica pronto: o token dura
+  // 25 s, menos que o tempo de escrever um pedido, e o Enter esperava a renovação dele antes de enviar (22/12).
+  useEffect(() => {
+    if (!texto.trim()) return
+    copilotoApi.manterAcesso?.()
+    const a = window.setInterval(() => copilotoApi.manterAcesso?.(), 8_000)
+    const fim = window.setTimeout(() => window.clearInterval(a), 120_000)
+    return () => { window.clearInterval(a); window.clearTimeout(fim) }
+  }, [texto])
+
+  const { rolagem, coluna, irParaOFim, aoRolar, recomecar, aoComecarPedido, estado: seguindo } = useSeguirResposta({ ativo: c.trabalhando, aoFicarParaTras: setTemNovas })
 
   useEffect(() => {
     if (preparado) { setTexto(preparado); aoUsarPreparado?.() }
   }, [preparado, aoUsarPreparado])
 
-  useEffect(() => {
-    if (colado.current) irParaOFim()
-    else setTemNovas(true)
-  }, [c.estado.ultimoSeq, irParaOFim])
-
-  const aoRolar = () => {
-    const el = rolagem.current
-    if (!el) return
-    colado.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100
-    if (colado.current) setTemNovas(false)
-  }
+  // Abrindo a conversa, a tela vai ao fim. Com o trabalho andando, quem acompanha é o `useSeguirResposta`; quando ele termina,
+  // nada pula: a pessoa continua onde estava lendo.
+  const aoVivoNaTela = c.estado.ultimoSeq >= c.aoVivoDesde
+  useEffect(() => { if (!aoVivoNaTela && seguindo.current.colado) irParaOFim() }, [c.estado.ultimoSeq, aoVivoNaTela, irParaOFim, seguindo])
+  useEffect(() => { aoComecarPedido() }, [nTurnos, aoComecarPedido])
 
   const trabalhavaAntes = useRef(false)
   useEffect(() => {
@@ -234,6 +270,24 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const erroVisivel = erro ?? c.erro
   const ocupado = enviando || c.trabalhando || filaEsperando !== null
   const enviandoAgora = useRef(false)
+  // O pedido aparece na conversa no ato do envio; o turno de verdade, quando chega pela trilha, toma o lugar dele.
+  const [saindo, setSaindo] = useState<PedidoSaindo | null>(null)
+  const provisorio = useMemo(() => (saindo && nTurnos <= saindo.turnosAntes ? turnoSaindo(saindo) : null), [saindo, nTurnos])
+  // Enquanto trabalha, o tempo conta desde o envio: o turno de verdade chega depois e faria o contador voltar a zero.
+  const [envio, setEnvio] = useState<{ posicao: number; em: string } | null>(null)
+  const turnosNaTela = useMemo(() => {
+    const reais = c.estado.turnos.map((t, i) => (envio && i === envio.posicao && !t.fim && t.inicioEm > envio.em ? { ...t, inicioEm: envio.em } : t))
+    return provisorio ? [...reais, provisorio] : reais
+  }, [c.estado.turnos, provisorio, envio])
+  const noInicio = !conversaId && turnosNaTela.length === 0
+  const refDaCaixa = useRef<HTMLDivElement>(null)
+  const marcarPartida = useCaixaQueDesce(refDaCaixa, noInicio)
+  useLayoutEffect(() => { if (saindo) { irParaOFim(nTurnos > 0); recomecar() } }, [saindo, irParaOFim, recomecar]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!saindo || enviando) return
+    const espera = window.setTimeout(() => setSaindo(null), ESPERA_DO_TURNO_MS)
+    return () => window.clearTimeout(espera)
+  }, [saindo, enviando])
   // A conversa que este envio acabou de criar, até a página trocar o `conversaId` (a fila usa ela).
   const idRecemCriado = useRef<string | null>(null)
   const textoEmEnvio = useRef('')
@@ -266,11 +320,11 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   // MESMO pedido repete a chave; qualquer diferença é outro envio.
   // `filaId`: o item da fila que saiu neste envio (só ele volta à fila e só ele sai dela).
   const semAceite = useRef(new Map<string, { chave: string; destino: string; texto: string; turnosAntes: number; filaId?: number | string }>())
-  const pedirComChave = async (destino: string, t: string, extra: ExtrasDoPedido, filaId?: number | string): Promise<PedidoAceito> => {
+  const pedirComChave = async (destino: string, t: string, extra: ExtrasDoPedido, filaId?: number | string, nova?: { nivel: NivelDaConversa; modo: ModoDaConversa }): Promise<PedidoAceito> => {
     const envio = JSON.stringify([destino, t, extra])
     const tentativa = { ...(semAceite.current.get(envio) ?? { chave: crypto.randomUUID(), destino, texto: t, turnosAntes: nTurnos }), filaId }
     semAceite.current.set(envio, tentativa)
-    const aceito = await copilotoApi.pedir(destino, t, tentativa.chave, extra)
+    const aceito = await copilotoApi.pedir(destino, t, tentativa.chave, extra, nova)
     semAceite.current.delete(envio)
     return aceito
   }
@@ -335,6 +389,13 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     const turnosAntes = conversaId ? nTurnos : 0
     const limpou = pedido === texto
     if (limpou) setTexto('')
+    // Com um trabalho em andamento o pedido vai para a fila do servidor: aí ele aparece na fila, não na conversa.
+    if (!c.trabalhando) {
+      if (noInicio) marcarPartida()
+      const em = new Date().toISOString()
+      setEnvio({ posicao: turnosAntes, em })
+      setSaindo({ texto: t, em, turnosAntes, anexos: anexosDoPedido ? [] : anexos.filter((a) => a.estado === 'pronto' && a.id).map((a) => ({ id: a.id!, nome: a.nome, tamanho: a.tamanho })) })
+    }
     setEnviando(true)
     setErro(null)
     setFilaParada(false)
@@ -345,23 +406,32 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       if (conversaId) {
         aceito = await pedirComChave(conversaId, t, extrasDoEnvio(t), daFila?.id)
       } else {
-        // Se uma tentativa anterior parou no meio, a conversa já existe: segue dela. A pessoa pode ter mudado
-        // o modo ou o nível depois da falha, e a conversa guardou o da tentativa: ajusta de novo os dois.
+        // A conversa nasce com o primeiro pedido (22/12): a tela escolhe o id, e o gateway a cria com o nível e o modo, numa
+        // ida só. Eram três em fila (criar, ajustar o modo, pedir), e a pessoa esperava as três antes de o trabalho começar.
+        // Se uma tentativa anterior parou no meio, a conversa pode já existir com o modo e o nível daquela hora: ajusta de
+        // novo os dois (404: ela não chegou a nascer, e o pedido a cria agora).
         const anterior = idRecemCriado.current
-        idRecemCriado.current ??= (await copilotoApi.novaConversa({ nivel: nivelInicial })).id
-        const nova = idRecemCriado.current
-        if (anterior) await copilotoApi.ajustar(nova, { modo: modoInicial, nivel: nivelInicial })
-        else if (modoInicial !== 'perguntar') await copilotoApi.ajustar(nova, { modo: modoInicial })
-        aceito = await pedirComChave(nova, t, extrasDoEnvio(t), daFila?.id)
-        irParaANova(nova)
+        idRecemCriado.current ??= crypto.randomUUID()
+        if (anterior) await copilotoApi.ajustar(anterior, { modo: modoInicial, nivel: nivelInicial }).catch((e: unknown) => { if (!(e instanceof ErroDoCopiloto && e.status === 404)) throw e })
+        try {
+          aceito = await pedirComChave(idRecemCriado.current, t, extrasDoEnvio(t), daFila?.id, { nivel: nivelInicial, modo: modoInicial })
+        } catch (e) {
+          // O gateway de antes desta versão não cria a conversa pelo pedido: vai pelo caminho antigo, de três idas.
+          if (!(e instanceof ErroDoCopiloto && e.status === 404)) throw e
+          idRecemCriado.current = (await copilotoApi.novaConversa({ nivel: nivelInicial })).id
+          if (modoInicial !== 'perguntar') await copilotoApi.ajustar(idRecemCriado.current, { modo: modoInicial })
+          aceito = await pedirComChave(idRecemCriado.current, t, extrasDoEnvio(t), daFila?.id)
+        }
+        irParaANova(idRecemCriado.current)
       }
       // Entrou na fila, atrás de outro trabalho: nenhum turno vai aparecer agora.
-      if (aceito.fila) setNaFilaAgora((l) => [...l, { id: aceito.fila!.id, texto: t, criadoEm: '' }])
+      if (aceito.fila) { setSaindo(null); setNaFilaAgora((l) => [...l, { id: aceito.fila!.id, texto: t, criadoEm: '' }]) }
       else setFilaEsperando({ texto: t, turnosAntes })
       // O que está na caixa agora é de outro rascunho: só sai quando o envio foi dele.
       if (!anexosDoPedido) esvaziarExtras()
       irParaOFim(true)
     } catch (e) {
+      setSaindo(null)
       // Não enviou: o texto volta para onde estava (a fila ou a caixa), para a pessoa não perder o que escreveu.
       if (daFila) setFila((f) => [daFila, ...f])
       // O custo da tarefa mudou desde que a pessoa o viu: mostra o valor novo e pede a confirmação de novo (sem erro solto).
@@ -499,6 +569,12 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const versoesDosArquivos = useMemo(() => Object.fromEntries(arquivosDaConversa(c.estado).map((a) => [a.id, { versao: a.versao, de: a.de }])), [c.estado])
   // Os arquivos chegam em eventos separados dos blocos de texto. Uma entrada por id, mesmo em reenvios.
   const arquivosDoMenu = useMemo(() => new Map(c.estado.turnos.flatMap((t) => t.arquivos.map((a) => [a.id, a] as const))), [c.estado.turnos])
+  // 26/12: as versões de um arquivo são um artefato só (pelo nome); a mais nova representa o grupo.
+  const versoesPorNome = useMemo(() => {
+    const m = new Map<string, ArquivoDoCopiloto[]>()
+    for (const a of arquivosDoMenu.values()) m.set(a.nome, [...(m.get(a.nome) ?? []), a])
+    return m
+  }, [arquivosDoMenu])
   const desenhos = useDesenhos(conversaId, c.estado.desenhos ?? SEM_DESENHOS, c.aoVivoDesde, user?.id ?? null, c.estado.encerrada)
   const artefatos = useMemo(() => artefatosDaConversa(c.estado, (t) => separarResposta(t).resposta), [c.estado])
   const [escolha, setEscolha] = useState<{ alvo: { chave: string; seq: number } | null; ate: number }>({ alvo: null, ate: -1 })
@@ -525,21 +601,111 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   // O navegador ao vivo passa na frente enquanto a página está aberta; fechado, volta o que estava no painel.
   const navegadorNaFolha = navegador.aberto || navegadorManual
   const fecharNavegador = () => { navegador.fechar(); setNavegadorManual(false) }
-  // "Usar esta página no pedido": o rascunho vai para a caixa (o mesmo texto da caixa, sem enviar) e ela ganha o foco.
-  const usarPaginaNoPedido = (pedido: string) => {
-    setTexto((atual) => (atual.trim() ? `${atual.trimEnd()}\n${pedido}` : pedido))
-    requestAnimationFrame(() => {
-      const campo = document.getElementById('copiloto-pedido') as HTMLTextAreaElement | null
-      campo?.focus()
-      campo?.setSelectionRange(campo.value.length, campo.value.length)
-    })
+  // O texto vai para a caixa sem enviar, e o teclado vai junto: o Enter seguinte envia. Sem o foco, ele ficava no botão clicado e
+  // o Enter clicava nele de novo: nada saía, e o texto era colado outra vez na linha de baixo (22/12).
+  const focarACaixa = (selecao?: [number, number] | null) => {
+    const campo = document.getElementById('copiloto-pedido') as HTMLTextAreaElement | null
+    campo?.focus()
+    // O texto novo só está no campo depois do desenho.
+    window.setTimeout(() => {
+      const el = document.getElementById('copiloto-pedido') as HTMLTextAreaElement | null
+      el?.setSelectionRange(selecao?.[0] ?? el.value.length, selecao?.[1] ?? el.value.length)
+    }, 0)
   }
+  const porNaCaixa = (pedido: string) => {
+    // O mesmo pedido já está lá (outro clique no mesmo botão): não entra duas vezes.
+    setTexto((atual) => (!atual.trim() ? pedido : atual.split('\n').some((l) => l.trim() === pedido.trim()) ? atual : `${atual.trimEnd()}\n${pedido}`))
+    focarACaixa()
+  }
+  // "Usar esta página no pedido": o rascunho vai para a caixa (o mesmo texto da caixa, sem enviar) e ela ganha o foco.
+  const usarPaginaNoPedido = porNaCaixa
   const mostrarRecurso = () => {
     if (!navegadorNaFolha) return
     navegador.ocultar()
     setNavegadorManual(false)
   }
-  const algoNaFolha = Boolean(navegadorNaFolha || grupoAberto || arquivoNaFolha || documentoNaFolha)
+  // O painel de atividade (21/12): abre sozinho no pedido ao vivo que usa a internet, com espaço ao lado. Quem o fecha não o vê
+  // abrir de novo sozinho; o botão na conversa sempre abre. A escolha (um pedido, ou nenhum) vale até começar outro que use a internet.
+  const [atividadeEscolhida, setAtividadeEscolhida] = useState<{ conversa: string | null; seq: number | null; ate: number; etapa?: string | null } | null>(null)
+  const [atividadeSozinha, setAtividadeSozinha] = useState(atividadeAbreSozinha)
+  const outroNaFolha = Boolean(navegadorNaFolha || grupoAberto || arquivoNaFolha || documentoNaFolha)
+  const turnoVivo = c.estado.turnos[c.estado.turnos.length - 1]
+  const daEscolha = atividadeEscolhida?.conversa === conversaId && !(turnoVivo?.web && turnoVivo.seq > atividadeEscolhida.ate) ? atividadeEscolhida : null
+  // 23/12: abre sozinho também no pedido que passa de ~10 s, ao vivo e com espaço ao lado (quem o fechou não o vê abrir).
+  const [longo, setLongo] = useState<number | null>(null)
+  const seqTrabalhando = turnoVivo && !turnoVivo.fim && turnoVivo.seq >= c.aoVivoDesde ? turnoVivo.seq : null
+  useEffect(() => {
+    if (seqTrabalhando === null) return
+    const t = window.setTimeout(() => setLongo(seqTrabalhando), PEDIDO_LONGO_MS)
+    return () => window.clearTimeout(t)
+  }, [seqTrabalhando])
+  const sozinhoAgora = Boolean(turnoVivo && turnoVivo.seq >= c.aoVivoDesde && (turnoVivo.web || longo === turnoVivo.seq))
+  const seqDaAtividade = daEscolha ? daEscolha.seq : atividadeSozinha && !flutuante && sozinhoAgora ? turnoVivo!.seq : null
+  // Aberto pela pessoa, vale para qualquer pedido (22/12: o painel mostra todas as etapas); sozinho, só no que usa a internet.
+  const turnoDaAtividade = outroNaFolha || seqDaAtividade === null ? null : c.estado.turnos.find((t) => t.seq === seqDaAtividade) ?? null
+  const lembrarAtividade = (abre: boolean) => { setAtividadeSozinha(abre); guardarAtividadeSozinha(abre) }
+  const fecharAtividade = () => { setAtividadeEscolhida(null); lembrarAtividade(false) }
+  const mostrarAtividade = (seq: number, etapa: string | null = null) => {
+    mostrarRecurso()
+    escolher(null)
+    setAtividadeEscolhida({ conversa: conversaId, seq, ate: turnoVivo?.seq ?? seq, etapa })
+    lembrarAtividade(true)
+  }
+  // Abriu um documento, um arquivo ou uma lista: fechar volta à conversa, e não à atividade.
+  const recursoNaFolha = Boolean(grupoAberto || arquivoNaFolha || documentoNaFolha)
+  const seqVivo = turnoVivo?.seq ?? -1
+  useEffect(() => { if (recursoNaFolha) setAtividadeEscolhida({ conversa: conversaId, seq: null, ate: seqVivo }) }, [recursoNaFolha, conversaId, seqVivo])
+  const atividadeNaFolha = turnoDaAtividade !== null
+  // O painel de ambiente (v1, 23/12): só quando nada mais ocupa a folha; abrir outra coisa o fecha.
+  const [ambienteAberto, setAmbienteAberto] = useState(false)
+  const ambienteNaFolha = ambienteAberto && Boolean(conversaId) && !outroNaFolha && !atividadeNaFolha
+  useEffect(() => { if (outroNaFolha || atividadeNaFolha) setAmbienteAberto(false) }, [outroNaFolha, atividadeNaFolha])
+  useEffect(() => { setAmbienteAberto(false) }, [conversaId])
+  const abrirAmbiente = () => {
+    escolher(null)
+    setAtividadeEscolhida({ conversa: conversaId, seq: null, ate: seqVivo })
+    if (navegadorNaFolha) fecharNavegador()
+    setAmbienteAberto(true)
+  }
+  const algoNaFolha = outroNaFolha || atividadeNaFolha || ambienteNaFolha
+
+  // ── Os bastidores avisam (23/12) ──
+  // Ao vivo: o botão vira uma pílula com o que ele está fazendo agora, e o clique abre o painel daquilo (o navegador, se
+  // há página aberta nele; senão, a atividade). Some quando o pedido termina ou quando esse painel já está aberto.
+  const trabalhandoAgora = Boolean(turnoVivo && !turnoVivo.fim && turnoVivo.seq >= c.aoVivoDesde)
+  const pilulaAoVivo = (() => {
+    if (!trabalhandoAgora || !turnoVivo) return null
+    const naWeb = turnoVivo.web && internetViva(turnoVivo) ? turnoVivo.web.etapas[turnoVivo.web.etapas.length - 1] : undefined
+    const etapa = [...turnoVivo.itens].reverse().find((x) => x.tipo === 'etapa')
+    const dominio = naWeb ? (naWeb.tipo === 'pesquisa' ? [...naWeb.paginas].reverse().find((p) => p.lida)?.dominio : naWeb.dominio) : undefined
+    const texto = naWeb ? agoraNaInternet(naWeb) : etapa && etapa.tipo === 'etapa' && !etapa.pronta ? emCurso(etapa.texto) : null
+    if (!texto) return null
+    if (navegador.quadro && naWeb) return navegadorNaFolha ? null : { texto, dominio, aoAbrir: () => { setNavegadorManual(true); navegador.abrir() } }
+    return atividadeNaFolha ? null : { texto, dominio, aoAbrir: () => mostrarAtividade(turnoVivo.seq) }
+  })()
+  // O ambiente mudou nesta conversa (memória guardada ou proposta, raciocínio, autonomia): um aviso curto ao lado do botão
+  // e um ponto até a pessoa abrir o ambiente.
+  const [mudancas, setMudancas] = useState<Array<{ chave: string; texto: string }>>([])
+  useEffect(() => { setMudancas([]) }, [conversaId])
+  /** Muda o raciocínio ou a autonomia da conversa (caixa de pedido ou ambiente) e conta a mudança nos bastidores. */
+  const ajustarConversa = (campos: { modo?: ModoDaConversa; nivel?: NivelDaConversa }) => {
+    void c.ajustar(campos)
+    const texto = campos.nivel ? `Raciocínio: ${NIVEIS.find((n) => n.valor === campos.nivel)?.nome ?? campos.nivel}` : campos.modo ? `Autonomia: ${MODOS.find((m) => m.valor === campos.modo)?.nome ?? campos.modo}` : null
+    if (texto) setMudancas((m) => [...m, { chave: `${texto}:${Date.now()}`, texto }])
+  }
+  const daMemoria = c.estado.turnos.filter((t) => t.seq >= c.aoVivoDesde).flatMap((t) => (t.memorias ?? []).map((m) => ({ chave: `m:${t.seq}:${m.id}:${m.acao}`, texto: `${m.acao === 'proposta' ? 'Propôs para a memória' : m.acao === 'gravada' ? 'Guardou na memória' : 'Mexeu na memória'}: ${m.titulo}` })))
+  const marcas = [...daMemoria, ...mudancas]
+  const [vistas, setVistas] = useState<ReadonlySet<string>>(new Set())
+  useEffect(() => { if (ambienteNaFolha) setVistas(new Set(marcas.map((m) => m.chave))) }, [ambienteNaFolha, marcas.length])
+  const naoVistas = ambienteNaFolha ? [] : marcas.filter((m) => !vistas.has(m.chave))
+  const [aviso, setAviso] = useState<{ chave: string; texto: string } | null>(null)
+  const ultimaNaoVista = naoVistas[naoVistas.length - 1]
+  useEffect(() => {
+    if (!ultimaNaoVista) return
+    setAviso(ultimaNaoVista)
+    const t = window.setTimeout(() => setAviso((a) => (a?.chave === ultimaNaoVista.chave ? null : a)), AVISO_DO_AMBIENTE_MS)
+    return () => window.clearTimeout(t)
+  }, [ultimaNaoVista?.chave])
   const folhaAoLado = algoNaFolha && !flutuante
   useEffect(() => { aoMudarFolha?.(folhaAoLado) }, [folhaAoLado, aoMudarFolha])
   useEffect(() => { if (!algoNaFolha) setFolhaCheia(false) }, [algoNaFolha])
@@ -549,15 +715,23 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       if (e.key !== 'Escape' || document.querySelector('.c5-camada [role="menu"], .c5-camada [role="dialog"]')) return
       if (folhaCheia) { setFolhaCheia(false); return }
       if (navegadorNaFolha) { fecharNavegador(); return }
+      if (turnoDaAtividade) { fecharAtividade(); return }
+      if (ambienteNaFolha) { setAmbienteAberto(false); return }
       setEscolha({ alvo: null, ate: novoAoVivo?.seq ?? -1 })
       setArquivoAberto(null)
       setDocumentoAberto(null)
     }
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
-  }, [algoNaFolha, novoAoVivo, folhaCheia, navegador])
+  }, [algoNaFolha, novoAoVivo, folhaCheia, navegador, atividadeNaFolha, ambienteNaFolha])
 
   const acoes: AcoesDoTurno = {
+    adiantarEtapa: (id, pronta) => { if (conversaId) adiantarDetalhe(conversaId, id, pronta) },
+    abrirAtividade: (seq, etapa) => {
+      // A etapa clicada abre o painel nela (ou muda de etapa com ele aberto); o botão do pedido abre e fecha.
+      if (turnoDaAtividade?.seq === seq && !etapa) fecharAtividade()
+      else mostrarAtividade(seq, etapa ?? null)
+    },
     decidir: async (acaoId, d) => {
       if (!conversaId) return
       try {
@@ -587,8 +761,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     // de enviar. Com uma decisão aberta, o envio viraria a resposta dela (`enviar`): os botões esperam.
     pedirDoBloco: pendente || loteSaindo || c.estado.encerrada ? undefined : (pedido) => {
       if (!c.estado.contaminada) { void enviar(pedido); return }
-      setTexto((atual) => (atual.trim() ? `${atual.trimEnd()}\n${pedido}` : pedido))
-      avisar('O pedido está na caixa. Confira e envie.')
+      porNaCaixa(pedido)
+      avisar('O pedido está na caixa. Confira e aperte Enter.')
     },
     // Clicar no cartão só abre (fechar é pelo X ou Esc).
     abrirArtefato: (a) => { mostrarRecurso(); escolher({ chave: a.chave, seq: a.seq }) },
@@ -596,6 +770,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       if (!conversaId) return
       baixarBlob(await arquivos.obter(id), nome)
     },
+    obterArquivo: conversaId ? arquivos.obter : undefined,
+    porNaCaixa: c.estado.encerrada ? undefined : porNaCaixa,
     abrirArquivo: (a) => { mostrarRecurso(); escolher(null); setArquivoAberto({ conversa: conversaId, arquivo: a }) },
     abrirDocumento: (d: DocumentoNaTela) => { mostrarRecurso(); escolher(null); setDocumentoAberto({ conversa: conversaId, documentoId: d.documentoId }) },
     chamarDoFormulario: conversaId ? (formularioId, ferramenta, argumentos, chave) => copilotoApi.chamarDoFormulario(conversaId, formularioId, ferramenta, argumentos, chave) : undefined,
@@ -633,8 +809,8 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     (x.venceEm || c.espera?.tipo !== tipo ? x : { ...x, venceEm: c.espera.venceEm })
   const doca = pendente && conversaId ? (
     pendente.tipo === 'pergunta' ? <CartaoPerguntas key={pendente.pergunta.id} p={comPrazo(pendente.pergunta, 'pergunta')} aoResponder={(r) => acoes.responder(pendente.pergunta.id, r)} />
-      : pendente.tipo === 'lote' ? <RevisaoEmLote abertas={pendente.abertas} previas={previas} escolhas={escolhasDoLote} aoEscolher={(m) => setEscolhasDoLote((e) => ({ ...e, ...m }))} aoBuscarPrevia={(id) => void buscarPrevia(id)} aoDecidir={acoes.decidir} aoEnviar={(saindo) => { if (saindo) setErro(null); setLoteSaindo(saindo ? pendente.abertas.map((a) => a.acaoId) : null) }} />
-        : <CartaoAprovacao key={pendente.aprovacao.acaoId} a={comPrazo(pendente.aprovacao, 'aprovacao')} previa={previas[pendente.aprovacao.acaoId]} aoBuscarPrevia={() => void buscarPrevia(pendente.aprovacao.acaoId)} aoDecidir={(d) => { setErro(null); return acoes.decidir(pendente.aprovacao.acaoId, d) }} />
+      : pendente.tipo === 'lote' ? <RevisaoEmLote leuDeFora={c.estado.leuDeFora} abertas={pendente.abertas} previas={previas} escolhas={escolhasDoLote} aoEscolher={(m) => setEscolhasDoLote((e) => ({ ...e, ...m }))} aoBuscarPrevia={(id) => void buscarPrevia(id)} aoDecidir={acoes.decidir} aoEnviar={(saindo) => { if (saindo) setErro(null); setLoteSaindo(saindo ? pendente.abertas.map((a) => a.acaoId) : null) }} />
+        : <CartaoAprovacao key={pendente.aprovacao.acaoId} erro={erro?.message} leuDeFora={c.estado.leuDeFora} a={comPrazo(pendente.aprovacao, 'aprovacao')} previa={previas[pendente.aprovacao.acaoId]} aoBuscarPrevia={() => void buscarPrevia(pendente.aprovacao.acaoId)} aoDecidir={(d) => { setErro(null); return acoes.decidir(pendente.aprovacao.acaoId, d) }} />
   ) : null
 
   const caixa = (
@@ -645,7 +821,9 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       aoAjustarAgora={conversaId && c.trabalhando && !pendente && !loteSaindo ? () => void ajustarAgora() : undefined}
       motivoSemAjuste={anexos.length ? 'Um ajuste leva só o texto. Tire os arquivos ou ponha na fila.' : null}
       aoFazerComoTarefa={!pendente && !loteSaindo && !c.estado.encerrada && (conversaId ? c.nivel : nivelInicial) !== 'rapido' ? () => { if (texto.trim()) setTarefaPedida({ pedido: texto, daCaixa: true }) } : undefined}
-      aoFocar={() => aquecerCopiloto(pessoa)}
+      aoFocar={() => { aquecerCopiloto(pessoa); copilotoApi.manterAcesso?.() }}
+      aoTranscrever={copilotoApi.voz}
+      aoAbrirVozAoVivo={copilotoApi.vozAoVivo}
       aoParar={() => void c.parar()}
       aviso={!pendente ? avisoAntesDeEnviar(franquia, conversaId ? c.nivel : nivelInicial, modos.profunda) : null}
       aoCancelarEspera={suaVez && conversaId && !loteSaindo ? () => { setErro(null); void c.parar() } : undefined}
@@ -655,7 +833,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       placeholder={c.estado.encerrada
         ? 'Esta conversa foi encerrada. Abra uma nova.'
         : pendente?.tipo === 'pergunta' ? 'Ou escreva a sua resposta…'
-          : pendente ? 'Ou diga o que fazer de diferente…'
+          : pendente ? 'Peça uma mudança'
             : ocupado ? 'Escreva o próximo pedido: ele entra na fila'
               : 'Pergunte sobre a operação ou peça uma mudança'}
       fila={[...filaDoServidor, ...fila]}
@@ -664,16 +842,17 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       aoMudarMencoes={setMencoes}
       modos={modos}
       aoMudarModos={setModos}
-      paletaAbaixo={!conversaId && c.estado.turnos.length === 0}
+      paletaAbaixo={noInicio}
+      semAviso={noInicio}
       anexos={anexos}
       aoAnexar={anexar}
       aoTirarAnexo={tirarAnexo}
       doca={doca}
       contexto={tela ? { texto: tela, aoTirar: aoTirarTela } : null}
-      esquerda={<PilulaDoModo modo={conversaId ? c.modo : modoInicial} aoAjustar={({ modo }) => (conversaId ? void c.ajustar({ modo }) : setModoInicial(modo))} />}
+      esquerda={<PilulaDoModo modo={conversaId ? c.modo : modoInicial} aoAjustar={({ modo }) => (conversaId ? ajustarConversa({ modo }) : setModoInicial(modo))} aoDetalhes={aoAbrirConfiguracoes ? () => aoAbrirConfiguracoes('geral') : undefined} />}
       direita={(
         <>
-          <PilulaDoNivel nivel={conversaId ? c.nivel : nivelInicial} aoAjustar={({ nivel }) => (conversaId ? void c.ajustar({ nivel }) : setNivelInicial(nivel))} aoPadroes={aoAbrirConfiguracoes ? () => aoAbrirConfiguracoes('geral') : undefined} />
+          <PilulaDoNivel nivel={conversaId ? c.nivel : nivelInicial} aoAjustar={({ nivel }) => (conversaId ? ajustarConversa({ nivel }) : setNivelInicial(nivel))} aoPadroes={aoAbrirConfiguracoes ? () => aoAbrirConfiguracoes('geral') : undefined} />
           <IndicadorDaFranquia franquia={franquia} aoDetalhes={aoAbrirConfiguracoes ? () => aoAbrirConfiguracoes('uso') : undefined} />
         </>
       )}
@@ -702,6 +881,16 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       versoesDaFamilia={Math.max(1, ...versoes.map((v) => v.ids.length))}
       aoExportar={c.estado.turnos.length ? exportar : undefined}
       aoAbrirNavegador={conversaId ? () => { setNavegadorManual(true); navegador.abrir() } : undefined}
+      aoAbrirAtividade={conversaId && turnoVivo ? () => (atividadeNaFolha ? fecharAtividade() : mostrarAtividade(turnoVivo.seq)) : undefined}
+      atividadeAberta={atividadeNaFolha}
+      aoAbrirAmbiente={conversaId ? () => (ambienteNaFolha ? setAmbienteAberto(false) : abrirAmbiente()) : undefined}
+      ambienteAberto={ambienteNaFolha}
+      navegadorAberto={Boolean(navegadorNaFolha)}
+      atividadeViva={trabalhandoAgora}
+      aoVivo={pilulaAoVivo}
+      ambienteNovo={naoVistas.length > 0}
+      avisoDoAmbiente={!ambienteNaFolha && !pilulaAoVivo ? aviso?.texto ?? null : null}
+      dicaDosBastidores={c.estado.turnos.some((t) => t.fim)}
       compacto={compacto}
       artefatos={[
         ...artefatos.map((g) => {
@@ -709,14 +898,13 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
           return { chave: g.chave, titulo: v.titulo, tipo: NOME_DO_TIPO[v.tipo], tipoBruto: v.tipo, versoes: g.versoes.length }
         }),
         ...(c.estado.documentos ?? []).map((d) => ({ chave: `d:${d.documentoId}`, titulo: d.titulo, tipo: 'Documento', versoes: d.versao })),
-        ...Array.from(arquivosDoMenu.values(), (a) => {
+        ...Array.from(versoesPorNome.values(), (grupo) => {
+          const a = grupo[grupo.length - 1]
           const visor = visualizadorDoArquivo(a.tipo, a.nome)
-          const v = versoesDosArquivos[a.id]
-          const tipo = visor ? NOME_DO_VISUALIZADOR[visor.tipo] : 'Baixar arquivo'
-          return { chave: `f:${a.id}`, titulo: a.nome, tipo: v?.de > 1 ? `${tipo} · versão ${v.versao} de ${v.de}` : tipo, versoes: 1 }
+          return { chave: `f:${a.id}`, titulo: a.nome, tipo: visor ? NOME_DO_VISUALIZADOR[visor.tipo] : 'Baixar arquivo', versoes: grupo.length }
         }),
       ]}
-      artefatoAberto={navegadorNaFolha ? null : arquivoNaFolha ? `f:${arquivoNaFolha.id}` : documentoNaFolha ? `d:${documentoNaFolha.documentoId}` : mostrado?.chave ?? null}
+      artefatoAberto={navegadorNaFolha ? null : arquivoNaFolha ? `f:${(versoesPorNome.get(arquivoNaFolha.nome) ?? [arquivoNaFolha]).slice(-1)[0].id}` : documentoNaFolha ? `d:${documentoNaFolha.documentoId}` : mostrado?.chave ?? null}
       aoAbrirArtefato={(chave) => {
         if (chave.startsWith('f:')) {
           const a = arquivosDoMenu.get(chave.slice(2))
@@ -738,23 +926,36 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
 
   const confirmarTarefa = <ConfirmarTarefa aberta={tarefaPedida !== null} pedido={tarefaPedida?.pedido ?? ''} franquia={franquia} tetoNovoPct={tarefaPedida?.tetoNovoPct ?? null} aoConfirmar={comecarTarefa} aoFechar={() => setTarefaPedida(null)} />
 
-  // Ainda sem conversa: a marca lenta, a saudação, a caixa no centro, "Agora na conta" e tarefas.
-  if (!conversaId && c.estado.turnos.length === 0) {
+  // Ainda sem conversa: um conjunto compacto no meio da tela (22/12). A saudação com a marca ao lado, o que espera a pessoa
+  // numa linha, a caixa (o único retângulo) e as tarefas prontas em pílulas. O aviso de erro vai para o rodapé e a novidade
+  // para um selo no canto: os dois ficavam no meio, entre a caixa e as sugestões.
+  if (noInicio) {
     const nome = user?.firstName?.trim().split(/\s+/)[0]
     return (
       <div className="c5-conversa">
         <div className="c5-principal">
           {topo}
           <div className="c5-vazio">
-            <Marca estado="lento" tamanho={36} />
-            <h1>{saudacao(new Date().getHours())}{nome ? `, ${nome}` : ''}</h1>
-            <div className="c5-vazio-caixa">{caixa}</div>
-            {erroVisivel && <div className="c5-faixa c5-erro-f" style={{ width: 'min(620px, 100%)' }}><IconeC5 nome="fechar" tamanho={16} /><span>{erroVisivel.message}</span></div>}
-            {!compacto && <AgoraNaConta aoPedir={(t) => void enviar(t)} paraVoce={paraVoce} />}
             {!compacto && <DicaDasFormas />}
-            <div className="c5-tarefas" role="group" aria-label="Tarefas prontas para você">
-              {tarefasDoComeco.map((t) => <button key={t.comando} type="button" className="c5-tarefa" onClick={() => { contarUso(t.comando); setTexto(t.texto) }} title={t.descricao}>{t.descricao.split(':')[0].replace(/^O que /, 'O que ')}</button>)}
+            <div className="c5-vazio-folga c5-acima" aria-hidden="true" />
+            <div className="c5-vazio-centro">
+              <div className="c5-vazio-ola">
+                <Marca estado="lento" tamanho={48} />
+                <h1>{saudacao(new Date().getHours())}{nome ? `, ${nome}` : ''}</h1>
+              </div>
+              {!compacto && <AgoraNaConta aoPedir={(t) => void enviar(t)} paraVoce={paraVoce} />}
+              <div ref={refDaCaixa} className="c5-vazio-caixa">{caixa}</div>
+              {erroVisivel && <div className="c5-faixa c5-erro-f" style={{ width: 'min(740px, 100%)', marginTop: 12 }}><IconeC5 nome="fechar" tamanho={16} /><span>{erroVisivel.message}</span></div>}
+              <div className="c5-tarefas" role="group" aria-label="Tarefas prontas para você">
+                {tarefasDoComeco.map((t) => (
+                  <button key={t.comando} type="button" className="c5-tarefa" title={t.descricao} onClick={() => { contarUso(t.comando); setTexto(t.texto); focarACaixa(primeiroEspaco(t.texto)) }}>
+                    <t.Icone size={16} aria-hidden="true" />{t.titulo}
+                  </button>
+                ))}
+              </div>
             </div>
+            <div className="c5-vazio-folga" aria-hidden="true" />
+            <p className="c5-aviso">{AVISO_DE_ERRO}</p>
           </div>
           {confirmarTarefa}
         </div>
@@ -764,26 +965,28 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
 
   return (
     <div className={cn('c5-conversa', folhaCheia && 'c5-com-folha-cheia')}>
+      <NavegacaoDaConversa turnos={c.estado.turnos} aoVivoDesde={c.aoVivoDesde} />
       <div className="c5-principal">
         {topo}
         <div ref={rolagem} onScroll={aoRolar} className="c5-rolagem">
-          <div className="c5-coluna">
+          <div ref={coluna} className="c5-coluna">
             {origem?.tipo === 'ramo' && <div className="c5-faixa c5-faixa-ramo"><IconeRamo /><span>Ramificada de “{origem.titulo ?? 'outra conversa'}”. A original continua como estava.</span><button type="button" className="c5-lnk c5-acao" onClick={() => aoMudarConversa(origem.id)}>Ver a original</button></div>}
-            {c.estado.contaminada && <div className="c5-faixa"><IconeC5 nome="espera" tamanho={16} /><span>Nesta conversa eu li mensagens de clientes. Mudanças de risco alto vão sempre esperar a sua aprovação.</span></div>}
-            {c.estado.turnos.map((t, i) => {
-              const ultimo = i === c.estado.turnos.length - 1
+            {/* A chave é a posição: os turnos só crescem, e o provisório vira o de verdade sem remontar. */}
+            <ArquivosDaConversa.Provider value={{ porNome: mapaDeArquivos(c.estado.turnos.flatMap((t) => t.arquivos)), versoes: new Map(Array.from(versoesPorNome, ([nome, grupo]) => [nome.toLowerCase(), grupo])), obter: acoes.obterArquivo, abrir: acoes.abrirArquivo, baixar: acoes.baixarArquivo ? (a) => void acoes.baixarArquivo?.(a.id, a.nome) : undefined }}>
+            {turnosNaTela.map((t, i) => {
+              const ultimo = i === turnosNaTela.length - 1
               const v = conversaId ? versoes.find((x) => x.seq === t.seq) : undefined
               const navegacao = v ? { atual: v.atual, total: v.ids.length, aoIr: (i: number) => { if (v.ids[i]) aoMudarConversa(v.ids[i]) } } : undefined
-              return <DesenhosDaConversa.Provider key={t.seq} value={desenhos}><Turno t={t} documentos={c.estado.documentos} documentoAberto={documentoNaFolha?.documentoId ?? null} ultimo={ultimo} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} artefatoAberto={mostrado} arquivoAberto={arquivoNaFolha?.id ?? null} encaixado={ultimo && Boolean(pendente)} versoes={navegacao} previas={previas} versoesDosArquivos={versoesDosArquivos} /></DesenhosDaConversa.Provider>
+              return <DesenhosDaConversa.Provider key={i} value={desenhos}><Turno t={t} documentos={c.estado.documentos} documentoAberto={documentoNaFolha?.documentoId ?? null} atividadeAberta={turnoDaAtividade?.seq === t.seq} ultimo={ultimo} aoVivoDesde={c.aoVivoDesde} avaliacoes={c.estado.avaliacoes} acoes={acoes} artefatoAberto={mostrado} arquivoAberto={arquivoNaFolha?.id ?? null} encaixado={ultimo && Boolean(pendente)} versoes={navegacao} previas={previas} versoesDosArquivos={versoesDosArquivos} leuDeFora={c.estado.leuDeFora} guarda={guardaDaConversa(pessoa, conversaId)} /></DesenhosDaConversa.Provider>
             })}
-            {conversaId && !c.conectado && c.estado.turnos.length === 0 && <EsqueletoDaConversa />}
+            </ArquivosDaConversa.Provider>
+            {conversaId && !c.conectado && turnosNaTela.length === 0 && <EsqueletoDaConversa />}
             {conversaId && c.caiu && <div className="c5-faixa" role="status"><Marca estado="vivo" tamanho={16} /><span>Reconectando… o que eu já fiz continua salvo.</span></div>}
-            <div ref={fim} />
           </div>
         </div>
         {temNovas && (
           <button type="button" className="c5-novas" onClick={() => irParaOFim(true)}>
-            <span style={{ display: 'inline-grid' }}><IconeC5 nome="chev" tamanho={14} /></span> Novas mensagens
+            <span style={{ display: 'inline-grid' }}><IconeC5 nome="chev" tamanho={14} /></span> Ir para o fim
           </button>
         )}
         {(erroVisivel || filaPresa) && (
@@ -799,13 +1002,13 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
           </div>
         )}
         {navegador.quadro && <LinhaDoNavegador quadro={navegador.quadro} aberto={navegador.aberto} aoAbrir={navegador.abrir} />}
-        <div className="c5-rodape">{caixa}</div>
+        <div ref={refDaCaixa} className="c5-rodape">{caixa}</div>
         {confirmarTarefa}
         <AnunciosDaConversa estado={c.estado} aoVivoDesde={c.aoVivoDesde} />
       </div>
       {/* Fechar o painel anima: ele continua na tela por um instante enquanto a conversa volta a ocupar o espaço. */}
-      <ComSaida chave={navegadorNaFolha ? 'n:navegador' : grupoAberto ? `a:${grupoAberto.chave}` : documentoNaFolha && conversaId && !arquivoNaFolha ? `d:${documentoNaFolha.documentoId}` : arquivoNaFolha ? `f:${arquivoNaFolha.id}` : null}>{navegadorNaFolha ? (
-        <PainelDoNavegador key={conversaId} ocupado={ocupado} quadro={navegador.quadro} conversaId={conversaId} ponteiro={navegador.ponteiro} legenda={navegador.legenda} aoFechar={fecharNavegador} aoUsarNoPedido={c.estado.encerrada ? undefined : usarPaginaNoPedido} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
+      <ComSaida chave={navegadorNaFolha ? 'n:navegador' : grupoAberto ? `a:${grupoAberto.chave}` : documentoNaFolha && conversaId && !arquivoNaFolha ? `d:${documentoNaFolha.documentoId}` : arquivoNaFolha ? `f:${arquivoNaFolha.nome}` : turnoDaAtividade ? 'w:atividade' : ambienteNaFolha ? 'e:ambiente' : null}>{navegadorNaFolha ? (
+        <PainelDoNavegador key={conversaId} ocupado={ocupado} quadro={navegador.quadro} conversaId={conversaId} ponteiro={navegador.ponteiro} legenda={navegador.legenda} aoFechar={fecharNavegador} acoes={turnoVivo?.web ? <button type="button" className="c5-bt-sec" onClick={() => mostrarAtividade(turnoVivo.seq)}>Ver atividade</button> : null} aoUsarNoPedido={c.estado.encerrada ? undefined : usarPaginaNoPedido} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
       ) : grupoAberto ? (
         <FolhaDoArtefato
           key={grupoAberto.chave}
@@ -832,10 +1035,20 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
             aoLarguraTotal={() => setFolhaCheia((x) => !x)}
           />
         </Suspense>
+      ) : turnoDaAtividade && conversaId ? (
+        <PainelDeAtividade key={turnoDaAtividade.seq} t={turnoDaAtividade} etapa={daEscolha?.seq === turnoDaAtividade.seq ? daEscolha.etapa ?? null : null} trabalhando={!turnoDaAtividade.fim} conversaId={conversaId} aoVerNavegador={navegador.quadro ? navegador.abrir : undefined} aoFechar={fecharAtividade} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
+      ) : ambienteNaFolha ? (
+        <PainelDeAmbiente estado={c.estado} nivel={c.nivel} modo={c.modo} franquia={franquia} paraVoce={paraVoce}
+          aoAjustar={c.estado.encerrada ? undefined : ajustarConversa} aoAbrirConfiguracoes={aoAbrirConfiguracoes}
+          aoAbrirAtividade={(seq) => { setAmbienteAberto(false); mostrarAtividade(seq) }}
+          aoAbrirConversa={(id) => aoMudarConversa(id)}
+          aoFechar={() => setAmbienteAberto(false)} flutuante={flutuante} cheia={folhaCheia} aoLarguraTotal={() => setFolhaCheia((x) => !x)} />
       ) : arquivoNaFolha && (
         <FolhaDoArquivo
           key={arquivoNaFolha.id}
           arquivo={arquivoNaFolha}
+          versoes={versoesPorNome.get(arquivoNaFolha.nome)}
+          aoTrocarVersao={(a) => setArquivoAberto({ conversa: conversaId, arquivo: a })}
           obterBlob={arquivos.obter}
           aoBaixar={() => void acoes.baixarArquivo?.(arquivoNaFolha.id, arquivoNaFolha.nome).catch(() => avisar('Não consegui baixar o arquivo', 'fechar', true))}
           aoFechar={() => setArquivoAberto(null)}

@@ -8,6 +8,7 @@ import { CopilotoPagina } from './CopilotoPagina'
 import { aplicarEventos, estadoVazio, type AprovacaoNaTela } from './estado'
 import { gatewayFalso } from './gatewayFalso'
 import { corDoTextoSobre, lerKit } from './KitDaMarca'
+import { revisar } from './revisarNosTestes'
 
 /** Onda 5, lote 2: cartão da marca (§5.4), ramo na lista, `quadro` sem seq e `marca_extraida`. */
 
@@ -30,12 +31,17 @@ const previa = (k: unknown, campos: PreviaDaAcao['campos'] = []): PreviaDaAcao =
   texto: null, itens: null, semVolta: false, expiraEm: null, kit: k,
 })
 const aprovacao: AprovacaoNaTela = { acaoId: 'a1', seq: 2, nome: 'preparar_kit_da_marca', entrada: {}, risco: 'medium', classe: 'comum', critica: false, contaminada: true, semOrigem: [], estado: 'aberta', automacoes: null, motivo: null }
-const cartao = (k: unknown, campos?: PreviaDaAcao['campos']) => render(<CartaoAprovacao a={aprovacao} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn(async () => {})} previa={{ fase: 'pronta', previas: [previa(k, campos)], hash: 'h', atualizada: false }} />)
+/** O cartão com a folha de revisão aberta: a marca aparece nela, fora do cartão. */
+const cartao = (k: unknown, campos?: PreviaDaAcao['campos']) => {
+  const { unmount } = render(<CartaoAprovacao a={aprovacao} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn(async () => {})} previa={{ fase: 'pronta', previas: [previa(k, campos)], hash: 'h', atualizada: false }} />)
+  revisar()
+  return { container: document.body, unmount }
+}
 
 describe('o cartão da marca', () => {
   it('mostra o título, as amostras antes → depois, a fonte, o logo e as cores da página', () => {
     const { container } = cartao(kit())
-    expect(screen.getByRole('heading', { name: 'Encontrei estas cores, fonte e logo — uso e guardo?' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 4, name: 'Encontrei estas cores, fonte e logo — uso e guardo?' })).toBeTruthy()
     const amostras = [...container.querySelectorAll('.c5-amostra')].map((x) => x.textContent)
     for (const hex of ['#111111', '#0d9488', '#f8fafc', '#f59e0b']) expect(amostras.some((t) => t?.includes(hex))).toBe(true)
     expect(container.textContent).toContain('Inter')
@@ -67,7 +73,7 @@ describe('o cartão da marca', () => {
     expect(k.depois.cores).toBeNull()
     expect(k.coresDaPagina).toEqual([])
     cartao(null)
-    expect(screen.getByRole('heading').textContent).toBe('Guardar a identidade visual da empresa')
+    expect(screen.getByRole('heading', { level: 4, name: 'Guardar a identidade visual da empresa' })).toBeTruthy()
   })
 
   it('o texto sobre cada amostra tem contraste de pelo menos 4,5', () => {

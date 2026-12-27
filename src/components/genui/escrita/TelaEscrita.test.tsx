@@ -90,3 +90,37 @@ describe('a caixa no app', () => {
     expect(espiao).not.toHaveBeenCalled()
   })
 })
+
+describe('a caixa ao vivo (o desenho da resposta chegando)', () => {
+  const leitor = vi.fn(async () => ({})) as unknown as LeitorDaPonte
+
+  it('nasce vazia, manda o pedaço sem script enquanto chega e o código inteiro uma vez, sem recarregar', async () => {
+    vi.useFakeTimers()
+    try {
+      const { rerender } = render(<TelaEscrita codigo={'<div id="a" data-icone="calendar">'} leitor={leitor} titulo="Ao vivo" aoVivo />)
+      const caixa = screen.getByTitle('Ao vivo') as HTMLIFrameElement
+      const doc = caixa.getAttribute('srcdoc') ?? ''
+      expect(doc).toContain('data-ao-vivo="1"')
+      expect(doc).toContain('<div id="oryon-raiz"></div>')
+      const canal = /data-canal="([0-9a-f]+)"/.exec(doc)![1]
+      const enviar = vi.spyOn(caixa.contentWindow!, 'postMessage')
+      act(() => { window.dispatchEvent(new MessageEvent('message', { data: { canal, tipo: 'carregou' }, origin: 'null', source: caixa.contentWindow })) })
+      rerender(<TelaEscrita codigo={'<div id="a" data-icone="calendar"></div><script>x()'} leitor={leitor} titulo="Ao vivo" aoVivo />)
+      act(() => { vi.advanceTimersByTime(150) })
+      const parciais = enviar.mock.calls.map((c) => c[0] as { tipo: string; html: string; icones: Record<string, string> }).filter((m) => m.tipo === 'parcial')
+      expect(parciais.at(-1)?.html).toBe('<div id="a" data-icone="calendar"></div>')
+      expect(Object.keys(parciais.at(-1)!.icones)).toEqual(['calendar'])
+      const final = '<div id="a" data-icone="calendar"></div><script>x()</script>'
+      rerender(<TelaEscrita codigo={final} leitor={leitor} titulo="Ao vivo" aoVivo={false} />)
+      rerender(<TelaEscrita codigo={final} leitor={leitor} titulo="Ao vivo" aoVivo={false} />)
+      act(() => { vi.advanceTimersByTime(150) })
+      const finais = enviar.mock.calls.map((c) => c[0] as { tipo: string; html: string }).filter((m) => m.tipo === 'final')
+      expect(finais).toHaveLength(1)
+      expect(finais[0].html).toBe(final)
+      // O documento é o mesmo do começo: a caixa não recarregou.
+      expect(caixa.getAttribute('srcdoc')).toBe(doc)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

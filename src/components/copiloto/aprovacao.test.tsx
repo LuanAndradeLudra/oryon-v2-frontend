@@ -7,6 +7,7 @@ import { CartaoAprovacao, ESPERA_PARA_APROVAR_MS, RevisaoEmLote } from './Cartao
 import { Conversa } from './Conversa'
 import { aplicarEventos, estadoVazio, type AprovacaoNaTela } from './estado'
 import { gatewayFalso, type Resposta } from './gatewayFalso'
+import { revisar, revisarQuandoDer } from './revisarNosTestes'
 import { lerPreviaParaAprovar, RELEITURA_COM_CARTAO_ABERTO_MS, usePrevias, type EstadoDaPrevia } from './previas'
 
 /**
@@ -60,10 +61,15 @@ describe('o cartão de aprovação', () => {
     })])} />)
     const cartao = screen.getByRole('region', { name: 'Confirmação: Enviar mensagem para Ana F.' })
     expect(within(cartao).getByRole('heading', { name: 'Enviar mensagem para Ana F.' })).toBeTruthy()
-    for (const t of ['A mensagem sai agora pelo WhatsApp.', 'Ana F. · (24) 9****-1234', 'Petrópolis', 'Contato', 'Retorno', 'vazio', 'Carla', 'Não dá para desfazer depois.', 'Nada foi feito ainda', 'Vale até 14h30']) expect(cartao.textContent).toContain(t)
+    for (const t of ['A mensagem sai agora pelo WhatsApp.', 'Vale até 14h30']) expect(cartao.textContent).toContain(t)
+    // No cartão só se recusa ou se revisa: a mensagem que sai para o paciente nunca se aprova sem a folha.
+    armar()
+    expect(within(cartao).getAllByRole('button').map((b) => b.textContent)).toEqual(['Recusar', 'Revisar e enviar'])
+    const folha = revisar()
+    for (const t of ['A mensagem sai agora pelo WhatsApp.', 'Ana F. · (24) 9****-1234', 'Petrópolis', 'Contato', 'Retorno', 'vazio', 'Carla', 'Não dá para desfazer depois.', 'crítico']) expect(folha.textContent).toContain(t)
     expect(screen.getByText(/Fim da mensagem\./).textContent).toBe(mensagem)
     armar()
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+    fireEvent.click(within(folha).getByRole('button', { name: 'Enviar' }))
     expect(aoDecidir).toHaveBeenCalledWith({ aprovar: true, previa: 'h1' })
   })
 
@@ -71,6 +77,7 @@ describe('o cartão de aprovação', () => {
     const cinquenta = Array.from({ length: 50 }, (_, i) => previa({ titulo: `Enviar mensagem para Pessoa ${i + 1}`, alvo: `Pessoa ${i + 1}`, texto: `Texto só da pessoa ${i + 1}.` }))
     render(<CartaoAprovacao a={critica()} previa={pronta(cinquenta)} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
     expect(screen.getByRole('heading', { name: '50 ações para confirmar' })).toBeTruthy()
+    revisar()
     const itens = within(screen.getByRole('list', { name: 'Ações' })).getAllByRole('listitem')
     expect(itens).toHaveLength(50)
     expect(itens[49].textContent).toContain('Texto só da pessoa 50.')
@@ -80,6 +87,7 @@ describe('o cartão de aprovação', () => {
   it('rótulo longo (o nome do campo vem do modelo) vai em cima do valor, para o valor não sair do cartão', () => {
     const longo = 'Instrução importante para todos os atendimentos da clínica a partir de hoje '.repeat(3)
     render(<CartaoAprovacao a={critica({ critica: false })} previa={pronta([previa({ campos: [{ rotulo: longo, valor: 'Só Pix' }], mudancas: [{ rotulo: longo, antes: 'R$ 200', depois: 'R$ 20' }] })])} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
+    revisar()
     const linhas = screen.getAllByText(longo.trim(), { normalizer: (t) => t.trim() }).map((dt) => dt.closest('.c5-det'))
     expect(linhas).toHaveLength(2)
     for (const l of linhas) expect(l?.classList.contains('c5-det-longo')).toBe(true)
@@ -88,16 +96,18 @@ describe('o cartão de aprovação', () => {
 
   it('cada valor do servidor fica isolado na direção do texto: um caractere invisível não inverte "antes → depois"', () => {
     const virado = 'R$ 200\u202E'
-    const { container } = render(<CartaoAprovacao a={critica({ critica: false })} previa={pronta([previa({
+    render(<CartaoAprovacao a={critica({ critica: false })} previa={pronta([previa({
       titulo: 'Mudar o preço\u202E', mudancas: [{ rotulo: 'Preço\u202E', antes: virado, depois: 'R$ 20' }], itens: { total: 5, amostra: ['Ana\u202E', 'Bia'] },
     })])} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
-    const isolados = [...container.querySelectorAll('bdi')].map((b) => b.textContent)
+    revisar()
+    const isolados = [...document.body.querySelectorAll('bdi')].map((b) => b.textContent)
     for (const t of ['Mudar o preço\u202E', 'Preço\u202E', virado, 'R$ 20', 'Ana\u202E', 'Bia', 'Ana F. · (24) 9****-1234', 'Petrópolis']) expect(isolados).toContain(t)
   })
 
   it('texto longo: "Antes" e "Depois" ficam fora da moldura do valor, e um valor que imita o rótulo fica dentro dela', () => {
     const imita = 'Texto antigo\nDepois\nTexto inofensivo'
     render(<CartaoAprovacao a={critica({ critica: false })} previa={pronta([previa({ mudancas: [{ rotulo: 'Instruções', antes: imita, depois: 'Texto novo de verdade' }] })])} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
+    revisar()
     const antes = screen.getByText((_, el) => el?.textContent === imita && el.tagName === 'BDI')
     expect(antes.classList.contains('c5-moldura')).toBe(true)
     const rotulos = screen.getAllByText(/^(Antes|Depois)$/, { selector: 'small' })
@@ -107,10 +117,11 @@ describe('o cartão de aprovação', () => {
 
   it('ação em vários: diz o total e quantos não aparecem na amostra', () => {
     render(<CartaoAprovacao a={critica({ critica: false, nome: 'etiquetar_varios' })} previa={pronta([previa({ itens: { total: 24, amostra: ['Ana F.', 'Bia S.'] } })])} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
+    revisar()
     const t = document.body.textContent
     expect(t).toContain('24 ao todo')
     expect(t).toContain('Ana F., Bia S. e mais 22')
-    expect(botao('Aprovar')).toBeTruthy()
+    expect(botao('Enviar para 24')).toBeTruthy()
   })
 
   it.each<[string, EstadoDaPrevia | undefined]>([
@@ -122,7 +133,7 @@ describe('o cartão de aprovação', () => {
   ])('%s: não há botão de aprovar, e recusar continua possível', (_nome, p) => {
     const aoDecidir = vi.fn(async () => {})
     render(<CartaoAprovacao a={critica()} previa={p} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
-    expect(botao(/Confirmar|Aprovar/)).toBeNull()
+    expect(botao(/Confirmar|Aprovar|Enviar/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Recusar' }))
     expect(aoDecidir).toHaveBeenCalledWith({ aprovar: false })
   })
@@ -140,7 +151,10 @@ describe('o cartão de aprovação', () => {
     vi.useFakeTimers()
     const aoDecidir = vi.fn(async () => {})
     const { rerender } = render(<CartaoAprovacao a={critica()} previa={pronta([previa()])} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
-    const confirmar = () => screen.getByRole('button', { name: 'Confirmar' }) as HTMLButtonElement
+    // O tempo com o cartão à vista não conta: vale o da folha aberta.
+    armar()
+    revisar()
+    const confirmar = () => screen.getByRole('button', { name: 'Enviar' }) as HTMLButtonElement
     expect(confirmar().disabled).toBe(true)
     fireEvent.click(confirmar())
     expect(aoDecidir).not.toHaveBeenCalled()
@@ -182,6 +196,47 @@ describe('o cartão de aprovação', () => {
   })
 })
 
+describe('a mudança simples, no próprio cartão', () => {
+  const simples = (extra: Partial<PreviaDaAcao> = {}) => previa({ ferramenta: 'salvar_etiqueta', titulo: 'Mudar a etiqueta Retorno', efeito: 'Vale para todos os contatos.', alvo: null, campos: [], mudancas: [{ rotulo: 'Cor', antes: 'Azul', depois: 'Verde' }], ...extra })
+  const comum = (extra: Partial<AprovacaoNaTela> = {}) => critica({ critica: false, risco: 'low', classe: 'comum', nome: 'salvar_etiqueta', entrada: {}, ...extra })
+
+  it('mostra o antes e o depois e aprova direto, depois da mesma espera', () => {
+    vi.useFakeTimers()
+    const aoDecidir = vi.fn(async () => {})
+    render(<CartaoAprovacao a={comum()} previa={pronta([simples()])} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
+    const cartao = screen.getByRole('region')
+    for (const t of ['Mudar a etiqueta Retorno', 'Vale para todos os contatos.', 'Azul', 'Verde']) expect(cartao.textContent).toContain(t)
+    const aprovar = screen.getByRole('button', { name: 'Aprovar' }) as HTMLButtonElement
+    expect(aprovar.disabled).toBe(true)
+    armar()
+    fireEvent.click(aprovar)
+    expect(aoDecidir).toHaveBeenCalledWith({ aprovar: true, previa: 'h1' })
+  })
+
+  it.each<[string, Partial<AprovacaoNaTela>, Partial<PreviaDaAcao>]>([
+    ['crítica', { critica: true }, {}],
+    ['risco alto', { risco: 'high' }, {}],
+    ['sem risco dito', { risco: '' }, {}],
+    ['de paciente', { classe: 'paciente' }, {}],
+    ['leu conteúdo de cliente', { contaminada: true }, {}],
+    ['dado sem origem', { semOrigem: [{ tipo: 'data', bruto: '20/12', trecho: '' }] }, {}],
+    ['devolvida', { devolvida: 'Decida de novo.' }, {}],
+    ['pedida pela automação', { motivo: 'automacao' }, {}],
+    ['automação só no evento', { automacoes: { conferidas: false, disparadas: [] } }, {}],
+    ['dispara automação', {}, { automacoes: { conferidas: true, disparadas: [{ id: 'x', nome: 'X', fala: false, efeitos: [], emCascata: false }] } }],
+    ['sem volta', {}, { semVolta: true }],
+    ['com texto', {}, { texto: 'Olá' }],
+    ['em vários', {}, { itens: { total: 2, amostra: ['Ana', 'Bia'] } }],
+    ['com regra da empresa', {}, { regras: [{ texto: 'Respeita: sem sextas', respeitada: true }] }],
+    ['valor longo', {}, { mudancas: [{ rotulo: 'Texto', antes: 'a', depois: 'b'.repeat(61) }] }],
+    ['muitas linhas', {}, { campos: Array.from({ length: 5 }, (_, i) => ({ rotulo: `C${i}`, valor: 'v' })) }],
+  ])('%s: só se aprova pela folha', (_nome, a, p) => {
+    render(<CartaoAprovacao a={comum(a)} previa={pronta([simples(p)])} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
+    expect(botao(/^(Aprovar|Confirmar)$/)).toBeNull()
+    expect(botao(/^Revisar e /)).toBeTruthy()
+  })
+})
+
 /** O lote com as escolhas guardadas fora dele, como a Conversa faz. */
 function LoteComEscolhas(props: Omit<Parameters<typeof RevisaoEmLote>[0], 'escolhas' | 'aoEscolher'>) {
   const [escolhas, setEscolhas] = useState<Record<string, boolean>>({})
@@ -202,6 +257,7 @@ describe('a revisão em lote', () => {
       critica({ acaoId: 'b4', critica: false, risco: 'medium', classe: '', nome: 'mover_negocio' }),
     ]
     render(<LoteComEscolhas abertas={abertas} previas={{ b1: de(1), b2: de(2), b3: de(3), b4: de(4) }} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
+    revisar()
     armar()
     expect(marcadas()).toEqual([true, false, false, false])
     const caixas = screen.getAllByRole('checkbox')
@@ -220,6 +276,7 @@ describe('a revisão em lote', () => {
     const escolhas: Record<string, boolean> = {}
     const lote = (abertas: AprovacaoNaTela[]) => <RevisaoEmLote abertas={abertas} previas={{ a1: de(1), a2: de(2), a3: de(3), a4: de(4) }} escolhas={escolhas} aoEscolher={(m) => Object.assign(escolhas, m)} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />
     const { rerender, unmount } = render(lote(tres))
+    revisar()
     armar()
     fireEvent.click(screen.getAllByRole('checkbox')[1])
     rerender(lote(tres))
@@ -227,6 +284,7 @@ describe('a revisão em lote', () => {
     // Uma crítica toma a doca; decidida, o lote volta (outro componente) com uma mudança nova.
     unmount()
     render(lote([...tres, critica({ acaoId: 'a4', critica: false, risco: 'low', classe: 'comum', nome: 'mover_negocio' })]))
+    revisar()
     armar()
     expect(marcadas()).toEqual([true, false, true, false])
     expect(botao('Aprovar 2 e recusar 2')).toBeTruthy()
@@ -236,6 +294,7 @@ describe('a revisão em lote', () => {
     const aoDecidir = vi.fn(async () => {})
     vi.useFakeTimers()
     render(<LoteComEscolhas abertas={tres} previas={{ a1: de(1), a2: de(2), a3: de(3) }} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
+    revisar()
     armar()
     vi.useRealTimers()
     for (const n of [1, 2, 3]) expect(document.body.textContent).toContain(`Etapa ${n}`)
@@ -247,6 +306,7 @@ describe('a revisão em lote', () => {
 
   it('enquanto uma prévia carrega, não dá para decidir o lote', () => {
     render(<LoteComEscolhas abertas={tres} previas={{ a1: de(1), a2: de(2) }} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
+    revisar()
     expect((screen.getByRole('button', { name: /Aprovar/ }) as HTMLButtonElement).disabled).toBe(true)
   })
 
@@ -255,6 +315,7 @@ describe('a revisão em lote', () => {
     const aoDecidir = vi.fn(async () => {})
     vi.useFakeTimers()
     render(<LoteComEscolhas abertas={tres} previas={{ a1: de(1), a2: { fase: 'erro' }, a3: de(3) }} aoBuscarPrevia={aoBuscarPrevia} aoDecidir={aoDecidir} />)
+    revisar()
     armar()
     vi.useRealTimers()
     const sem = screen.getAllByRole('checkbox')[1] as HTMLButtonElement
@@ -301,7 +362,8 @@ describe('na conversa', () => {
   it('busca a prévia ao abrir o cartão, aprova com o hash e a linha decidida guarda o que foi visto', async () => {
     const g = abrir([boa('h1', { texto: 'Olá, Ana.' })])
     await g.emitir(pedido, aprovacao())
-    fireEvent.click(await armado('Confirmar'))
+    await revisarQuandoDer()
+    fireEvent.click(await armado('Enviar'))
     await waitFor(() => expect(g.de('POST', '/conversas/c1/acoes/a1')).toHaveLength(1))
     expect(g.de('POST', '/conversas/c1/acoes/a1')[0].corpo).toEqual({ aprovar: true, previa: 'h1' })
     expect(g.de('GET', '/conversas/c1/acoes/a1/previa')).toHaveLength(1)
@@ -314,14 +376,15 @@ describe('na conversa', () => {
   it('previa_necessaria: busca a prévia de novo, avisa que mudou e só aprova com outro clique, no hash novo', async () => {
     const g = abrir([boa('h1'), boa('h2', { texto: 'Texto novo' })], [{ status: 409, corpo: { error: 'x', codigo: 'previa_necessaria' } }])
     await g.emitir(pedido, aprovacao())
-    fireEvent.click(await armado('Confirmar'))
+    await revisarQuandoDer()
+    fireEvent.click(await armado('Enviar'))
     expect(await screen.findByText(/Confira de novo antes de confirmar/)).toBeTruthy()
     expect(screen.getByText('Texto novo')).toBeTruthy()
     expect(g.de('POST', '/acoes/a1')).toHaveLength(1)
     // O segundo clique no mesmo lugar, logo depois, não aprova a prévia nova sem ela ser vista.
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
     expect(g.de('POST', '/acoes/a1')).toHaveLength(1)
-    fireEvent.click(await armado('Confirmar'))
+    fireEvent.click(await armado('Enviar'))
     await waitFor(() => expect(g.de('POST', '/acoes/a1')).toHaveLength(2))
     expect(g.de('POST', '/acoes/a1')[1].corpo).toEqual({ aprovar: true, previa: 'h2' })
   })
@@ -329,12 +392,13 @@ describe('na conversa', () => {
   it('previa_necessaria com a mesma prévia (o prazo do gateway passou): relê, avisa que foi conferida de novo e não mostra erro', async () => {
     const g = abrir([boa('h1')], [{ status: 409, corpo: { error: 'Confira a prévia.', codigo: 'previa_necessaria' } }])
     await g.emitir(pedido, aprovacao())
-    fireEvent.click(await armado('Confirmar'))
+    await revisarQuandoDer()
+    fireEvent.click(await armado('Enviar'))
     expect(await screen.findByText('Os detalhes foram conferidos de novo. Confira e confirme.')).toBeTruthy()
     expect(screen.queryByText(/atualizados agora/)).toBeNull()
     expect(screen.queryByText('Confira a prévia.')).toBeNull()
     expect(g.de('GET', '/acoes/a1/previa')).toHaveLength(2)
-    fireEvent.click(await armado('Confirmar'))
+    fireEvent.click(await armado('Enviar'))
     await waitFor(() => expect(g.de('POST', '/acoes/a1')).toHaveLength(2))
     expect(g.de('POST', '/acoes/a1')[1].corpo).toEqual({ aprovar: true, previa: 'h1' })
   })
@@ -342,8 +406,9 @@ describe('na conversa', () => {
   it('muitos_pedidos ao aprovar: diz que a decisão continua esperando, sem mandar "enviar" de novo', async () => {
     const g = abrir([boa('h1')], [{ status: 429, corpo: { error: 'x', codigo: 'muitos_pedidos' } }])
     await g.emitir(pedido, aprovacao())
-    fireEvent.click(await armado('Confirmar'))
-    const aviso = await screen.findByText(/pedidos demais em andamento/)
+    await revisarQuandoDer()
+    fireEvent.click(await armado('Enviar'))
+    const aviso = await within(screen.getByRole('dialog')).findByText(/pedidos demais em andamento/)
     expect(aviso.textContent).toContain('A sua decisão continua esperando: aprove de novo em instantes.')
     expect(aviso.textContent).not.toMatch(/envie/i)
   })
@@ -351,16 +416,19 @@ describe('na conversa', () => {
   it('decidida a primeira, a segunda ação aparece do topo, com o foco nela e o botão ainda desligado', async () => {
     const g = abrir([boa('h1', { titulo: 'Enviar mensagem para Ana F.' }), boa('h2', { titulo: 'Enviar mensagem para Bia S.' })])
     await g.emitir(pedido, aprovacao('a1'), aprovacao('a2'))
-    fireEvent.click(await armado('Confirmar'))
+    await revisarQuandoDer()
+    fireEvent.click(await armado('Enviar'))
     await waitFor(() => expect(g.de('POST', '/acoes/a1')).toHaveLength(1))
     const doca = document.querySelector('.c5-doca') as HTMLElement
     doca.scrollTop = 786
     await g.emitir(['decidido', { acaoId: 'a1', aprovada: true }])
     const segunda = await screen.findByRole('region', { name: 'Confirmação: Enviar mensagem para Bia S.' })
-    const confirmar = within(segunda).getByRole('button', { name: 'Confirmar' }) as HTMLButtonElement
-    expect(confirmar.disabled).toBe(true)
+    // A folha da primeira fechou com ela: a segunda começa do cartão.
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(doca.scrollTop).toBe(0)
     expect(document.activeElement).toBe(segunda)
+    const confirmar = within(revisar()).getByRole('button', { name: 'Enviar' }) as HTMLButtonElement
+    expect(confirmar.disabled).toBe(true)
     fireEvent.click(confirmar)
     expect(g.de('POST', '/acoes/a2')).toHaveLength(0)
     await waitFor(() => expect(confirmar.disabled).toBe(false), { timeout: 2_000 })
@@ -369,7 +437,8 @@ describe('na conversa', () => {
   it('a aba volta a ficar visível: relê a prévia e avisa se ela mudou', async () => {
     const g = abrir([boa('h1'), boa('h2', { texto: 'Contagem de agora' })])
     await g.emitir(pedido, aprovacao())
-    await armado('Confirmar')
+    await revisarQuandoDer()
+    await armado('Enviar')
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
     act(() => { document.dispatchEvent(new Event('visibilitychange')) })
     expect(await screen.findByText('Contagem de agora')).toBeTruthy()
@@ -381,27 +450,30 @@ describe('na conversa', () => {
     const g = abrir(['rede', boa('h1')])
     await g.emitir(pedido, aprovacao())
     fireEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }))
-    expect(await screen.findByRole('button', { name: 'Confirmar' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Revisar e enviar' })).toBeTruthy()
   })
 
   it('o prazo passou com o cartão aberto: pergunta ao gateway e tira o botão', async () => {
     const g = abrir([boa('h1', { expiraEm: new Date(Date.now() + 300).toISOString() }), { corpo: { previas: [previa({ expiraEm: new Date(Date.now() + 300).toISOString() })], completa: false, hash: 'h1' } }])
     await g.emitir(pedido, aprovacao())
-    expect(await screen.findByRole('button', { name: 'Confirmar' })).toBeTruthy()
+    await revisarQuandoDer()
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeTruthy()
     expect(await screen.findByRole('button', { name: 'Preparar de novo' }, { timeout: 4_000 })).toBeTruthy()
-    expect(botao('Confirmar')).toBeNull()
+    expect(botao('Enviar')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('lote: a falha de uma decisão continua à vista depois que as outras saem', async () => {
     const g = abrir([boa('h1')], [{ status: 502, corpo: { error: 'Não deu para registrar a primeira.' } }])
     const direta = (id: string) => aprovacao(id, { critica: false, nome: 'mover_negocio', risco: 'medium', classe: 'comum', entrada: {} })
     await g.emitir(pedido, direta('a1'), direta('a2'), direta('a3'))
+    await revisarQuandoDer()
     const aprovar = await armado('Aprovar as 3')
     fireEvent.click(aprovar)
     await waitFor(() => expect(g.de('POST', '/acoes/a3')).toHaveLength(1))
     await g.emitir(['decidido', { acaoId: 'a2', aprovada: true }], ['decidido', { acaoId: 'a3', aprovada: true }])
     expect(screen.getByText('Não deu para registrar a primeira.')).toBeTruthy()
-    expect(botao('Aprovar')).toBeTruthy()
+    expect(botao('Revisar e enviar')).toBeTruthy()
   })
 
   it('lote: a revisão fica na tela até a última decisão, sem virar o cartão da próxima no meio', async () => {
@@ -409,6 +481,7 @@ describe('na conversa', () => {
     const g = abrir([boa('h1')])
     const direta = (id: string) => aprovacao(id, { critica: false, nome: 'mover_negocio', risco: 'medium', classe: 'comum', entrada: {} })
     await g.emitir(pedido, direta('a1'), direta('a2'), direta('a3'))
+    await revisarQuandoDer()
     const aprovar = await armado('Aprovar as 3')
     // Segura a segunda decisão no ar e entrega o "decidido" da primeira.
     const fetchReal = globalThis.fetch
@@ -420,7 +493,7 @@ describe('na conversa', () => {
     await waitFor(() => expect(g.de('POST', '/acoes/a1')).toHaveLength(1))
     await g.emitir(['decidido', { acaoId: 'a1', aprovada: true }])
     expect(screen.getByRole('region', { name: 'Revisão em lote' })).toBeTruthy()
-    expect(botao('Aprovar')).toBeNull()
+    expect(botao('Revisar e enviar')).toBeNull()
     await act(async () => { soltar() })
     await waitFor(() => expect(g.de('POST', '/acoes/a3')).toHaveLength(1))
   })

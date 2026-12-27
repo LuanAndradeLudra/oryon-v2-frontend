@@ -46,6 +46,10 @@ function Geral() {
       <p className="c5-apoio">Como toda conversa nova começa. Dá para mudar em cada conversa, na caixa de pedido.</p>
       <div className="c5-campo"><span className="c5-rot"><b>Raciocínio</b><small>{NIVEIS.find((n) => n.valor === p.nivel)?.resultado}</small></span><Seg rotulo="Raciocínio padrão" valor={p.nivel} opcoes={NIVEIS} aoEscolher={(nivel) => mudar({ ...p, nivel })} /></div>
       <div className="c5-campo"><span className="c5-rot"><b>Autonomia</b><small>{modos.find((m) => m.valor === p.modo)?.resultado}</small></span><Seg rotulo="Autonomia padrão" valor={p.modo} opcoes={modos.map((m) => ({ ...m, nome: m.nome === 'Baixo risco sozinho' ? 'Baixo risco' : m.nome }))} aoEscolher={(modo) => mudar({ ...p, modo })} /></div>
+      <div className="c5-campo c5-coluna-c">
+        <span className="c5-rot"><b>O que cada modo de autonomia faz sozinho</b></span>
+        <dl className="c5-modos-det">{modos.map((m) => <div key={m.valor}><dt>{m.nome}</dt><dd>{m.detalhe ?? m.dica}</dd></div>)}</dl>
+      </div>
       <div className="c5-campo c5-coluna-c"><span className="c5-rot"><b>Atalhos</b></span><dl className="c5-atalhos">{atalhos.map(([k, v]) => <div key={k} style={{ display: 'contents' }}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></div>
     </>
   )
@@ -56,10 +60,9 @@ const TAMANHOS: Array<{ valor: PerfilDoCopiloto['tamanho']; nome: string; dica: 
   { valor: 'equilibradas', nome: 'Equilibradas', dica: 'A conclusão e o porquê, em poucas linhas.' },
   { valor: 'detalhadas', nome: 'Detalhadas', dica: 'O raciocínio e o que mudou.' },
 ]
-const FORMATOS: Array<{ valor: PerfilDoCopiloto['formato']; nome: string; dica: string }> = [
-  { valor: 'tabela', nome: 'Tabela', dica: 'Tabela curta, com o total no fim.' },
-  { valor: 'grafico', nome: 'Gráfico', dica: 'Gráfico quando ajudar, com a tabela embaixo.' },
-  { valor: 'texto', nome: 'Texto', dica: 'Texto corrido, sem tabela quando der.' },
+const VISUAIS: Array<{ valor: PerfilDoCopiloto['visual']; nome: string; dica: string }> = [
+  { valor: 'completo', nome: 'Completo', dica: 'Gráficos, listas e simuladores no meio da resposta, quando mostram melhor que o texto.' },
+  { valor: 'simples', nome: 'Simples', dica: 'Só texto e, se precisar, uma tabela. Você ainda pode pedir um gráfico na conversa.' },
 ]
 
 function Personalizacao() {
@@ -67,7 +70,7 @@ function Personalizacao() {
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   useEffect(() => {
-    copilotoApi.preferencias().then(setP).catch((e: unknown) => { setP({ tamanho: 'equilibradas', formato: 'tabela', sobre: '' }); setErro(e instanceof ErroDoCopiloto ? e.message : 'Não deu para ler as suas preferências.') })
+    copilotoApi.preferencias().then(setP).catch((e: unknown) => { setP({ tamanho: 'equilibradas', visual: 'completo', sobre: '' }); setErro(e instanceof ErroDoCopiloto ? e.message : 'Não deu para ler as suas preferências.') })
   }, [])
   const salvar = () => {
     if (!p) return
@@ -82,7 +85,7 @@ function Personalizacao() {
       {!p ? <div className="c5-esqueleto"><div className="c5-esq-l" style={{ width: '80%' }} /><div className="c5-esq-l" style={{ width: '60%' }} /></div> : (
         <>
           <div className="c5-campo"><span className="c5-rot"><b>Tamanho das respostas</b><small>{TAMANHOS.find((t) => t.valor === p.tamanho)?.dica}</small></span><Seg rotulo="Tamanho das respostas" valor={p.tamanho} opcoes={TAMANHOS} aoEscolher={(tamanho) => setP({ ...p, tamanho })} /></div>
-          <div className="c5-campo"><span className="c5-rot"><b>Quando houver números</b><small>{FORMATOS.find((f) => f.valor === p.formato)?.dica}</small></span><Seg rotulo="Formato preferido" valor={p.formato} opcoes={FORMATOS} aoEscolher={(formato) => setP({ ...p, formato })} /></div>
+          <div className="c5-campo"><span className="c5-rot"><b>Visual das respostas</b><small>{VISUAIS.find((v) => v.valor === p.visual)?.dica}</small></span><Seg rotulo="Visual das respostas" valor={p.visual} opcoes={VISUAIS} aoEscolher={(visual) => setP({ ...p, visual })} /></div>
           <div className="c5-campo c5-coluna-c">
             <label className="c5-rot" htmlFor="copiloto-sobre"><b>O que mais devo saber sobre você</b><small>Até 600 caracteres · ex.: “Cuido das unidades de Petrópolis e Itaipava.”</small></label>
             <textarea id="copiloto-sobre" maxLength={600} value={p.sobre} onChange={(e) => setP({ ...p, sobre: e.target.value })} />

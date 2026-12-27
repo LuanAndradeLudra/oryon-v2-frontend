@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { FolhaDoArquivo } from './Artefatos'
+import { FolhaDoArquivo, paginaIsolada } from './Artefatos'
 import { cacheDeArquivos, visualizadorDoArquivo, type ArquivoDoCopiloto } from './arquivosGerados'
 import { aplicarEventos, estadoVazio } from './estado'
 import type { EventoDaTrilha } from './api'
@@ -76,7 +76,7 @@ describe('a folha do arquivo', () => {
     const iframe = await visor('relatorio.html')
     expect(iframe.getAttribute('sandbox')).toBe('allow-scripts')
     expect(iframe.getAttribute('sandbox')).not.toContain('allow-same-origin')
-    expect(iframe.getAttribute('srcdoc')).toBe(html)
+    expect(iframe.getAttribute('srcdoc')).toBe(paginaIsolada(html, true)) // a página, com a política e as barras de rolagem do Copiloto
     expect(iframe.hasAttribute('src')).toBe(false)
     expect(criar).not.toHaveBeenCalled()
   })
@@ -136,5 +136,31 @@ describe('o cartão do arquivo no turno', () => {
     expect(abrirArquivo).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1', tipo: 'application/pdf' }))
     expect(screen.queryByRole('button', { name: /Abrir dados.xlsx/ })).toBeNull()
     expect(screen.getAllByRole('button', { name: /Baixar/ })).toHaveLength(2)
+  })
+
+  it('a imagem gerada aparece no cartão da entrega, antes do texto: a capa carrega e abre na folha; a planilha não tem capa', async () => {
+    seq = 0
+    const e = aplicarEventos(estadoVazio(), [
+      ev('turno', { pedido: 'Crie um post do Outubro Rosa' }),
+      ev('arquivo', { id: 'i1', nome: 'outubro-rosa-post.png', mime: 'image/png', tamanho: 900 * 1024 }),
+      ev('arquivo', { id: 'x1', nome: 'dados.xlsx', mime: 'application/vnd.ms-excel', tamanho: 9 * 1024 }),
+      ev('fim_turno', { motivo: 'end_turn' }),
+    ])
+    const abrirArquivo = vi.fn()
+    const obterArquivo = vi.fn(async () => new Blob(['png'], { type: 'image/png' }))
+    const acoes = { decidir: vi.fn(), responder: vi.fn(), avaliar: vi.fn(), repetir: vi.fn(), abrirArtefato: vi.fn(), versaoDoArtefato: () => 1, baixarArquivo: vi.fn(async () => {}), abrirArquivo, obterArquivo }
+    const { unmount } = render(<MemoryRouter><Turno t={e.turnos[0]} ultimo aoVivoDesde={999} avaliacoes={{}} acoes={acoes} /></MemoryRouter>)
+    // 26/12: o arquivo com prévia sobe para o cartão da entrega; a capa é o botão que abre a folha.
+    const capa = await screen.findByRole('button', { name: 'Abrir outubro-rosa-post.png' })
+    await waitFor(() => expect(capa.querySelector('img')).not.toBeNull())
+    const img = capa.querySelector('img')!
+    expect(img.getAttribute('src')).toMatch(/^blob:oryon\//)
+    expect(obterArquivo).toHaveBeenCalledTimes(1)
+    expect(obterArquivo).toHaveBeenCalledWith('i1')
+    fireEvent.click(capa)
+    expect(abrirArquivo).toHaveBeenCalledWith(expect.objectContaining({ id: 'i1' }))
+    expect(screen.queryByRole('button', { name: /Abrir dados/ })).toBeNull()
+    unmount()
+    expect(revogar).toHaveBeenCalledWith(img.getAttribute('src'))
   })
 })

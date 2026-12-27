@@ -145,7 +145,7 @@ function ItemDaMemoria({ i, foraDoBloco, podeMudar, aoCorrigir, aoRenovar, aoArq
       </div>
       <b className="c5-mem-titulo"><bdi>{i.titulo}</bdi></b>
       <p className="c5-mem-conteudo" dir="auto">{i.conteudo}</p>
-      {i.leuDeFora && <Alerta>Veio de uma conversa em que li mensagens de clientes. Confira se vale mesmo.</Alerta>}
+      {i.leuDeFora && <Alerta>Veio de uma conversa em que li texto de fora da sua equipe (mensagens, páginas ou arquivos). Confira se vale mesmo.</Alerta>}
       {proposta && <small className="c5-mem-nota">{i.escopo === 'pessoa' ? 'Esperando o seu clique na conversa de onde veio' : 'Esperando a sua decisão em Esperando você'}</small>}
       <div className="c5-mem-acoes">
         {podeMudar && i.estado === 'ativa' && i.vencido && <button type="button" className="c5-lnk" onClick={aoRenovar}>Renovar</button>}

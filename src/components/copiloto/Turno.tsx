@@ -1,26 +1,36 @@
 // ─── Um pedido e o que o Copiloto fez (visual v5) ────────────────────────────
 //
 // O pedido (balão à direita, com Copiar e Editar ao passar o mouse), a atividade, os cartões de decisão
-// (quando a decisão está encaixada na caixa de pedido, aqui fica só a linha "Esperando a sua decisão
-// na caixa abaixo"), a resposta, o cartão do artefato, os arquivos (PDF, HTML e imagem abrem
-// na folha ao lado; todos baixam), o aviso do fim e a linha da origem dos números com as ações (copiar,
-// útil, não útil, ramificar).
+// (quando a decisão está encaixada na caixa de pedido, a linha de atividade diz "Esperando a sua
+// decisão"), a resposta, o cartão do artefato, os arquivos (PDF, HTML e imagem abrem
+// na folha ao lado; todos baixam), o aviso do fim e o rodapé em uma linha: as ações (copiar, útil, não
+// útil, ramificar) e o resumo de fontes e consumo, que abre o detalhe. 26/12: o arquivo com prévia sobe
+// para antes do texto (`Entregas.tsx`).
 
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import type { DecisaoDaPessoa, DetalheDaAvaliacao, NotaDaResposta } from './api'
 import { Atividade } from './Atividade'
+import { BotaoDasFontes } from './PainelDeAtividade'
+import { CartaoDeNavegacao } from './Navegacao'
 import { BotoesDeAvaliacao, PerguntaDoMotivo } from './Avaliacao'
 import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
 import { CartaoPerguntas, type RespostaDoCartao } from './CartaoPerguntas'
+import { SEQ_SAINDO } from './saindo'
 import { separarResposta, textoAoVivo, textoDoRebaixamento, type TurnoNaTela } from './estado'
-import { OrigemDosNumeros } from './Origem'
+import { fontesNoResumo, OrigemDosNumeros } from './Origem'
+import { CartaoDaEntrega, MoldeDaEntrega, saidasEmEscrita, separarEntregas } from './Entregas'
+import { AnexoEmMiniatura } from './AnexoEmMiniatura'
+import { ArquivosDaConversa, ArquivosDoTurno } from './NomeDeArquivo'
+import { resumoDaInternet } from './atividadeWeb'
+import { PaginasDaResposta } from './PaginaPublicada'
+import { ParteDaResposta } from './ParteDaResposta'
+import { partesDaResposta } from './partesDaResposta'
 import { CartaoDoFormulario, type ChamarDoFormulario } from './Formulario'
 import { codigosDasFontes, fontesPorCodigo } from './fontes'
 import { FontesDoTurno } from './SeloDeFonte'
 import type { EstadoDaPrevia } from './previas'
-import { TextoRico } from './TextoRico'
 import { CartaoDeArtefato, MontandoArtefato } from './Artefatos'
 import { CartaoDoDocumento } from './CartaoDoDocumento'
 import type { DocumentoNaTela } from './documentos'
@@ -28,15 +38,15 @@ import type { Artefato } from './leitorDeArtefatos'
 import { BlocoNaResposta, PlantaDoBloco } from './blocos/Blocos'
 import { Desenho } from './blocos/Desenho'
 import { useDesenhosDaConversa } from './blocos/desenhos'
-import { segmentosAoVivo, segmentosDaResposta } from './blocos/segmentos'
 import { mensagemEmTexto } from './blocos/texto'
 import { tamanhoLegivel } from './anexosNaCaixa'
 import { GLIFO_DO_ARQUIVO, NOME_DO_VISUALIZADOR, visualizadorDoArquivo, type ArquivoDoCopiloto } from './arquivosGerados'
 import { IconeC5 } from './IconesDoCopiloto'
+import { ImagemNaConversa, quadrosDoTurno } from './ImagensDoTurno'
 import { IconeLapis, IconeRamo, Marca } from './Marca'
 import { avisar } from './avisos'
 import { useAvaliacao } from './useAvaliacao'
-import { textoDoConsumo } from './consumo'
+import { pctLegivel, textoDoConsumo } from './consumo'
 import { ConversasAntigas, MemoriaDaConversa } from './MemoriaNaConversa'
 import { EntregaRevisadaNaTela, FaixaNaoComecou, PontoDaConversa } from './Continuidade'
 import { PendenciasDaRotina, SeloDaRotina } from './PendenciasDaRotina'
@@ -57,8 +67,16 @@ export interface AcoesDoTurno {
   abrirArtefato: (a: Artefato) => void
   versaoDoArtefato: (a: Artefato) => number
   baixarArquivo?: (id: string, nome: string) => Promise<void>
+  /** O conteúdo do arquivo gerado (do cache da conversa): a miniatura da imagem na conversa (23/12). */
+  obterArquivo?: (id: string) => Promise<Blob>
+  /** Deixa um pedido na caixa para a pessoa completar ("Trocar o texto" da imagem). */
+  porNaCaixa?: (pedido: string) => void
   /** Abre o arquivo gerado na folha ao lado (só os que têm visualizador: PDF, HTML, imagem). */
   abrirArquivo?: (a: ArquivoDoCopiloto) => void
+  /** Abre ou fecha o painel de atividade deste pedido (21/12). */
+  abrirAtividade?: (seq: number, etapa?: string) => void
+  /** O detalhe da etapa começa a vir antes do clique (o mouse em cima). */
+  adiantarEtapa?: (id: string, pronta: boolean) => void
   /** Onda 6, §4: abre o documento em blocos na folha ao lado. */
   abrirDocumento?: (d: DocumentoNaTela) => void
   /** Visual v5: editar o pedido e começar uma nova versão da conversa daqui. */
@@ -89,30 +107,36 @@ function useDepoisDe(ativo: boolean, ms: number) {
 /** Quanto o texto fica pronto antes de a tela dizer que está conferindo os valores. */
 const ESPERA_DO_CONFERINDO_MS = 600
 
-/** O texto que ainda está sendo escrito: sem animação; o texto gravado o substitui. */
-function TextoAoVivo({ blocos }: { blocos: Array<{ bloco: number; texto: string }> }) {
-  return (
-    <>
-      {blocos.map((b) => segmentosAoVivo(b.texto).map((sg, i) => (
-        // O cartão do artefato e o bloco só aparecem com a mensagem gravada; até lá, "montando".
-        sg.tipo === 'texto' ? <TextoRico key={`${b.bloco}-${i}`} texto={sg.texto} />
-          : sg.tipo === 'montando_bloco' ? <PlantaDoBloco key={`${b.bloco}-${i}`} visual={sg.visual} />
-            : <MontandoArtefato key={`${b.bloco}-${i}`} />
-      )))}
-    </>
-  )
-}
-
-export function LinhaAguarda() {
-  return <div className="c5-aguarda c5-entra"><Marca estado="espera" tamanho={14} /><span>Esperando a sua decisão na caixa abaixo</span><IconeC5 nome="chev" className="c5-seta-baixo" /></div>
-}
-
 /** Onda 4, §5: só para evento antigo, sem `guardado`; o gateway decide pelo teto configurado e pela cópia real. */
 const MAIOR_ARQUIVO_GUARDADO = 10 * 1024 * 1024
 
-function ArquivoGerado({ a, aberto, versao, aoAbrir, aoBaixar }: { a: ArquivoDoCopiloto; aberto: boolean; versao?: { versao: number; de: number }; aoAbrir?: (a: ArquivoDoCopiloto) => void; aoBaixar?: (id: string, nome: string) => Promise<void> }) {
+/** A imagem gerada aparece na conversa (23/12): até este tamanho a miniatura carrega sozinha; acima, só o cartão. */
+const MAIOR_MINIATURA = 8 * 1024 * 1024
+
+function MiniaturaDaImagem({ a, obter, aoAbrir }: { a: ArquivoDoCopiloto; obter: (id: string) => Promise<Blob>; aoAbrir?: (a: ArquivoDoCopiloto) => void }) {
+  const [url, setUrl] = useState<string | null>(null)
+  const [falhou, setFalhou] = useState(false)
+  useEffect(() => {
+    let vivo = true
+    let criada: string | null = null
+    obter(a.id).then((blob) => {
+      if (!vivo) return
+      criada = URL.createObjectURL(blob)
+      setUrl(criada)
+    }, () => { if (vivo) setFalhou(true) })
+    return () => { vivo = false; if (criada) URL.revokeObjectURL(criada) }
+  }, [a.id, obter])
+  if (falhou) return null
+  const img = url ? <img src={url} alt={`Imagem gerada: ${a.nome}`} /> : <span className="c5-miniatura-carregando" aria-hidden />
+  return aoAbrir
+    ? <button type="button" className="c5-miniatura" onClick={() => aoAbrir(a)} aria-label={`Ampliar ${a.nome}`}>{img}</button>
+    : <span className="c5-miniatura">{img}</span>
+}
+
+function ArquivoGerado({ a, aberto, versao, aoAbrir, aoBaixar, obter }: { a: ArquivoDoCopiloto; aberto: boolean; versao?: { versao: number; de: number }; aoAbrir?: (a: ArquivoDoCopiloto) => void; aoBaixar?: (id: string, nome: string) => Promise<void>; obter?: (id: string) => Promise<Blob> }) {
   const [estado, setEstado] = useState<'parado' | 'baixando' | 'erro'>('parado')
   const visor = visualizadorDoArquivo(a.tipo, a.nome)
+  const comMiniatura = visor?.tipo === 'imagem' && obter && a.tamanho <= MAIOR_MINIATURA
   const baixar = () => {
     if (!aoBaixar || estado === 'baixando') return
     setEstado('baixando')
@@ -125,13 +149,23 @@ function ArquivoGerado({ a, aberto, versao, aoAbrir, aoBaixar }: { a: ArquivoDoC
     </>
   )
   return (
-    <li className={cn('c5-arquivo', aberto && 'c5-aberto')}>
+    <li className={cn('c5-arquivo', aberto && 'c5-aberto', comMiniatura && 'c5-arquivo-imagem')}>
+      {comMiniatura && <MiniaturaDaImagem a={a} obter={obter} aoAbrir={aoAbrir} />}
       {visor && aoAbrir
         ? <button type="button" className="c5-arquivo-abrir" onClick={() => aoAbrir(a)} aria-pressed={aberto} aria-label={`Abrir ${a.nome} na folha ao lado`}>{info}</button>
         : info}
-      <button type="button" className="c5-bt-sec" onClick={baixar} disabled={!aoBaixar || estado === 'baixando'}>
-        {estado === 'baixando' ? <Marca estado="vivo" tamanho={16} /> : <IconeC5 nome="baixar" tamanho={16} />}{estado === 'erro' ? 'Tentar de novo' : estado === 'baixando' ? 'Baixando' : 'Baixar'}
-      </button>
+      {visor && aoAbrir ? (
+        <>
+          <button type="button" className="c5-bt-sec" onClick={() => aoAbrir(a)} aria-label={`Abrir ${a.nome}`}>Abrir</button>
+          <button type="button" className="c5-icbt" onClick={baixar} disabled={!aoBaixar || estado === 'baixando'} aria-label={estado === 'erro' ? `Tentar baixar ${a.nome} de novo` : `Baixar ${a.nome}`} title="Baixar">
+            {estado === 'baixando' ? <Marca estado="vivo" tamanho={16} /> : <IconeC5 nome="baixar" tamanho={16} />}
+          </button>
+        </>
+      ) : (
+        <button type="button" className="c5-bt-sec" onClick={baixar} disabled={!aoBaixar || estado === 'baixando'}>
+          {estado === 'baixando' ? <Marca estado="vivo" tamanho={16} /> : <IconeC5 nome="baixar" tamanho={16} />}{estado === 'erro' ? 'Tentar de novo' : estado === 'baixando' ? 'Baixando' : 'Baixar'}
+        </button>
+      )}
     </li>
   )
 }
@@ -159,8 +193,9 @@ function Pedido({ t, aoEditar, versoes }: { t: TurnoNaTela; aoEditar?: (texto: s
   return (
     <div className="c5-pedido c5-entra">
       {t.anexos.length > 0 && (
-        <div className="c5-chips" role="list" aria-label="Arquivos anexados ao pedido">
-          {t.anexos.map((a) => <span key={a.id || a.nome} role="listitem" className="c5-chip" title={a.nome}><IconeC5 nome="anexo" />{a.nome} · {tamanhoLegivel(a.tamanho)}</span>)}
+        // Todo anexo é uma miniatura: com a prévia enquanto esta tela está aberta, e sempre com o tipo e o nome.
+        <div className="c5-anexos" role="list" aria-label="Arquivos anexados ao pedido">
+          {t.anexos.map((a) => <AnexoEmMiniatura key={a.id || a.nome} chave={a.id || a.nome} nome={a.nome} tamanho={a.tamanho} />)}
         </div>
       )}
       {editando ? (
@@ -195,8 +230,12 @@ function Pedido({ t, aoEditar, versoes }: { t: TurnoNaTela; aoEditar?: (texto: s
   )
 }
 
-export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, documentos, documentoAberto = null, encaixado = false, versoes, previas = {}, versoesDosArquivos = {} }: {
+export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAberto = null, arquivoAberto = null, documentos, documentoAberto = null, atividadeAberta = false, encaixado = false, versoes, previas = {}, versoesDosArquivos = {}, guarda, leuDeFora }: {
   t: TurnoNaTela
+  /** 26/12: o que foi lido de fora nesta conversa; aparece no cartão de aprovação, e não mais no topo. */
+  leuDeFora?: string[]
+  /** Onde fica, neste navegador, o que a pessoa mexeu nas respostas (`guardaDaConversa`). */
+  guarda?: string
   /** Onda 4, §5: a versão de cada arquivo da conversa, pelo id ("versão 2 de 3"). */
   versoesDosArquivos?: Record<string, { versao: number; de: number }>
   versoes?: VersoesDoPedido
@@ -206,6 +245,8 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   /** Onda 6, §4: os documentos em blocos da conversa (cada cartão fica no turno em que o documento nasceu) e o que está aberto na folha. */
   documentos?: DocumentoNaTela[]
   documentoAberto?: string | null
+  /** O painel de atividade deste pedido está aberto. */
+  atividadeAberta?: boolean
   compacto?: boolean
   ultimo: boolean
   aoVivoDesde: number
@@ -216,7 +257,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   /** As prévias das ações, pelo id (a que foi vista fica para a linha decidida). */
   previas?: Record<string, EstadoDaPrevia>
 }) {
-  const { trilha, resposta } = separarResposta(t)
+  const { trilha, resposta, revisando } = separarResposta(t)
   const emAndamento = !t.fim
   const abertas = t.aprovacoes.filter((a) => a.estado === 'aberta')
   const perguntaAberta = t.perguntas.some((p) => !p.respondida)
@@ -231,54 +272,89 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
     const texto = resposta.map(mensagemEmTexto).join('\n\n').trim()
     navigator.clipboard?.writeText(texto).then(() => avisar('Copiado'), () => {})
   }
-  const aoVivo = textoAoVivo(t)
+  // Na reescrita da conferência, a resposta anterior segue na tela até a nova chegar inteira.
+  const aoVivo = revisando ? [] : textoAoVivo(t)
   // O desenho que o texto não posicionou entra depois da resposta.
   const postos = new Set(resposta.flatMap((m) => m.blocos?.flatMap((b) => (b.bloco?.tipo === 'desenho' ? [b.bloco.id] : [])) ?? []))
   const soltos = useDesenhosDaConversa().lista.filter((d) => d.turnoSeq === t.seq && !postos.has(d.id))
   // O texto já está escrito e falta a conferência dos números (ela fecha com o evento `conferencia` ou o fim do turno).
   const conferindo = useDepoisDe(emAndamento && !suaVez && resposta.length > 0 && aoVivo.length === 0 && !t.conferencia, ESPERA_DO_CONFERINDO_MS)
-  const mostrarAguarda = encaixado && (perguntaAberta || abertas.length > 0)
+  // As imagens geradas (23/12): cada uma no seu quadro, antes do texto; a peça final sai da lista de arquivos.
+  const { quadros, soltos: arquivosSoltos } = quadrosDoTurno(t.imagens ?? [], t.arquivos)
+  // 26/12: o arquivo com prévia sobe para antes do texto; o resto fica na lista do fim.
+  const { topo: entregas, resto: arquivosDoFim } = separarEntregas(arquivosSoltos, versoesDosArquivos)
+  const entregaNova = ultimo && seqAvaliado >= aoVivoDesde
+  // O arquivo que está sendo escrito já ocupa o lugar do cartão; quando chega, o cartão troca de lugar com o molde, sem entrar de novo.
+  const daConversa = useContext(ArquivosDaConversa).porNome
+  const escrevendo = emAndamento ? saidasEmEscrita(t.itens, t.arquivos, (nome) => daConversa.has(nome.toLowerCase()), 2 - entregas.length) : []
+  const comLugar = new Set(t.itens.flatMap((x) => (x.tipo === 'etapa' && x.saida ? [x.saida] : [])))
+  const doTurno = useMemo(() => ({ arquivos: t.arquivos, fechado: !emAndamento }), [t.arquivos, emAndamento])
+  // 26/12: o rodapé em uma linha; o que não é alerta abre por ela.
+  const [peAberto, setPeAberto] = useState(false)
+  const nFontes = fontesNoResumo(t)
+  // Conferido sem lista de fontes: o rodapé ainda precisa de um jeito de abrir o detalhe.
+  const conferiu = t.conferencia?.estado === 'conferida' && t.conferencia.conferidos > 0
+  const resumoDoPe = [nFontes ? (nFontes === 1 ? '1 fonte' : `${nFontes} fontes`) : conferiu ? 'números conferidos' : null, t.web ? resumoDaInternet(t.web) : null, t.consumo?.cobrado ? `${pctLegivel(t.consumo.pctDoTurno)} da franquia` : null].filter(Boolean).join(' · ')
 
   return (
     <FontesDoTurno.Provider value={{ porCodigo: fontesPorCodigo(t.conferencia?.fontes), conhecidos: codigosDasFontes(t.conferencia?.fontes) }}>
     <article className="c5-turno-wrap" aria-label={`Pedido: ${t.pedido}`}>
-      <Pedido t={t} versoes={versoes} aoEditar={acoes.editar ? (v) => acoes.editar!(t.seq, v) : undefined} />
+      <Pedido t={t} versoes={versoes} aoEditar={acoes.editar && t.seq !== SEQ_SAINDO ? (v) => acoes.editar!(t.seq, v) : undefined} />
       <div className="c5-turno c5-entra">
         {t.rotina && <SeloDaRotina />}
         {t.ponto && <PontoDaConversa p={t.ponto} />}
-        {!t.naoComecou && <Atividade plano={t.plano} trilha={trilha} emAndamento={emAndamento} suaVez={suaVez} inicioEm={t.inicioEm} fimEm={t.fimEm} motivoDoFim={t.fim?.motivo ?? null} aoVivo={ultimo} recusadas={t.aprovacoes.filter((a) => a.estado === 'recusada' && !a.naoFeita).length} />}
+        {!t.naoComecou && <Atividade plano={t.plano} trilha={trilha} emAndamento={emAndamento} suaVez={suaVez} inicioEm={t.inicioEm} fimEm={t.fimEm} motivoDoFim={t.fim?.motivo ?? null} aoVivo={ultimo} recusadas={t.aprovacoes.filter((a) => a.estado === 'recusada' && !a.naoFeita).length} web={t.web} letras={resposta.reduce((a, m) => a + m.texto.length, 0) + aoVivo.reduce((a, v) => a + v.texto.length, 0)} conferindo={conferindo} aoAbrirInternet={() => acoes.abrirAtividade?.(t.seq)} aoAbrirEtapa={acoes.abrirAtividade ? (id) => acoes.abrirAtividade?.(t.seq, id) : undefined} aoAdiantarEtapa={acoes.adiantarEtapa} />}
         {t.naoComecou && <FaixaNaoComecou n={t.naoComecou} podeTentar={ultimo} aoTentar={() => acoes.repetir(t.pedido, t.anexos.map((x) => x.id).filter(Boolean))} />}
         {t.entrega && <EntregaRevisadaNaTela e={t.entrega} emAndamento={emAndamento} />}
         {t.formularios?.map((f) => <CartaoDoFormulario key={f.id} f={f} chamar={acoes.chamarDoFormulario} />)}
         {t.ajustes?.map((a) => <div key={a.seq} className="c5-fim-turno c5-ajuste"><IconeC5 nome="enviar" tamanho={14} /><span>Você ajustou no meio do trabalho: “<bdi>{a.texto}</bdi>”</span></div>)}
 
         {t.perguntas.filter((p) => p.respondida || !encaixado).map((p) => <CartaoPerguntas key={p.id} p={p} aoResponder={(r) => acoes.responder(p.id, r)} />)}
-        {!encaixado && usarLote && <RevisaoEmLote abertas={emLote} previas={previas} escolhas={escolhasDoLote} aoEscolher={(m) => setEscolhasDoLote((e) => ({ ...e, ...m }))} aoBuscarPrevia={(id) => acoes.buscarPrevia?.(id)} aoDecidir={acoes.decidir} />}
+        {!encaixado && usarLote && <RevisaoEmLote leuDeFora={leuDeFora} abertas={emLote} previas={previas} escolhas={escolhasDoLote} aoEscolher={(m) => setEscolhasDoLote((e) => ({ ...e, ...m }))} aoBuscarPrevia={(id) => acoes.buscarPrevia?.(id)} aoDecidir={acoes.decidir} />}
         {t.aprovacoes
           .filter((a) => a.estado !== 'aberta' || (!encaixado && !(usarLote && !a.critica)))
-          .map((a) => <CartaoAprovacao key={a.acaoId} a={a} previa={previas[a.acaoId]} aoBuscarPrevia={() => acoes.buscarPrevia?.(a.acaoId)} aoDecidir={(d) => acoes.decidir(a.acaoId, d)} aoPedir={(pedido) => acoes.repetir(pedido, undefined, { avancado: true })} desfazerBloqueado={acoes.cartaoAberto} />)}
-        {mostrarAguarda && <LinhaAguarda />}
+          .map((a) => <CartaoAprovacao key={a.acaoId} a={a} leuDeFora={leuDeFora} previa={previas[a.acaoId]} aoBuscarPrevia={() => acoes.buscarPrevia?.(a.acaoId)} aoDecidir={(d) => acoes.decidir(a.acaoId, d)} aoPedir={(pedido) => acoes.repetir(pedido, undefined, { avancado: true })} desfazerBloqueado={acoes.cartaoAberto} />)}
 
-        {resposta.map((m) => segmentosDaResposta(m.texto, m.seq, m.blocos).map((sg, i) => {
-          const chave = `${m.seq}-${i}`
-          if (sg.tipo === 'texto') return <TextoRico key={chave} texto={sg.texto} className={m.seq >= aoVivoDesde ? 'c5-texto-novo' : undefined} />
-          if (sg.tipo === 'bloco') return <BlocoNaResposta key={chave} b={sg.bloco} conferir={sg.conferir} aoPedir={acoes.pedirDoBloco} />
-          if (sg.tipo !== 'artefato') return <MontandoArtefato key={chave} />
-          const a = sg.artefato
-          return <CartaoDeArtefato key={chave} a={a} versao={acoes.versaoDoArtefato(a)} aberto={artefatoAberto?.chave === a.chave && artefatoAberto.seq === a.seq} aoAbrir={() => acoes.abrirArtefato(a)} />
-        }))}
+        {quadros.length > 0 && (
+          <div className="c5-img-quadros">
+            {quadros.map((q) => <ImagemNaConversa key={q.chave} q={q} emAndamento={emAndamento} acoes={{ obter: acoes.obterArquivo, baixar: acoes.baixarArquivo, pedir: acoes.pedirDoBloco, porNaCaixa: acoes.porNaCaixa }} />)}
+          </div>
+        )}
+
+        {(entregas.length > 0 || escrevendo.length > 0) && (
+          <div className="c5-entregas">
+            {entregas.map((a) => <CartaoDaEntrega key={a.id} a={a} aberto={arquivoAberto === a.id} versao={versoesDosArquivos[a.id]} nova={entregaNova && !comLugar.has(a.nome)} aoAbrir={acoes.abrirArquivo} aoBaixar={acoes.baixarArquivo} obter={acoes.obterArquivo} />)}
+            {escrevendo.map((nome) => <MoldeDaEntrega key={nome} nome={nome} />)}
+          </div>
+        )}
+
+        <ArquivosDoTurno.Provider value={doTurno}>
+        {partesDaResposta(resposta, aoVivo).map((p) => (
+          <ParteDaResposta key={p.chave} parte={p} desenhada={t.desenhada} nova={(p.mensagem?.seq ?? 0) >= aoVivoDesde} guarda={guarda && `${guarda}${t.seq}|`} aoPedir={acoes.pedirDoBloco} desenhar={(sg, chave) => {
+            if (sg.tipo === 'bloco') return <BlocoNaResposta key={chave} b={sg.bloco} conferir={sg.conferir} aoPedir={acoes.pedirDoBloco} />
+            // O cartão do artefato e o bloco só aparecem com a mensagem gravada; até lá, a planta deles.
+            if (sg.tipo === 'montando_bloco') return <PlantaDoBloco key={chave} visual={sg.visual} />
+            if (sg.tipo !== 'artefato' || !p.mensagem) return <MontandoArtefato key={chave} />
+            const a = sg.artefato
+            return <CartaoDeArtefato key={chave} a={a} versao={acoes.versaoDoArtefato(a)} aberto={artefatoAberto?.chave === a.chave && artefatoAberto.seq === a.seq} aoAbrir={() => acoes.abrirArtefato(a)} />
+          }} />
+        ))}
+        </ArquivosDoTurno.Provider>
+
+        {t.fim && <PaginasDaResposta texto={resposta.map((m) => m.texto).join('\n')} />}
+
+        {(t.navegacoes ?? []).map((n) => <CartaoDeNavegacao key={n.usoId} n={n} />)}
+        {t.web && !emAndamento && !ultimaResposta && <BotaoDasFontes a={t.web} aberta={atividadeAberta} aoAbrir={() => acoes.abrirAtividade?.(t.seq)} />}
 
         {(resposta.length > 0 || t.fim) && soltos.map((d) => <Desenho key={d.id} id={d.id} />)}
 
         {documentos?.filter((d) => d.turnoSeq === t.seq).map((d) => <CartaoDoDocumento key={d.documentoId} d={d} aberto={documentoAberto === d.documentoId} aoAbrir={() => acoes.abrirDocumento?.(d)} />)}
 
-        {aoVivo.length > 0 && <TextoAoVivo blocos={aoVivo} />}
         {emAndamento && t.tentando !== undefined && <div role="status" className="c5-fim-turno"><Marca estado="vivo" tamanho={14} />Tentando de novo…</div>}
-        {conferindo && <div role="status" className="c5-fim-turno"><Marca estado="vivo" tamanho={14} />Conferindo os valores…</div>}
 
-        {t.arquivos.length > 0 && (
+        {arquivosDoFim.length > 0 && (
           <ul className="c5-arquivos" aria-label="Arquivos para baixar">
-            {t.arquivos.map((a) => <ArquivoGerado key={a.id} a={a} aberto={arquivoAberto === a.id} versao={versoesDosArquivos[a.id]} aoAbrir={acoes.abrirArquivo} aoBaixar={acoes.baixarArquivo} />)}
+            {arquivosDoFim.map((a) => <ArquivoGerado key={a.id} a={a} aberto={arquivoAberto === a.id} versao={versoesDosArquivos[a.id]} aoAbrir={acoes.abrirArquivo} aoBaixar={acoes.baixarArquivo} obter={acoes.obterArquivo} />)}
           </ul>
         )}
 
@@ -317,16 +393,26 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
         )}
 
         {!emAndamento && ultimaResposta && (
-          <div className={cn('c5-base', !ultimo && 'c5-base-oculta')}>
-            <OrigemDosNumeros t={t} />
+          <OrigemDosNumeros t={t} parte="alertas" />
+        )}
+        {!emAndamento && ultimaResposta && (
+          <div className={cn('c5-base c5-pe', !ultimo && 'c5-base-oculta')}>
             <span className="c5-acoes" role="group" aria-label="Ações da resposta">
               <button type="button" className="c5-icbt" onClick={copiar} aria-label="Copiar resposta" title="Copiar"><IconeC5 nome="copiar" tamanho={16} /></button>
               <BotoesDeAvaliacao av={avaliacao} />
               {acoes.ramificar && <button type="button" className="c5-icbt" onClick={() => acoes.ramificar!(t.seq)} aria-label="Ramificar daqui" title="Ramificar a conversa daqui"><IconeRamo /></button>}
             </span>
+            {resumoDoPe && <button type="button" className="c5-pe-resumo" aria-expanded={peAberto} onClick={() => setPeAberto((x) => !x)} title="De onde veio e quanto usou"><bdi>{resumoDoPe}</bdi><IconeC5 nome="chev" tamanho={14} /></button>}
           </div>
         )}
-        {!emAndamento && textoDoConsumo(t.consumo) && <p className="c5-consumo">{textoDoConsumo(t.consumo)}</p>}
+        {!emAndamento && ultimaResposta && peAberto && (
+          <div className="c5-pe-det c5-entra">
+            <OrigemDosNumeros t={t} parte="detalhe" />
+            {t.web && <BotaoDasFontes a={t.web} aberta={atividadeAberta} aoAbrir={() => acoes.abrirAtividade?.(t.seq)} />}
+            {textoDoConsumo(t.consumo) && <p className="c5-consumo">{textoDoConsumo(t.consumo)}</p>}
+          </div>
+        )}
+        {!emAndamento && !ultimaResposta && textoDoConsumo(t.consumo) && <p className="c5-consumo">{textoDoConsumo(t.consumo)}</p>}
         {avaliacao.perguntando && <PerguntaDoMotivo av={avaliacao} />}
       </div>
     </article>

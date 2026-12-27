@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react'
 import type { AutomacoesDaEscrita, PreviaDaAcao } from './api'
 import { CartaoAprovacao, RevisaoEmLote } from './CartaoAprovacao'
 import { aplicarEventos, estadoVazio, type AprovacaoNaTela } from './estado'
+import { revisar } from './revisarNosTestes'
 import { lerPreviaParaAprovar, type EstadoDaPrevia } from './previas'
 
 /**
@@ -22,7 +23,7 @@ const aprovacao = (extra: Partial<AprovacaoNaTela> = {}): AprovacaoNaTela => ({
   acaoId: 'a1', seq: 2, nome: 'criar_contato', entrada: { nome: 'Ana' }, risco: 'low', classe: 'comum', critica: false, contaminada: false, semOrigem: [],
   estado: 'aberta', automacoes: null, motivo: null, ...extra,
 })
-const cartao = (a: AprovacaoNaTela, p?: EstadoDaPrevia) => render(<CartaoAprovacao a={a} previa={p} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn(async () => {})} />)
+const cartao = (a: AprovacaoNaTela, p: EstadoDaPrevia) => { render(<CartaoAprovacao a={a} previa={p} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn(async () => {})} />); return screen.queryByRole('button', { name: /^Revisar/ }) && revisar() }
 const linhas = () => screen.getAllByRole('listitem').map((li) => li.textContent)
 
 describe('"Isto dispara" no cartão de aprovação', () => {
@@ -78,9 +79,9 @@ describe('"Isto dispara" no cartão de aprovação', () => {
     expect(screen.queryByText(/Isto dispara/)).toBeNull()
   })
 
-  it('sem prévia ainda (carregando), mostra as do evento', () => {
-    cartao(aprovacao({ automacoes: { conferidas: false, disparadas: [] } }))
-    expect(screen.getByText(/Não deu para conferir as automações/)).toBeTruthy()
+  it('sem prévia ainda (carregando), não há o que aprovar nem revisar', () => {
+    render(<CartaoAprovacao a={aprovacao({ automacoes: { conferidas: false, disparadas: [] } })} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn(async () => {})} />)
+    expect((screen.getByRole('button', { name: 'Revisar' }) as HTMLButtonElement).disabled).toBe(true)
   })
 })
 
@@ -116,6 +117,7 @@ describe('no lote', () => {
     const prontas = { a1: pronta([previa()]), a2: pronta([previa()]), a3: pronta([previa()]) }
     render(<RevisaoEmLote abertas={abertas} previas={prontas} escolhas={{}} aoEscolher={aoEscolher} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn(async () => {})} />)
     expect(aoEscolher).toHaveBeenCalledWith({ a1: true, a2: false, a3: false })
+    revisar()
     expect(screen.getAllByText(/Dispara uma automação/)).toHaveLength(2)
   })
 

@@ -87,11 +87,29 @@ describe('a chave do envio', () => {
     await waitFor(() => expect(caixa().value).toBe('Oi'))
     expect(aoMudar).not.toHaveBeenCalled()
     fireEvent.keyDown(caixa(), { key: 'Enter' })
+    await waitFor(() => expect(aoMudar).toHaveBeenCalledTimes(1))
+    // A conversa nasce com o primeiro pedido (22/12): a tela escolhe o id, e não há ida de criação.
+    const id = String(aoMudar.mock.calls[0][0])
+    expect(id).toMatch(UUID)
+    expect(g.de('POST', '/conversas')).toHaveLength(0)
+    const pedidos = g.de('POST', '/pedidos')
+    expect(pedidos.map((c) => c.caminho)).toEqual([`/conversas/${id}/pedidos`, `/conversas/${id}/pedidos`])
+    expect(pedidos[0].corpo.nova).toEqual({ nivel: 'auto', modo: 'perguntar' })
+    expect(pedidos[1].corpo.chave).toBe(pedidos[0].corpo.chave)
+  })
+
+  it('gateway de antes (404 no pedido que criaria a conversa): a tela cria a conversa e pede de novo, com a mesma chave', async () => {
+    const g = comPedidos([{ status: 404, corpo: { error: 'Conversa não encontrada.' } }])
+    const aoMudar = vi.fn()
+    render(<Pagina inicial={null} aoMudar={aoMudar} />)
+    pedir('Oi')
     await waitFor(() => expect(aoMudar).toHaveBeenCalledWith('nova-1'))
     expect(g.de('POST', '/conversas')).toHaveLength(1)
     const pedidos = g.de('POST', '/pedidos')
-    expect(pedidos.map((c) => c.caminho)).toEqual(['/conversas/nova-1/pedidos', '/conversas/nova-1/pedidos'])
-    expect(pedidos[1].corpo.chave).toBe(pedidos[0].corpo.chave)
+    expect(pedidos).toHaveLength(2)
+    expect(pedidos[1].caminho).toBe('/conversas/nova-1/pedidos')
+    expect(pedidos[1].corpo.nova).toBeUndefined()
+    expect(caixa().value).toBe('')
   })
 
   it('o primeiro pedido chegou sem a tela saber e a pessoa mandou outro texto: a tela vai para a conversa que já trabalha', async () => {
@@ -101,7 +119,7 @@ describe('a chave do envio', () => {
     pedir('Oi')
     await waitFor(() => expect(caixa().value).toBe('Oi'))
     pedir('Oi de novo')
-    await waitFor(() => expect(aoMudar).toHaveBeenCalledWith('nova-1'))
+    await waitFor(() => expect(aoMudar).toHaveBeenCalledWith(expect.stringMatching(UUID)))
     expect(caixa().value).toBe('Oi de novo')
   })
 
@@ -222,10 +240,16 @@ describe('a autonomia da conversa nova', () => {
     escolher(/^Automático/)
     pedir('Oi')
     await waitFor(() => expect(caixa().value).toBe('Oi'))
-    expect(g.de('PATCH', '/conversas/nova-1').map((c) => c.corpo.modo)).toEqual(['auto'])
+    // O modo vai junto do pedido que cria a conversa (22/12), sem a ida de ajuste.
+    const primeiro = g.de('POST', '/pedidos')[0]
+    expect(primeiro.corpo.nova).toEqual({ nivel: 'auto', modo: 'auto' })
+    const id = primeiro.caminho.split('/')[2]
+    expect(g.de('PATCH', `/conversas/${id}`)).toHaveLength(0)
     escolher(/^Perguntar/)
     fireEvent.keyDown(caixa(), { key: 'Enter' })
     await waitFor(() => expect(g.de('POST', '/pedidos')).toHaveLength(2))
-    expect(g.de('PATCH', '/conversas/nova-1').at(-1)?.corpo).toEqual({ modo: 'perguntar', nivel: 'auto' })
+    // A conversa pode ter nascido na primeira tentativa, com o modo daquela hora: a nova ajusta os dois e pede de novo.
+    expect(g.de('PATCH', `/conversas/${id}`).at(-1)?.corpo).toEqual({ modo: 'perguntar', nivel: 'auto' })
+    expect(g.de('POST', '/pedidos')[1].corpo.nova).toEqual({ nivel: 'auto', modo: 'perguntar' })
   })
 })

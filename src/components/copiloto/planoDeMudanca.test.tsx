@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import type { PreviaDaAcao } from './api'
 import { Turno } from './Turno'
 import { CartaoAprovacao } from './CartaoAprovacao'
+import { revisar } from './revisarNosTestes'
 import { aplicarEventos, estadoVazio, type AprovacaoNaTela } from './estado'
 import { AndamentoDoPlano, ListaDoPlano, PlanoParaAprovar, PreviaDoDesfazerNaTela, type ListaVista } from './PlanoDeMudanca'
 import { lerPlano, lerPreviaDoDesfazer, lerRefDoPlano, limpo, nomeDoItem, origemDoValor, pedidoDeDesfazer } from './planos'
@@ -135,6 +136,7 @@ describe('o cartão de aprovação do plano', () => {
     api.get.mockResolvedValue({ data: plano() })
     const aoDecidir = vi.fn(async () => {})
     render(<CartaoAprovacao a={aprovacao()} previa={pronta([previa()])} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
+    revisar()
     expect((await screen.findByRole('button', { name: 'Confirmar' }) as HTMLButtonElement).disabled).toBe(true)
     await screen.findByRole('list', { name: 'Todos os itens do plano' })
     fireEvent.click(await confirmar())
@@ -144,6 +146,7 @@ describe('o cartão de aprovação do plano', () => {
   it('a lista não abriu: não dá para confirmar, e dá para tentar de novo', async () => {
     api.get.mockRejectedValue({ response: { status: 500, data: {} } })
     render(<CartaoAprovacao a={aprovacao()} previa={pronta([previa()])} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
+    revisar()
     expect((await screen.findByRole('alert')).textContent).toContain('Sem a lista inteira, não dá para decidir.')
     expect((screen.getByRole('button', { name: 'Confirmar' }) as HTMLButtonElement).disabled).toBe(true)
     api.get.mockResolvedValue({ data: plano() })
@@ -165,6 +168,7 @@ describe('o cartão de aprovação do plano', () => {
     const campanha = previa({ ferramenta: 'preparar_disparo_de_campanha', titulo: 'Disparar a campanha', efeito: 'Envia a 80 contatos.', plano: undefined, itens: { total: 80, amostra: ['Ana'] } })
     const aoDecidir = vi.fn(async () => {})
     render(<CartaoAprovacao a={aprovacao()} previa={pronta([campanha, previa()])} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
+    revisar()
     expect((await screen.findByRole('button', { name: 'Confirmar as 2' }) as HTMLButtonElement).disabled).toBe(true)
     await screen.findByRole('list', { name: 'Todos os itens do plano' })
     const b = screen.getByRole('button', { name: 'Confirmar as 2' }) as HTMLButtonElement
@@ -185,6 +189,7 @@ describe('o cartão de aprovação do plano', () => {
     api.patch.mockResolvedValue({ data: plano({ versao: 4, itens: [item(1, { marcado: false })] }) })
     const aoDecidir = vi.fn(async () => {})
     render(<CartaoAprovacao a={aprovacao()} previa={pronta([previa()])} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
+    revisar()
     await screen.findByRole('list', { name: 'Todos os itens do plano' })
     fireEvent.click(screen.getByRole('checkbox', { name: ITEM_1 }))
     fireEvent.click(await screen.findByRole('button', { name: 'Preparar de novo' }))
@@ -195,6 +200,7 @@ describe('o cartão de aprovação do plano', () => {
   it('o plano aprovado vira andamento e resultado, também depois de reabrir a conversa (referência guardada)', async () => {
     api.get.mockResolvedValue({ data: plano({ estado: 'executado', itens: [item(1, { estado: 'feito' })] }, 1) })
     const { unmount } = render(<CartaoAprovacao a={aprovacao()} previa={pronta([previa()])} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
+    revisar()
     await screen.findByRole('list', { name: 'Todos os itens do plano' })
     unmount()
     // Reaberta: sem a prévia (ela não é gravada), a linha decidida acha o plano pelo que o navegador guardou.
@@ -319,6 +325,7 @@ describe('a prévia do desfazer', () => {
     const aoDecidir = vi.fn(async () => {})
     const p: PreviaDaAcao = { ferramenta: 'preparar_desfazer_plano', titulo: 'Desfazer o plano de mudança', efeito: '1 cadastro criado sai de uso.', alvo: 'Configuração da empresa', campos: [], mudancas: [], texto: null, itens: { total: 4, amostra: [] }, semVolta: false, expiraEm: null, plano: { id: ID, versao: 3, acao: 'desfazer' }, desfazer: { itens: desfazer.itens } }
     render(<CartaoAprovacao a={{ acaoId: 'a2', seq: 3, nome: 'confirmar_acao', entrada: {}, risco: 'high', classe: 'comum', critica: true, contaminada: false, semOrigem: [], estado: 'aberta', automacoes: null, motivo: null }} previa={{ fase: 'pronta', previas: [p], hash: 'h2', atualizada: false }} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
+    revisar()
     fireEvent.click(screen.getByRole('checkbox', { name: 'Desfazer mesmo assim: Criar produto: Consulta' }))
     fireEvent.click(screen.getByRole('button', { name: 'Preparar de novo com este item' }))
     expect(aoDecidir).toHaveBeenCalledWith({ aprovar: false, motivo: expect.stringContaining(`itens i-004 do plano ${ID}`) })
@@ -341,6 +348,7 @@ describe('o corpo da prévia como o backend o manda (plano e desfazer inteiros)'
     expect(previa.fase).toBe('pronta')
     const aoDecidir = vi.fn(async () => {})
     render(<CartaoAprovacao a={critica} previa={previa} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
+    revisar()
     const lista = await screen.findByRole('list', { name: 'Todos os itens do plano' })
     expect(within(lista).getAllByRole('listitem')).toHaveLength(60)
     expect(api.get).toHaveBeenCalledWith(`/copiloto/planos/${ID}`)
@@ -359,6 +367,7 @@ describe('o corpo da prévia como o backend o manda (plano e desfazer inteiros)'
     expect(previa.fase).toBe('pronta')
     const aoDecidir = vi.fn(async () => {})
     render(<CartaoAprovacao a={critica} previa={previa} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
+    revisar()
     expect(within(screen.getByRole('list', { name: 'Sai de uso' })).getAllByRole('listitem')).toHaveLength(1)
     expect(within(screen.getByRole('list', { name: 'Volta ao que era' })).getAllByRole('listitem')).toHaveLength(1)
     fireEvent.click(await armado('Confirmar'))

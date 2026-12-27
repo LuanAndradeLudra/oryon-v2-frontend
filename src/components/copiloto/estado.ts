@@ -10,14 +10,18 @@ import { aplicarDesenho, type DesenhoNaTela } from './blocos/desenhos'
 import { semCercas } from './blocos/segmentos'
 import { mensagemEmTexto } from './blocos/texto'
 import { lerBlocos, type BlocoGravado } from './blocos/tipos'
-import { lerFiltros, lerPeriodo, limpo } from './fontes'
+import { textoDaInterface } from './interface/palavras'
+import { lerInterface, type InterfaceGravada } from './interface/tipos'
+import { lerDias, lerFiltros, lerPeriodo, limpo } from './fontes'
+import { lerDestino, type Destino } from './destinos'
 import { lerRefDoPlano, type RefDoPlano } from './planos'
 import { lerDocumento, type DocumentoNaTela } from './documentos'
+import { aplicarAtividade, type AtividadeNaInternet } from './atividadeWeb'
 
 export type ItemDaTrilha =
-  /** `blocos`: os blocos visuais que o gateway validou, pela posição da cerca no `texto`. */
-  | { tipo: 'mensagem'; seq: number; texto: string; blocos?: BlocoGravado[] }
-  | { tipo: 'etapa'; seq: number; id: string; nome?: string; texto: string; icone: string; menor: boolean; fonte: string | null; erro: boolean }
+  /** `blocos`: os blocos visuais que o gateway validou, pela posição da cerca no `texto`. `ui`: a resposta é em interface. `bloco`: o do texto ao vivo que ela fechou. */
+  | { tipo: 'mensagem'; seq: number; texto: string; blocos?: BlocoGravado[]; ui?: InterfaceGravada; bloco?: number }
+  | { tipo: 'etapa'; seq: number; id: string; nome?: string; texto: string; icone: string; menor: boolean; fonte: string | null; erro: boolean; pronta?: boolean; em?: string; fimEm?: string; saida?: string }
   | { tipo: 'passo'; seq: number; texto: string }
   | { tipo: 'aviso'; seq: number; texto: string }
   | { tipo: 'revisao'; seq: number; porOrigem: boolean }
@@ -83,6 +87,8 @@ export interface PerguntaNaTela {
   rodada: { n: number; nome: string } | null
   perguntas: PerguntaDoCopiloto[]
   entendi: string[]
+  /** 24/12: a proposta para aprovar antes de executar (estratégia, texto das peças, direção visual). */
+  proposta?: { titulo: string; texto: string } | null
   respondida: { resumo: string; acao: string } | null
   /** Onda 3, §2.1: até quando a espera vale (nulo: o gateway não mandou). */
   venceEm?: string | null
@@ -141,6 +147,8 @@ export interface EtapaDoPlano {
   texto: string
   /** 'nao_feito': o turno acabou (parado, recusado, erro) antes desta etapa (fase 3 da auditoria, I10). */
   estado: 'pendente' | 'fazendo' | 'feito' | 'nao_feito'
+  /** O `seq` em que a etapa começou: o que ele fez a partir daí aparece dentro dela. */
+  desde?: number
 }
 
 /** Onda 4, §6: o que o segundo modelo achou que não fecha (a pergunta do contrato e o trecho da resposta). */
@@ -150,10 +158,20 @@ export interface PontoAConferir {
   trecho: string
 }
 
+/** Uma tela que o Copiloto abriu (`abrir`) ou sugeriu (`sugerir`), com o recorte pedido. */
+export interface NavegacaoNaTela {
+  seq: number
+  usoId: string
+  modo: 'abrir' | 'sugerir'
+  destino: Destino
+}
+
 export interface FonteDaConferencia {
   rotulo: string
   periodo: string | null
   lidoEm: string
+  /** Os dias do período, para a tela abrir no mesmo intervalo (22/12). */
+  dias?: { de: string | null; ate: string | null } | null
   /** Onda 5, §6.2 (ausentes no gateway de antes): o código no turno ("F3"), a tela do app e os filtros que levam ao número. */
   codigo?: string
   tela?: string | null
@@ -164,9 +182,21 @@ export interface Conferencia {
   estado: 'conferida' | 'com_ressalva' | 'nao_se_aplica'
   conferidos: number
   semFonte: string[]
+  /** Valores sem fonte com a suposição dita no texto (bateria de 25/12): a tela os mostra como estimativa. */
+  estimados: string[]
   fontes: FonteDaConferencia[]
   /** Onda 4, §6 (ausente no gateway de antes: lista vazia). */
   sentido: PontoAConferir[]
+  /**
+   * Auditoria de 22/12 (2.1): o que o verificador do fim do turno ainda acha na resposta depois da reescrita, e o número da
+   * web fora do fato do link. A garantia, o problema e a correção, quando o código sabe. Ausente no gateway de antes: vazia.
+   */
+  achados: AchadoDaConferencia[]
+}
+export interface AchadoDaConferencia {
+  g: string
+  problema: string
+  correcao?: string
 }
 
 /** O evento `ponto` (onda 4, §2.4): o que a conversa levou ao continuar numa sessão nova do provedor. */
@@ -191,12 +221,34 @@ export interface NaoComecou {
   texto: string
 }
 
+/** O trecho do roteiro que manda desenhar a resposta (`ROTULO_DO_GUIA`, no servidor). */
+const ROTEIRO_DESENHADO = 'oryon-blocos: Resposta desenhada'
+
+/** Uma imagem gerada (docs/copiloto-v2/UI-GENERATIVA-IMAGENS-2312.md). `parada`: o pedido terminou antes de ela chegar. */
+export interface ImagemNaTela {
+  usoId: string
+  id: string
+  proporcao: string
+  estado: 'criando' | 'pronta' | 'falhou' | 'parada'
+  /** A arte guardada (a rota de arquivos a serve). */
+  arquivoId?: string
+  motivo?: string
+  /** A imagem que esta substitui (correção da mesma peça: o mesmo quadro). */
+  corrige?: string
+  /** Quando começou (o relógio da etiqueta). */
+  desde: string
+}
+
 export interface TurnoNaTela {
   seq: number
   pedido: string
   agente: string
+  /** O pedido pode ser respondido com peças (falso: o visual simples, a entrega e a conversa antiga). */
+  desenhada?: boolean
   rebaixado: string | null
   plano: EtapaDoPlano[]
+  /** O `seq` do último plano que ainda tinha etapa andando. */
+  planoAndouEm?: number
   itens: ItemDaTrilha[]
   aprovacoes: AprovacaoNaTela[]
   perguntas: PerguntaNaTela[]
@@ -212,9 +264,13 @@ export interface TurnoNaTela {
   anexos: Array<{ id: string; nome: string; tamanho: number }>
   /** Fase 12: os arquivos que o Copiloto gerou neste pedido (para baixar). */
   /** `versao` e `guardado` vêm do gateway (cópia real e teto configurável); evento antigo não os traz. */
-  arquivos: Array<{ id: string; nome: string; tipo: string; tamanho: number; versao?: number; guardado?: boolean }>
+  arquivos: Array<{ id: string; nome: string; tipo: string; tamanho: number; versao?: number; guardado?: boolean; origem?: string }>
   /** Onda 3, §2.4: a espera passou do prazo, e o turno fechou sem nada feito. */
   esperaVencida?: boolean
+  /** Navegação (22/12): as telas que o Copiloto abriu ou sugeriu neste pedido (`abrir_tela`). */
+  navegacoes?: NavegacaoNaTela[]
+  /** As imagens que o Copiloto gerou neste pedido (`imagem`, 23/12): o molde, a arte e a falha. */
+  imagens?: ImagemNaTela[]
   /** Onda 3, §5: quanto o pedido usou da franquia (`fim_turno.consumo`). */
   consumo?: ConsumoDoPedido | null
   /** Onda 3, §3.3: o que a conversa fez na memória. */
@@ -227,8 +283,16 @@ export interface TurnoNaTela {
   entrega?: EntregaRevisada
   /** O `seq` da última avaliação do arquivo: a mensagem antes dela, se houver outra depois, é andamento (17/12). */
   entregaSeq?: number
+  /**
+   * O `seq` da revisão de continuidade (23/12): o gateway pede a nota de continuidade DEPOIS da resposta, e o que vem
+   * depois dela (a ferramenta `nota_de_continuidade`) é bastidor. Sem isso, a etapa da nota cortava a resposta, que
+   * virava andamento e sumia da tela (pedido 7 da avaliação de 23/12). É o mesmo corte de `respostaFinal` no gateway.
+   */
+  continuidadeSeq?: number
   /** Onda 4, §4.2: o pedido não chegou a começar. */
   naoComecou?: NaoComecou
+  /** Painel de atividade (21/12): o que o Copiloto buscou, leu e conferiu na internet neste pedido. */
+  web?: AtividadeNaInternet
   /** Onda 4, §4.1: o texto que está sendo escrito, por bloco (não é gravado; o `mensagem` o substitui). */
   parcial?: Record<number, TextoParcial>
   /** Onda 5, §2.2: o que a pessoa ajustou no meio do trabalho (evento `ajuste`), na ordem em que entrou. */
@@ -274,10 +338,19 @@ function aplicarTextoParcial(estado: EstadoDaConversa, ev: EventoDaTrilha): Esta
 export const textoAoVivo = (t: TurnoNaTela): Array<{ bloco: number; texto: string }> =>
   Object.entries(t.parcial ?? {}).sort(([a], [b]) => Number(a) - Number(b)).flatMap(([bloco, p]) => (!p.furado && p.texto.trim() ? [{ bloco: Number(bloco), texto: p.texto }] : []))
 
+/** A internet é o que ele faz agora? Não, se a etapa acabou, se já começou outra coisa depois dela ou se está escrevendo. */
+export function internetViva(t: TurnoNaTela): boolean {
+  const e = t.web?.etapas[t.web.etapas.length - 1]
+  if (!e || t.fim || (e.tipo === 'pesquisa' ? e.numeros : e.fim) || textoAoVivo(t).length) return false
+  return !t.itens.some((x) => (x.tipo === 'mensagem' || x.tipo === 'etapa') && x.seq > t.web!.ultimoSeq)
+}
+
 export interface EstadoDaConversa {
   ultimoSeq: number
   turnos: TurnoNaTela[]
   contaminada: boolean
+  /** De onde veio o texto de fora (`web`, `clientes`, `anexo`, `conversas`); o evento de antes não diz: lista vazia. */
+  leuDeFora: string[]
   encerrada: boolean
   avaliacoes: Record<number, NotaDaResposta>
   /** Onda 5, §2.1: os pedidos que esperam a vez (o evento `fila` traz a lista inteira a cada mudança). */
@@ -288,7 +361,15 @@ export interface EstadoDaConversa {
   desenhos?: DesenhoNaTela[]
 }
 
-export const estadoVazio = (): EstadoDaConversa => ({ ultimoSeq: 0, turnos: [], contaminada: false, encerrada: false, avaliacoes: {}, fila: [] })
+export const estadoVazio = (): EstadoDaConversa => ({ ultimoSeq: 0, turnos: [], contaminada: false, leuDeFora: [], encerrada: false, avaliacoes: {}, fila: [] })
+
+const LIDO_DE_FORA: Record<string, string> = { web: 'páginas da internet', clientes: 'mensagens de clientes', anexo: 'um arquivo anexado', conversas: 'conversas antigas que tinham lido texto de fora' }
+/** O que foi lido de fora, em palavras (bateria de 25/12: a faixa dizia "mensagens de clientes" quando só a internet foi lida). */
+export function oQueLiDeFora(origens: readonly string[]): string {
+  const ditas = [...new Set(origens.map((o) => LIDO_DE_FORA[o]).filter(Boolean))]
+  if (!ditas.length) return 'texto de fora da sua equipe'
+  return ditas.length === 1 ? ditas[0] : `${ditas.slice(0, -1).join(', ')} e ${ditas[ditas.length - 1]}`
+}
 
 /** O texto de um pedido da fila já vem cortado do gateway (120); a tela confere, porque o texto é de fora. */
 const MAIOR_TEXTO_DA_FILA = 120
@@ -354,14 +435,33 @@ function lerConferencia(ev: EventoDaTrilha): Conferencia {
     estado: ev.estado === 'conferida' || ev.estado === 'com_ressalva' ? ev.estado : 'nao_se_aplica',
     conferidos: Number(ev.conferidos) || 0,
     semFonte: Array.isArray(ev.semFonte) ? ev.semFonte.map(s).filter(Boolean) : [],
+    estimados: Array.isArray(ev.estimados) ? ev.estimados.map(s).filter(Boolean).slice(0, 12) : [],
     fontes: fontes.map((f) => ({
-      rotulo: s(f?.rotulo), periodo: lerPeriodo(f?.periodo), lidoEm: s(f?.lidoEm),
+      rotulo: limpo(s(f?.rotulo), 120), periodo: lerPeriodo(f?.periodo), lidoEm: s(f?.lidoEm), dias: lerDias(f?.periodo),
       ...(typeof f?.codigo === 'string' ? { codigo: limpo(f.codigo, 8) } : {}),
       ...(typeof f?.tela === 'string' ? { tela: f.tela } : {}),
       ...(f?.filtros ? { filtros: lerFiltros(f.filtros) } : {}),
     })).filter((f) => f.rotulo),
     sentido: lerSentido(ev.sentido),
+    achados: lerAchados(ev.achados),
   }
+}
+
+/** O código da garantia ("G1", "G14"): o resto é texto do gateway, curto e sem invisível. */
+const GARANTIA = /^G\d{1,2}L?$/
+/** As garantias cuja correção é o valor certo; nas outras, ela é ordem ao modelo ("troque o botão…") e o gestor não a vê. */
+const CORRECAO_PARA_O_GESTOR = new Set(['G1', 'G5', 'G14'])
+function lerAchados(v: unknown): AchadoDaConferencia[] {
+  if (!Array.isArray(v)) return []
+  const vistos = new Set<string>()
+  return v.flatMap((x: unknown) => {
+    const { g, problema, correcao } = (x ?? {}) as Record<string, unknown>
+    if (typeof g !== 'string' || !GARANTIA.test(g) || typeof problema !== 'string' || !problema.trim()) return []
+    const certo = CORRECAO_PARA_O_GESTOR.has(g) && typeof correcao === 'string' && correcao.trim() ? { correcao: limpo(correcao.trim(), MAIOR_TRECHO) } : {}
+    const achado = { g, problema: limpo(problema.trim(), MAIOR_TRECHO), ...certo }
+    const chave = `${achado.g}|${achado.problema}|${achado.correcao ?? ''}`
+    return vistos.has(chave) ? [] : (vistos.add(chave), [achado])
+  }).slice(0, MAIS_PONTOS)
 }
 
 function semOBloco(parcial: TurnoNaTela['parcial'], bloco: unknown): TurnoNaTela['parcial'] {
@@ -389,7 +489,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
   const novo: EstadoDaConversa = { ...estado, ultimoSeq: ev.seq, turnos: estado.turnos.slice() }
   if (ev.tipo === 'turno') {
     novo.turnos.push({
-      seq: ev.seq, pedido: s(ev.pedido), agente: s(ev.agente), rebaixado: (ev.rebaixado as string | null) ?? null,
+      seq: ev.seq, pedido: s(ev.pedido), agente: s(ev.agente), ...(Array.isArray(ev.roteiro) && ev.roteiro.includes(ROTEIRO_DESENHADO) ? { desenhada: true } : {}), rebaixado: (ev.rebaixado as string | null) ?? null,
       arquivos: [],
       anexos: Array.isArray(ev.anexos) ? (ev.anexos as Array<{ id?: unknown; nome?: unknown; tamanho?: unknown }>).map((a) => ({ id: String(a.id ?? ''), nome: String(a.nome ?? 'arquivo'), tamanho: Number(a.tamanho ?? 0) })) : [],
       plano: [], itens: [], aprovacoes: [], perguntas: [], propostas: [], conferencia: null, fim: null,
@@ -398,7 +498,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
     })
     return novo
   }
-  if (ev.tipo === 'contaminada') return { ...novo, contaminada: true }
+  if (ev.tipo === 'contaminada') return { ...novo, contaminada: true, leuDeFora: typeof ev.origem === 'string' && !novo.leuDeFora.includes(ev.origem) ? [...novo.leuDeFora, ev.origem] : novo.leuDeFora }
   if (ev.tipo === 'encerrada') return { ...novo, encerrada: true }
   // O resultado chega depois da decisão, e o turno pode já ser outro: vai para o cartão da ação, onde estiver.
   if (ev.tipo === 'resultado_da_acao') {
@@ -442,7 +542,8 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       if (s(ev.texto).trim()) {
         // Onda 2, §8: a reescrita da conferência substitui a resposta anterior, e a anterior sai da tela.
         const substituida = typeof ev.substitui === 'number' ? ev.substitui : null
-        t.itens = [...t.itens.filter((x) => x.tipo !== 'mensagem' || x.seq !== substituida), { tipo: 'mensagem', seq: ev.seq, texto: s(ev.texto), ...(Array.isArray(ev.blocos) ? { blocos: lerBlocos(ev.blocos, s(ev.texto).length) } : {}) }]
+        const ui = lerInterface(ev.ui)
+        t.itens = [...t.itens.filter((x) => x.tipo !== 'mensagem' || x.seq !== substituida), { tipo: 'mensagem', seq: ev.seq, texto: s(ev.texto), ...(Array.isArray(ev.blocos) ? { blocos: lerBlocos(ev.blocos, s(ev.texto).length) } : {}), ...(ui ? { ui } : {}), ...(typeof ev.bloco === 'number' ? { bloco: ev.bloco } : {}) }]
         t.conferencia = null // texto novo ainda não foi conferido
         // A mensagem gravada vale no lugar do texto ao vivo do bloco que ela fechou (o `bloco` do evento; sem ele, o mais antigo aberto).
         t.parcial = semOBloco(t.parcial, ev.bloco)
@@ -453,12 +554,23 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       if (ev.tipo === 'ferramenta_propria' && !ehEtapaPropria(ev)) break
       t.itens = [...t.itens, {
         tipo: 'etapa', seq: ev.seq, id: s(ev.id), nome: s(ev.nome), texto: s(ev.rotulo) || s(ev.nome).replace(/_/g, ' '), icone: s(ev.icone) || 'dados',
-        menor: Boolean(ev.menor), fonte: (ev.fonte as string | null) ?? null, erro: false,
+        menor: Boolean(ev.menor), fonte: (ev.fonte as string | null) ?? null, erro: false, ...(ev.em ? { em: s(ev.em) } : {}), ...(s(ev.saida).trim() ? { saida: s(ev.saida).trim() } : {}),
       }]
       break
     case 'resultado':
-      if (ev.erro) t.itens = t.itens.map((x) => (x.tipo === 'etapa' && x.id === ev.usoId ? { ...x, erro: true } : x))
+      // O fim pode trazer um nome melhor (23/12: a página lida do site guardado vira "Leu /caminho").
+      t.itens = t.itens.map((x) => (x.tipo === 'etapa' && x.id === ev.usoId ? { ...x, pronta: true, ...(ev.erro ? { erro: true } : {}), ...(ev.em ? { fimEm: s(ev.em) } : {}), ...(s(ev.rotulo).trim() ? { texto: s(ev.rotulo) } : {}) } : x))
       break
+    case 'atividade':
+      t.web = aplicarAtividade(t.web, ev)
+      break
+    case 'navegar': {
+      const destino = lerDestino(ev.destino)
+      if (destino && !(t.navegacoes ?? []).some((n) => n.usoId === s(ev.usoId))) {
+        t.navegacoes = [...(t.navegacoes ?? []), { seq: ev.seq, usoId: s(ev.usoId), modo: ev.modo === 'abrir' ? 'abrir' : 'sugerir', destino }]
+      }
+      break
+    }
     case 'passo':
       t.itens = [...t.itens, { tipo: 'passo', seq: ev.seq, texto: s(ev.texto) }]
       break
@@ -474,6 +586,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
     case 'revisao':
       // revisão cancelada ou do fechamento não refez a resposta: nada de "Refiz a resposta"
       // (a de continuidade, que o gateway grava depois da resposta ao pedir a nota, também não refez nada)
+      if (ev.etapa === 'continuidade' && ev.cancelada !== true && t.continuidadeSeq === undefined) t.continuidadeSeq = ev.seq
       if (ev.cancelada === true || ev.etapa === 'fechamento' || ev.etapa === 'continuidade') break
       t.itens = [...t.itens, { tipo: 'revisao', seq: ev.seq, porOrigem: ev.motivo === 'origem' }]
       t.conferencia = null
@@ -525,7 +638,13 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       t.plano = t.plano.map((e) => (e.estado === 'feito' ? e : { ...e, estado: 'nao_feito' }))
       break
     case 'plano':
-      t.plano = ((ev.etapas as EtapaDoPlano[] | undefined) ?? []).map((e) => ({ texto: s(e.texto), estado: e.estado }))
+      t.plano = ((ev.etapas as EtapaDoPlano[] | undefined) ?? []).map((e, i) => {
+        const texto = s(e.texto)
+        const antes = t.plano[i]?.texto === texto ? t.plano[i].desde : t.plano.find((x) => x.texto === texto)?.desde
+        const desde = antes ?? (e.estado === 'fazendo' || e.estado === 'feito' ? ev.seq : undefined)
+        return { texto, estado: e.estado, ...(desde === undefined ? {} : { desde }) }
+      })
+      if (t.plano.some((e) => e.estado === 'fazendo')) t.planoAndouEm = ev.seq
       break
     case 'aprovacao':
       t.aprovacoes = [...t.aprovacoes, {
@@ -547,6 +666,7 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
         id: s(ev.id), seq: ev.seq, rotulo: s(ev.rotulo), motivo: s(ev.motivo), entrevista: Boolean(ev.entrevista),
         rodada: (ev.rodada as PerguntaNaTela['rodada']) ?? null, perguntas: (ev.perguntas as PerguntaDoCopiloto[] | undefined) ?? [],
         entendi: (ev.entendi as string[] | undefined) ?? [], respondida: null, venceEm: s(ev.venceEm) || null,
+        proposta: ev.proposta && typeof ev.proposta === 'object' ? { titulo: s((ev.proposta as Record<string, unknown>).titulo) || 'Proposta', texto: s((ev.proposta as Record<string, unknown>).texto) } : null,
       }]
       break
     case 'respondido':
@@ -567,12 +687,27 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
       t.esperaVencida = true
       break
     case 'arquivo':
-      if (!t.arquivos.some((a) => a.id === s(ev.id))) t.arquivos = [...t.arquivos, { id: s(ev.id), nome: s(ev.nome) || 'arquivo', tipo: s(ev.mime), tamanho: Number(ev.tamanho ?? 0), ...(typeof ev.versao === 'number' && Number.isInteger(ev.versao) && ev.versao > 0 ? { versao: ev.versao } : {}), ...(typeof ev.guardado === 'boolean' ? { guardado: ev.guardado } : {}) }]
+      if (!t.arquivos.some((a) => a.id === s(ev.id))) t.arquivos = [...t.arquivos, { id: s(ev.id), nome: s(ev.nome) || 'arquivo', tipo: s(ev.mime), tamanho: Number(ev.tamanho ?? 0), ...(typeof ev.versao === 'number' && Number.isInteger(ev.versao) && ev.versao > 0 ? { versao: ev.versao } : {}), ...(typeof ev.guardado === 'boolean' ? { guardado: ev.guardado } : {}), ...(typeof ev.origem === 'string' && /^I\d{1,4}$/.test(ev.origem) ? { origem: ev.origem } : {}) }]
       break
     case 'proposta':
       t.propostas = [...t.propostas, { id: s(ev.id), texto: s(ev.texto) }]
       break
+    case 'imagem': {
+      const usoId = s(ev.usoId)
+      if (!usoId) break
+      const estado = ev.estado === 'pronta' || ev.estado === 'falhou' ? ev.estado : 'criando'
+      const antes = (t.imagens ?? []).find((i) => i.usoId === usoId)
+      const nova: ImagemNaTela = {
+        usoId, id: s(ev.id) || antes?.id || '', proporcao: s(ev.proporcao) || antes?.proporcao || '1:1', estado, desde: antes?.desde ?? s(ev.em),
+        ...(s(ev.arquivoId) ? { arquivoId: s(ev.arquivoId) } : {}), ...(s(ev.motivo) ? { motivo: s(ev.motivo) } : {}),
+        ...(s(ev.corrige) || antes?.corrige ? { corrige: s(ev.corrige) || antes?.corrige } : {}),
+      }
+      t.imagens = antes ? (t.imagens ?? []).map((i) => (i.usoId === usoId ? nova : i)) : [...(t.imagens ?? []), nova]
+      break
+    }
     case 'fim_turno':
+      // A imagem que ainda estava sendo criada não chega mais: o molde encolhe para a linha de "parou".
+      if (t.imagens?.some((i) => i.estado === 'criando')) t.imagens = t.imagens.map((i) => (i.estado === 'criando' ? { ...i, estado: 'parada' } : i))
       t.fim = { motivo: s(ev.motivo), aviso: (ev.aviso as string | undefined) ?? null, ...(ev.freio === 'consultas' || ev.freio === 'tempo' ? { freio: ev.freio } : {}) }
       delete t.parcial
       t.fimEm = s(ev.em) || null
@@ -590,31 +725,42 @@ export function aplicarEvento(estado: EstadoDaConversa, ev: EventoDaTrilha): Est
 
 export const aplicarEventos = (estado: EstadoDaConversa, evs: EventoDaTrilha[]) => evs.reduce(aplicarEvento, estado)
 
-export interface MensagemDaResposta { seq: number; texto: string; blocos?: BlocoGravado[] }
+export interface MensagemDaResposta { seq: number; texto: string; blocos?: BlocoGravado[]; ui?: InterfaceGravada; bloco?: number }
 
 /**
  * A resposta do turno e a trilha antes dela. As mensagens antes de uma ferramenta são andamento
  * ("Vou olhar as campanhas") e ficam na trilha; a resposta é o que veio depois da última ferramenta.
  * Depois de uma revisão (conferência de origem), a resposta antiga sai da tela e a trilha diz que foi refeita.
  */
-export function separarResposta(t: TurnoNaTela): { trilha: ItemDaTrilha[]; resposta: MensagemDaResposta[] } {
+export function separarResposta(t: TurnoNaTela): { trilha: ItemDaTrilha[]; resposta: MensagemDaResposta[]; revisando: boolean } {
   let corte = 0
   t.itens.forEach((x, i) => { if (x.tipo === 'revisao') corte = i + 1 })
+  // Bateria de 25/12: a resposta sumia enquanto a reescrita era escrita, e voltava diferente. Até a nova chegar inteira, a
+  // anterior fica na tela (e o texto ao vivo da reescrita não aparece); ela é trocada no mesmo lugar.
+  const anterior = corte && !t.itens.slice(corte).some((x) => x.tipo === 'mensagem')
+    ? [...t.itens.slice(0, corte)].reverse().find((x): x is Extract<ItemDaTrilha, { tipo: 'mensagem' }> => x.tipo === 'mensagem')
+    : undefined
   const antesDaRevisao = t.itens.slice(0, corte).filter((x) => x.tipo !== 'mensagem')
   const itens = t.itens.slice(corte)
   let ultimaEtapa = -1
-  itens.forEach((x, i) => { if (x.tipo === 'etapa') ultimaEtapa = i })
+  // As etapas depois da revisão de continuidade (a nota que o gateway pede ao fim) não cortam a resposta.
+  const ate = t.continuidadeSeq ?? Infinity
+  itens.forEach((x, i) => { if (x.tipo === 'etapa' && x.seq < ate) ultimaEtapa = i })
   const finais = itens.slice(ultimaEtapa + 1).filter((x): x is Extract<ItemDaTrilha, { tipo: 'mensagem' }> => x.tipo === 'mensagem')
   // Depois da avaliação do arquivo (rubrica), só o que veio depois dela é a entrega: no C1 de 17/12 a resposta saiu em
   // duas, uma contando "o que mudou" e outra a entrega. As de antes vão para a trilha, como andamento.
   const depoisDaAvaliacao = t.entregaSeq === undefined ? [] : finais.filter((m) => m.seq > t.entregaSeq!)
-  const resposta = depoisDaAvaliacao.length ? depoisDaAvaliacao : finais
+  // Com o trabalho andando, a frase escrita antes de o plano avançar é andamento ("Vou olhar…"), e não a resposta.
+  const andou = t.fim ? undefined : t.planoAndouEm
+  const candidatas = depoisDaAvaliacao.length ? depoisDaAvaliacao : finais
+  const resposta = anterior ? [anterior] : andou === undefined ? candidatas : candidatas.filter((m) => m.seq > andou)
   const andamento = finais.filter((m) => !resposta.includes(m))
   const trilha = [...antesDaRevisao, ...itens.slice(0, ultimaEtapa + 1), ...andamento, ...itens.slice(ultimaEtapa + 1).filter((x) => x.tipo !== 'mensagem')]
   return {
-    // O bloco é da resposta: na trilha, a mensagem de andamento sai só com o texto.
-    trilha: trilha.map((x) => (x.tipo === 'mensagem' ? { ...x, texto: semCercas(x.texto) } : x)),
-    resposta: resposta.map((m) => ({ seq: m.seq, texto: m.texto, ...(m.blocos ? { blocos: m.blocos } : {}) })),
+    // O bloco e a interface são da resposta: na trilha, a mensagem de andamento sai só em palavras.
+    trilha: trilha.map((x) => (x.tipo === 'mensagem' ? { ...x, texto: x.ui ? textoDaInterface(semCercas(x.texto)) : semCercas(x.texto) } : x)),
+    resposta: resposta.map((m) => ({ seq: m.seq, texto: m.texto, ...(m.blocos ? { blocos: m.blocos } : {}), ...(m.ui ? { ui: m.ui } : {}), ...(m.bloco === undefined ? {} : { bloco: m.bloco }) })),
+    revisando: Boolean(anterior) && !t.fim,
   }
 }
 

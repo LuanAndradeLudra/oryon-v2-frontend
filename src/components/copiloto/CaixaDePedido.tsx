@@ -16,12 +16,17 @@
 // pronto ou com erro); enquanto algum sobe, o enviar espera. Decisão de 02/12: liberado com aviso.
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { ACEITOS, AVISO_DOS_ANEXOS, tamanhoLegivel, type AnexoNaCaixa } from './anexosNaCaixa'
+import { AnexoEmMiniatura } from './AnexoEmMiniatura'
+import { ACEITOS, AVISO_DOS_ANEXOS, type AnexoNaCaixa } from './anexosNaCaixa'
 import { cn } from '@/lib/utils'
 import { buscarDadosDaConta, filtrarTarefas, gatilhoDoTexto, primeiroEspaco, ROTULO_DA_MENCAO, type Mencao, type TarefaPronta } from './comandos'
 import { MenuC5 } from './Camada'
 import { IconeC5, type NomeDoIcone } from './IconesDoCopiloto'
 import { IconeParar } from './Marca'
+import { gravacaoDisponivel, juntarAoTexto, Microfone } from './Microfone'
+import { TextoFalado } from './TextoFalado'
+
+export const AVISO_DE_ERRO = 'O Copiloto pode errar. Confira números importantes antes de decidir.'
 
 export interface PedidoNaFila {
   id: number | string
@@ -39,7 +44,7 @@ type Opcao = { tipo: 'tarefa'; t: TarefaPronta } | { tipo: 'mencao'; m: Mencao }
 
 export function CaixaDePedido({
   texto, aoMudar, aoEnviar, aoAjustarAgora, motivoSemAjuste, aoFazerComoTarefa, aoFocar, aoParar, aoCancelarEspera, aviso, ocupado, podeParar, desligado, placeholder, fila, aoTirarDaFila, esquerda, direita,
-  mencoes = [], aoMudarMencoes, modos, aoMudarModos, paletaAbaixo, anexos = [], aoAnexar, aoTirarAnexo, doca, contexto,
+  mencoes = [], aoMudarMencoes, modos, aoMudarModos, paletaAbaixo, anexos = [], aoAnexar, aoTirarAnexo, doca, contexto, semAviso, aoTranscrever, aoAbrirVozAoVivo,
 }: {
   texto: string
   aoMudar: (t: string) => void
@@ -83,8 +88,26 @@ export function CaixaDePedido({
   doca?: ReactNode
   /** "Vendo: tela" — a tela do app que vai como contexto do pedido. */
   contexto?: { texto: string; aoTirar?: () => void } | null
+  /** Tela inicial: o aviso de que o Copiloto pode errar fica no rodapé da página, e não entre a caixa e as sugestões. */
+  semAviso?: boolean
+  /** A digitação por voz (23/12): o áudio gravado vira texto, que entra na caixa sem enviar. */
+  aoTranscrever?: (audio: Blob, opcoes?: { aoVivo?: boolean }) => Promise<string>
+  /** A transcrição ao vivo: as palavras aparecem na caixa enquanto a pessoa fala. */
+  aoAbrirVozAoVivo?: () => Promise<{ segredo: string }>
 }) {
   const campo = useRef<HTMLTextAreaElement>(null)
+  /** Falando: a caixa mostra as palavras ao vivo (só leitura) e a linha de baixo vira as ondas. */
+  const [falando, setFalando] = useState(false)
+  const antesDaVoz = useRef('')
+  const [falado, setFalado] = useState('')
+  /** O texto final chegou: a camada fica mais um instante, com as palavras passando do cinza à cor normal. */
+  const [assentando, setAssentando] = useState(false)
+  useEffect(() => {
+    if (!assentando) return
+    const t = window.setTimeout(() => setAssentando(false), 420)
+    return () => window.clearTimeout(t)
+  }, [assentando])
+  const comVoz = falando || assentando
   const idLista = useId()
   const [cursor, setCursor] = useState(0)
   const [forcada, setForcada] = useState(false)
@@ -247,12 +270,17 @@ export function CaixaDePedido({
             ))}
           </ul>
         )}
-        {(anexos.length > 0 || mencoes.length > 0 || ligados.length > 0) && (
+        {/* 26/12: o anexo aparece como miniatura já na caixa. O que não pôde ser anexado fica em linha, com o motivo. */}
+        {anexos.some((a) => a.estado !== 'erro') && (
+          <div className="c5-anexos" role="list" aria-label="Arquivos anexados">
+            {anexos.filter((a) => a.estado !== 'erro').map((a) => <AnexoEmMiniatura key={a.chave} chave={a.chave} nome={a.nome} tamanho={a.tamanho} subindo={a.estado === 'subindo'} aoTirar={() => aoTirarAnexo?.(a.chave)} />)}
+          </div>
+        )}
+        {(anexos.some((a) => a.estado === 'erro') || mencoes.length > 0 || ligados.length > 0) && (
           <div className="c5-chips">
-            {anexos.map((a) => (
-              <span key={a.chave} className={cn('c5-chip', a.estado === 'erro' && 'c5-erro')} title={a.estado === 'erro' ? a.erro : a.nome}>
-                <IconeC5 nome="anexo" />{a.nome}
-                {a.estado === 'subindo' ? <><span className="c5-prog" aria-hidden="true"><i style={{ width: '60%' }} /></span><span className="sr-only">Enviando…</span></> : a.estado === 'erro' ? ` · ${a.erro}` : ` · ${tamanhoLegivel(a.tamanho)}`}
+            {anexos.filter((a) => a.estado === 'erro').map((a) => (
+              <span key={a.chave} className="c5-chip c5-erro" title={a.erro}>
+                <IconeC5 nome="anexo" />{a.nome}{` · ${a.erro}`}
                 <button type="button" aria-label={`Tirar o anexo ${a.nome}`} onClick={() => aoTirarAnexo?.(a.chave)}><IconeC5 nome="fechar" tamanho={14} /></button>
               </span>
             ))}
@@ -273,6 +301,7 @@ export function CaixaDePedido({
         {anexos.length > 0 && <p className="c5-aviso-anexo">{AVISO_DOS_ANEXOS}</p>}
         {aviso && <p className="c5-aviso-anexo" role="status">{aviso}</p>}
         <label htmlFor="copiloto-pedido" className="sr-only">Seu pedido</label>
+        <div className={cn('c5-campo-voz', comVoz && 'c5-com-voz')}>
         <textarea
           ref={campo}
           id="copiloto-pedido"
@@ -312,13 +341,16 @@ export function CaixaDePedido({
             }
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault()
-              if (!subindo) aoEnviar()
+              if (!subindo && !falando) aoEnviar()
             }
           }}
-          placeholder={placeholder}
+          placeholder={falando ? 'Fale: as palavras aparecem aqui' : placeholder}
           disabled={desligado}
+          readOnly={falando}
         />
-        <div className="c5-linha-caixa">
+        {comVoz && <TextoFalado antes={antesDaVoz.current} falado={falado} fim={assentando} />}
+        </div>
+        <div className={cn('c5-linha-caixa', falando && 'c5-falando')}>
           <div className="c5-esq">
             {aoMudarModos && modos && (
               <>
@@ -385,6 +417,25 @@ export function CaixaDePedido({
                 Ajustar agora
               </button>
             )}
+            {aoTranscrever && !desligado && gravacaoDisponivel() && (
+              <Microfone
+                aoTranscrever={aoTranscrever}
+                aoAbrirAoVivo={aoAbrirVozAoVivo}
+                aoGravando={setFalando}
+                aoComecar={() => { antesDaVoz.current = campo.current?.value ?? texto; setFalado('') }}
+                aoParcial={(parcial) => { setFalado(parcial); aoMudar(juntarAoTexto(antesDaVoz.current, parcial)) }}
+                aoDescartar={() => aoMudar(antesDaVoz.current)}
+                aoTexto={(final) => {
+                  setFalado(final)
+                  setAssentando(true)
+                  aoMudar(juntarAoTexto(antesDaVoz.current, final))
+                  requestAnimationFrame(() => {
+                    const c = campo.current
+                    if (c) { c.focus(); c.setSelectionRange(c.value.length, c.value.length) }
+                  })
+                }}
+              />
+            )}
             {aoCancelarEspera && !temTexto && !desligado ? (
               <button type="button" className="c5-bt-sec" onClick={aoCancelarEspera} title="Cancela o que espera você: nada é feito">Cancelar</button>
             ) : mostrarParar ? (
@@ -404,7 +455,7 @@ export function CaixaDePedido({
           </div>
         </div>
       </div>
-      <p className="c5-aviso">O Copiloto pode errar. Confira números importantes antes de decidir.</p>
+      {!semAviso && <p className="c5-aviso">{AVISO_DE_ERRO}</p>}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { contraste } from '@/components/settings/sections/contrasteDoRelatorio'
+import { copilotoApi } from './api'
 import { lerDocumento } from './documentos'
 import { exportarPdf, paginar, paletaDoPapel } from './documentoPdf'
 
@@ -12,6 +13,7 @@ import { exportarPdf, paginar, paletaDoPapel } from './documentoPdf'
 const pdf = vi.hoisted(() => ({ addPage: vi.fn(), addImage: vi.fn(), setPage: vi.fn(), setFontSize: vi.fn(), text: vi.fn(), save: vi.fn() }))
 const html2canvas = vi.hoisted(() => vi.fn())
 const marca = vi.hoisted(() => ({ ler: vi.fn(), baixarLogo: vi.fn() }))
+vi.mock('@/services/agentsApi', () => ({ getAgentToken: async () => 'token-de-teste' }))
 vi.mock('jspdf', () => ({ jsPDF: vi.fn(function () { return pdf }) }))
 vi.mock('html2canvas', () => ({ default: html2canvas }))
 vi.mock('@/services/marcaDaEmpresa', async (original) => ({ ...(await original<object>()), marcaDaEmpresaApi: marca }))
@@ -113,5 +115,35 @@ describe('exportar o PDF', () => {
     expect(pdf.save).not.toHaveBeenCalled()
     expect(document.querySelector('[data-pdf]')).toBeNull()
     expect(document.body.querySelector('div[aria-hidden="true"]')).toBeNull()
+  })
+})
+
+describe('paleta e imagem no PDF', () => {
+  const comNovos = () => lerDocumento({
+    documentoId: '11111111-1111-4111-8111-111111111111', versao: 1, baseVersao: null, autor: 'copiloto', titulo: 'Site', deFora: false,
+    blocos: [
+      { id: id(1), tipo: 'paleta', titulo: 'Cores', cores: [{ hex: '#0f766e', nome: 'Verde', uso: 'Botões' }] },
+      { id: id(2), tipo: 'imagem', titulo: 'Topo', captura: id(8), legenda: 'Topo do site' },
+    ],
+  })!
+
+  it('a paleta sai com o código em texto e a imagem vai embutida (buscada antes de desenhar)', async () => {
+    vi.spyOn(copilotoApi, 'baixarCaptura').mockResolvedValue(new Blob(['x'], { type: 'image/jpeg' }))
+    let html = ''
+    html2canvas.mockImplementation(async (el: HTMLElement) => { html += el.outerHTML; return canvas(300) })
+    await exportarPdf(comNovos(), undefined, 'c1')
+    expect(copilotoApi.baixarCaptura).toHaveBeenCalledWith('c1', id(8))
+    expect(html).toContain('#0F766E')
+    expect(html).toMatch(/<img alt="Topo do site"[^>]* src="data:image\/jpeg/)
+  })
+
+  it('imagem que não vem: o PDF sai com a legenda e o aviso, sem quebrar', async () => {
+    vi.spyOn(copilotoApi, 'baixarCaptura').mockRejectedValue(new Error('404'))
+    let html = ''
+    html2canvas.mockImplementation(async (el: HTMLElement) => { html += el.outerHTML; return canvas(300) })
+    await exportarPdf(comNovos(), undefined, 'c1')
+    expect(html).toContain('Topo do site')
+    expect(html).toContain('Não consegui abrir esta imagem')
+    expect(pdf.save).toHaveBeenCalled()
   })
 })
