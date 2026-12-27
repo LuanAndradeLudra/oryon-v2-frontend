@@ -4,6 +4,7 @@ import type { PreviaDaAcao } from './api'
 import { CartaoAprovacao } from './CartaoAprovacao'
 import type { AprovacaoNaTela } from './estado'
 import { lerKit, TITULO_DO_KIT } from './KitDaMarca'
+import { revisar } from './revisarNosTestes'
 
 /** Onda 6, lote da tela: o logo do kit vem por id (`kit.depois.logo = { id, tipo, tamanho }`) e a tela o busca com o login da pessoa. */
 
@@ -17,7 +18,12 @@ const previa = (k: unknown): PreviaDaAcao => ({
   campos: [], mudancas: [], texto: null, itens: null, semVolta: false, expiraEm: null, kit: k,
 })
 const aprovacao: AprovacaoNaTela = { acaoId: 'a1', seq: 2, nome: 'preparar_kit_da_marca', entrada: {}, risco: 'medium', classe: 'comum', critica: false, contaminada: true, semOrigem: [], estado: 'aberta', automacoes: null, motivo: null }
-const cartao = (k: unknown) => render(<CartaoAprovacao a={aprovacao} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn(async () => {})} previa={{ fase: 'pronta', previas: [previa(k)], hash: 'h', atualizada: false }} />)
+/** O cartão com a folha de revisão aberta: a marca aparece nela, fora do cartão. */
+const cartao = (k: unknown) => {
+  const { unmount } = render(<CartaoAprovacao a={aprovacao} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn(async () => {})} previa={{ fase: 'pronta', previas: [previa(k)], hash: 'h', atualizada: false }} />)
+  revisar()
+  return { container: document.body, unmount }
+}
 
 /** O gateway devolvendo o logo; `corpo` e `tipo` são o que ele manda. */
 function logoNoGateway(tipo = 'image/png', status = 200) {
@@ -90,7 +96,7 @@ describe('o logo do kit, por id', () => {
     const tres = cartao(kit({ id: 'lg1', tipo: 'image/png', tamanho: 10 }))
     await new Promise((r) => setTimeout(r, 20))
     expect(tres.container.querySelector('img')).toBeNull()
-    expect(screen.getByRole('heading').textContent).toBe(TITULO_DO_KIT)
+    expect(screen.getByRole('heading', { level: 4, name: TITULO_DO_KIT })).toBeTruthy()
   })
 
   it('sem logo novo, diz isso', () => {

@@ -7,6 +7,7 @@ import { PaginasDaResposta } from './PaginaPublicada'
 import { enderecosNoTexto, lerPagina } from './paginas'
 import { lerPreviaParaAprovar } from './previas'
 import { qrDoTexto } from './qr'
+import { revisar } from './revisarNosTestes'
 
 /** 26/12: publicar uma página pela conversa — o cartão de aprovação com o Wi-Fi e o cartão "no ar" com o QR code. */
 
@@ -22,7 +23,7 @@ const previa = (pagina: unknown): PreviaDaAcao => ({
 })
 const aprovacao: AprovacaoNaTela = { acaoId: 'a1', seq: 2, nome: 'confirmar_acao', entrada: {}, risco: 'high', classe: 'comum', critica: true, contaminada: false, semOrigem: [], estado: 'aberta', automacoes: null, motivo: null }
 const decidir = vi.fn(async () => {})
-const cartao = (...paginas: unknown[]) => render(<CartaoAprovacao a={aprovacao} aoBuscarPrevia={vi.fn()} aoDecidir={decidir} previa={{ fase: 'pronta', previas: paginas.map(previa), hash: 'h1', atualizada: false }} />)
+const cartao = (...paginas: unknown[]) => { render(<CartaoAprovacao a={aprovacao} aoBuscarPrevia={vi.fn()} aoDecidir={decidir} previa={{ fase: 'pronta', previas: paginas.map(previa), hash: 'h1', atualizada: false }} />); revisar() }
 const publicar = () => screen.getByRole('button', { name: /^(Publicar|Confirmar)/ }) as HTMLButtonElement
 const digitar = (rotulo: string, value: string, i = 0) => fireEvent.change(screen.getAllByLabelText(rotulo)[i], { target: { value } })
 
@@ -36,15 +37,17 @@ afterEach(() => { vi.restoreAllMocks() })
 
 describe('publicar uma página, no cartão', () => {
   it('mostra a página como vai ficar, num iframe sem permissão nenhuma', async () => {
-    const { container } = cartao({ arquivoId: ID, nova: true, wifi: null })
-    await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull())
-    const f = container.querySelector('iframe')!
+    cartao({ arquivoId: ID, nova: true, wifi: null })
+    const f = await screen.findByTitle('Como a página vai ficar')
+    // O cartão e a folha usam a mesma leitura; a miniatura também não executa nada.
+    expect(http.get).toHaveBeenCalledTimes(1)
+    expect(screen.getByTitle('Miniatura da página').getAttribute('sandbox')).toBe('')
     expect(f.getAttribute('sandbox')).toBe('')
     expect(f.getAttribute('srcdoc')).toContain('<p>Olá</p>')
     expect(http.get).toHaveBeenCalledWith(`/paginas/do-copiloto/${ID}`)
     expect(screen.queryByLabelText('Nome da rede')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Ver a página inteira' }))
-    expect(screen.getByRole('button', { name: 'Diminuir' }).getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Ver inteira' }))
+    expect(screen.getByRole('button', { name: 'Reduzir' }).getAttribute('aria-expanded')).toBe('true')
   })
 
   it('com Wi-Fi: só publica com a rede e a senha, e guarda antes de aprovar', async () => {
@@ -53,6 +56,7 @@ describe('publicar uma página, no cartão', () => {
     decidir.mockImplementation(async () => { ordem.push('aprovar') })
     cartao({ arquivoId: ID, nova: true, wifi: 'pedir' })
     expect(publicar().disabled).toBe(true)
+    await screen.findByText('Preencha a rede e a senha do Wi-Fi para publicar.')
     digitar('Nome da rede', ' Visitantes ')
     expect(publicar().disabled).toBe(true)
     digitar('Senha do Wi-Fi', 'exemplo-1234')

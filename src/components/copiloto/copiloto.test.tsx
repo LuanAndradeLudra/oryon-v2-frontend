@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { lerBlocoSse, type EventoDaTrilha } from './api'
 import { CartaoAprovacao, ESPERA_PARA_APROVAR_MS } from './CartaoAprovacao'
+import { revisar } from './revisarNosTestes'
 import { CartaoPerguntas } from './CartaoPerguntas'
 import { conversaParaRetomar } from './acesso'
 import { aplicarEventos, estadoVazio, fontesDoTurno, separarResposta, trabalhando, type AprovacaoNaTela, type PerguntaNaTela } from './estado'
@@ -138,13 +139,14 @@ describe('cartão de aprovação', () => {
     vi.useFakeTimers()
     const aoDecidir = vi.fn(async () => undefined)
     render(<CartaoAprovacao a={aprovacao()} previa={previa} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
+    const folha = revisar()
     act(() => { vi.advanceTimersByTime(ESPERA_PARA_APROVAR_MS) })
     vi.useRealTimers()
-    expect(screen.getByText('Salvar o rascunho Retorno de dezembro')).toBeTruthy()
-    expect(screen.getByText(/Precisa da sua aprovação · risco médio/)).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Salvar o rascunho Retorno de dezembro' })).toBeTruthy()
+    expect(folha.textContent).toContain('Riscomédio')
     expect(screen.getByText('Ativos')).toBeTruthy()
     expect(screen.queryByText('Segmento id')).toBeNull()
-    expect(screen.getByText(/nada foi feito ainda/i)).toBeTruthy()
+    expect(folha.textContent).toContain('Nada é enviado.')
     fireEvent.click(screen.getByRole('button', { name: 'Aprovar' }))
     expect(aoDecidir).toHaveBeenCalledWith({ aprovar: true, previa: 'h1' })
   })
@@ -152,13 +154,13 @@ describe('cartão de aprovação', () => {
   it('recusa (o motivo vai pela caixa de pedido); o alerta da conferência de origem aparece; a crítica pede "Confirmar"', () => {
     const aoDecidir = vi.fn(async () => undefined)
     const { unmount } = render(<CartaoAprovacao a={aprovacao({ semOrigem: [{ tipo: 'data', bruto: '20/12', trecho: '' }] })} previa={previa} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
+    revisar()
     expect(screen.getByText(/Não achei de onde veio “20\/12”/)).toBeTruthy()
-    expect(screen.getByText('Ou diga na caixa o que fazer de diferente.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Recusar' }))
     expect(aoDecidir).toHaveBeenCalledWith({ aprovar: false })
     unmount()
     render(<CartaoAprovacao a={aprovacao({ nome: 'confirmar_acao', critica: true, risco: 'critical' })} previa={previa} aoBuscarPrevia={vi.fn()} aoDecidir={aoDecidir} />)
-    expect(screen.getByText(/Ação crítica · precisa da sua confirmação/)).toBeTruthy()
+    expect(revisar().textContent).toContain('Riscocrítico')
     expect(screen.getByRole('button', { name: 'Confirmar' })).toBeTruthy()
   })
 

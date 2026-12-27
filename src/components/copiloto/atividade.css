@@ -34,16 +34,41 @@
 .c5-atv-mais { margin-top:4px; font-size:13px; }
 .c5-atv-barra { height:3px; margin:4px 0 10px; border-radius:3px; background:var(--hover); overflow:hidden; }
 .c5-atv-barra i { display:block; height:100%; background:var(--tx2); transform-origin:left; transition:transform 1s linear; }
-.c5-fotos { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-start; }
-.c5-foto { flex:1 1 200px; max-width:100%; aspect-ratio:16/10; display:grid; place-items:center; border:1px solid var(--borda2); border-radius:var(--r-md); background:var(--hover); overflow:hidden; color:var(--tx3); }
-.c5-foto-cel { flex:0 0 84px; aspect-ratio:390/700; }
+.c5-faixa-prints { display:flex; gap:8px; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x proximity; padding-bottom:4px; }
+.c5-foto { flex:0 0 auto; height:124px; aspect-ratio:16/10; display:grid; place-items:center; padding:0; border:1px solid var(--borda2); border-radius:var(--r-lg); background:var(--hover); overflow:hidden; color:var(--tx3); scroll-snap-align:start; transition:border-color var(--dur-1) ease; }
+.c5-foto-cel { aspect-ratio:390/700; }
+.c5-faixa-prints > button { cursor:zoom-in; }
 .c5-foto img { width:100%; height:100%; object-fit:cover; object-position:top; display:block; animation:c5-foto .35s ease both; }
+
+/* Os prints em tela cheia (VisorDePrints.tsx). Escuro nos dois temas: a imagem é que conta. */
+.c5-camada .c5-modal.c5-visor { inset:0; width:100%; height:100%; max-height:none; transform:none; border:0; border-radius:0; background:#060808; color:#ECEFEF; animation:c5-visor var(--dur-3) var(--saida) both; }
+.c5-camada .c5-modal.c5-visor.c5-saindo { animation:c5-visor-sai var(--dur-2) ease both; }
+.c5-visor-cab { flex-shrink:0; display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; padding:max(8px, env(safe-area-inset-top, 0px)) 8px 8px; text-align:center; }
+.c5-visor-cab b { display:block; font-size:15px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .c5-visor-cab small { display:block; font-size:13px; color:#A9B4B4; }
+.c5-visor .c5-icbt { width:44px; height:44px; border-radius:50%; color:#ECEFEF; } .c5-visor .c5-icbt:hover, .c5-visor .c5-icbt[aria-pressed="true"] { background:#1C2121; color:#fff; }
+.c5-visor-meio { position:relative; flex:1; min-height:0; }
+.c5-visor-trilho { height:100%; display:flex; overflow-x:auto; scroll-snap-type:x mandatory; overscroll-behavior:contain; scrollbar-width:none; } .c5-visor-trilho::-webkit-scrollbar { display:none; }
+.c5-visor-trilho.c5-travado { overflow:hidden; }
+.c5-visor-quadro { flex:0 0 100%; min-width:0; height:100%; padding:0 12px; display:grid; place-items:center; grid-template:minmax(0,1fr) / minmax(0,1fr); scroll-snap-align:center; scroll-snap-stop:always; touch-action:manipulation; cursor:zoom-in; color:#A9B4B4; }
+.c5-visor-quadro img { max-width:100%; max-height:100%; object-fit:contain; border-radius:var(--r-md); animation:c5-foto .25s ease both; user-select:none; }
+.c5-visor-quadro.c5-ampliado { display:block; overflow:auto; overscroll-behavior:contain; touch-action:pan-x pan-y; cursor:zoom-out; }
+.c5-visor-quadro.c5-ampliado img { width:245%; max-width:none; max-height:none; } .c5-visor-quadro.c5-visor-cel.c5-ampliado img { width:min(100%, 780px); margin:0 auto; display:block; }
+.c5-visor-seta { position:absolute; top:50%; width:44px; height:44px; margin-top:-22px; border-radius:50%; display:none; place-items:center; background:rgba(28,33,33,.9); color:#ECEFEF; }
+.c5-visor-antes { left:16px; } .c5-visor-antes .c5-ic { transform:rotate(90deg); } .c5-visor-depois { right:16px; } .c5-visor-depois .c5-ic { transform:rotate(-90deg); }
+@media (hover:hover) and (pointer:fine) { .c5-visor-seta { display:grid; } }
+.c5-visor-minis { flex-shrink:0; display:flex; gap:8px; overflow-x:auto; padding:12px 16px max(16px, env(safe-area-inset-bottom, 0px)); scrollbar-width:none; } .c5-visor-minis::-webkit-scrollbar { display:none; }
+.c5-visor-minis::before, .c5-visor-minis::after { content:""; margin:auto; }
+.c5-visor-minis button { flex:0 0 auto; width:52px; height:52px; padding:0; border-radius:10px; overflow:hidden; background:#1C2121; opacity:.5; transition:opacity var(--dur-1) ease; }
+.c5-visor-minis button:hover { opacity:.8; } .c5-visor-minis button[aria-current] { opacity:1; box-shadow:0 0 0 2px #060808, 0 0 0 4px #ECEFEF; }
+.c5-visor-minis img { width:100%; height:100%; object-fit:cover; object-position:top; display:block; }
+@keyframes c5-visor { from { opacity:0; transform:scale(.97); } to { opacity:1; transform:none; } }
+@keyframes c5-visor-sai { from { opacity:1; } to { opacity:0; } }
 .c5-atv-cores { display:flex; flex-wrap:wrap; gap:6px; }
 .c5-atv-cores i { width:26px; height:26px; border-radius:var(--r-sm); border:1px solid var(--borda2); }
 @keyframes c5-atv { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
 @keyframes c5-foto { from { opacity:0; } to { opacity:1; } }
 @media (prefers-reduced-motion: reduce) {
-  .c5-sites .c5-site, .c5-atv, .c5-buscas li, .c5-pags li, .c5-foto img { animation:none; }
+  .c5-sites .c5-site, .c5-atv, .c5-buscas li, .c5-pags li, .c5-foto img, .c5-visor-quadro img { animation:none; }
   .c5-atv-barra i { transition:none; }
 }
 @media (pointer: coarse) { .c5-pag, .c5-fontes-web { min-height:44px; } }

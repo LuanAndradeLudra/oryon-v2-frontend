@@ -10,6 +10,7 @@ import { baixarBlob } from './arquivosGerados'
 import { avisar } from './avisos'
 import { IconeC5 } from './IconesDoCopiloto'
 import { enderecosNoTexto, lerPagina, paginasApi, type PaginaNoAr, type Wifi } from './paginas'
+import { usePaginaPronta, type PaginaPronta } from './paginaPronta'
 import { desenhoDoQr, imagemDoQr, qrDoTexto } from './qr'
 
 /** O que a pessoa digitou, por arquivo; fica no cartão e vai ao servidor só ao aprovar. */
@@ -17,26 +18,28 @@ export interface WifiDoCartao {
   valores: Readonly<Record<string, Wifi>>
   aoMudar: (arquivoId: string, w: Wifi) => void
   travado: boolean
-  /** A página apareceu no cartão: só então ela pode ser aprovada. */
+  /** A primeira página da aprovação, que começou a abrir com o cartão. */
+  pagina?: PaginaPronta & { arquivoId: string | null }
+  /** A página apareceu na folha: só então ela pode ser aprovada. */
   aoVer: (arquivoId: string) => void
 }
 
-function ComoVaiFicar({ arquivoId, aoVer }: { arquivoId: string; aoVer?: (arquivoId: string) => void }) {
-  const [html, setHtml] = useState<string | null>(null)
-  const [erro, setErro] = useState(false)
+/** A página em miniatura, no cartão curto: um desenho, sem foco nem toque. */
+export const MiniaturaDaPagina = ({ html }: { html: string }) => (
+  <span className="c5-pagina-mini" aria-hidden="true"><iframe title="Miniatura da página" sandbox="" tabIndex={-1} srcDoc={html} /></span>
+)
+
+function ComoVaiFicar({ arquivoId, pronta, aoVer }: { arquivoId: string; pronta?: WifiDoCartao['pagina']; aoVer?: (arquivoId: string) => void }) {
+  const dada = pronta?.arquivoId === arquivoId ? pronta : null
+  const propria = usePaginaPronta(dada ? null : arquivoId)
+  const { html, erro, tentar } = dada ?? propria
   const [inteira, setInteira] = useState(false)
-  const [vez, setVez] = useState(0)
-  useEffect(() => {
-    let vale = true
-    paginasApi.previa(arquivoId).then((h) => { if (vale) setHtml(h) }, () => { if (vale) setErro(true) })
-    return () => { vale = false }
-  }, [arquivoId, vez])
   useEffect(() => { if (html !== null) aoVer?.(arquivoId) }, [aoVer, arquivoId, html])
-  if (erro) return <div className="c5-sem-previa"><span>Não consegui mostrar a página agora.</span><button type="button" className="c5-bt-sec" onClick={() => { setErro(false); setVez((x) => x + 1) }}>Tentar de novo</button></div>
+  if (erro) return <div className="c5-sem-previa"><span>Não consegui mostrar a página agora.</span><button type="button" className="c5-bt-sec" onClick={tentar}>Tentar de novo</button></div>
   return (
     <div className={cn('c5-pagina-previa', inteira && 'c5-inteira')} aria-busy={html === null}>
-      {html !== null && <iframe title="Como a página vai ficar" sandbox="" tabIndex={inteira ? 0 : -1} srcDoc={html} />}
-      <button type="button" className="c5-lnk" disabled={html === null} aria-expanded={inteira} onClick={() => setInteira((x) => !x)}>{html === null ? 'Abrindo a página…' : inteira ? 'Diminuir' : 'Ver a página inteira'}</button>
+      {html === null ? <div className="c5-pagina-vem" role="status">Abrindo a página…</div> : <iframe title="Como a página vai ficar" sandbox="" tabIndex={inteira ? 0 : -1} srcDoc={html} />}
+      {html !== null && <button type="button" className="c5-ampliar" aria-expanded={inteira} onClick={() => setInteira((x) => !x)}>{inteira ? 'Reduzir' : 'Ver inteira'}</button>}
     </div>
   )
 }
@@ -47,6 +50,7 @@ function CamposDoWifi({ arquivoId, wifi }: { arquivoId: string; wifi: WifiDoCart
   const w = wifi.valores[arquivoId] ?? { rede: '', senha: '' }
   return (
     <div className="c5-wifi" role="group" aria-label="Wi-Fi que a página entrega">
+      <h4>Falta preencher</h4>
       <label htmlFor={`${id}r`}>Nome da rede</label>
       <input id={`${id}r`} type="text" value={w.rede} maxLength={64} disabled={wifi.travado} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(e) => wifi.aoMudar(arquivoId, { ...w, rede: e.target.value })} />
       <label htmlFor={`${id}s`}>Senha do Wi-Fi</label>
@@ -65,7 +69,7 @@ export function PaginaNaPrevia({ pagina, wifi }: { pagina: unknown; wifi?: WifiD
   if (!p) return null
   return (
     <>
-      <ComoVaiFicar arquivoId={p.arquivoId} aoVer={wifi?.aoVer} />
+      <ComoVaiFicar arquivoId={p.arquivoId} pronta={wifi?.pagina} aoVer={wifi?.aoVer} />
       {p.wifi === 'pedir' && wifi && <CamposDoWifi arquivoId={p.arquivoId} wifi={wifi} />}
     </>
   )

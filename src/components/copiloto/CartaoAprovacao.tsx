@@ -1,20 +1,22 @@
-// ─── Cartão de decisão: aprovação (visual v5) ────────────────────────────────
+// ─── A decisão sobre uma ação do Copiloto (visual v5; duas etapas desde 27/12) ─
 //
-// A mudança que o Copiloto quer fazer e que precisa da pessoa. Linha de cima com a marca âmbar e
-// "Precisa da sua aprovação" (crítica: "Ação crítica · precisa da sua confirmação"); depois, a prévia que
-// o servidor montou: título, efeito, alvo, campos, antes e depois e o texto inteiro, de todas as ações.
-// Sem a prévia completa não há botão de aprovar; aprovar manda o hash do que está à vista (previas.ts).
-// Alertas quando li mensagens de clientes ou um dado não tem origem. Decidida, vira uma linha.
-// Fica encaixada no topo da caixa de pedido enquanto espera (a Conversa decide onde mostrar).
+// Na caixa de pedido, um cartão curto: o que é, a consequência numa frase e dois botões. A mudança simples mostra tudo
+// ali mesmo (o antes e o depois) e se aprova num toque (`cabeNoCartao`). O que publica, envia, custa ou não tem volta
+// abre a folha de revisão, com a prévia que o servidor montou, inteira, e o botão que diz o que faz.
+// Sem a prévia completa não há botão de aprovar; aprovar manda o hash do que está à vista (previas.ts), e o botão da
+// folha só vale depois de ela estar aberta com aquela prévia. Decidida, vira uma linha.
 
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { cn } from '@/lib/utils'
 import type { DecisaoDaPessoa, PreviaDaAcao } from './api'
 import { acoesRegistradas, camposLegiveis, oQueLiDeFora, RISCO_EM_PORTUGUES, tituloDaAprovacao, tituloDoRegistro, type AprovacaoNaTela, type ResultadoDoItem } from './estado'
-import { IconeC5 } from './IconesDoCopiloto'
-import { Marca } from './Marca'
+import { cabeEmLinhas, ehMensagem } from './formaDaPrevia'
+import { FolhaDeRevisao } from './FolhaDeRevisao'
+import { IconeC5, type NomeDoIcone } from './IconesDoCopiloto'
 import { lerKit, TITULO_DO_KIT } from './KitDaMarca'
-import { AutomacoesDaAcao, automacoesPedemCuidado, DetalhesDaPrevia, ListaDePrevias, Valor } from './Previa'
+import { MiniaturaDaPagina } from './PaginaPublicada'
+import { usePaginaPronta } from './paginaPronta'
+import { AutomacoesDaAcao, automacoesPedemCuidado, DetalhesDaPrevia, LinhasDaPrevia, ListaDePrevias, Valor } from './Previa'
 import { AndamentoDoPlano, PlanoParaAprovar, PreviaDoDesfazerNaTela, type ListaVista } from './PlanoDeMudanca'
 import { guardarRefDoPlano, lerPreviaDoDesfazer, lerRefDoPlano, motivoDoMesmoAssim, MOTIVO_DO_PLANO_MUDOU, refGuardadaDoPlano, type RefDoPlano } from './planos'
 import { lerPagina, paginasApi, pedemWifi, wifiCompleto, type Wifi } from './paginas'
@@ -63,23 +65,50 @@ function AlertaDeOrigem({ a }: { a: AprovacaoNaTela }) {
 export const ESPERA_PARA_APROVAR_MS = 800
 
 /**
- * Arma o botão de aprovar a cada prévia nova (`chave`): leva a caixa da decisão ao topo, com o título à
- * vista, põe o foco no cartão quando ele estava na decisão (ou perdido na página) e só libera o botão
- * depois da espera.
+ * Arma o botão de aprovar a cada prévia nova (`chave`): leva o que rola (a caixa da decisão ou o corpo da folha) ao
+ * topo, põe o foco nele quando o foco já estava ali (ou perdido na página) e só libera o botão depois da espera.
  */
-function useBotaoArmado(chave: string | null, cartao: RefObject<HTMLElement | null>): boolean {
+function useBotaoArmado(chave: string | null, onde: RefObject<HTMLElement | null>): boolean {
   const [armado, setArmado] = useState<string | null>(null)
   useEffect(() => {
     if (chave === null) return
-    const el = cartao.current
-    const doca = el?.closest('.c5-doca')
-    if (doca) doca.scrollTop = 0
+    const el = onde.current
+    const area = el?.closest('.c5-doca, .c5-rev') ?? null
+    const rola = area?.classList.contains('c5-rev') ? el : area
+    if (rola) rola.scrollTop = 0
     const foco = document.activeElement
-    if (el && (!foco || foco === document.body || doca?.contains(foco))) el.focus({ preventScroll: true })
+    if (el && (!foco || foco === document.body || area?.contains(foco))) el.focus({ preventScroll: true })
     const espera = window.setTimeout(() => setArmado(chave), ESPERA_PARA_APROVAR_MS)
     return () => window.clearTimeout(espera)
-  }, [chave, cartao])
+  }, [chave, onde])
   return chave !== null && armado === chave
+}
+
+/** Como a tela chama a ação: o título da folha, os botões e o ícone do cartão. */
+function jeitoDaAcao(a: AprovacaoNaTela, previas: PreviaDaAcao[]): { folha: string; revisar: string; botao: string; icone: NomeDoIcone } {
+  const base = tituloDaAprovacao(a).botao
+  const p = previas[0]
+  if (previas.length > 1) return { folha: `Revisar ${previas.length} ações`, revisar: `Revisar as ${previas.length}`, botao: `${base} as ${previas.length}`, icone: 'plano' }
+  if (lerPagina(p?.pagina)) return { folha: 'Revisar a página', revisar: 'Revisar e publicar', botao: 'Publicar', icone: 'relatorio' }
+  if (p && ehMensagem(p)) {
+    if (/agend/i.test(p.titulo)) return { folha: 'Revisar o agendamento', revisar: 'Revisar e agendar', botao: 'Agendar', icone: 'campanha' }
+    return { folha: 'Revisar o envio', revisar: 'Revisar e enviar', botao: p.itens && p.itens.total > 1 ? `Enviar para ${p.itens.total.toLocaleString('pt-BR')}` : 'Enviar', icone: 'campanha' }
+  }
+  return { folha: 'Revisar a ação', revisar: `Revisar e ${base.toLowerCase()}`, botao: base, icone: 'config' }
+}
+
+/**
+ * A mudança simples se aprova no próprio cartão: uma ação só, de risco baixo ou médio, com volta, sem nada que peça
+ * atenção e com tudo o que a aprovação cobre visível em poucas linhas. Na dúvida, abre a folha.
+ */
+function cabeNoCartao(a: AprovacaoNaTela, previa: EstadoDaPrevia, plano: RefDoPlano | null): boolean {
+  if (previa.fase !== 'pronta' || previa.previas.length !== 1) return false
+  const p = previa.previas[0]
+  const calmas = (x: PreviaDaAcao['automacoes']) => !x || (x.conferidas && !x.disparadas.length)
+  return !a.critica && (a.risco === 'low' || a.risco === 'medium') && a.classe === 'comum'
+    && !a.contaminada && !a.semOrigem.length && !a.motivo && !a.devolvida && !plano && p.desfazer === undefined
+    && !ehMensagem(p) && !p.semVolta && !p.texto && !p.itens && !p.kit && !p.pagina && !p.regras?.length && calmas(p.automacoes) && calmas(p.automacoes === undefined ? a.automacoes : null)
+    && cabeEmLinhas(p)
 }
 
 /**
@@ -168,8 +197,10 @@ function Decidida({ a, previa, aoPedir, desfazerBloqueado }: { a: AprovacaoNaTel
   )
 }
 
-export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDecidir, aoPedir, desfazerBloqueado, leuDeFora }: {
+export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDecidir, aoPedir, desfazerBloqueado, leuDeFora, erro }: {
   a: AprovacaoNaTela
+  /** O que deu errado ao decidir: a folha cobre a conversa, onde o erro aparece. */
+  erro?: string | null
   /** O que foi lido de fora nesta conversa (web, clientes, anexo, conversas). */
   leuDeFora?: readonly string[]
   /** Sem ela (ainda não chegou), o cartão espera. */
@@ -187,9 +218,15 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
   const [wifi, setWifi] = useState<Record<string, Wifi>>({})
   const [wifiFalhou, setWifiFalhou] = useState(false)
   const [paginasVistas, setPaginasVistas] = useState<ReadonlySet<string>>(new Set())
+  const [revisando, setRevisando] = useState(false)
   const cartao = useRef<HTMLElement>(null)
+  const corpo = useRef<HTMLDivElement>(null)
   const agora = useAgora()
-  const armado = useBotaoArmado(previa.fase === 'pronta' ? `${a.acaoId} ${previa.hash}` : null, cartao)
+  const chave = previa.fase === 'pronta' ? `${a.acaoId} ${previa.hash}` : null
+  const armadoNoCartao = useBotaoArmado(chave, cartao)
+  const armadoNaFolha = useBotaoArmado(revisando ? chave : null, corpo)
+  // A página começa a abrir com o cartão: a miniatura mostra qual é, e a folha já a encontra pronta.
+  const pagina = usePaginaPronta(a.estado === 'aberta' && previa.fase === 'pronta' ? lerPagina(previa.previas[0]?.pagina)?.arquivoId ?? null : null)
   const plano = refDoPlano(a, previa.fase === 'pronta' || previa.fase === 'incompleta' ? previa.previas : [])
   const planoGuardar = plano?.id
   useEffect(() => { if (plano && a.estado === 'aberta') guardarRefDoPlano(a.acaoId, plano) }, [a.acaoId, a.estado, planoGuardar]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -212,7 +249,7 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
     }
     await decidir('principal', { aprovar: true, previa: hash })
   }
-  const doWifi = { valores: wifi, aoMudar: (id: string, w: Wifi) => { setWifiFalhou(false); setWifi((x) => ({ ...x, [id]: w })) }, travado: enviando !== null, aoVer: (id: string) => setPaginasVistas((x) => (x.has(id) ? x : new Set([...x, id]))) }
+  const doWifi = { valores: wifi, aoMudar: (id: string, w: Wifi) => { setWifiFalhou(false); setWifi((x) => ({ ...x, [id]: w })) }, travado: enviando !== null, pagina, aoVer: (id: string) => setPaginasVistas((x) => (x.has(id) ? x : new Set([...x, id]))) }
   // O botão some ao carregar de novo: o foco fica no cartão, e não perdido na página.
   const buscarDeNovo = () => { cartao.current?.focus(); aoBuscarPrevia() }
   const previas = previa.fase === 'pronta' || previa.fase === 'incompleta' ? previa.previas : []
@@ -231,43 +268,73 @@ export function CartaoAprovacao({ a, previa = CARREGANDO, aoBuscarPrevia, aoDeci
   const problema = impedimento(previa) ?? (semListaDoPlano && previa.fase === 'pronta' ? SEM_PREVIA.semLista : null)
   // Onda 3, §2.8: o prazo da espera manda; o da prévia (que o gateway renova) só vale no gateway de antes.
   const espera = a.venceEm ? textoDaEspera(a.venceEm, agora) : null
-  const risco = a.risco && a.risco !== 'low' ? ` · risco ${RISCO_EM_PORTUGUES[a.risco] ?? a.risco}` : ''
   // A prévia é mais nova que o evento: só sem ela (conversa antiga, ou ainda carregando) valem as do evento.
   const automacoesDoEvento = previas.some((p) => p.automacoes !== undefined) ? null : a.automacoes
+  const jeito = jeitoDaAcao(a, previas)
+  const direta = cabeNoCartao(a, previa, plano)
+  const nomeDaDecisao = `${a.critica ? 'Confirmação' : 'Aprovação'}: ${titulo}`
+  const verbo = a.critica ? 'confirmar' : 'aprovar'
+  const semVolta = previas.filter((p) => p.semVolta).length
+  const carregando = enviando === 'principal' && 'c5-carregando'
+  const prepararDeNovo = (motivo: string) => <button type="button" className={cn('c5-bt-pri', carregando)} disabled={Boolean(enviando)} onClick={() => void decidir('principal', { aprovar: false, motivo })}>Preparar de novo</button>
+  /** O que falta para o botão valer; sem falta, o que vai acontecer. */
+  const falta = previa.fase !== 'pronta' ? 'Atualizando os detalhes…' : faltaVer ? 'Dá para publicar assim que a página aparecer aqui.' : faltaWifi ? 'Preencha a rede e a senha do Wi-Fi para publicar.' : null
   return (
-    <section ref={cartao} tabIndex={-1} aria-label={`${a.critica ? 'Confirmação' : 'Aprovação'}: ${titulo}`} aria-busy={previa.fase === 'carregando'} className={cn('c5-decisao c5-com-previa', a.critica && 'c5-critica')}>
-      <div>
-        <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>{a.critica ? 'Ação crítica · precisa da sua confirmação' : 'Precisa da sua aprovação'}{risco}</span>{espera && <span className="c5-passo">{espera}</span>}</div>
-        <h4><bdi>{titulo}</bdi></h4>
-        {!varias && previas[0] && <p className="c5-efeito"><bdi>{previas[0].efeito}</bdi></p>}
-        <p className="c5-nada-feito">Nada foi feito ainda.{!espera && prazo !== null && ` Vale até ${hora(prazo)}.`}</p>
-      </div>
-      {a.devolvida && <Alerta>{a.devolvida}</Alerta>}
-      <p role="status" className="sr-only">{previa.fase === 'carregando' ? 'Buscando os detalhes da ação' : previa.fase === 'pronta' ? 'Detalhes da ação prontos para conferir' : ''}</p>
-      {previa.fase === 'carregando' && <Esqueleto />}
-      {previa.fase === 'pronta' && <AvisoDaReleitura p={previa} verbo={a.critica ? 'confirmar' : 'aprovar'} />}
-      {varias ? <ListaDePrevias previas={previas} wifi={doWifi} /> : previas[0] && <DetalhesDaPrevia p={previas[0]} wifi={doWifi} />}
-      {wifiFalhou && <p role="alert" className="c5-sem-previa">Não consegui guardar a senha do Wi-Fi. Nada foi publicado. Tente de novo.</p>}
-      {plano?.acao === 'executar' && executaPlano && <PlanoParaAprovar id={plano.id} versaoDaPrevia={plano.versao} aoVer={setLista} />}
-      {desfazDoPlano && plano && <PreviaDoDesfazerNaTela d={desfazDoPlano} aoPreparar={(chaves) => void decidir('principal', { aprovar: false, motivo: motivoDoMesmoAssim(plano.id, chaves) })} />}
-      <AutomacoesDaAcao automacoes={automacoesDoEvento} />
-      {a.motivo === 'automacao' && <Alerta>Pedimos você porque isto dispara uma automação que fala com o paciente.</Alerta>}
-      {problema && <p role="alert" className="c5-sem-previa">{problema}</p>}
-      {a.contaminada && <AlertaDeClientes leu={leuDeFora} />}
-      <AlertaDeOrigem a={a} />
-      <details className="c5-tecnico">
-        <summary>Ver os dados técnicos</summary>
-        <pre>{JSON.stringify(a.entrada, null, 2)}</pre>
-      </details>
-      <div className="c5-acoes-d">
-        {previa.fase === 'pronta' && !semListaDoPlano && lista !== 'mudou' && <button type="button" className={cn('c5-bt-pri', enviando === 'principal' && 'c5-carregando')} disabled={Boolean(enviando) || !armado || listaNaoVale || faltaWifi || faltaVer} onClick={() => void aprovar(previa.hash)}>{varias ? `${padrao.botao} as ${previas.length}` : lerPagina(previas[0]?.pagina) ? 'Publicar' : padrao.botao}</button>}
-        {previa.fase === 'pronta' && executaPlano && (semListaDoPlano || lista === 'mudou') && <button type="button" className={cn('c5-bt-pri', enviando === 'principal' && 'c5-carregando')} disabled={Boolean(enviando)} onClick={() => void decidir('principal', { aprovar: false, motivo: lista === 'mudou' ? MOTIVO_DO_PLANO_MUDOU : PREPARAR_DE_NOVO })}>Preparar de novo</button>}
-        {previa.fase === 'incompleta' && <button type="button" className={cn('c5-bt-pri', enviando === 'principal' && 'c5-carregando')} disabled={Boolean(enviando)} onClick={() => void decidir('principal', { aprovar: false, motivo: PREPARAR_DE_NOVO })}>Preparar de novo</button>}
-        {previa.fase === 'erro' && <button type="button" className="c5-bt-pri" disabled={Boolean(enviando)} onClick={buscarDeNovo}>Tentar de novo</button>}
-        <button type="button" className="c5-bt-sec" disabled={Boolean(enviando)} onClick={() => void decidir('recusar', { aprovar: false })}>Recusar</button>
-        <span className="c5-rodape-d">{faltaVer ? 'Dá para publicar assim que a página aparecer aqui.' : faltaWifi ? 'Preencha a rede e a senha do Wi-Fi para publicar.' : 'Ou diga na caixa o que fazer de diferente.'}</span>
-      </div>
-    </section>
+    <>
+      <section ref={cartao} tabIndex={-1} aria-label={nomeDaDecisao} aria-busy={previa.fase === 'carregando'} className="c5-decisao c5-com-previa c5-curta">
+        <TopoDoCartao icone={jeito.icone} mini={pagina.html !== null && <MiniaturaDaPagina html={pagina.html} />} titulo={titulo}>
+          {varias ? <span><bdi>{previas[0].titulo}</bdi>{` e mais ${previas.length - 1}`}</span> : previas[0] && <span><bdi>{previas[0].efeito}</bdi></span>}
+          {espera ? <small>{espera}</small> : prazo !== null && <small>Vale até {hora(prazo)}</small>}
+        </TopoDoCartao>
+        <p role="status" className="sr-only">{previa.fase === 'carregando' ? 'Buscando os detalhes da ação' : previa.fase === 'pronta' ? 'Detalhes da ação prontos para conferir' : ''}</p>
+        {previa.fase === 'carregando' && <Esqueleto />}
+        {a.devolvida && <Alerta>{a.devolvida}</Alerta>}
+        {direta && previa.fase === 'pronta' && <><AvisoDaReleitura p={previa} verbo={verbo} /><LinhasDaPrevia p={previas[0]} /></>}
+        {problema && <p role="alert" className="c5-sem-previa">{problema}</p>}
+        <div className="c5-par">
+          <button type="button" className="c5-bt-sec" disabled={Boolean(enviando)} onClick={() => void decidir('recusar', { aprovar: false })}>Recusar</button>
+          {previa.fase === 'erro' ? <button type="button" className="c5-bt-pri" disabled={Boolean(enviando)} onClick={buscarDeNovo}>Tentar de novo</button>
+            : previa.fase === 'incompleta' || (previa.fase === 'pronta' && semListaDoPlano) ? prepararDeNovo(PREPARAR_DE_NOVO)
+              : direta && previa.fase === 'pronta' ? <button type="button" className={cn('c5-bt-pri', carregando)} disabled={Boolean(enviando) || !armadoNoCartao} onClick={() => void aprovar(previa.hash)}>{jeito.botao}</button>
+                : <button type="button" className="c5-bt-pri" aria-haspopup="dialog" disabled={Boolean(enviando) || previa.fase !== 'pronta'} onClick={() => { setLista('carregando'); setRevisando(true) }}>{previa.fase === 'pronta' ? jeito.revisar : 'Revisar'}</button>}
+        </div>
+      </section>
+      <FolhaDeRevisao aberta={revisando && !direta && !problema} titulo={jeito.folha} rotulo={`${jeito.folha}: ${titulo}`} aoFechar={() => setRevisando(false)} corpo={corpo} pe={(
+        <>
+          {wifiFalhou ? <p role="alert" className="c5-falta">Não consegui guardar a senha do Wi-Fi. Nada foi publicado. Tente de novo.</p>
+            : erro && !enviando ? <p role="alert" className="c5-falta">{erro}</p>
+              : falta ? <p className="c5-falta">{falta}</p>
+                : <p>{semVolta > 0 && <b>{semVolta === previas.length ? 'Não dá para desfazer depois.' : `${semVolta} ${semVolta === 1 ? 'não tem' : 'não têm'} como desfazer.`} </b>}{!varias && previas[0] && <bdi>{previas[0].efeito}</bdi>}{lerPagina(previas[0]?.pagina) && !varias && ' Você pode pausar quando quiser.'}</p>}
+          {previa.fase === 'pronta' && executaPlano && lista === 'mudou' ? prepararDeNovo(MOTIVO_DO_PLANO_MUDOU)
+            : <button type="button" className={cn('c5-bt-pri', carregando)} disabled={previa.fase !== 'pronta' || Boolean(enviando) || !armadoNaFolha || listaNaoVale || faltaWifi || faltaVer} onClick={() => { if (previa.fase === 'pronta') void aprovar(previa.hash) }}>{jeito.botao}</button>}
+        </>
+      )}>
+        {previa.fase === 'carregando' && <Esqueleto />}
+        {a.devolvida && <Alerta>{a.devolvida}</Alerta>}
+        {previa.fase === 'pronta' && <AvisoDaReleitura p={previa} verbo={verbo} />}
+        {a.motivo === 'automacao' && <Alerta>Pedimos você porque isto dispara uma automação que fala com o paciente.</Alerta>}
+        {a.contaminada && <AlertaDeClientes leu={leuDeFora} />}
+        <AlertaDeOrigem a={a} />
+        {varias ? <ListaDePrevias previas={previas} wifi={doWifi} /> : previas[0] && <DetalhesDaPrevia p={previas[0]} wifi={doWifi} naFolha={{ risco: a.risco && a.risco !== 'low' ? RISCO_EM_PORTUGUES[a.risco] ?? a.risco : null, titulo }} />}
+        {plano?.acao === 'executar' && executaPlano && <PlanoParaAprovar id={plano.id} versaoDaPrevia={plano.versao} aoVer={setLista} />}
+        {desfazDoPlano && plano && <PreviaDoDesfazerNaTela d={desfazDoPlano} aoPreparar={(chaves) => void decidir('principal', { aprovar: false, motivo: motivoDoMesmoAssim(plano.id, chaves) })} />}
+        <AutomacoesDaAcao automacoes={automacoesDoEvento} />
+        <details className="c5-tecnico">
+          <summary>Ver detalhes técnicos</summary>
+          <pre>{JSON.stringify(a.entrada, null, 2)}</pre>
+        </details>
+      </FolhaDeRevisao>
+    </>
+  )
+}
+
+/** O alto do cartão curto: a miniatura (ou o ícone), o que é e a consequência. */
+function TopoDoCartao({ icone, mini, titulo, children }: { icone: NomeDoIcone; mini?: ReactNode; titulo: string; children?: ReactNode }) {
+  return (
+    <div className="c5-curta-topo">
+      {mini || <span className="c5-curta-ic" aria-hidden="true"><IconeC5 nome={icone} tamanho={20} /></span>}
+      <div><h4><bdi>{titulo}</bdi></h4>{children}</div>
+    </div>
   )
 }
 
@@ -313,8 +380,10 @@ export function RevisaoEmLote({ abertas, previas, escolhas, aoEscolher, aoBuscar
   aoEnviar?: (enviando: boolean) => void
 }) {
   const [enviando, setEnviando] = useState(false)
+  const [revisando, setRevisando] = useState(false)
   const agora = useAgora()
   const secao = useRef<HTMLElement>(null)
+  const corpo = useRef<HTMLDivElement>(null)
   // As que já esperavam na primeira renderização e não pedem cuidado entram marcadas; as que chegam depois, desmarcadas.
   const iniciais = useRef<Set<string> | null>(null)
   if (iniciais.current === null) iniciais.current = abertas.every((a) => !(a.acaoId in escolhas)) ? new Set(abertas.map((a) => a.acaoId)) : new Set()
@@ -330,24 +399,41 @@ export function RevisaoEmLote({ abertas, previas, escolhas, aoEscolher, aoBuscar
     return { a, previa, hash: previa.fase === 'pronta' && (escolhas[a.acaoId] ?? padrao(a)) ? previa.hash : null }
   })
   const marcadas = itens.filter((x) => x.hash).length
+  const nomes = itens.map(({ a, previa }) => ((previa.fase === 'pronta' || previa.fase === 'incompleta') && previa.previas[0]?.titulo) || tituloDaAprovacao(a).titulo)
   // O lote vale até o primeiro prazo que vence.
   const menorPrazo = abertas.reduce<string | null>((m, a) => (a.venceEm && Number.isFinite(Date.parse(a.venceEm)) && (m === null || Date.parse(a.venceEm) < Date.parse(m)) ? a.venceEm : m), null)
   const espera = menorPrazo ? textoDaEspera(menorPrazo, agora) : null
   const buscando = itens.some((x) => x.previa.fase === 'carregando')
-  const armado = useBotaoArmado(buscando ? null : itens.map(({ a, previa }) => `${a.acaoId} ${previa.fase === 'pronta' ? previa.hash : '-'}`).join(' '), secao)
-  const enviar = async () => {
+  const chave = buscando ? null : itens.map(({ a, previa }) => `${a.acaoId} ${previa.fase === 'pronta' ? previa.hash : '-'}`).join(' ')
+  // O cartão curto pega o foco ao aparecer; quem aprova é o botão da folha, com a lista à vista.
+  useBotaoArmado(chave, secao)
+  const armado = useBotaoArmado(revisando ? chave : null, corpo)
+  const enviar = async (recusarTodas = false) => {
     setEnviando(true)
     aoEnviar?.(true)
     // Cada uma vai com o hash que estava à vista no clique.
-    try { for (const { a, hash } of itens) await aoDecidir(a.acaoId, hash ? { aprovar: true, previa: hash } : { aprovar: false }) } finally { setEnviando(false); aoEnviar?.(false) }
+    try { for (const { a, hash } of itens) await aoDecidir(a.acaoId, hash && !recusarTodas ? { aprovar: true, previa: hash } : { aprovar: false }) } finally { setEnviando(false); setRevisando(false); aoEnviar?.(false) }
   }
   return (
-    <section ref={secao} tabIndex={-1} aria-label="Revisão em lote" aria-busy={buscando} className="c5-decisao c5-com-previa">
-      <div>
-        <div className="c5-sobre"><Marca estado="espera" tamanho={14} /><span>Precisa da sua aprovação</span>{espera && <span className="c5-passo">{espera}</span>}</div>
-        <h4>{abertas.length} mudanças esperam a sua aprovação</h4>
-        <p className="c5-efeito">Nada foi feito ainda. Desmarque o que não deve acontecer.</p>
-      </div>
+    <>
+      <section ref={secao} tabIndex={-1} aria-label="Revisão em lote" aria-busy={buscando} className="c5-decisao c5-com-previa c5-curta">
+        <TopoDoCartao icone="plano" titulo={`${abertas.length} mudanças esperam a sua aprovação`}>
+          <span><bdi>{nomes[0]}</bdi>{nomes.length > 1 && ` e mais ${nomes.length - 1}`}</span>
+          {espera && <small>{espera}</small>}
+        </TopoDoCartao>
+        <div className="c5-par">
+          <button type="button" className="c5-bt-sec" disabled={enviando} onClick={() => void enviar(true)}>Recusar todas</button>
+          <button type="button" className={cn('c5-bt-pri', enviando && 'c5-carregando')} aria-haspopup="dialog" disabled={enviando} onClick={() => setRevisando(true)}>{`Revisar as ${abertas.length}`}</button>
+        </div>
+      </section>
+      <FolhaDeRevisao aberta={revisando} titulo={`Revisar ${abertas.length} mudanças`} rotulo={`Revisar ${abertas.length} mudanças`} aoFechar={() => setRevisando(false)} corpo={corpo} pe={(
+        <>
+          <p>{buscando ? 'Buscando os detalhes…' : `${marcadas} de ${abertas.length} marcadas. Desmarque o que não deve acontecer.`}</p>
+          <button type="button" className={cn('c5-bt-pri', enviando && 'c5-carregando')} disabled={enviando || buscando || !armado} onClick={() => void enviar()}>
+            {buscando ? 'Aprovar' : !marcadas ? 'Recusar todas' : marcadas === abertas.length ? `Aprovar as ${marcadas}` : `Aprovar ${marcadas} e recusar ${abertas.length - marcadas}`}
+          </button>
+        </>
+      )}>
       {abertas.some((a) => a.contaminada) && <AlertaDeClientes leu={leuDeFora} />}
       <div className="c5-escolhas" role="group" aria-label="Mudanças">
         {itens.map(({ a, previa, hash }, i) => {
@@ -374,12 +460,7 @@ export function RevisaoEmLote({ abertas, previas, escolhas, aoEscolher, aoBuscar
           )
         })}
       </div>
-      <div className="c5-acoes-d">
-        <button type="button" className={cn('c5-bt-pri', enviando && 'c5-carregando')} disabled={enviando || buscando || !armado} onClick={() => void enviar()}>
-          {buscando ? 'Aprovar' : !marcadas ? 'Recusar todas' : marcadas === abertas.length ? `Aprovar as ${marcadas}` : `Aprovar ${marcadas} e recusar ${abertas.length - marcadas}`}
-        </button>
-        <span className="c5-rodape-d">{buscando ? 'Buscando os detalhes…' : `${marcadas} de ${abertas.length} marcadas`}</span>
-      </div>
-    </section>
+      </FolhaDeRevisao>
+    </>
   )
 }

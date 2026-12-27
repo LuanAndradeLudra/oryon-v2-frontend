@@ -12,10 +12,11 @@ import { MolduraDaFolha } from './Artefatos'
 import { agoraNaInternet, etapasSemItem, resumoDaInternet, sitesDaInternet, type AtividadeNaInternet, type EtapaDaInternet, type PaginaVista } from './atividadeWeb'
 import { emCurso } from './emCurso'
 import { duracao, internetViva, separarResposta, type ItemDaTrilha, type TurnoNaTela } from './estado'
-import { adiantarDetalhe, detalheGuardado, lerDetalhe } from './detalhesDasEtapas'
+import { adiantarDetalhe, detalheGuardado, lerDetalhe, lerPedido } from './detalhesDasEtapas'
 import { destinoDaFonte, lerDias, lerFiltros, lerPeriodo } from './fontes'
 import { IconeC5 } from './IconesDoCopiloto'
 import { semMovimento } from './saida'
+import { FaixaDePrints } from './VisorDePrints'
 
 // ── O ícone de um site ───────────────────────────────────────────────────────
 
@@ -113,23 +114,6 @@ function Paginas({ paginas, vivo, rotulo, semDominio }: { paginas: PaginaVista[]
     </>
   )
 }
-function Foto({ conversaId, captura, tela }: { conversaId: string; captura: string; tela: string }) {
-  const [url, setUrl] = useState<string | null>(null)
-  const [falhou, setFalhou] = useState(false)
-  useEffect(() => {
-    let vivo = true
-    let feita: string | null = null
-    copilotoApi.baixarCaptura(conversaId, captura).then((b) => {
-      if (!vivo) return
-      feita = URL.createObjectURL(b)
-      setUrl(feita)
-    }, () => { if (vivo) setFalhou(true) })
-    return () => { vivo = false; if (feita) URL.revokeObjectURL(feita) }
-  }, [conversaId, captura])
-  const nome = tela === 'celular' ? 'A página no celular' : 'A página no computador'
-  return <span className={cn('c5-foto', tela === 'celular' && 'c5-foto-cel')}>{url ? <img src={url} alt={nome} /> : falhou ? <small>Imagem indisponível</small> : null}</span>
-}
-
 function Etapa({ e, viva, conversaId }: { e: EtapaDaInternet; viva: boolean; conversaId: string }) {
   if (e.tipo === 'mapa') {
     const andando = viva && !e.fim
@@ -147,7 +131,7 @@ function Etapa({ e, viva, conversaId }: { e: EtapaDaInternet; viva: boolean; con
     return (
       <>
         <Passo titulo={andando ? `Fotografando ${e.dominio}` : `Fotografou ${e.dominio}`} vivo={andando}>
-          <div className="c5-fotos">{e.capturas.length ? e.capturas.map((c) => <Foto key={c.id} conversaId={conversaId} captura={c.id} tela={c.tela} />) : <><span className="c5-foto" /><span className="c5-foto c5-foto-cel" /></>}</div>
+          {e.capturas.length ? <FaixaDePrints conversaId={conversaId} dominio={e.dominio} prints={e.capturas} /> : <div className="c5-faixa-prints"><span className="c5-foto" /><span className="c5-foto c5-foto-cel" /></div>}
         </Passo>
         {e.cores.length > 0 && <Passo titulo="Mediu as cores"><div className="c5-atv-cores">{e.cores.map((c) => <i key={c} style={{ background: c }} title={c}><span className="sr-only">{c}</span></i>)}</div></Passo>}
       </>
@@ -393,6 +377,19 @@ export function PainelDeAtividade({ t, trabalhando, conversaId, etapa = null, ao
   const ultima = [...trilha].reverse().find((x): x is EtapaDaTrilha => x.tipo === 'etapa')
   const desdeDoPensamento = (ultima ? ultima.fimEm ?? ultima.em : null) ?? t.inicioEm ?? null
   const subtitulo = trabalhando ? 'Em andamento' : [`${n} ${n === 1 ? 'etapa' : 'etapas'}`, a?.etapas.length ? resumoDaInternet(a) : null].filter(Boolean).join(' · ')
+  // Abrir o painel já traz o detalhe de todas as etapas prontas; as que terminam com ele aberto vêm uma a uma.
+  const [emLote, setEmLote] = useState<string | null>(null)
+  const pedido = `${conversaId}:${t.seq}`
+  useEffect(() => {
+    let vivo = true
+    void lerPedido(conversaId, t.seq).then((deu) => { if (vivo && deu) setEmLote(pedido) })
+    return () => { vivo = false }
+  }, [conversaId, t.seq, pedido])
+  const prontas = trilha.flatMap((x) => (x.tipo === 'etapa' && x.id && x.pronta && !daInternet.some((e) => e.id.endsWith(`:${x.id}`)) ? [x.id] : [])).join(' ')
+  useEffect(() => {
+    if (!trabalhando || emLote !== pedido) return
+    for (const id of prontas.split(' ').filter(Boolean)) adiantarDetalhe(conversaId, id, true)
+  }, [trabalhando, emLote, pedido, conversaId, prontas])
   const algoVivo = webViva || vivaDaConta !== null
   return (
     <MolduraDaFolha rotulo="O que o Copiloto fez" glifo="atividade" titulo="Atividade" subtitulo={subtitulo} rotuloFechar="Fechar" aoFechar={aoFechar}

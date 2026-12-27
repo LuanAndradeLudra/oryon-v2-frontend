@@ -1,11 +1,12 @@
 // ─── A prévia da ação, inteira (contrato da onda 1, §4) ──────────────────────
 //
 // O que o servidor diz que vai acontecer: alvo, campos, antes e depois, quem entra e o texto completo.
-// Nada é cortado: o cartão rola, e os botões ficam à vista (v5-app.css). Todo texto que vem do servidor
+// Nada é cortado: a folha rola, e o botão fica à vista (FolhaDeRevisao.tsx). Todo texto que vem do servidor
 // vai num <bdi>: um caractere de direção (ou um nome em hebraico) não inverte "antes → depois" nem a lista.
 
-import { Fragment, useState } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import type { AutomacoesDaEscrita, PreviaDaAcao } from './api'
+import { ehMensagem, emBloco } from './formaDaPrevia'
 import { IconeC5 } from './IconesDoCopiloto'
 import { KitDaMarca, lerKit } from './KitDaMarca'
 import { PaginaNaPrevia, type WifiDoCartao } from './PaginaPublicada'
@@ -15,14 +16,6 @@ export function Valor({ valor }: { valor: string }) {
   if (!/^#[0-9a-f]{6}$/i.test(valor)) return <bdi>{valor}</bdi>
   return <span className="c5-cor"><i aria-hidden="true" style={{ background: valor }} />{valor}</span>
 }
-
-const ehLongo = (v: string | null) => v !== null && (v.length > 60 || v.includes('\n'))
-/**
- * Rótulo comprido vai em cima do valor. O nome do campo pode vir do modelo: lado a lado, ele empurrava o
- * valor curto (um preço, uma chave Pix) para fora do cartão, e a pessoa aprovava sem vê-lo.
- */
-const ROTULO_CURTO = 40
-const emBloco = (rotulo: string, ...valores: Array<string | null>) => rotulo.length > ROTULO_CURTO || valores.some(ehLongo)
 
 function Mudanca({ m }: { m: PreviaDaAcao['mudancas'][number] }) {
   const antes = m.antes ?? 'vazio'
@@ -118,28 +111,41 @@ export function AutomacoesDaAcao({ automacoes }: { automacoes: AutomacoesDaEscri
 const ROTULOS_DO_KIT = new Set(['Cores', 'Fonte', 'Logo'])
 const ATENCAO = 'Atenção'
 
-export function DetalhesDaPrevia({ p, wifi }: { p: PreviaDaAcao; wifi?: WifiDoCartao }) {
+/** Alvo, itens, campos e mudanças, uma linha para cada. */
+export function LinhasDaPrevia({ p, campos = p.campos, mudancas = p.mudancas, children }: { p: PreviaDaAcao; campos?: PreviaDaAcao['campos']; mudancas?: PreviaDaAcao['mudancas']; children?: ReactNode }) {
+  if (!children && !p.alvo && !p.itens && !campos.length && !mudancas.length) return null
+  return (
+    <dl className="c5-detalhes">
+      {p.alvo && <div className="c5-det"><dt>Em quem ou em quê</dt><dd><bdi>{p.alvo}</bdi></dd></div>}
+      {p.itens && <Itens itens={p.itens} />}
+      {campos.map((c, i) => <div key={i} className={emBloco(c.rotulo, c.valor) ? 'c5-det c5-det-longo' : 'c5-det'}><dt><bdi>{c.rotulo}</bdi></dt><dd><Valor valor={c.valor} /></dd></div>)}
+      {mudancas.map((m, i) => <Mudanca key={i} m={m} />)}
+      {children}
+    </dl>
+  )
+}
+
+/** `naFolha`: a única ação da folha de revisão. O que vai acontecer vem primeiro, e o "sem volta" fica no rodapé. */
+export function DetalhesDaPrevia({ p, wifi, naFolha }: { p: PreviaDaAcao; wifi?: WifiDoCartao; naFolha?: { titulo: string; risco: string | null } }) {
   const kit = lerKit(p.kit)
   const atencao = p.campos.find((c) => c.rotulo === ATENCAO)?.valor ?? ''
   const campos = kit ? p.campos.filter((c) => c.rotulo !== ATENCAO) : p.campos
   const mudancas = kit ? p.mudancas.filter((m) => !ROTULOS_DO_KIT.has(m.rotulo)) : p.mudancas
-  const temLinhas = Boolean(p.alvo || p.itens || campos.length || mudancas.length)
+  const linhas = (
+    <LinhasDaPrevia p={p} campos={campos} mudancas={mudancas}>
+      {naFolha && <div className={emBloco('Ação', naFolha.titulo) ? 'c5-det c5-det-longo' : 'c5-det'}><dt>Ação</dt><dd><bdi>{naFolha.titulo}</bdi></dd></div>}
+      {naFolha?.risco && <div className="c5-det"><dt>Risco</dt><dd>{naFolha.risco}</dd></div>}
+    </LinhasDaPrevia>
+  )
   return (
     <>
       {kit && <KitDaMarca kit={kit} atencao={atencao} />}
       <PaginaNaPrevia pagina={p.pagina} wifi={wifi} />
-      {temLinhas && (
-        <dl className="c5-detalhes">
-          {p.alvo && <div className="c5-det"><dt>Em quem ou em quê</dt><dd><bdi>{p.alvo}</bdi></dd></div>}
-          {p.itens && <Itens itens={p.itens} />}
-          {campos.map((c, i) => <div key={i} className={emBloco(c.rotulo, c.valor) ? 'c5-det c5-det-longo' : 'c5-det'}><dt><bdi>{c.rotulo}</bdi></dt><dd><Valor valor={c.valor} /></dd></div>)}
-          {mudancas.map((m, i) => <Mudanca key={i} m={m} />)}
-        </dl>
-      )}
-      {p.texto && <div className="c5-texto-previa"><small>Texto completo</small><p dir="auto">{p.texto}</p></div>}
+      {p.texto && <div className={ehMensagem(p) ? 'c5-texto-previa c5-balao' : 'c5-texto-previa'}><small>{ehMensagem(p) ? 'A mensagem' : 'Texto completo'}</small><p dir="auto">{p.texto}</p></div>}
+      {naFolha ? <section className="c5-rev-grupo"><h4>{p.pagina ? 'Como vai funcionar' : 'Detalhes'}</h4>{linhas}</section> : linhas}
       <AutomacoesDaAcao automacoes={p.automacoes} />
       {p.regras && <RegrasDaPrevia regras={p.regras} />}
-      {p.semVolta && <div className="c5-alerta-d"><IconeC5 nome="espera" /><span>Não dá para desfazer depois.</span></div>}
+      {p.semVolta && !naFolha && <div className="c5-alerta-d"><IconeC5 nome="espera" /><span>Não dá para desfazer depois.</span></div>}
     </>
   )
 }

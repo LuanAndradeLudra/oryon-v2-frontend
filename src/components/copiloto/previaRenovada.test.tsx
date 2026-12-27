@@ -3,6 +3,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@te
 import { copilotoApi, type PreviaDaAcao } from './api'
 import { CartaoAprovacao } from './CartaoAprovacao'
 import type { AprovacaoNaTela } from './estado'
+import { revisar } from './revisarNosTestes'
 import { lerPreviaParaAprovar, usePrevias, type EstadoDaPrevia } from './previas'
 
 /**
@@ -21,7 +22,7 @@ const corpo = (hash: string, extra: Record<string, unknown> = {}, p: Partial<Pre
 const acao = (): AprovacaoNaTela => ({
   acaoId: 'a1', seq: 2, nome: 'confirmar_acao', entrada: { acao: 'Disparar' }, risco: 'critical', classe: 'paciente', critica: true, contaminada: false, semOrigem: [], estado: 'aberta', automacoes: null, motivo: null,
 })
-const cartao = (p: EstadoDaPrevia) => render(<CartaoAprovacao a={acao()} previa={p} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />)
+const cartao = (p: EstadoDaPrevia) => { render(<CartaoAprovacao a={acao()} previa={p} aoBuscarPrevia={vi.fn()} aoDecidir={vi.fn()} />); revisar() }
 
 describe('a prévia renovada', () => {
   it('lê renovada, mudou e validaAte do gateway', () => {

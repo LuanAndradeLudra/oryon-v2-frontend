@@ -1,8 +1,8 @@
 // ─── Um pedido e o que o Copiloto fez (visual v5) ────────────────────────────
 //
 // O pedido (balão à direita, com Copiar e Editar ao passar o mouse), a atividade, os cartões de decisão
-// (quando a decisão está encaixada na caixa de pedido, aqui fica só a linha "Esperando a sua decisão
-// na caixa abaixo"), a resposta, o cartão do artefato, os arquivos (PDF, HTML e imagem abrem
+// (quando a decisão está encaixada na caixa de pedido, a linha de atividade diz "Esperando a sua
+// decisão"), a resposta, o cartão do artefato, os arquivos (PDF, HTML e imagem abrem
 // na folha ao lado; todos baixam), o aviso do fim e o rodapé em uma linha: as ações (copiar, útil, não
 // útil, ramificar) e o resumo de fontes e consumo, que abre o detalhe. 26/12: o arquivo com prévia sobe
 // para antes do texto (`Entregas.tsx`).
@@ -106,10 +106,6 @@ function useDepoisDe(ativo: boolean, ms: number) {
 }
 /** Quanto o texto fica pronto antes de a tela dizer que está conferindo os valores. */
 const ESPERA_DO_CONFERINDO_MS = 600
-
-export function LinhaAguarda() {
-  return <div className="c5-aguarda c5-entra"><Marca estado="espera" tamanho={14} /><span>Esperando a sua decisão na caixa abaixo</span><IconeC5 nome="chev" className="c5-seta-baixo" /></div>
-}
 
 /** Onda 4, §5: só para evento antigo, sem `guardado`; o gateway decide pelo teto configurado e pela cópia real. */
 const MAIOR_ARQUIVO_GUARDADO = 10 * 1024 * 1024
@@ -283,7 +279,6 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
   const soltos = useDesenhosDaConversa().lista.filter((d) => d.turnoSeq === t.seq && !postos.has(d.id))
   // O texto já está escrito e falta a conferência dos números (ela fecha com o evento `conferencia` ou o fim do turno).
   const conferindo = useDepoisDe(emAndamento && !suaVez && resposta.length > 0 && aoVivo.length === 0 && !t.conferencia, ESPERA_DO_CONFERINDO_MS)
-  const mostrarAguarda = encaixado && (perguntaAberta || abertas.length > 0)
   // As imagens geradas (23/12): cada uma no seu quadro, antes do texto; a peça final sai da lista de arquivos.
   const { quadros, soltos: arquivosSoltos } = quadrosDoTurno(t.imagens ?? [], t.arquivos)
   // 26/12: o arquivo com prévia sobe para antes do texto; o resto fica na lista do fim.
@@ -319,7 +314,6 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
         {t.aprovacoes
           .filter((a) => a.estado !== 'aberta' || (!encaixado && !(usarLote && !a.critica)))
           .map((a) => <CartaoAprovacao key={a.acaoId} a={a} leuDeFora={leuDeFora} previa={previas[a.acaoId]} aoBuscarPrevia={() => acoes.buscarPrevia?.(a.acaoId)} aoDecidir={(d) => acoes.decidir(a.acaoId, d)} aoPedir={(pedido) => acoes.repetir(pedido, undefined, { avancado: true })} desfazerBloqueado={acoes.cartaoAberto} />)}
-        {mostrarAguarda && <LinhaAguarda />}
 
         {quadros.length > 0 && (
           <div className="c5-img-quadros">

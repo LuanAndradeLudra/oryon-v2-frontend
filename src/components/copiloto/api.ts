@@ -497,6 +497,8 @@ export const copilotoApi = {
   /** Visual v5: as versões de cada pedido editado (para a navegação ‹ 1/2 ›). */
   /** O detalhe de uma etapa para o painel de atividade (o que ele pediu e o que voltou), lido no histórico da sessão. */
   detalheDaEtapa: (id: string, usoId: string) => chamar<DetalheDaEtapa>(`/copiloto/conversas/${id}/etapas/${encodeURIComponent(usoId)}`),
+  /** Os detalhes de todas as etapas de um pedido, numa leitura só (27/12). O gateway de antes responde 404. */
+  detalhesDoPedido: (id: string, seq: number) => chamar<{ etapas: Record<string, DetalheDaEtapa> }>(`/copiloto/conversas/${id}/etapas?turno=${seq}`).then((r) => r.etapas ?? {}),
   versoes: (id: string) => chamar<{ versoes: Array<{ seq: number; ids: string[]; atual: number }> }>(`/copiloto/conversas/${id}/versoes`).then((r) => r.versoes).catch(() => []),
   /** Fase 11: manda o arquivo (o corpo é o próprio arquivo; o nome vai no cabeçalho). */
   anexar: (arquivo: File) =>

@@ -1,5 +1,5 @@
 // O painel de atividade (docs/copiloto-v2/painel-de-atividade): os eventos do gateway, a linha viva, o painel e as fontes.
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EventoDaTrilha } from './api'
@@ -7,13 +7,17 @@ import { agoraNaInternet, aplicarAtividade, atividadeAbreSozinha, fontesDaIntern
 import { aplicarEvento, estadoVazio, internetViva, type EstadoDaConversa, type ItemDaTrilha, type TurnoNaTela } from './estado'
 import { BotaoDasFontes, IconeDoSite, PainelDeAtividade } from './PainelDeAtividade'
 import { esquecerDetalhes } from './detalhesDasEtapas'
+import { esquecerPrints, nomeDoPrint } from './prints'
 
-const api = vi.hoisted(() => ({ icone: vi.fn(), baixarCaptura: vi.fn(), detalheDaEtapa: vi.fn() }))
+const api = vi.hoisted(() => ({ icone: vi.fn(), baixarCaptura: vi.fn(), detalheDaEtapa: vi.fn(), detalhesDoPedido: vi.fn() }))
 vi.mock('./api', async (real) => ({ ...(await real<typeof import('./api')>()), copilotoApi: api }))
 beforeEach(() => {
   vi.clearAllMocks()
   esquecerDetalhes()
+  esquecerPrints()
   api.icone.mockResolvedValue(null)
+  // O gateway de antes não lê o pedido inteiro: cada etapa é lida ao abrir.
+  api.detalhesDoPedido.mockRejectedValue(new Error('404'))
   api.baixarCaptura.mockResolvedValue(new Blob(['x'], { type: 'image/jpeg' }))
   URL.createObjectURL = vi.fn(() => 'blob:foto')
   URL.revokeObjectURL = vi.fn()
@@ -120,11 +124,51 @@ describe('o painel', () => {
   })
   it('as fotos da análise visual, e o aviso quando não deu', async () => {
     abrir(juntar(web('visual', { dominio: 's.com', fim: true, cores: ['#ffffff'], capturas: [{ id: 'c1', tela: 'computador' }] })))
-    expect(await screen.findByAltText('A página no computador')).toBeTruthy()
+    const foto = screen.getByRole('button', { name: 'Abrir o print 1 de 1: No computador' })
+    await vi.waitFor(() => expect(foto.querySelector('img')).not.toBeNull())
     expect(api.baixarCaptura).toHaveBeenCalledWith('c1', 'c1')
     cleanup()
     abrir(juntar(web('visual', { dominio: 's.com', fim: false })))
     expect(screen.getByText('Não consegui fotografar s.com')).toBeTruthy()
+  })
+  it('todos os prints abrem em tela cheia: setas, miniaturas, ampliar e Esc; cada imagem é baixada uma vez', async () => {
+    const print = (id: string, tela: string, parte: string, pagina: string) => ({ id, tela, parte, pagina })
+    abrir(juntar(web('visual', { dominio: 's.com', fim: true, cores: [], capturas: [
+      print('c1', 'computador', 'topo', '/'), print('c2', 'computador', 'meio', '/'), print('c3', 'celular', 'topo', '/'), print('c4', 'computador', 'topo', '/nossa-equipe'),
+    ] })))
+    const faixa = screen.getByRole('group', { name: 'Prints de s.com' })
+    expect(within(faixa).getAllByRole('button')).toHaveLength(4)
+    const segundo = screen.getByRole('button', { name: 'Abrir o print 2 de 4: Início, meio' })
+    segundo.focus()
+    fireEvent.click(segundo)
+    const visor = screen.getByRole('dialog', { name: 'Prints de s.com' })
+    expect(within(visor).getByText('Início, meio · 2 de 4')).toBeTruthy()
+    fireEvent.keyDown(document, { key: 'ArrowRight' })
+    fireEvent.keyDown(document, { key: 'ArrowRight' })
+    expect(within(visor).getByText('Nossa equipe, topo · 4 de 4')).toBeTruthy()
+    fireEvent.keyDown(document, { key: 'ArrowRight' })
+    expect(within(visor).getByText('Nossa equipe, topo · 4 de 4')).toBeTruthy()
+    expect(within(visor).queryByRole('button', { name: 'Próximo print' })).toBeNull()
+    fireEvent.click(within(visor).getByRole('button', { name: 'Print 3: Início, no celular' }))
+    expect(within(visor).getByText('Início, no celular · 3 de 4')).toBeTruthy()
+    const ampliar = within(visor).getByRole('button', { name: 'Ampliar' })
+    fireEvent.click(ampliar)
+    expect(ampliar.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.keyDown(document, { key: 'ArrowLeft' })
+    expect(ampliar.getAttribute('aria-pressed')).toBe('false')
+    await vi.waitFor(() => expect(visor.querySelectorAll('img')).toHaveLength(8))
+    expect(api.baixarCaptura).toHaveBeenCalledTimes(4)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Prints de s.com' })).toBeNull()
+    expect(document.activeElement).toBe(segundo)
+  })
+  it('o nome do print: a página e a parte; nas conversas de antes, só a tela', () => {
+    const nome = (c: Partial<Parameters<typeof nomeDoPrint>[0]>) => nomeDoPrint({ id: 'x', tela: 'computador', parte: '', pagina: '', ...c })
+    expect(nome({})).toBe('No computador')
+    expect(nome({ tela: 'celular' })).toBe('No celular')
+    expect(nome({ pagina: '/', parte: 'fim' })).toBe('Início, fim')
+    expect(nome({ pagina: '/a/gestão%20de-leitos.html?x=1', parte: 'topo' })).toBe('Gestão de leitos, topo')
+    expect(nome({ pagina: '/%E0%A4%A', parte: 'topo' })).toBe('%E0%A4%A, topo')
   })
   it('com o navegador aberto, dá para ir a ele; a internet terminou e ele segue trabalhando: "Pensando" com o tempo', () => {
     const ver = vi.fn()
@@ -173,6 +217,30 @@ describe('o painel: as etapas da conta (detalhe das etapas, 22/12)', () => {
     expect(await screen.findByText(/O texto dos guias não aparece aqui/)).toBeTruthy()
     expect(screen.getByText('ver a fila')).toBeTruthy()
     expect(api.detalheDaEtapa).toHaveBeenCalledTimes(2)
+  })
+
+  it('abrir o painel lê todas as etapas de uma vez: a etapa abre sem pedir de novo; a que termina ao vivo é lida na hora', async () => {
+    const pronta = (valor: string) => ({ estado: 'pronta', duracaoMs: 5, pedido: [{ rotulo: 'Status', valor }], resultado: null, fontes: [] })
+    api.detalhesDoPedido.mockResolvedValue({ sevt_1: pronta('resolvidas') })
+    api.detalheDaEtapa.mockResolvedValue(pronta('abertas'))
+    const tela = (dois: boolean) => (
+      <div className="c5"><MemoryRouter><PainelDeAtividade t={turno(undefined, false, [
+        { ...etapa('sevt_1', 'Consultou as conversas', 'dados'), seq: 901 }, { ...etapa('sevt_2', 'Consultou as métricas', 'guia', { pronta: dois }), seq: 902 },
+      ])} trabalhando conversaId="c1" aoFechar={() => undefined} /></MemoryRouter></div>
+    )
+    const { rerender } = render(tela(false))
+    await vi.waitFor(() => expect(api.detalhesDoPedido).toHaveBeenCalledWith('c1', 1))
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Consultou as conversas' }))
+    expect(screen.getByText('resolvidas')).toBeTruthy()
+    expect(api.detalheDaEtapa).not.toHaveBeenCalled()
+    rerender(tela(true))
+    await vi.waitFor(() => expect(api.detalheDaEtapa).toHaveBeenCalledWith('c1', 'sevt_2'))
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Consultou as métricas' }))
+    expect(screen.getByText('abertas')).toBeTruthy()
+    expect(api.detalheDaEtapa).toHaveBeenCalledTimes(1)
+    expect(api.detalhesDoPedido).toHaveBeenCalledTimes(1)
   })
 
   it('o trabalho no ambiente de análise conta o que fez, os arquivos, o código e a saída, sem repetir o objetivo da trilha (23/12)', async () => {

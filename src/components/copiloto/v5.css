@@ -567,8 +567,6 @@
 .c5-doca .c5-decisao { border:0; border-radius:0; background:transparent; padding:16px 16px 14px; }
 .c5-doca .c5-decisao.c5-entra { animation:none; }
 .c5-caixa.c5-com-doca { border-color:var(--tx3); }
-.c5-aguarda { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--tx3); }
-.c5-aguarda .c5-seta-baixo { width:14px; height:14px; }
 @keyframes c5-doca { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
 
 /* ─── Quebras pelo tamanho do palco ─── */

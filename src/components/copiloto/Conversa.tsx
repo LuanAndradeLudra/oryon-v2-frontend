@@ -810,7 +810,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   const doca = pendente && conversaId ? (
     pendente.tipo === 'pergunta' ? <CartaoPerguntas key={pendente.pergunta.id} p={comPrazo(pendente.pergunta, 'pergunta')} aoResponder={(r) => acoes.responder(pendente.pergunta.id, r)} />
       : pendente.tipo === 'lote' ? <RevisaoEmLote leuDeFora={c.estado.leuDeFora} abertas={pendente.abertas} previas={previas} escolhas={escolhasDoLote} aoEscolher={(m) => setEscolhasDoLote((e) => ({ ...e, ...m }))} aoBuscarPrevia={(id) => void buscarPrevia(id)} aoDecidir={acoes.decidir} aoEnviar={(saindo) => { if (saindo) setErro(null); setLoteSaindo(saindo ? pendente.abertas.map((a) => a.acaoId) : null) }} />
-        : <CartaoAprovacao key={pendente.aprovacao.acaoId} leuDeFora={c.estado.leuDeFora} a={comPrazo(pendente.aprovacao, 'aprovacao')} previa={previas[pendente.aprovacao.acaoId]} aoBuscarPrevia={() => void buscarPrevia(pendente.aprovacao.acaoId)} aoDecidir={(d) => { setErro(null); return acoes.decidir(pendente.aprovacao.acaoId, d) }} />
+        : <CartaoAprovacao key={pendente.aprovacao.acaoId} erro={erro?.message} leuDeFora={c.estado.leuDeFora} a={comPrazo(pendente.aprovacao, 'aprovacao')} previa={previas[pendente.aprovacao.acaoId]} aoBuscarPrevia={() => void buscarPrevia(pendente.aprovacao.acaoId)} aoDecidir={(d) => { setErro(null); return acoes.decidir(pendente.aprovacao.acaoId, d) }} />
   ) : null
 
   const caixa = (
@@ -833,7 +833,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       placeholder={c.estado.encerrada
         ? 'Esta conversa foi encerrada. Abra uma nova.'
         : pendente?.tipo === 'pergunta' ? 'Ou escreva a sua resposta…'
-          : pendente ? 'Ou diga o que fazer de diferente…'
+          : pendente ? 'Peça uma mudança'
             : ocupado ? 'Escreva o próximo pedido: ele entra na fila'
               : 'Pergunte sobre a operação ou peça uma mudança'}
       fila={[...filaDoServidor, ...fila]}

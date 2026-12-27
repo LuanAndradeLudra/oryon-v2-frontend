@@ -8,10 +8,12 @@ import type { EventoDaTrilha } from './api'
 
 export interface PaginaVista { url: string; titulo: string; dominio: string; lida: boolean }
 export interface NumerosConferidos { achados: number; faltam: string[]; semAbrir: number }
+/** Um print da página: de que tela, de que parte e de que endereço (vazios nas conversas de antes de 27/12). */
+export interface PrintDaPagina { id: string; tela: string; parte: string; pagina: string }
 export type EtapaDaInternet =
   | { tipo: 'pesquisa'; id: string; fase: 'busca' | 'leitura' | 'numeros'; buscas: string[]; paginas: PaginaVista[]; numeros: NumerosConferidos | null }
   | { tipo: 'mapa'; id: string; dominio: string; lidas: number; de: number; paginas: PaginaVista[]; fim: boolean }
-  | { tipo: 'visual'; id: string; dominio: string; capturas: Array<{ id: string; tela: string }>; cores: string[]; fim: boolean }
+  | { tipo: 'visual'; id: string; dominio: string; capturas: PrintDaPagina[]; cores: string[]; fim: boolean }
 export interface AtividadeNaInternet { ultimoSeq: number; etapas: EtapaDaInternet[] }
 
 const MAX_PAGINAS = 250
@@ -61,7 +63,7 @@ export function aplicarAtividade(a: AtividadeNaInternet | undefined, ev: EventoD
   } else if (o === 'visual') {
     nova = {
       tipo: 'visual', id, dominio: s(ev.dominio), fim: ev.fim === true, cores: lista(ev.cores).map(s).filter((c) => /^#[\da-f]{6}$/i.test(c)),
-      capturas: lista(ev.capturas).flatMap((c) => { const { id: captura, tela } = (c ?? {}) as { id?: unknown; tela?: unknown }; return s(captura) ? [{ id: s(captura), tela: s(tela) }] : [] }),
+      capturas: lista(ev.capturas).flatMap((c) => { const { id: captura, tela, parte, pagina } = (c ?? {}) as Record<string, unknown>; return s(captura) ? [{ id: s(captura), tela: s(tela), parte: s(parte), pagina: s(pagina) }] : [] }),
     }
   } else {
     const p = antes?.tipo === 'pesquisa' ? antes : { tipo: 'pesquisa' as const, id, fase: 'busca' as const, buscas: [], paginas: [], numeros: null }
