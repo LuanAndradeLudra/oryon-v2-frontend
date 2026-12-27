@@ -98,7 +98,7 @@ function CartaoDaPagina({ p }: { p: PaginaNoAr }) {
   }
   const baixar = () => { if (modulos) imagemDoQr(modulos).then((b) => baixarBlob(b, `qr-${p.endereco}.png`), () => avisar('Não consegui gerar a imagem do QR code.', 'fechar', true)) }
   return (
-    <section className="c5-pagina-no-ar" aria-label={`Página publicada: ${p.titulo}`}>
+    <section className="c5-pagina-no-ar" data-endereco={p.endereco} tabIndex={-1} aria-label={`Página publicada: ${p.titulo}`}>
       <h5><bdi>{p.titulo}</bdi>{pausada && <small>Pausada</small>}</h5>
       <div className="c5-pagina-link">
         {qr && <svg viewBox={`0 0 ${qr.lado} ${qr.lado}`} role="img" aria-label="QR code da página" shapeRendering="crispEdges"><rect width={qr.lado} height={qr.lado} fill="#fff" /><path d={qr.d} fill="#000" /></svg>}

@@ -273,6 +273,23 @@ describe('o painel: as etapas da conta (detalhe das etapas, 22/12)', () => {
     expect(screen.queryByText(/ambiente de análise do Copiloto/)).toBeNull()
   })
 
+  it('toda etapa pronta diz para que serviu sem abrir, e o comando solto se chama Comando (27/12)', async () => {
+    api.detalhesDoPedido.mockResolvedValue({
+      sevt_1: { estado: 'pronta', duracaoMs: 5, pedido: [], resultado: null, fontes: [], descricao: { feito: 'Confere os campos obrigatórios do formulário.', codigo: { titulo: 'O comando', linguagem: 'bash', texto: '# Confere os campos\npython3 chk.py' } } },
+      sevt_2: { estado: 'pronta', duracaoMs: 5, pedido: [{ rotulo: 'Período', valor: 'Últimos 7 dias' }], resultado: null, fontes: [] },
+    })
+    render(<div className="c5"><MemoryRouter><PainelDeAtividade t={turno(undefined, false, [{ ...etapa('sevt_1', 'Fez um cálculo no ambiente', 'calculo'), seq: 901 }, { ...etapa('sevt_2', 'Consultou as métricas', 'dados'), seq: 902 }])} trabalhando={false} conversaId="c1" aoFechar={() => undefined} /></MemoryRouter></div>)
+    expect(await screen.findByText('Confere os campos obrigatórios do formulário.')).toBeTruthy()
+    expect(screen.getByText('Últimos 7 dias')).toBeTruthy()
+    // O rótulo gravado nas conversas de antes aparece com o nome novo.
+    fireEvent.click(screen.getByRole('button', { name: 'Rodou um código no ambiente' }))
+    // Aberta, o detalhe conta o que fez: o resumo sai para não repetir.
+    expect(screen.getAllByText('Confere os campos obrigatórios do formulário.')).toHaveLength(1)
+    // O título vinha em letra de código, e "O comando" se lia "0 comando".
+    expect(screen.getByRole('button', { name: /^Comando\s*2 linhas/ })).toBeTruthy()
+    expect(screen.queryByText('O comando')).toBeNull()
+  })
+
   it('a página lida do site guardado: o caminho, o título e o começo do texto (23/12)', async () => {
     api.detalheDaEtapa.mockResolvedValueOnce({
       estado: 'pronta', duracaoMs: 30, fontes: [],

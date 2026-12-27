@@ -16,7 +16,9 @@ import { codigosDasFontes, fontesPorCodigo } from './fontes'
 import { FontesDoTurno } from './SeloDeFonte'
 import { TextoRico } from './TextoRico'
 import { IconeC5 } from './IconesDoCopiloto'
+import { BotaoPublicar } from './BotaoPublicar'
 import { Marca } from './Marca'
+import { useSituacaoDaPagina, type Publicacao } from './publicar'
 import { MenuC5 } from './Camada'
 import { AlcaDeLargura, useLarguraGuardada } from './AlcaDeLargura'
 import { AbasC5, propsDoPainel } from './Abas'
@@ -305,6 +307,9 @@ export function FolhaDoArtefato({ versoes, indice, turno = null, aoTrocarVersao,
 
 /** As barras de rolagem quase invisíveis do Copiloto (23/12) também na página HTML aberta ao lado, sem mexer no resto dela. */
 const ROLAGEM_DO_VISOR = '<style>::-webkit-scrollbar{width:6px;height:6px;background:transparent}::-webkit-scrollbar-button{display:none;width:0;height:0}::-webkit-scrollbar-thumb{background-color:rgba(128,140,138,.28);border:2px solid transparent;background-clip:padding-box;border-radius:999px}::-webkit-scrollbar-thumb:hover{background-color:rgba(128,140,138,.5);border-width:1px}</style>'
+/** No celular a barra ocupava 6px e mostrava uma faixa branca ao lado da página (27/12): ali rola com o dedo, sem barra. */
+const SEM_BARRA = '<style>::-webkit-scrollbar{display:none}</style>'
+const comODedo = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches
 /**
  * O que a página da IA pode buscar fora: letras do Google e, na folha (que a pessoa abriu), bibliotecas dos dois
  * distribuidores conhecidos. O resto não sai: uma imagem ou um `fetch` para outro endereço levaria dados da conversa.
@@ -317,7 +322,7 @@ const COM_CODIGO = `${LETRAS}; script-src 'unsafe-inline' 'unsafe-eval' https://
  * Procurar o <head> no texto deixaria a página escapar com um <head> escrito num comentário.
  */
 export const paginaIsolada = (html: string, comCodigo: boolean): string =>
-  `<!doctype html><meta http-equiv="Content-Security-Policy" content="${comCodigo ? COM_CODIGO : LETRAS}">${ROLAGEM_DO_VISOR}${html.replace(/^\uFEFF/, '')}`
+  `<!doctype html><meta http-equiv="Content-Security-Policy" content="${comCodigo ? COM_CODIGO : LETRAS}">${comODedo() ? SEM_BARRA : ROLAGEM_DO_VISOR}${html.replace(/^\uFEFF/, '')}`
 
 /** Acima disto o texto entra sem formatação: montar os blocos de um arquivo enorme prenderia a tela. */
 const MAIOR_TEXTO_FORMATADO = 200_000
@@ -332,7 +337,7 @@ type CargaDoArquivo = { estado: 'carregando' } | { estado: 'erro' } | { estado: 
  * No iPhone/iPad o iframe de PDF só mostra a 1ª página: o PDF abre em tela cheia (window.open no
  * clique, para o Safari não bloquear).
  */
-export function FolhaDoArquivo({ arquivo, versoes, aoTrocarVersao, obterBlob, aoBaixar, aoFechar, flutuante, cheia, aoLarguraTotal }: {
+export function FolhaDoArquivo({ arquivo, versoes, aoTrocarVersao, obterBlob, aoBaixar, aoFechar, flutuante, cheia, aoLarguraTotal, publicacao }: {
   arquivo: ArquivoDoCopiloto
   /** 26/12: as versões deste arquivo na conversa (mesmo nome), da mais antiga para a mais nova. */
   versoes?: ArquivoDoCopiloto[]
@@ -343,7 +348,10 @@ export function FolhaDoArquivo({ arquivo, versoes, aoTrocarVersao, obterBlob, ao
   flutuante?: boolean
   cheia?: boolean
   aoLarguraTotal?: () => void
+  /** 27/12: a página com cadastro ganha o botão Publicar no topo. */
+  publicacao?: Publicacao
 }) {
+  const situacao = useSituacaoDaPagina(arquivo, publicacao, obterBlob)
   const visor = visualizadorDoArquivo(arquivo.tipo, arquivo.nome)
   const [carga, setCarga] = useState<CargaDoArquivo>({ estado: 'carregando' })
   const [tentativa, setTentativa] = useState(0)
@@ -416,7 +424,10 @@ export function FolhaDoArquivo({ arquivo, versoes, aoTrocarVersao, obterBlob, ao
       flutuante={flutuante}
       cheia={cheia}
       aoLarguraTotal={aoLarguraTotal}
-      acoes={<button type="button" className="c5-icbt" onClick={aoBaixar} aria-label="Baixar o arquivo" title="Baixar"><IconeC5 nome="baixar" tamanho={16} /></button>}
+      acoes={<>
+        {situacao && publicacao && <BotaoPublicar a={arquivo} situacao={situacao} publicacao={publicacao} depois={flutuante ? aoFechar : undefined} />}
+        <button type="button" className="c5-icbt" onClick={aoBaixar} aria-label="Baixar o arquivo" title="Baixar"><IconeC5 nome="baixar" tamanho={16} /></button>
+      </>}
     >
       {corpo}
     </MolduraDaFolha>

@@ -20,6 +20,7 @@ import { CartaoPerguntas, type RespostaDoCartao } from './CartaoPerguntas'
 import { SEQ_SAINDO } from './saindo'
 import { separarResposta, textoAoVivo, textoDoRebaixamento, type TurnoNaTela } from './estado'
 import { fontesNoResumo, OrigemDosNumeros } from './Origem'
+import type { Publicacao } from './publicar'
 import { CartaoDaEntrega, MoldeDaEntrega, saidasEmEscrita, separarEntregas } from './Entregas'
 import { AnexoEmMiniatura } from './AnexoEmMiniatura'
 import { ArquivosDaConversa, ArquivosDoTurno } from './NomeDeArquivo'
@@ -73,6 +74,8 @@ export interface AcoesDoTurno {
   porNaCaixa?: (pedido: string) => void
   /** Abre o arquivo gerado na folha ao lado (só os que têm visualizador: PDF, HTML, imagem). */
   abrirArquivo?: (a: ArquivoDoCopiloto) => void
+  /** 27/12: o botão Publicar da página gerada; ausente para quem não pode publicar. */
+  publicacao?: Publicacao
   /** Abre ou fecha o painel de atividade deste pedido (21/12). */
   abrirAtividade?: (seq: number, etapa?: string) => void
   /** O detalhe da etapa começa a vir antes do clique (o mouse em cima). */
@@ -323,7 +326,7 @@ export function Turno({ t, ultimo, aoVivoDesde, avaliacoes, acoes, artefatoAbert
 
         {(entregas.length > 0 || escrevendo.length > 0) && (
           <div className="c5-entregas">
-            {entregas.map((a) => <CartaoDaEntrega key={a.id} a={a} aberto={arquivoAberto === a.id} versao={versoesDosArquivos[a.id]} nova={entregaNova && !comLugar.has(a.nome)} aoAbrir={acoes.abrirArquivo} aoBaixar={acoes.baixarArquivo} obter={acoes.obterArquivo} />)}
+            {entregas.map((a) => <CartaoDaEntrega key={a.id} a={a} aberto={arquivoAberto === a.id} versao={versoesDosArquivos[a.id]} nova={entregaNova && !comLugar.has(a.nome)} aoAbrir={acoes.abrirArquivo} aoBaixar={acoes.baixarArquivo} obter={acoes.obterArquivo} publicacao={t.fim ? acoes.publicacao : undefined} />)}
             {escrevendo.map((nome) => <MoldeDaEntrega key={nome} nome={nome} />)}
           </div>
         )}

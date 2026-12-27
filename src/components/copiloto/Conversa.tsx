@@ -31,6 +31,8 @@ import { ESPERA_DO_TURNO_MS, turnoSaindo, useCaixaQueDesce, type PedidoSaindo } 
 import { acoesAbertas, arquivosDaConversa, conversaEmMarkdown, esperandoVoce, internetViva, separarResposta, turnoDaMensagem } from './estado'
 import { MODOS, NIVEIS } from './opcoes'
 import { FolhaDoArquivo, FolhaDoArtefato } from './Artefatos'
+import { pedidoDePublicar, situacaoDoArquivo, type Publicacao } from './publicar'
+import { isAdminTier } from '@/lib/roleHelpers'
 import type { TrechoDoPedido } from './FolhaDoDocumento'
 import type { DocumentoNaTela } from './documentos'
 import { baixarBlob, cacheDeArquivos, NOME_DO_VISUALIZADOR, visualizadorDoArquivo, type ArquivoDoCopiloto } from './arquivosGerados'
@@ -725,6 +727,19 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
     return () => window.removeEventListener('keydown', esc)
   }, [algoNaFolha, novoAoVivo, folhaCheia, navegador, atividadeNaFolha, ambienteNaFolha])
 
+  // 27/12: publicar a página pelo botão. O texto do pedido é nosso (não do modelo), então sai direto, sem os anexos da caixa.
+  const publicacao: Publicacao | undefined = !conversaId || c.estado.encerrada || !isAdminTier(user?.role) ? undefined : {
+    de: (a) => situacaoDoArquivo(c.estado.turnos, a),
+    pedir: (a, nova) => void enviar(pedidoDePublicar(a.nome, nova), undefined, []),
+    verLink: (endereco) => {
+      const cartao = [...document.querySelectorAll<HTMLElement>('.c5-pagina-no-ar')].filter((x) => x.dataset.endereco === endereco).pop()
+      if (!cartao) { avisar('O link está na resposta em que a página foi publicada.'); return }
+      cartao.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      cartao.focus({ preventScroll: true })
+    },
+    ocupada: ocupado || Boolean(pendente) || Boolean(loteSaindo),
+  }
+
   const acoes: AcoesDoTurno = {
     adiantarEtapa: (id, pronta) => { if (conversaId) adiantarDetalhe(conversaId, id, pronta) },
     abrirAtividade: (seq, etapa) => {
@@ -764,6 +779,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       porNaCaixa(pedido)
       avisar('O pedido está na caixa. Confira e aperte Enter.')
     },
+    publicacao,
     // Clicar no cartão só abre (fechar é pelo X ou Esc).
     abrirArtefato: (a) => { mostrarRecurso(); escolher({ chave: a.chave, seq: a.seq }) },
     baixarArquivo: async (id, nome) => {
@@ -1052,6 +1068,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
           obterBlob={arquivos.obter}
           aoBaixar={() => void acoes.baixarArquivo?.(arquivoNaFolha.id, arquivoNaFolha.nome).catch(() => avisar('Não consegui baixar o arquivo', 'fechar', true))}
           aoFechar={() => setArquivoAberto(null)}
+          publicacao={publicacao}
           flutuante={flutuante}
           cheia={folhaCheia}
           aoLarguraTotal={() => setFolhaCheia((x) => !x)}

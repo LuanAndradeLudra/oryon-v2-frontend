@@ -209,6 +209,23 @@ const EsqueletoDoDetalhe = () => (
 )
 
 /** O código ou a saída de um trabalho no ambiente (23/12), como no Claude Code: recolhido, com o nome e o tamanho; abre inteiro. */
+/**
+ * O nome do bloco de código (27/12). O comando solto vinha com o título "O comando" em letra de código, e a pessoa lia
+ * "0 comando": agora o bloco se chama Comando. O script continua com o nome do arquivo.
+ */
+function rotuloDoCodigo(c: { titulo: string }): { rotulo: string; titulo?: string } {
+  if (/^(o )?comando$/i.test(c.titulo.trim())) return { rotulo: 'Comando' }
+  return { rotulo: 'Código', titulo: c.titulo }
+}
+
+/** Uma linha sobre a etapa, sem abrir: o que fez; na consulta, o recorte pedido ou a primeira linha do que voltou. */
+function resumoDaEtapa(d: DetalheDaEtapa | 'erro' | null): string | null {
+  if (!d || d === 'erro') return null
+  if (d.descricao?.feito) return d.descricao.feito
+  if (d.pedido.length) return d.pedido.map((p) => p.valor).join(' · ')
+  return d.resultado?.linhas[0] ?? null
+}
+
 function BlocoDeTexto({ rotulo, titulo, texto, cortada, style }: { rotulo: string; titulo?: string; texto: string; cortada?: boolean; style?: CSSProperties }) {
   const [aberto, setAberto] = useState(false)
   const id = useId()
@@ -249,7 +266,7 @@ function DetalheDaConsulta({ d, frase }: { d: DetalheDaEtapa; frase?: string }) 
           <h4 style={vez()}>O que fez</h4>
           <p className="c5-atv-feito" style={vez()}>{d.descricao.feito}</p>
           {d.descricao.arquivos && d.descricao.arquivos.length > 0 && <ul className="c5-atv-chips" style={vez()}>{d.descricao.arquivos.map((a) => <li key={a} title={a}><bdi>{a}</bdi></li>)}</ul>}
-          {d.descricao.codigo && <BlocoDeTexto rotulo="Código" titulo={d.descricao.codigo.titulo} texto={d.descricao.codigo.texto} style={vez()} />}
+          {d.descricao.codigo && <BlocoDeTexto {...rotuloDoCodigo(d.descricao.codigo)} texto={d.descricao.codigo.texto} style={vez()} />}
           {d.descricao.saida && <BlocoDeTexto rotulo="Saída" texto={d.descricao.saida.texto} cortada={d.descricao.saida.cortada} style={vez()} />}
         </>
       )}
@@ -283,7 +300,7 @@ function DetalheDaConsulta({ d, frase }: { d: DetalheDaEtapa; frase?: string }) 
 }
 
 /** 26/12: o nome interno da busca de recurso, como ficou gravado em conversas antigas, e o que a pessoa lê. */
-const ROTULO_ANTIGO: Record<string, string> = { 'Consultou achar ferramenta': 'Procurou o recurso certo' }
+const ROTULO_ANTIGO: Record<string, string> = { 'Consultou achar ferramenta': 'Procurou o recurso certo', 'Fez um cálculo no ambiente': 'Rodou um código no ambiente' }
 
 /** Etapas iguais em sequência viram uma linha só, com "× N" (a escolhida e a que ainda corre ficam à parte). */
 function semRepetidas<T extends { tipo: string }>(linhas: T[], igual: (a: T, b: T) => boolean): Array<{ x: T; vezes: number }> {
@@ -296,7 +313,7 @@ function semRepetidas<T extends { tipo: string }>(linhas: T[], igual: (a: T, b: 
   return saida
 }
 
-function EtapaDaConta({ x, conversaId, viva, escolhida, vezes = 1 }: { x: EtapaDaTrilha; conversaId: string; viva: boolean; escolhida: boolean; vezes?: number }) {
+function EtapaDaConta({ x, conversaId, viva, escolhida, vezes = 1, lote = false }: { x: EtapaDaTrilha; conversaId: string; viva: boolean; escolhida: boolean; vezes?: number; /** O detalhe de todas as etapas do pedido já chegou. */ lote?: boolean }) {
   const pronta = Boolean(x.pronta)
   const [aberta, setAberta] = useState(escolhida)
   const [detalhe, setDetalhe] = useState<DetalheDaEtapa | 'erro' | null>(() => detalheGuardado(conversaId, x.id, pronta))
@@ -328,6 +345,8 @@ function EtapaDaConta({ x, conversaId, viva, escolhida, vezes = 1 }: { x: EtapaD
   }, [aberta, comDetalhe, conversaId, x.id, pronta])
   const tempo = viva ? 'agora' : tempoDa(x)
   const falhou = x.erro
+  // 27/12: toda etapa pronta diz para que serviu, sem precisar abrir (aberta, o detalhe já conta).
+  const resumo = !aberta && comDetalhe && !viva ? resumoDaEtapa(detalhe ?? (lote ? detalheGuardado(conversaId, x.id, pronta) : null)) : null
   return (
     <li ref={ref} className={cn('c5-atv', viva && 'c5-atv-viva', falhou && 'c5-atv-falhou')}>
       <h3>
@@ -337,6 +356,7 @@ function EtapaDaConta({ x, conversaId, viva, escolhida, vezes = 1 }: { x: EtapaD
         </button>
         {tempo && <small className="c5-num">{tempo}</small>}
       </h3>
+      {resumo && <p className="c5-atv-resumo"><bdi>{resumo}</bdi></p>}
       <div id={id} className={cn('c5-dobra', !aberta && 'c5-recolhida')}><div>
         {!comDetalhe ? <p className="c5-atv-nota c5-atv-surge">{FRASE_DA_ETAPA[x.icone] ?? (falhou ? 'Não deu certo.' : 'Sem detalhe para mostrar.')}</p> : (
           <AlturaSuave>
@@ -402,7 +422,7 @@ export function PainelDeAtividade({ t, trabalhando, conversaId, etapa = null, ao
           if (x.tipo !== 'etapa') return null
           const naInternet = daInternet.find((e) => e.id.endsWith(`:${x.id}`))
           if (naInternet) return <Etapa key={x.seq} e={naInternet} viva={webViva && naInternet === daInternet[daInternet.length - 1]} conversaId={conversaId} />
-          return <EtapaDaConta key={x.seq} x={x} conversaId={conversaId} viva={x.seq === vivaDaConta} escolhida={x.id === etapa} vezes={vezes} />
+          return <EtapaDaConta key={x.seq} x={x} conversaId={conversaId} viva={x.seq === vivaDaConta} escolhida={x.id === etapa} vezes={vezes} lote={emLote === pedido} />
         })}
         {semLugar.map((e) => <Etapa key={e.id} e={e} viva={webViva && e === daInternet[daInternet.length - 1]} conversaId={conversaId} />)}
         {!algoVivo && trabalhando && <PensandoAgora desde={desdeDoPensamento} />}

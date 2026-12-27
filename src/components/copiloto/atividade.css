@@ -99,6 +99,8 @@
 .c5-atv pre.c5-atv-codigo { margin:0; padding:8px 10px; max-height:320px; overflow:auto; border:1px solid var(--borda2); border-radius:8px; background:var(--hover); font:11.5px/1.55 var(--mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); color:var(--tx2); white-space:pre-wrap; overflow-wrap:anywhere; tab-size:2; }
 .c5-atv pre.c5-atv-codigo:focus-visible { outline:2px solid var(--brand); outline-offset:1px; }
 .c5-atv p.c5-atv-feito { font-size:12.5px; line-height:1.5; color:var(--tx2); }
+/* 27/12: toda etapa pronta diz para que serviu, sem precisar abrir. */
+.c5-atv p.c5-atv-resumo { margin:-2px 0 8px; font-size:12.5px; line-height:1.5; color:var(--tx2); overflow-wrap:anywhere; }
 .c5-atv-acoes { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
 .c5-atv-acoes a { text-decoration:none; }
 .c5-atv-fonte { display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap; }

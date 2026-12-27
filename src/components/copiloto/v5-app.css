@@ -569,8 +569,18 @@
 .c5-entrega-inf b { display:block; font-weight:500; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .c5-entrega-inf small { display:block; font-size:13px; color:var(--tx3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .c5-entrega-inf .c5-arq-nota { white-space:normal; }
+/* A página que se publica (27/12): sem largura, o nome fica em cima e Abrir e Publicar embaixo, do mesmo tamanho. */
+.c5-entrega-publica { container-type:inline-size; }
+.c5-publicar { white-space:nowrap; }
+@container (max-width:430px) {
+  .c5-entrega-publica .c5-entrega-inf { flex-wrap:wrap; }
+  .c5-entrega-publica .c5-entrega-inf .c5-txt { flex:1 1 calc(100% - 60px); }
+  .c5-entrega-publica .c5-entrega-inf :is(.c5-bt-pri, .c5-bt-sec) { order:1; flex:1 1 0; justify-content:center; }
+}
+.c5-folha-topo .c5-publicar { flex-shrink:0; margin-right:6px; }
+.c5-pagina-no-ar:focus { outline:2px solid var(--brand); outline-offset:2px; }
 .c5-entrega-nova { animation:c5-entrega-entra 520ms cubic-bezier(.22,1,.36,1) both; }
-@keyframes c5-entrega-entra { from { opacity:0; max-height:0; transform:translateY(10px); } to { opacity:1; max-height:340px; transform:none; } }
+@keyframes c5-entrega-entra { from { opacity:0; max-height:0; transform:translateY(10px); } to { opacity:1; max-height:400px; transform:none; } }
 .c5-base.c5-pe .c5-acoes { margin-left:-6px; }
 .c5-pe-resumo { margin-left:auto; display:inline-flex; align-items:center; gap:4px; min-height:28px; padding:0 4px; border-radius:var(--r-sm); font-size:12.5px; color:var(--tx3); text-align:right; transition:color var(--dur-1) ease; }
 .c5-pe-resumo:hover { color:var(--tx2); }
