@@ -10,7 +10,7 @@ import { qrDoTexto } from './qr'
 
 /** 26/12: publicar uma página pela conversa — o cartão de aprovação com o Wi-Fi e o cartão "no ar" com o QR code. */
 
-const http = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
+const http = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), patch: vi.fn() }))
 vi.mock('@/services/api', () => ({ api: http }))
 vi.mock('@/services/agentsApi', () => ({ getAgentToken: async () => 'token-de-teste' }))
 
@@ -29,6 +29,7 @@ const digitar = (rotulo: string, value: string, i = 0) => fireEvent.change(scree
 beforeEach(() => {
   http.get.mockReset().mockResolvedValue({ data: { titulo: 'Wi-Fi', html: '<!doctype html><p>Olá</p>' } })
   http.put.mockReset().mockResolvedValue({ data: '' })
+  http.patch.mockReset()
   decidir.mockClear()
 })
 afterEach(() => { vi.restoreAllMocks() })
@@ -117,6 +118,33 @@ describe('a página no ar, na resposta', () => {
     expect(link.getAttribute('href')).toBe('https://paginas.exemplo.test/p/wifi-k2x9')
     expect(screen.getByRole('img', { name: 'QR code da página' })).toBeTruthy()
     expect(screen.queryByText('Pausada')).toBeNull()
+  })
+
+  it('pausa e volta ao ar pelo cartão, direto no servidor, sem passar pelo Copiloto', async () => {
+    http.get.mockResolvedValue({ data: { id: ID, link: 'https://paginas.exemplo.test/p/wifi-k2x9', titulo: 'Wi-Fi Recepção', situacao: 'no_ar' } })
+    http.patch.mockResolvedValueOnce({ data: { situacao: 'pausada' } }).mockResolvedValueOnce({ data: { situacao: 'no_ar' } })
+    render(<PaginasDaResposta texto="Pronto: https://p.oryon.com/p/wifi-k2x9" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Pausar' }))
+    await screen.findByText('Pausada')
+    expect(http.patch).toHaveBeenLastCalledWith(`/paginas/${ID}`, { situacao: 'pausada' })
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar ao ar' }))
+    await waitFor(() => expect(screen.queryByText('Pausada')).toBeNull())
+    expect(http.patch).toHaveBeenLastCalledWith(`/paginas/${ID}`, { situacao: 'no_ar' })
+  })
+
+  it('se o servidor recusa a pausa, o cartão não diz que pausou; sem o id da página, não há botão', async () => {
+    http.get.mockResolvedValue({ data: { id: ID, link: 'https://paginas.exemplo.test/p/wifi-k2x9', titulo: 'Wi-Fi Recepção', situacao: 'no_ar' } })
+    http.patch.mockRejectedValue({ response: { status: 500 } })
+    const { unmount } = render(<PaginasDaResposta texto="https://p.oryon.com/p/wifi-k2x9" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Pausar' }))
+    await waitFor(() => expect(http.patch).toHaveBeenCalled())
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Pausar' }) as HTMLButtonElement).disabled).toBe(false))
+    expect(screen.queryByText('Pausada')).toBeNull()
+    unmount()
+    http.get.mockResolvedValue({ data: { link: 'https://paginas.exemplo.test/p/wifi-k2x9', titulo: 'Wi-Fi Recepção', situacao: 'no_ar' } })
+    render(<PaginasDaResposta texto="https://p.oryon.com/p/wifi-k2x9" />)
+    await screen.findByRole('link')
+    expect(screen.queryByRole('button', { name: 'Pausar' })).toBeNull()
   })
 
   it('o que não é da empresa, ou a pessoa não pode ver, não vira cartão', async () => {

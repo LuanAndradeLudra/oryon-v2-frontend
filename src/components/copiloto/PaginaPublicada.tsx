@@ -72,6 +72,19 @@ export function PaginaNaPrevia({ pagina, wifi }: { pagina: unknown; wifi?: WifiD
 }
 
 function CartaoDaPagina({ p }: { p: PaginaNoAr }) {
+  const [pausada, setPausada] = useState(p.pausada)
+  const [mudando, setMudando] = useState(false)
+  useEffect(() => { setPausada(p.pausada) }, [p.pausada])
+  // Direto no servidor, sem o Copiloto: pausar é a saída de segurança e não pode depender de nível nem de limite de uso.
+  const mudar = () => {
+    if (!p.id || mudando) return
+    const alvo = !pausada
+    setMudando(true)
+    paginasApi.mudarSituacao(p.id, alvo).then(
+      (ficou) => { setPausada(ficou); avisar(ficou ? 'Página pausada: o link parou de abrir' : 'Página no ar de novo') },
+      () => avisar(alvo ? 'Não consegui pausar a página agora. Tente de novo.' : 'Não consegui voltar com a página ao ar agora. Tente de novo.', 'fechar', true),
+    ).finally(() => setMudando(false))
+  }
   const modulos = useMemo(() => qrDoTexto(p.link), [p.link])
   const qr = modulos && desenhoDoQr(modulos)
   const copiar = () => {
@@ -82,7 +95,7 @@ function CartaoDaPagina({ p }: { p: PaginaNoAr }) {
   const baixar = () => { if (modulos) imagemDoQr(modulos).then((b) => baixarBlob(b, `qr-${p.endereco}.png`), () => avisar('Não consegui gerar a imagem do QR code.', 'fechar', true)) }
   return (
     <section className="c5-pagina-no-ar" aria-label={`Página publicada: ${p.titulo}`}>
-      <h5><bdi>{p.titulo}</bdi>{p.pausada && <small>Pausada</small>}</h5>
+      <h5><bdi>{p.titulo}</bdi>{pausada && <small>Pausada</small>}</h5>
       <div className="c5-pagina-link">
         {qr && <svg viewBox={`0 0 ${qr.lado} ${qr.lado}`} role="img" aria-label="QR code da página" shapeRendering="crispEdges"><rect width={qr.lado} height={qr.lado} fill="#fff" /><path d={qr.d} fill="#000" /></svg>}
         <a href={p.link} target="_blank" rel="noopener noreferrer">{p.link.replace(/^https?:\/\//, '')}</a>
@@ -90,6 +103,7 @@ function CartaoDaPagina({ p }: { p: PaginaNoAr }) {
       <div className="c5-pagina-acoes">
         <button type="button" className="c5-bt-sec" onClick={copiar}><IconeC5 nome="copiar" tamanho={16} />Copiar link</button>
         {qr && <button type="button" className="c5-bt-sec" onClick={baixar}><IconeC5 nome="baixar" tamanho={16} />Baixar QR code</button>}
+        {p.id && <button type="button" className="c5-bt-sec" disabled={mudando} aria-busy={mudando} onClick={mudar}>{pausada ? 'Voltar ao ar' : 'Pausar'}</button>}
       </div>
     </section>
   )

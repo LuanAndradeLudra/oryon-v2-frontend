@@ -15,6 +15,8 @@ export interface PaginaDaPrevia {
 }
 export interface Wifi { rede: string; senha: string }
 export interface PaginaNoAr {
+  /** Nulo: o servidor não disse qual é; o cartão fica sem o botão de pausar. */
+  id: string | null
   endereco: string
   link: string
   titulo: string
@@ -60,8 +62,16 @@ export const paginasApi = {
   /** Nulo: não é da empresa, a pessoa não pode ver, ou ainda não tem link. */
   noAr: async (endereco: string): Promise<PaginaNoAr | null> => {
     const { data } = await api.get<unknown>(`/paginas/pelo-endereco/${encodeURIComponent(endereco)}`).catch(() => ({ data: null }))
-    const { link, titulo, situacao } = obj(data)
+    const { id, link, titulo, situacao } = obj(data)
     if (typeof link !== 'string' || !/^https?:\/\//.test(link) || typeof titulo !== 'string') return null
-    return { endereco, link, titulo, pausada: situacao !== 'no_ar' }
+    return { id: typeof id === 'string' && UUID.test(id) ? id : null, endereco, link, titulo, pausada: situacao !== 'no_ar' }
+  },
+  /**
+   * Pausar ou voltar ao ar, direto no servidor (27/12): não passa pelo Copiloto, então funciona com o limite do dia
+   * esgotado e sem gastar a franquia. Devolve se a página ficou pausada, como o servidor gravou.
+   */
+  mudarSituacao: async (id: string, pausada: boolean): Promise<boolean> => {
+    const { data } = await api.patch<unknown>(`/paginas/${encodeURIComponent(id)}`, { situacao: pausada ? 'pausada' : 'no_ar' })
+    return obj(data).situacao !== 'no_ar'
   },
 }
