@@ -613,3 +613,102 @@
 .c5-anexo-tirar { position:absolute; top:4px; right:4px; width:24px; height:24px; display:grid; place-items:center; border-radius:50%; background:var(--bg); color:var(--tx2); }
 .c5-anexo-tirar:hover { color:var(--tx); }
 .c5-anexo.c5-subindo::after { content:''; position:absolute; inset:0; pointer-events:none; background:linear-gradient(100deg, transparent 30%, var(--borda2) 50%, transparent 70%) 0 0 / 220% 100%; animation:c5-entrega-molde 1.4s linear infinite; }
+
+/* ═══ Publicação manual de páginas (28/12): o painel do botão Publicar (PublicarNaWeb.tsx) ═══
+   Um painel de uma tela, ancorado no botão (o menu da camada, com papel de diálogo); em tela estreita é a folha de baixo
+   dos menus. Medidas dos menus e modais: rótulo 12, apoio 13, linha 14, título 15; campo e botão 36 (44 na tela estreita).
+   Botões em tinta neutra; teal só no progresso e no visto de conferido; âmbar no que falta. Cores só pelos tokens. */
+.c5-menu.c5-pub { padding:0; }
+.c5-pub-in { display:flex; flex-direction:column; min-width:0; }
+.c5-camada .c5-pub-in:focus-visible { outline:0; }
+
+/* O topo: voltar (nas subtelas), o título com uma linha de apoio e fechar */
+.c5-pub-topo { display:flex; align-items:center; gap:8px; padding:12px 10px 8px 16px; }
+.c5-pub-topo:has(> .c5-icbt:first-child) { padding-left:10px; }
+.c5-pub-t { flex:1; min-width:0; display:flex; flex-direction:column; line-height:1.35; }
+.c5-pub-t b { font-size:15px; font-weight:600; }
+.c5-pub-t small { font-size:13px; color:var(--tx3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.c5-pub-volta { display:inline-grid; transform:rotate(90deg); }
+.c5-pub-corpo { padding:2px 16px 16px; animation:c5-aparece var(--dur-2) ease both; }
+
+/* O endereço: o começo fixo e o nome que a pessoa edita, num campo só */
+.c5-pub-end { display:flex; align-items:center; height:36px; padding:0 12px; border:1px solid var(--borda2); border-radius:var(--r-md); background:var(--bg); }
+.c5-pub-end:focus-within { border-color:var(--tx3); }
+.c5-pub-end > span { flex:0 1 auto; max-width:60%; font-size:14px; color:var(--tx3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.c5-pub-end input { flex:1 1 0; min-width:0; height:100%; padding:0; border:0; background:none; outline:0; font:inherit; font-size:14px; font-weight:500; color:var(--tx); }
+.c5-pub-end input::placeholder { font-weight:400; color:var(--tx3); }
+.c5-camada .c5-pub-end input:focus-visible { outline:0; }
+.c5-pub-st { display:flex; align-items:center; gap:6px; margin:8px 2px 0; font-size:13px; line-height:1.4; color:var(--tx2); }
+.c5-pub-st .c5-ic { color:var(--brand); }
+.c5-pub-st.c5-pub-falta { color:var(--warn); }
+
+/* Notas, avisos e o texto da confirmação */
+.c5-pub-nota { margin:6px 2px 0; font-size:12px; line-height:1.45; color:var(--tx3); }
+.c5-pub-nota.c5-pub-centro { margin-top:10px; text-align:center; }
+.c5-pub-nota .c5-lnk { display:inline; height:auto; padding:0 2px; font-size:12px; text-decoration:underline; text-underline-offset:3px; }
+.c5-pub-aviso { margin:10px 2px 0; font-size:13px; line-height:1.45; color:var(--warn); overflow-wrap:anywhere; }
+.c5-pub-texto { margin:0 2px; font-size:14px; line-height:1.5; color:var(--tx2); }
+
+/* O bloco de linhas: etiqueta, Wi-Fi, conferência e mais opções */
+.c5-pub-gr { margin-top:12px; border:1px solid var(--menu-borda); border-radius:var(--r-lg); overflow:hidden; }
+.c5-pub-ln { display:flex; align-items:center; gap:10px; width:100%; min-height:52px; padding:8px 12px; text-align:left; color:var(--tx); }
+.c5-pub-ln + .c5-pub-ln { border-top:1px solid var(--menu-borda); }
+.c5-pub-gr button.c5-pub-ln { transition:background var(--dur-1) ease; }
+.c5-pub-gr button.c5-pub-ln:hover { background:var(--menu-hover); }
+.c5-camada .c5-pub-gr button.c5-pub-ln:focus-visible { outline-offset:-2px; }
+.c5-pub-tx { flex:1; min-width:0; }
+.c5-pub-tx small { display:block; font-size:12px; line-height:1.4; color:var(--tx3); }
+.c5-pub-tx b { display:block; font-size:14px; font-weight:500; line-height:1.4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.c5-pub-quebra .c5-pub-tx b { white-space:normal; overflow-wrap:anywhere; }
+.c5-pub-vai { display:inline-grid; flex:none; color:var(--tx3); transform:rotate(-90deg); }
+.c5-pub-ln.c5-pub-ok > .c5-ic { color:var(--brand); }
+.c5-pub-ln.c5-pub-falta .c5-pub-tx small { color:var(--warn); }
+
+/* No ar: o link inteiro, com copiar e o menu "⋯" (dentro do painel) */
+.c5-pub-link { position:relative; display:flex; align-items:center; gap:2px; min-height:52px; padding:8px 6px 8px 12px; border:1px solid var(--menu-borda); border-radius:var(--r-lg); }
+.c5-pub-link .c5-pub-tx b { white-space:normal; overflow-wrap:anywhere; user-select:text; -webkit-user-select:text; }
+.c5-pub-link.c5-pub-apagada { padding-right:12px; }
+.c5-pub-link.c5-pub-apagada .c5-pub-tx b { color:var(--tx2); }
+.c5-pub-menu { position:absolute; top:calc(100% - 4px); right:6px; z-index:1; width:min(260px, calc(100% - 12px)); padding:4px; border:1px solid var(--menu-borda); border-radius:var(--r-lg); background:var(--menu); box-shadow:var(--sombra-menu); transform-origin:top right; animation:c5-menu var(--dur-2) var(--saida) both; }
+
+/* Botões: um por linha, o principal como os da web */
+.c5-pub-bs { display:grid; gap:8px; margin-top:14px; }
+.c5-pub .c5-pub-bt { justify-content:center; width:100%; height:36px; font-size:14px; }
+
+/* Publicando */
+.c5-pub-prog { height:6px; margin:14px 2px 4px; border-radius:999px; background:var(--menu-hover); overflow:hidden; }
+.c5-pub-prog i { display:block; width:92%; height:100%; border-radius:999px; background:var(--brand); animation:c5-pub-enche 6s cubic-bezier(.1,.7,.2,1) both; }
+@keyframes c5-pub-enche { from { width:6%; } }
+
+/* Subtelas: as etiquetas em pílulas e os campos */
+.c5-pub-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.c5-pub-chips .c5-op { display:inline-flex; align-items:center; gap:6px; max-width:100%; }
+.c5-pub-chips .c5-op > span { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.c5-pub-rot { display:block; margin:12px 2px 6px; font-size:12px; color:var(--tx3); }
+.c5-pub-rot:first-child { margin-top:0; }
+.c5-pub-campo { display:block; width:100%; min-width:0; height:36px; padding:0 12px; border:1px solid var(--borda2); border-radius:var(--r-md); background:var(--bg); outline:0; font:inherit; font-size:14px; color:var(--tx); }
+.c5-pub textarea.c5-pub-campo { height:auto; min-height:84px; padding:8px 12px; resize:vertical; line-height:1.5; }
+.c5-pub-campo::placeholder { color:var(--tx3); }
+.c5-pub-campo:focus { border-color:var(--tx3); }
+.c5-pub-campo:disabled { opacity:.6; }
+.c5-camada .c5-pub-campo:focus-visible { outline:0; }
+.c5-pub-chips + .c5-pub-campo, .c5-pub-nota + .c5-pub-campo { margin-top:10px; }
+.c5-pub-senha { display:flex; align-items:center; gap:6px; }
+.c5-pub-senha .c5-pub-campo { flex:1; }
+.c5-pub-senha .c5-lnk { flex-shrink:0; white-space:nowrap; }
+
+/* O ponto âmbar do botão "No ar": a página mudou depois de publicada (no cartão da conversa e no topo do arquivo) */
+.c5-pub-pto { display:inline-block; flex:none; width:7px; height:7px; border-radius:50%; background:var(--warn); }
+
+/* A camada não está dentro do contêiner do Copiloto: a tela estreita vai por largura da tela (toque de 44 px, letra de 16 nos campos). */
+@media (max-width:767px) {
+  .c5-camada .c5-pub .c5-pub-bt { height:44px; font-size:15px; }
+  .c5-camada .c5-pub .c5-pub-end { height:44px; }
+  .c5-camada .c5-pub input.c5-pub-campo { height:44px; }
+  .c5-camada .c5-pub :is(.c5-pub-campo, .c5-pub-end input) { font-size:16px; }
+  .c5-camada .c5-pub .c5-icbt { width:40px; height:40px; }
+  .c5-camada .c5-pub .c5-op { height:36px; }
+  .c5-camada .c5-pub .c5-pub-senha .c5-lnk { height:44px; }
+  .c5-camada .c5-pub-corpo { padding-bottom:calc(16px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (prefers-reduced-motion: reduce) { .c5-pub-prog i, .c5-pub-corpo, .c5-pub-menu { animation:none; } }

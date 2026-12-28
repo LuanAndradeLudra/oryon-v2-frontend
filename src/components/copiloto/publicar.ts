@@ -19,6 +19,8 @@ export interface Publicacao {
   verLink: (endereco: string) => void
   /** O Copiloto está trabalhando ou espera uma decisão: o pedido entraria na fila ou viraria resposta dela. */
   ocupada: boolean
+  /** 28/12: a conversa dos arquivos, para a publicação manual (`publicacaoManual.ts`). Sem ela, vale só o pedido ao Copiloto. */
+  conversaId?: string
 }
 
 const EH_PAGINA = /\.html?$/i
@@ -76,4 +78,24 @@ export function useSituacaoDaPagina(a: ArquivoDoCopiloto, publicacao?: Publicaca
     return () => { vale = false }
   }, [a.id, obter, olhar])
   return olhar && comCadastro !== a.id ? null : situacao
+}
+
+/** 28/12: o pedido que o painel de publicar deixa na caixa quando falta o formulário (a pessoa confere e envia). */
+export const PEDIDO_DE_CADASTRO = 'Inclua na página um formulário de cadastro com nome, telefone e aceite, para eu poder publicar.'
+
+/**
+ * Põe um texto na caixa de pedido, sem enviar. Sai o evento `copiloto:preencher`, e a conversa (que cuida da caixa)
+ * escreve o texto nela e leva o foco para lá; o que a pessoa já tinha escrito fica.
+ */
+export function porNoCampoDePedido(texto: string): void {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(new CustomEvent('copiloto:preencher', { detail: { texto } }))
+  // O painel e a folha, ao sair, podem devolver o foco a quem os abriu: a caixa fica com ele.
+  window.setTimeout(() => {
+    if (typeof document === 'undefined') return
+    const campo = document.getElementById('copiloto-pedido')
+    if (!(campo instanceof HTMLTextAreaElement) || campo.disabled || document.activeElement === campo) return
+    campo.focus()
+    campo.setSelectionRange(campo.value.length, campo.value.length)
+  }, 360)
 }

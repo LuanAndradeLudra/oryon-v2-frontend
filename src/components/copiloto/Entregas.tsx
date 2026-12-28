@@ -14,6 +14,7 @@ import { IconeC5 } from './IconesDoCopiloto'
 import { BotaoPublicar } from './BotaoPublicar'
 import { Marca } from './Marca'
 import { useSituacaoDaPagina, type Publicacao } from './publicar'
+import { destinoDoPublicar, usePublicacaoManual } from './publicacaoManual'
 
 /** Quantas entregas sobem para antes do texto; as outras ficam na lista do fim. */
 const MAX_NO_TOPO = 2
@@ -133,6 +134,11 @@ export function CartaoDaEntrega({ a, aberto, versao, nova, aoAbrir, aoBaixar, ob
   publicacao?: Publicacao
 }) {
   const situacao = useSituacaoDaPagina(a, publicacao, obter)
+  // 28/12: com o servidor novo, o botão abre o painel de publicar e o cartão diz o que o servidor sabe da página.
+  const manual = usePublicacaoManual(a, publicacao)
+  const destino = destinoDoPublicar(manual, publicacao?.de(a) ?? null, situacao)
+  // O Publicar é o botão principal enquanto a página não foi ao ar; depois, o principal volta a ser o Abrir.
+  const publicarNaFrente = destino === 'painel' ? !manual.pagina : destino === 'pedido' && situacao !== null && situacao.fase !== 'no_ar'
   const [estado, setEstado] = useState<'parado' | 'baixando' | 'erro'>('parado')
   const visor = visualizadorDoArquivo(a.tipo, a.nome)
   if (!visor) return null
@@ -142,16 +148,16 @@ export function CartaoDaEntrega({ a, aberto, versao, nova, aoAbrir, aoBaixar, ob
     aoBaixar(a.id, a.nome).then(() => setEstado('parado'), () => setEstado('erro'))
   }
   const detalhe = estado === 'erro' ? 'Não consegui baixar'
-    : `${NOME_DO_VISUALIZADOR[visor.tipo]} · ${tamanhoLegivel(a.tamanho)}${versao && versao.de > 1 ? ` · versão ${versao.versao}` : ''}`
+    : `${NOME_DO_VISUALIZADOR[visor.tipo]} · ${tamanhoLegivel(a.tamanho)}${versao && versao.de > 1 ? ` · versão ${versao.versao}` : ''}${manual.estado ? ` · ${manual.estado}` : ''}`
   return (
-    <div className={cn('c5-entrega', aberto && 'c5-aberto', nova && 'c5-entrega-nova', situacao && 'c5-entrega-publica')}>
+    <div className={cn('c5-entrega', aberto && 'c5-aberto', nova && 'c5-entrega-nova', destino && 'c5-entrega-publica')}>
       <button type="button" className="c5-entrega-capa" onClick={() => aoAbrir?.(a)} disabled={!aoAbrir} aria-label={`Abrir ${a.nome}`} tabIndex={-1}>
         {obter && <CapaDaEntrega a={a} obter={obter} />}
       </button>
       <div className="c5-entrega-inf">
         <span className="c5-txt"><b title={a.nome}>{a.nome}</b><small style={estado === 'erro' ? { color: 'var(--danger)' } : undefined}>{detalhe}</small>{a.guardado === false && <small className="c5-arq-nota">Este arquivo não fica guardado para a conversa continuar.</small>}</span>
-        {aoAbrir && <button type="button" className={situacao && situacao.fase !== 'no_ar' ? 'c5-bt-sec' : 'c5-bt-pri'} onClick={() => aoAbrir(a)} aria-pressed={aberto} aria-label={`Abrir ${a.nome} na folha ao lado`}>Abrir</button>}
-        {situacao && publicacao && <BotaoPublicar a={a} situacao={situacao} publicacao={publicacao} />}
+        {aoAbrir && <button type="button" className={publicarNaFrente ? 'c5-bt-sec' : 'c5-bt-pri'} onClick={() => aoAbrir(a)} aria-pressed={aberto} aria-label={`Abrir ${a.nome} na folha ao lado`}>Abrir</button>}
+        {destino && publicacao && <BotaoPublicar a={a} situacao={situacao} publicacao={publicacao} manual={manual} />}
         <button type="button" className="c5-icbt" onClick={baixar} disabled={!aoBaixar || estado === 'baixando'} aria-label={estado === 'erro' ? `Tentar baixar ${a.nome} de novo` : `Baixar ${a.nome}`} title="Baixar">
           {estado === 'baixando' ? <Marca estado="vivo" tamanho={16} /> : <IconeC5 nome="baixar" tamanho={16} />}
         </button>

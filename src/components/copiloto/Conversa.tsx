@@ -621,6 +621,14 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
   }
   // "Usar esta página no pedido": o rascunho vai para a caixa (o mesmo texto da caixa, sem enviar) e ela ganha o foco.
   const usarPaginaNoPedido = porNaCaixa
+  // 28/12: outra peça da tela (o painel de publicar, por exemplo) pede para deixar um texto na caixa, sem enviar.
+  const preencher = useRef(porNaCaixa)
+  preencher.current = porNaCaixa
+  useEffect(() => {
+    const ouvir = (e: Event) => { const t = (e as CustomEvent<{ texto?: unknown }>).detail?.texto; if (typeof t === 'string' && t.trim()) preencher.current(t) }
+    window.addEventListener('copiloto:preencher', ouvir)
+    return () => window.removeEventListener('copiloto:preencher', ouvir)
+  }, [])
   const mostrarRecurso = () => {
     if (!navegadorNaFolha) return
     navegador.ocultar()
@@ -738,6 +746,7 @@ export function Conversa({ conversaId, aoMudarConversa, aoNascer, preparado, aoU
       cartao.focus({ preventScroll: true })
     },
     ocupada: ocupado || Boolean(pendente) || Boolean(loteSaindo),
+    conversaId,
   }
 
   const acoes: AcoesDoTurno = {

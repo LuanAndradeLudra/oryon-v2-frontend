@@ -19,6 +19,7 @@ import { IconeC5 } from './IconesDoCopiloto'
 import { BotaoPublicar } from './BotaoPublicar'
 import { Marca } from './Marca'
 import { useSituacaoDaPagina, type Publicacao } from './publicar'
+import { destinoDoPublicar, usePublicacaoManual } from './publicacaoManual'
 import { MenuC5 } from './Camada'
 import { AlcaDeLargura, useLarguraGuardada } from './AlcaDeLargura'
 import { AbasC5, propsDoPainel } from './Abas'
@@ -352,6 +353,9 @@ export function FolhaDoArquivo({ arquivo, versoes, aoTrocarVersao, obterBlob, ao
   publicacao?: Publicacao
 }) {
   const situacao = useSituacaoDaPagina(arquivo, publicacao, obterBlob)
+  // 28/12: com o servidor novo, o botão do topo abre o painel de publicar e o subtítulo diz se a página está no ar.
+  const manual = usePublicacaoManual(arquivo, publicacao)
+  const destino = destinoDoPublicar(manual, publicacao?.de(arquivo) ?? null, situacao)
   const visor = visualizadorDoArquivo(arquivo.tipo, arquivo.nome)
   const [carga, setCarga] = useState<CargaDoArquivo>({ estado: 'carregando' })
   const [tentativa, setTentativa] = useState(0)
@@ -411,7 +415,7 @@ export function FolhaDoArquivo({ arquivo, versoes, aoTrocarVersao, obterBlob, ao
       rotulo={`Arquivo: ${arquivo.nome}`}
       glifo={GLIFO_DO_ARQUIVO[visor.tipo]}
       titulo={arquivo.nome}
-      subtitulo={`${NOME_DO_VISUALIZADOR[visor.tipo]} · ${tamanhoLegivel(arquivo.tamanho)}`}
+      subtitulo={`${NOME_DO_VISUALIZADOR[visor.tipo]} · ${tamanhoLegivel(arquivo.tamanho)}${manual.estado ? ` · ${manual.estado}` : ''}`}
       meio={indiceDaVersao >= 0 && lista.length > 1 && aoTrocarVersao && (
         <span className="c5-versoes">
           <button type="button" className="c5-icbt" aria-label="Versão anterior" disabled={indiceDaVersao === 0} style={indiceDaVersao === 0 ? { opacity: 0.35 } : undefined} onClick={() => aoTrocarVersao(lista[indiceDaVersao - 1])}><span style={{ display: 'inline-grid', transform: 'rotate(90deg)' }}><IconeC5 nome="chev" tamanho={14} /></span></button>
@@ -425,7 +429,7 @@ export function FolhaDoArquivo({ arquivo, versoes, aoTrocarVersao, obterBlob, ao
       cheia={cheia}
       aoLarguraTotal={aoLarguraTotal}
       acoes={<>
-        {situacao && publicacao && <BotaoPublicar a={arquivo} situacao={situacao} publicacao={publicacao} depois={flutuante ? aoFechar : undefined} />}
+        {destino && publicacao && <BotaoPublicar a={arquivo} situacao={situacao} publicacao={publicacao} depois={flutuante ? aoFechar : undefined} manual={manual} />}
         <button type="button" className="c5-icbt" onClick={aoBaixar} aria-label="Baixar o arquivo" title="Baixar"><IconeC5 nome="baixar" tamanho={16} /></button>
       </>}
     >
